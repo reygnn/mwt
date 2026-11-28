@@ -171,6 +171,7 @@ static struct {
 	struct clicks clicks;
 	struct link link;   /* the URL under the pointer, shown while Ctrl is held */
 	bool link_on;
+	bool drawn_marked; /* the last frame showed a selection or a link underlined */
 	bool link_pressed;  /* button 1 opened a link: its release selects nothing */
 	char *menu_link;    /* the URL the menu was opened on, for Open link */
 
@@ -968,16 +969,20 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 			if ((c.attr & (ATTR_STRIKE | ATTR_INVISIBLE)) == ATTR_STRIKE)
 				fill_rect(b, x0, y0 + t.ascent * 2 / 3, span * t.cw, thick, fg);
 			if (cur && !block) {
-				int w = span * t.cw;
+				/* inside its cell at the smallest sizes too: the glyph of
+				 * the next cell, from blit_flat(), would draw over what
+				 * leaned into it, and the row above is drawn already */
+				int w = span * t.cw, tx = MIN(thick, w), ty = MIN(thick, t.ch);
 				if (!t.focused) {
-					fill_rect(b, x0, y0, w, thick, cc);
-					fill_rect(b, x0, y0 + t.ch - thick, w, thick, cc);
-					fill_rect(b, x0, y0, thick, t.ch, cc);
-					fill_rect(b, x0 + w - thick, y0, thick, t.ch, cc);
+					fill_rect(b, x0, y0, w, ty, cc);
+					fill_rect(b, x0, y0 + t.ch - ty, w, ty, cc);
+					fill_rect(b, x0, y0, tx, t.ch, cc);
+					fill_rect(b, x0 + w - tx, y0, tx, t.ch, cc);
 				} else if (vt->cursor_style == CURSOR_UNDERLINE) {
-					fill_rect(b, x0, y0 + t.ch - 2 * thick, w, 2 * thick, cc);
+					int h = MIN(2 * thick, t.ch);
+					fill_rect(b, x0, y0 + t.ch - h, w, h, cc);
 				} else {
-					fill_rect(b, x0, y0, 2 * thick, t.ch, cc);
+					fill_rect(b, x0, y0, MIN(2 * thick, w), t.ch, cc);
 				}
 			}
 			col += span - 1;
@@ -1345,15 +1350,17 @@ static void toast_show(const char *text)
  * buffer again, which a compositor that draws with GL lets go of at once, as it
  * has a copy: the other is more than this move behind then, and takes all of
  * the picture. The block is drawn anew instead in a grid taller than the buffer,
- * and with a selection or a link underlined where the rows did not go into the
- * history: those are by line, and the lines kept their numbers while the text
- * moved (vt.shift_hist). */
+ * and with a selection or a link underlined, now or in the picture as the last
+ * frame left it, where the rows did not go into the history: those are by line,
+ * and the lines kept their numbers while the text moved (vt.shift_hist). Ended
+ * between two frames, a selection marked its line where it is now, and its
+ * pixels moved up out of it. */
 static void draw_shift(struct buffer *b)
 {
 	struct vt *vt = t.vt;
 	int top = vt->shift_top, bot = vt->shift_bot, n = vt->shift_n, y0, y1, px;
 	vt->shift_n = 0;
-	if ((t.sel.active || t.link_on) && !vt->shift_hist) {
+	if ((t.sel.active || t.link_on || t.drawn_marked) && !vt->shift_hist) {
 		memset(vt->dirty + top, true, (size_t)(bot - top + 1));
 		return;
 	}
@@ -1483,6 +1490,7 @@ static void draw(void)
 	wl_surface_commit(t.surface);
 	b->busy = true;
 	t.last = b;
+	t.drawn_marked = t.sel.active || t.link_on;
 	t.need_redraw = false;
 	t.acked = false;
 	t.toast.moved = false;

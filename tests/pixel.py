@@ -362,6 +362,7 @@ def test_damage(mouse):
         settle()
         hs = damage_since(log, start)
         check(hs and max(hs) <= 3 * rows, "a drag draws only the rows it changes anew", f"heights {hs}")
+    redraw_ok(log, "the damage test")
 
 
 def noise(seed):
@@ -407,25 +408,38 @@ def scroll_noise(seed):
     return [piece() for _ in range(300)]
 
 
-def region_noise(seed):
-    """Output as emacs and vim scroll it: a region above two status lines, lines at
-    its bottom, DL and RI in it, the status lines written again, the cursor shown,
-    so that most frames move the whole picture and draw the two lines anew."""
+def region_noise(seed, top=1):
+    """Output as emacs and vim scroll it: a region above two status lines, from row
+    top with a header above it, lines at its bottom, DL and RI in it, the status
+    lines and the header written again, the cursor shown, so that most frames
+    move the whole picture and draw the rows outside the region anew."""
     r = random.Random(seed)
     status = lambda: b"\0337\033[23;1H\033[44mstatus %d\033[K\033[24;1H\033[42mecho %d\033[K\033[0m\0338" % (
         r.randrange(1000), r.randrange(1000))
+    header = lambda: b"".join(b"\0337\033[%d;1H\033[45mhead %d\033[K\033[0m\0338" % (y, r.randrange(1000))
+                              for y in range(1, top))
 
     def piece():
-        k = r.randrange(10)
+        k = r.randrange(11 if top > 1 else 10)  # seeds 8 and 9 as before
         if k < 5:
             return b"\033[22;1H\n\033[3%dmzeile %d %s\033[0m" % (r.randrange(8), r.randrange(1000),
                                                              b"x" * r.randrange(70))
         return {
-            5: status(), 6: b"\033[%d;1H\033[M" % r.randrange(1, 23), 7: b"\033[1;1H\033M",
+            5: status(), 6: b"\033[%d;1H\033[M" % r.randrange(top, 23), 7: b"\033[%d;1H\033M" % top,
             8: r.choice([b"\033[?25l", b"\033[?25h"]), 9: b"\033[%d;%dH" % (r.randrange(1, 23), r.randrange(1, 81)),
+            10: header(),
         }[k]
 
-    return [b"\033[1;22r" + status()] + [piece() for _ in range(300)]
+    return [b"\033[%d;22r" % top + status() + header()] + [piece() for _ in range(300)]
+
+
+def redraw_ok(path, what):
+    """What a window whose stderr went to path reported, as finish() reads the log
+    of the others: MWT_CHECK_REDRAW, ASan and UBSan."""
+    with open(path, errors="replace") as f:
+        log = f.read()
+    m = re.search(r"AddressSanitizer|runtime error|redraw check failed", log)
+    check(not m, f"{what}: nothing reported", log[m.start():m.start() + 300] if m else "")
 
 
 def diff_cells(a, b):
@@ -443,8 +457,9 @@ def diff_cells(a, b):
 def test_partial_redraw():
     """Piece by piece, so that each frame draws only some rows on top of the last,
     against all at once in a new window. They must not differ by a pixel."""
-    for seed in (1, 2, 3, 4, 5, 6, 7, 8, 9):
-        pieces = noise(seed) if seed <= 4 else scroll_noise(seed) if seed <= 7 else region_noise(seed)
+    for seed in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+        pieces = (noise(seed) if seed <= 4 else scroll_noise(seed) if seed <= 7 else
+                  region_noise(seed) if seed <= 9 else region_noise(seed, top=2))
         with Window() as win:
             win.feed(b"\033c")
             for i, p in enumerate(pieces):
@@ -572,6 +587,7 @@ def test_scroll_pool():
     finally:
         swaymsg("output", "HEADLESS-1", "resolution", "1000x700")
         time.sleep(0.3)
+    redraw_ok(log, "scrolled in the pool")
 
 
 def test_region_pool():
@@ -598,6 +614,7 @@ def test_region_pool():
         fast = settle()
     check(slow == fast, "a region scrolled line by line: the same as all at once",
           "" if slow == fast else f"cells (row, column) {diff_cells(slow, fast)[:12]}")
+    redraw_ok(log, "a region in the pool")
 
 
 def test_flood_moves_nothing():
@@ -621,6 +638,7 @@ def test_flood_moves_nothing():
         fresh = settle()
     check(moved == fresh, "and shows the row that was below it",
           "" if moved == fresh else f"cells (row, column) {diff_cells(moved, fresh)[:12]}")
+    redraw_ok(log, "a flood")
 
 
 def test_glyph_table():
@@ -651,18 +669,99 @@ def test_glyph_table():
     # narrower than a cell and its padding; sway 1.12 tiles no window narrower
     # than 10 pixels, and gives one in an output of 7 no size at all
     narrow = 10
-    check(narrow < 2 * mwtlib.PAD + g.cw, "the narrow window is narrower than a cell",
-          f"{narrow} for a cell of {g.cw} and padding {mwtlib.PAD}")
+    check(narrow < mwtlib.PAD + g.cw, "the narrow window has no room for its first cell",
+          f"{narrow} for a cell of {g.cw} behind padding {mwtlib.PAD}")
     swaymsg("output", "HEADLESS-1", "resolution", f"{narrow}x400")
     try:
         with Window() as win:
             swaymsg('[app_id="mwt"]', "floating", "disable")
             settle()
+            check(rect()[2] == narrow, "and it is that narrow", f"{rect()[2]} wide")
             win.feed(RESET + b"W\r\nM\r\n#")
             settle()
     finally:
         swaymsg("output", "HEADLESS-1", "resolution", "1000x700")
         time.sleep(0.3)
+
+
+def cursor_box(img):
+    """The pixels in the cursor's color: left, top, right, bottom, or None."""
+    xs, ys = [], []
+    for y in range(img.h):
+        for x in range(img.w):
+            if img.px(x, y) == CURSOR:
+                xs.append(x)
+                ys.append(y)
+    return (min(xs), min(ys), max(xs) + 1, max(ys) + 1) if xs else None
+
+
+def test_cursor_tiny():
+    """At the smallest sizes the bar cursor is wider than its cell: it stays in
+    it, as the glyph of the next cell, from the table, would draw over what
+    leaned into it. DejaVu at 1 pt has cells of 1x3, the bar two pixels wide.
+    The window is larger than its -g there, so the cell is measured: a block
+    cursor fills it. The underline and the outline are clipped the same way;
+    they leave their cell only at scale 3 and up, which this does not reach."""
+    with Window(font="DejaVu Sans Mono:size=1", geometry="20x5") as win:
+        win.feed(b"\033c\033[2 q\033[1;1Hlll\033[2;2Hll\033[2;1H")
+        cell = cursor_box(settle())
+        win.feed(b"\033[6 q")
+        box = cursor_box(settle())
+        inside = box and cell and box[0] >= cell[0] and box[1] >= cell[1] and \
+            box[2] <= cell[2] and box[3] <= cell[3]
+        check(inside, "tiny bar cursor: inside its cell", f"cursor {box}, cell {cell}")
+
+
+def test_selection_ends_while_scrolling(mouse):
+    """A selection that ends between two frames while rows move without going into
+    the history (the alternate screen): it marks its line where it is now, and
+    its pixels moved up out of it with the block. The frame draws the block anew
+    then. Lines come every few milliseconds around the click, so that a frame is
+    always pending and the click and a scroll meet in one."""
+    import threading
+    log = os.path.join(mwtlib.DIR, "selend.log")
+    stale = selected = 0
+    with Window(stderr=log) as win:
+        win.feed(b"\033c\033[?1049h" + b"".join(b"\033[%d;1Hzeile %d abcdefghijkl" % (y + 1, y)
+                                                for y in range(24)))
+        g = Grid(settle(), 80, 24)
+        x, y, _, _ = rect()
+
+        def at(col, row):
+            x0, y0, x1, y1 = g.box(col, row)
+            mouse.send("move", x + (x0 + x1) // 2, y + (y0 + y1) // 2)
+
+        for i in range(10):
+            win.feed(b"\033[H\033[2J" + b"".join(b"\033[%d;1Hzeile %d abcdefghijkl" % (r + 1, r)
+                                                 for r in range(24)))
+            settle()
+            at(2, 21)
+            time.sleep(0.1)
+            mouse.send("down", "left")
+            at(12, 21)
+            mouse.send("up", "left")
+            selected += Grid(settle(), 80, 24).corner(5, 21) == SEL_BG
+            at(40, 2)
+            time.sleep(0.1)
+            stop = threading.Event()
+
+            def lines():
+                k = 0
+                while not stop.is_set() and k < 10:  # a stale highlight stays on the screen
+                    win.feed(b"\033[24;1H\nneu %d" % k)
+                    k += 1
+                    time.sleep(0.003)
+
+            th = threading.Thread(target=lines)
+            th.start()
+            time.sleep(0.012)
+            mouse.send("click", "left")
+            th.join()
+            img = settle()
+            stale += any(Grid(img, 80, 24).corner(5, r) == SEL_BG for r in range(24))
+    check(selected == 10, "a selection ended while rows move: each was made", f"{selected} of 10")
+    check(stale == 0, "and leaves no highlight", f"{stale} of 10 left one")
+    redraw_ok(log, "a selection ended while rows move")
 
 
 def red_rows(img):
@@ -911,6 +1010,7 @@ def test_cursor_scale():
         check(commit[1:4] == (size, bscale, dest) and (hot is None or hs and hs[0] == hot),
               f"scale {s}, pointer {where}: the cursor is {size[0]} pixels at scale {bscale}"
               + (f", hotspot {hot}, at once" if hot else ""), f"{got}")
+    redraw_ok(log, "the pointer at scale 2")
 
 
 def test_cursor_size():
@@ -933,6 +1033,7 @@ def test_cursor_size():
     commits = [st for st in cursor_state(log) if st[0] == "commit"]
     check(commits and commits[-1][1] == (96, 96), "XCURSOR_SIZE=1000000000 at scale 3: the largest cursor",
           f"{commits}")
+    redraw_ok(log, "a pointer theme too large")
 
 
 def test_cursor_retry():
@@ -955,6 +1056,7 @@ def test_cursor_retry():
     sets = [st for st in states if st[0] == "set_cursor"]
     check(commits and commits[-1][1] == (24, 24) and sets and sets[-1][1] == (7, 7),
           "a failed cursor load is tried again on the next enter", f"{states}")
+    redraw_ok(log, "a pointer theme retried")
 
 
 def test_mwtrc():
@@ -1046,8 +1148,10 @@ def main():
     test_region_pool()
     test_flood_moves_nothing()
     test_glyph_table()
+    test_cursor_tiny()
     test_damage(mouse)
     test_selection_scrolls(mouse)
+    test_selection_ends_while_scrolling(mouse)
     test_zoom()
     test_zoom_tiled()
     test_hidpi()

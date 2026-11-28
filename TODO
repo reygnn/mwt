@@ -21,7 +21,10 @@ Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
 * Scrollt der ganze Schirm, beginnt das Bild in seinem Pool weiter hinten, in
   einem wl_buffer mit Offset, statt kopiert zu werden; der Pool hält zwei
   Bilder, also doppelt so viel Speicher, sobald ein Schirm durchgelaufen ist.
-  Ein Scrollbereich wird weiter mit memmove verschoben. Die Seiten hinter dem
+  Ein Scrollbereich, der mindestens fünfmal so viele Zeilen behält, wie
+  außerhalb liegen, verschiebt das ganze Bild ebenso und zeichnet die Zeilen
+  außerhalb neu (emacs, vim und less mit ihrer Statuszeile); ein anderer wird
+  weiter mit memmove verschoben. Die Seiten hinter dem
   Bild mit fallocate(PUNCH_HOLE) zurückzugeben hielt den Speicher beim
   Alten, kostete aber die Hälfte mehr CPU pro Bild (Seitenfehler): gelassen.
 * blit war 73 bis 76 % der Zeichenzeit, Pixel für Pixel gemischt. Ein Glyph,

@@ -428,6 +428,11 @@ static void test_move_whole(void)
 	CHECK(!move_whole(55, 0, 52, 44));
 	CHECK(!move_whole(55, 0, 52, 51)); /* a page down */
 	CHECK(move_whole(24, 1, 22, 1));
+	/* rows above count as outside, and not as kept: at the edge of the rule */
+	CHECK(move_whole(30, 2, 29, 13));  /* 2 outside, 15 kept */
+	CHECK(!move_whole(30, 2, 29, 19)); /* 2 outside, 9 kept */
+	CHECK(!move_whole(30, 5, 29, 1));  /* 5 outside, 24 kept */
+	CHECK(move_whole(30, 4, 29, 6));   /* 4 outside, 20 kept */
 	CHECK(move_whole(48, 0, 41, 1));  /* 6 of 48 outside, 41 kept */
 	CHECK(!move_whole(24, 0, 17, 1)); /* 6 outside, 17 kept: fewer than 30 */
 	CHECK(!move_whole(56, 0, 41, 1)); /* 14 of 56 outside, and 41 kept */

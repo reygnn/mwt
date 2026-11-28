@@ -3435,6 +3435,11 @@ static void test_dirty_scrolled_back(void)
 	w(vt, "\0337\033[1;1HX\0338"); /* screen row 0, shown in row 2 */
 	CHECK_STR(row(vt, 2), "X7");
 	CHECK(vt->dirty[2] && !vt->dirty[0] && !vt->dirty[1]);
+	/* the screen's last two rows are below the view: written to, they mark
+	 * nothing, and nothing past the marks (under ASan) */
+	memset(vt->dirty, 0, 4);
+	w(vt, "\0337\033[4;1HY\033[3;1HZ\0338");
+	CHECK(!vt->dirty[0] && !vt->dirty[1] && !vt->dirty[2] && !vt->dirty[3]);
 	/* a line scrolled off: the history shown stays, the rows below move */
 	memset(vt->dirty, 0, 4);
 	w(vt, "b\r\n");
