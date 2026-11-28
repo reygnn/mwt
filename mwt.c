@@ -1301,24 +1301,32 @@ static void toast_show(const char *text)
 }
 
 /* The rows the VT core moved up as a block since the last frame (vt.shift_n):
- * their pixels move, and only the rows it marked are drawn. In a buffer that has
- * just caught up, which no row differs from the other in: the other moves the
- * same rows when it catches up in turn (t.lag_px). The same buffer again, which
- * a compositor that draws with GL lets go of at once, as it has a copy: the
- * other is more than this move behind then, and takes all of the picture. The
- * block is drawn anew instead in a grid taller than the buffer, and with a
- * selection or a link underlined where the rows did not go into the history:
- * those are by line, and the lines kept their numbers while the text moved
- * (vt.shift_hist). */
+ * their pixels move, and only the rows it marked are drawn. A block with few rows
+ * outside it that keeps many (move_whole()) moves the whole picture, which a pool
+ * does without a copy, and those rows are drawn anew where they belong. In
+ * a buffer that has just caught up, which no row differs from the other in: the
+ * other moves the same rows when it catches up in turn (t.lag_px). The same
+ * buffer again, which a compositor that draws with GL lets go of at once, as it
+ * has a copy: the other is more than this move behind then, and takes all of
+ * the picture. The block is drawn anew instead in a grid taller than the buffer,
+ * and with a selection or a link underlined where the rows did not go into the
+ * history: those are by line, and the lines kept their numbers while the text
+ * moved (vt.shift_hist). */
 static void draw_shift(struct buffer *b)
 {
 	struct vt *vt = t.vt;
-	int y0, y1, px;
-	bool fits = shift_span(t.pad, t.ch, vt->shift_top, vt->shift_bot, vt->shift_n, b->h,
-			       &y0, &y1, &px);
+	int top = vt->shift_top, bot = vt->shift_bot, n = vt->shift_n, y0, y1, px;
 	vt->shift_n = 0;
-	if (!fits || ((t.sel.active || t.link_on) && !vt->shift_hist)) {
-		memset(vt->dirty + vt->shift_top, true, (size_t)(vt->shift_bot - vt->shift_top + 1));
+	if ((t.sel.active || t.link_on) && !vt->shift_hist) {
+		memset(vt->dirty + top, true, (size_t)(bot - top + 1));
+		return;
+	}
+	if (move_whole(vt->rows, top, bot, n) &&
+	    shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px)) {
+		memset(vt->dirty, true, (size_t)top);
+		memset(vt->dirty + bot + 1, true, (size_t)(vt->rows - 1 - bot));
+	} else if (!shift_span(t.pad, t.ch, top, bot, n, b->h, &y0, &y1, &px)) {
+		memset(vt->dirty + top, true, (size_t)(bot - top + 1));
 		return;
 	}
 	shift_pixels(b, y0, y1, px);

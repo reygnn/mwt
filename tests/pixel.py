@@ -407,6 +407,27 @@ def scroll_noise(seed):
     return [piece() for _ in range(300)]
 
 
+def region_noise(seed):
+    """Output as emacs and vim scroll it: a region above two status lines, lines at
+    its bottom, DL and RI in it, the status lines written again, the cursor shown,
+    so that most frames move the whole picture and draw the two lines anew."""
+    r = random.Random(seed)
+    status = lambda: b"\0337\033[23;1H\033[44mstatus %d\033[K\033[24;1H\033[42mecho %d\033[K\033[0m\0338" % (
+        r.randrange(1000), r.randrange(1000))
+
+    def piece():
+        k = r.randrange(10)
+        if k < 5:
+            return b"\033[22;1H\n\033[3%dmzeile %d %s\033[0m" % (r.randrange(8), r.randrange(1000),
+                                                             b"x" * r.randrange(70))
+        return {
+            5: status(), 6: b"\033[%d;1H\033[M" % r.randrange(1, 23), 7: b"\033[1;1H\033M",
+            8: r.choice([b"\033[?25l", b"\033[?25h"]), 9: b"\033[%d;%dH" % (r.randrange(1, 23), r.randrange(1, 81)),
+        }[k]
+
+    return [b"\033[1;22r" + status()] + [piece() for _ in range(300)]
+
+
 def diff_cells(a, b):
     g = Grid(a, 80, 24)
     cells = set()
@@ -422,8 +443,8 @@ def diff_cells(a, b):
 def test_partial_redraw():
     """Piece by piece, so that each frame draws only some rows on top of the last,
     against all at once in a new window. They must not differ by a pixel."""
-    for seed in (1, 2, 3, 4, 5, 6, 7):
-        pieces = noise(seed) if seed <= 4 else scroll_noise(seed)
+    for seed in (1, 2, 3, 4, 5, 6, 7, 8, 9):
+        pieces = noise(seed) if seed <= 4 else scroll_noise(seed) if seed <= 7 else region_noise(seed)
         with Window() as win:
             win.feed(b"\033c")
             for i, p in enumerate(pieces):
@@ -551,6 +572,32 @@ def test_scroll_pool():
     finally:
         swaymsg("output", "HEADLESS-1", "resolution", "1000x700")
         time.sleep(0.3)
+
+
+def test_region_pool():
+    """A region above two status lines, as emacs scrolls: the picture moves on in
+    its pool too, and the status lines are where they were."""
+    log = os.path.join(mwtlib.DIR, "region.log")
+    head = RESET + b"\033[23;1H\033[44mSTATUS\033[K\033[24;1H\033[42mECHO\033[K\033[0m\033[1;22r\033[22;1H"
+    lines = [b"\033[3%dmzeile %d\r\n" % (i % 7 + 1, i) for i in range(40)]
+    with Window(env={"WAYLAND_DEBUG": "client"}, stderr=log) as win:
+        win.feed(head)
+        for line in lines:
+            win.feed(line)
+            time.sleep(0.03)
+        slow = settle()
+        made, _, _ = pool_requests(log)
+        offs = [o for o, w, h in made if (w, h) == (slow.w, slow.h)]
+        check(max(offs, default=0) > 0, "a region above status lines moves the picture in its pool",
+              f"offsets {offs[:8]}")
+        g = Grid(slow, 80, 24)
+        check(g.corner(0, 22) == COLORS16[4] and g.corner(0, 23) == COLORS16[2],
+              "and the status lines stay where they are", f"{hex6(g.corner(0, 22))} {hex6(g.corner(0, 23))}")
+    with Window() as win:
+        win.feed(head + b"".join(lines))
+        fast = settle()
+    check(slow == fast, "a region scrolled line by line: the same as all at once",
+          "" if slow == fast else f"cells (row, column) {diff_cells(slow, fast)[:12]}")
 
 
 def red_rows(img):
@@ -931,6 +978,7 @@ def main():
         test_scrolled_back_footer(win, mouse)
     test_partial_redraw()
     test_scroll_pool()
+    test_region_pool()
     test_damage(mouse)
     test_selection_scrolls(mouse)
     test_zoom()

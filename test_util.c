@@ -416,6 +416,24 @@ static void test_shift_span(void)
 	CHECK(!shift_span(4, 20, 0, 23, 1, 150, &y0, &y1, &px));
 }
 
+/* Which scrolls move the whole picture: the grid, a region above a status line
+ * or two that keeps five times as many rows as are outside it; not a page down,
+ * which keeps two */
+static void test_move_whole(void)
+{
+	CHECK(move_whole(55, 0, 54, 1));
+	CHECK(move_whole(55, 0, 54, 54)); /* the grid: nothing outside to draw */
+	CHECK(move_whole(55, 0, 52, 1)); /* emacs: mode line and echo area below */
+	CHECK(move_whole(55, 0, 52, 43)); /* keeps 10, five times the 2 */
+	CHECK(!move_whole(55, 0, 52, 44));
+	CHECK(!move_whole(55, 0, 52, 51)); /* a page down */
+	CHECK(move_whole(24, 1, 22, 1));
+	CHECK(move_whole(48, 0, 41, 1));  /* 6 of 48 outside, 41 kept */
+	CHECK(!move_whole(24, 0, 17, 1)); /* 6 outside, 17 kept: fewer than 30 */
+	CHECK(!move_whole(56, 0, 41, 1)); /* 14 of 56 outside, and 41 kept */
+	CHECK(!move_whole(24, 4, 17, 1));
+}
+
 int main(void)
 {
 	test_geometry();
@@ -429,6 +447,7 @@ int main(void)
 	test_token();
 	test_toast();
 	test_shift_span();
+	test_move_whole();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

@@ -37,6 +37,15 @@ void fit_bounds(int *cols, int *rows, int bw, int bh, int scale, int pad, int cw
  * window, vt_resize() out of memory, is taller than the buffer. */
 bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y1, int *px);
 
+/* Rows top to bot of a grid of rows moved up by n as a block: whether the whole
+ * grid moves with them, its picture started further on in the pool, and the rows
+ * outside the block are drawn anew where they belong, rather than the rows the
+ * block keeps copied. So when the block keeps five times as many rows as there
+ * are outside it: emacs, vim and less scroll a region above a line or two of
+ * their own, and a row drawn costs about what five rows copied in both buffers
+ * do. A page down keeps two rows, and copies them. */
+bool move_whole(int rows, int top, int bot, int n);
+
 /* The pixel rows of the wl_shm pool for a picture of w x h: h for each of
  * `pictures`, room to scroll in (scroll_start()), or as many as the 2 GiB of a
  * pool hold. 0 where not one picture fits, or there is none. */

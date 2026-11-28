@@ -204,3 +204,8 @@ bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y
 	*px = n * ch;
 	return *y1 <= h;
 }
+
+bool move_whole(int rows, int top, int bot, int n)
+{
+	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot);
+}
