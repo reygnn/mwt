@@ -1082,13 +1082,27 @@ static void shift_pixels(struct buffer *b, int y0, int y1, int px)
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
 }
 
+/* Whether this frame draws the grid of row r of the picture as the last frame
+ * left it: the row it is after the move (vt.shift_n) is marked, or it leaves
+ * the block at the top. Should draw_shift() not move after all, it draws the
+ * whole block. */
+static bool drawn_anew(const struct vt *vt, int r)
+{
+	if (vt->shift_n && r >= vt->shift_top && r <= vt->shift_bot) {
+		r -= vt->shift_n;
+		return r < vt->shift_top || vt->dirty[r];
+	}
+	return vt->dirty[r];
+}
+
 /* A compositor may hold on to the buffer it shows, so frames alternate between two,
  * and each must start as the last one ended. Most frames change little, and the
  * whole picture is megabytes: only the rows that differ get copied. Of a cell row
- * this frame draws anew, only what lies beside the grid; not while rows are still to
- * move, the marks are of the rows as they are after that. Rows a scroll moved in the
- * one shown move here first, as they did there (t.lag_px). Without the memory to
- * keep track, all of it. */
+ * this frame draws anew, only what lies beside the grid (drawn_anew()): copied whole
+ * while a block is to move, a flood copied the picture and then drew most of it
+ * over, a tenth of what drawing cost there. Rows a scroll moved in the one shown move
+ * here first, as they did there (t.lag_px). Without the memory to keep track, all
+ * of it. */
 static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 {
 	if (t.differ_h != to->h) {
@@ -1108,7 +1122,7 @@ static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 		uint32_t *d = to->data + (size_t)y * to->w;
 		const uint32_t *s = from->data + (size_t)y * to->w;
 		int r = y >= t.pad ? (y - t.pad) / t.ch : -1;
-		if (!vt->shift_n && r >= 0 && r < vt->rows && vt->dirty[r]) {
+		if (r >= 0 && r < vt->rows && drawn_anew(vt, r)) {
 			memcpy(d, s, gx0 * sizeof *d);
 			memcpy(d + gx1, s + gx1, (to->w - gx1) * sizeof *d);
 		} else {
