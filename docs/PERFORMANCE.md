@@ -14,16 +14,16 @@ mwt against other terminals, measured 2026-11-28 with `make terms` (`tests/terms
 | GL | Mesa 26.3.1 |
 | X11 clients | Xwayland 24.1.15 |
 | Output | 1920x1080, scale 1 |
-| Font | DejaVu Sans Mono 10 (ttf-dejavu 2.37) in every terminal |
+| Font | DejaVu Sans Mono 10 (ttf-dejavu 2.37) in every terminal; CJK from WenQuanYi Zen Hei (wqy-zenhei 0.9.45) by fallback |
 | Window | tiled over the whole output: 239x63 cells (urxvt 211x63) |
 
 | Terminal | Version | Draws with |
 |---|---|---|
-| mwt | `b7a3350` (feature/flood-blit) | CPU, wl_shm |
-| mwt | `ee28db4` (main, 2026-11-28 morning) | CPU, wl_shm |
+| mwt | `165fa49` | CPU, wl_shm |
+| mwt | `ee28db4` (2026-11-28 morning) | CPU, wl_shm |
 | foot | 1.28.0 | CPU, wl_shm, render threads |
-| Alacritty | 0.17.0 | OpenGL |
-| kitty | 0.51.1 | OpenGL |
+| Alacritty | 0.17.0 | OpenGL, on the GPU (render node open) |
+| kitty | 0.51.1 | OpenGL, on the GPU (render node open) |
 | xterm | 411 | X11, through Xwayland |
 | urxvt | rxvt-unicode 9.32 | X11, through Xwayland |
 
@@ -41,45 +41,83 @@ loads are those of `make profile` (`tests/profgen.py`). Median of 3 runs.
 | cjk | lines of 95 CJK characters |
 | yes | `y` and a line feed |
 | seq | numbers, one a line |
-| screen | whole screens on the alternate screen: a cursor address and 200 characters a row |
+| screen | on the alternate screen, 55 rows of 200 characters at a time, each after a cursor address: 73 % of the cells at 239x63 |
 
 | Terminal | text | sgr | cjk | yes | seq | screen |
 |---|---|---|---|---|---|---|
-| mwt `b7a3350` | 123.2 | 143.3 | 187.5 | 7.7 | 29.4 | 171.5 |
-| mwt `ee28db4` | 118.2 | 137.1 | 110.4 | 7.5 | 28.2 | 132.9 |
-| foot | 166.6 | 205.0 | 86.8 | 10.6 | 34.9 | 230.9 |
-| Alacritty | 95.1 | 119.3 | 124.2 | 10.1 | 36.7 | 138.8 |
-| kitty | 99.8 | 89.6 | 95.3 | 2.0 | 7.9 | 221.4 |
-| xterm | 37.3 | 40.9 | 51.1 | 1.6 | 5.8 | 25.2 |
-| urxvt | 97.0 | 51.3 | 86.5 | 9.9 | 38.7 | 118.0 |
+| mwt `165fa49` | 123.0 | 140.8 | 179.9 | 7.2 | 29.1 | 171.6 |
+| mwt `ee28db4` | 117.7 | 136.4 | 88.2 | 7.4 | 29.0 | 133.5 |
+| foot | 164.3 | 192.0 | 84.3 | 10.9 | 34.3 | 227.6 |
+| Alacritty | 101.0 | 113.7 | 119.7 | 10.2 | 37.2 | 145.3 |
+| kitty | 101.5 | 88.7 | 93.0 | 2.0 | 8.1 | 221.4 |
+| xterm | 38.1 | 42.5 | 49.4 | 1.6 | 5.8 | 25.4 |
+| urxvt | 95.8 | 51.7 | – | 10.0 | 38.4 | 123.0 |
 
-The pty alone, without a terminal, passes yes at 12.6 MB/s and seq at 38 MB/s on this
-machine. Between runs the same build differs by up to 6 % (text) and 15 % (sgr).
+- urxvt did not get through 100 MB of cjk in 3 minutes.
+- The same build differs between runs by up to 6 % (text) and 15 % (sgr). Between the
+  two mwt builds only cjk and screen differ by more than that; text, sgr, yes and seq
+  are within it.
+- The pty alone, without a terminal, passes yes at 12.6 MB/s and seq at 38 MB/s.
+- mwt pauses 50 µs after a read of less than 1 KiB (`READ_PAUSE_US`): with yes and seq
+  that halves its CPU, and they end 25 to 35 % later.
 
 ## Daily use
 
-CPU of the terminal's process, all its threads (`/proc/PID/task/*/schedstat`).
+The paced loads of `make profile` (`tests/profpaced.py`) for 8 s at 60 Hz: cell, one cell
+a frame; scroll, one line a frame; full, the whole screen a frame. CPU of the terminal's
+process, all its threads, and of sway meanwhile (`/proc/PID/task/*/schedstat`), % of one
+core.
 
-| Load | |
-|---|---|
-| cell, scroll, full | `tests/profpaced.py` for 8 s at 60 Hz: one cell a frame, one line a frame, the whole screen a frame; % of one core |
-| emacs | emacs 31.1 `-nw -Q` on `vt.c`, keys from wtype: 400 characters typed, 400 C-n with `scroll-conservatively` 101 (a line scrolled each), 60 C-v; ms a key |
-
-| Terminal | cell | scroll | full | emacs type | emacs line | emacs page |
+| Terminal | cell | scroll | full | sway: cell | sway: scroll | sway: full |
 |---|---|---|---|---|---|---|
-| mwt `b7a3350` | 1.0 % | 1.6 % | 29.1 % | 0.22 ms | 0.59 ms | 0.95 ms |
-| mwt `ee28db4` | 1.1 % | 27.5 % | 45.9 % | 0.24 ms | 2.09 ms | 1.01 ms |
-| foot | 2.6 % | 6.1 % | 233.8 % | 0.52 ms | 1.34 ms | 5.36 ms |
-| Alacritty | 7.6 % | 11.7 % | 18.1 % | 1.65 ms | 3.25 ms | 3.78 ms |
-| kitty | 4.1 % | 4.5 % | 40.7 % | 0.83 ms | 8.50 ms | 9.40 ms |
-| xterm | 0.7 % | 1.4 % | 11.6 % | 0.25 ms | 0.23 ms | 0.38 ms |
-| urxvt | 0.8 % | 4.9 % | 10.3 % | 0.23 ms | 0.09 ms | 0.10 ms |
+| mwt `165fa49` | 1.1 % | 1.6 % | 29.3 % | 2.3 % | 7.5 % | 7.8 % |
+| mwt `ee28db4` | 1.1 % | 27.6 % | 47.0 % | 2.3 % | 7.1 % | 5.1 % |
+| foot | 2.6 % | 6.1 % | 232.5 % | 2.1 % | 7.4 % | 7.8 % |
+| Alacritty | 7.4 % | 11.7 % | 18.5 % | 1.2 % | 1.2 % | 1.2 % |
+| kitty | 3.9 % | 4.4 % | 41.2 % | 1.3 % | 1.4 % | 1.1 % |
+| xterm | 0.7 % | 1.4 % | 11.2 % | 1.2 % | 1.2 % | 1.2 % |
+| urxvt | 0.9 % | 4.8 % | 9.7 % | 1.2 % | 1.2 % | 1.0 % |
+
+In each load each terminal took all 480 updates in time. Frames committed (WAYLAND_DEBUG,
+in a second run; a few at the start included): mwt, foot and Alacritty 483 to 485 in each
+load, kitty 981 to 1001. Not counted for xterm and urxvt, which are X11 clients.
+
+emacs 31.1 `-nw -Q` on `vt.c`, keys from wtype: 400 characters typed; 400 C-n with
+`scroll-conservatively` 101, the cursor at the bottom first, so that each scrolls a line;
+60 C-v. CPU of the terminal a key, ms.
+
+| Terminal | type | line | page |
+|---|---|---|---|
+| mwt `165fa49` | 0.23 | 0.61 | 0.91 |
+| mwt `ee28db4` | 0.25 | 2.45 | 1.06 |
+| foot | 0.53 | 1.42 | 5.34 |
+| Alacritty | 1.64 | 3.23 | 3.79 |
+| kitty | 0.79 | 8.49 | 9.50 |
+| xterm | 0.25 | 0.23 | 0.38 |
+| urxvt | 0.22 | 0.09 | 0.11 |
+
+Ctrl+C from wtype while `yes` runs, until it has stopped, median of 5; and PSS after the
+scroll load.
+
+| Terminal | Ctrl+C | PSS |
+|---|---|---|
+| mwt `165fa49` | 14 ms | 14.5 MB |
+| mwt `ee28db4` | 14 ms | 10.7 MB |
+| foot | 14 ms | 12.4 MB |
+| Alacritty | 28 ms | 52.3 MB |
+| kitty | 197 ms | 83.5 MB |
+| xterm | over 6 s | 13.4 MB |
+| urxvt | 17 ms | 15.2 MB |
 
 ## Limits
 
-- xterm and urxvt draw through Xwayland, whose CPU is not counted.
-- The compositor's CPU is not counted for any terminal.
-- Frames are counted for mwt only, by `make profile` (sway with pixman): 480 of 480 at
-  60 Hz in each paced load. The others may draw fewer.
+- Under gles2 sway lets go of a wl_shm buffer at once, so mwt draws in one buffer; under
+  pixman, which `make evil` and `make profile` run under, it alternates between two.
+  `make gles` runs `make pixel` under gles2 for that path.
+- xterm and urxvt draw through Xwayland, whose CPU is not counted; sway's column is low
+  for them for that reason.
+- Frames are counted from the client's commits, not from what sway shows.
+- CPU a key is not latency.
+- PSS counts the wl_shm pools, shared with sway, at half; GPU memory is not counted.
 - A headless output and an integrated GPU: Alacritty and kitty may do better with a
   dedicated one.

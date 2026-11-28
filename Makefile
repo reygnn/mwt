@@ -255,6 +255,12 @@ esctest: mwt-esctest
 profile:
 	tests/profile.sh
 
+# pixel.py with each frame checked against a full redraw, under a sway that draws
+# with gles2 on the GPU: it lets go of a buffer at once, so mwt draws in one, a
+# path pixman never takes. Needs /dev/dri/renderD128 and MWC_DIR, as make evil.
+gles:
+	tests/gles.sh
+
 # mwt against other terminals: throughput and CPU in daily use, in Podman under a
 # headless sway, with the GPU where there is one. Measures only, about 30 minutes;
 # TERMS, LOADS, ROUNDS and TERMS_REF (main) as in tests/terms.sh.
@@ -278,4 +284,4 @@ clean:
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width esctest profile terms install uninstall clean
+.PHONY: all check replay fuzz terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width esctest profile terms gles install uninstall clean

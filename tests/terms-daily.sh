@@ -1,46 +1,108 @@
 #!/bin/bash
-# Container side of `make terms`, daily use: the CPU of each terminal's process,
-# all its threads, while it shows the paced loads of make profile at 60 Hz
-# (tests/profpaced.py, % of a core) and emacs -nw on vt.c with keys from wtype
-# (ms a key): 400 characters typed, 400 C-n with scroll-conservatively 101, 60 C-v.
+# Container side of `make terms`, daily use. For each terminal, with the paced
+# loads of make profile at 60 Hz (tests/profpaced.py: cell, scroll, full):
+#   the CPU of its process, all its threads, and of sway, % of a core;
+#   whether it has the GPU's render node open;
+#   how many of the 480 updates the program wrote in time, and how many frames
+#   the terminal committed (a second run with WAYLAND_DEBUG, Wayland clients
+#   only: the logging costs CPU of its own);
+#   its PSS after the scroll load.
+# emacs -nw on vt.c, keys from wtype: 400 characters typed, 400 C-n with
+# scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
+# key. And how long Ctrl+C takes to stop yes, the median of 5, in ms.
 set -u
 . /src/mwt/tests/terms-lib.sh
 wtype -s 60000000 &
 HOLD=$!
 trap 'kill $SWAY $HOLD 2>/dev/null' EXIT
 sleep 0.3
+R=$DIR/results
+: >"$R"
+put() { echo "$*" >>"$R"; }
 cpu() { cat /proc/"$1"/task/*/schedstat 2>/dev/null | awk '{ t += $1 } END { print t + 0 }'; }
+now() { date +%s%N; }
+pct() { awk -v a="$1" -v b="$2" -v s="$3" -v e="$4" 'BEGIN { printf "%.1f", 100 * (b - a) / (e - s) }'; }
 type_keys() { local s="int x = foo(bar, baz); /* a comment */ "; for i in $(seq 10); do wtype -d 25 "$s"; done; }
-ctrl_n() { for i in $(seq 400); do wtype -M ctrl -k n -m ctrl; sleep 0.015; done; }
+ctrl_n() { for i in $(seq "$1"); do wtype -M ctrl -k n -m ctrl; sleep 0.015; done; }
 ctrl_v() { for i in $(seq 60); do wtype -M ctrl -k v -m ctrl; sleep 0.08; done; }
-echo "CPU of the terminal, all its threads"
-printf '%-10s %8s %8s %8s %12s %12s %12s\n' terminal cell scroll full "emacs type" "emacs line" "emacs page"
+paced() { # term mode [debug log]
+	rm -f "$DIR/go" "$DIR/done" "$DIR/rep"
+	local cmd="sleep 2; touch $DIR/go; python3 $W/mwt-tree/tests/profpaced.py $2 $DIR/rep; touch $DIR/done; sleep 2"
+	if [ -n "${3:-}" ]; then
+		(WAYLAND_DEBUG=client launch "$1" sh -c "$cmd") >/dev/null 2>"$3" &
+	else
+		(launch "$1" sh -c "$cmd") >/dev/null 2>&1 &
+	fi
+	P=$!
+	for i in $(seq 500); do [ -e "$DIR/go" ] && break; sleep 0.01; done
+}
 for t in $TERMS; do
-	line=""
 	for mode in cell scroll full; do
-		rm -f "$DIR/go" "$DIR/done"
-		(launch "$t" sh -c "sleep 2; touch $DIR/go; python3 $W/mwt-tree/tests/profpaced.py $mode $DIR/rep; touch $DIR/done; sleep 2") >/dev/null 2>&1 &
-		pid=$!
-		for i in $(seq 500); do [ -e "$DIR/go" ] && break; sleep 0.01; done
-		c0=$(cpu $pid); t0=$(date +%s%N)
+		paced "$t" "$mode"
+		c0=$(cpu $P); s0=$(cpu $SWAY); t0=$(now)
+		gpu=no; ls -l /proc/$P/fd 2>/dev/null | grep -q renderD && gpu=yes
 		for i in $(seq 2000); do [ -e "$DIR/done" ] && break; sleep 0.01; done
-		c1=$(cpu $pid); t1=$(date +%s%N)
-		line="$line $(awk -v a="$c0" -v b="$c1" -v s="$t0" -v e="$t1" 'BEGIN { printf "%7.1f%%", 100 * (b - a) / (e - s) }')"
-		kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; sleep 0.5
+		c1=$(cpu $P); s1=$(cpu $SWAY); t1=$(now)
+		put "$t cpu_$mode $(pct $c0 $c1 $t0 $t1)"
+		put "$t sway_$mode $(pct $s0 $s1 $t0 $t1)"
+		put "$t updates_$mode $(cat "$DIR/rep" 2>/dev/null || echo -)"
+		[ "$mode" = full ] && put "$t gpu $gpu"
+		[ "$mode" = scroll ] &&
+			put "$t pss $(awk '/^Pss:/ { printf "%.1f", $2 / 1024 }' /proc/$P/smaps_rollup 2>/dev/null)"
+		kill $P 2>/dev/null; wait $P 2>/dev/null; sleep 0.5
 	done
-	for scen in type:400:type_keys line:400:ctrl_n page:60:ctrl_v; do
-		name=${scen%%:*}; rest=${scen#*:}; keys=${rest%%:*}; fn=${rest#*:}
+	for mode in cell scroll full; do
+		case $t in xterm | urxvt) put "$t frames_$mode -"; continue ;; esac
+		paced "$t" "$mode" "$DIR/wl.log"
+		for i in $(seq 2000); do [ -e "$DIR/done" ] && break; sleep 0.01; done
+		kill $P 2>/dev/null; wait $P 2>/dev/null
+		put "$t frames_$mode $(grep -cE 'wl_surface[@#][0-9]+\.commit\(\)' "$DIR/wl.log")"
+		sleep 0.5
+	done
+	for scen in type:400 line:400 page:60; do
+		name=${scen%%:*}; keys=${scen#*:}
 		ev="(setq inhibit-startup-screen t)"
 		[ "$name" = line ] && ev="(setq scroll-conservatively 101)"
 		(launch "$t" emacs -nw -Q --eval "$ev" "$W/mwt-tree/vt.c") >/dev/null 2>&1 &
-		pid=$!
+		P=$!
 		sleep 3
-		c0=$(cpu $pid)
-		$fn
+		[ "$name" = line ] && ctrl_n 70 && sleep 0.5 # the cursor to the bottom first
+		c0=$(cpu $P)
+		case $name in type) type_keys ;; line) ctrl_n 400 ;; page) ctrl_v ;; esac
 		sleep 1
-		c1=$(cpu $pid)
-		line="$line $(awk -v a="$c0" -v b="$c1" -v k="$keys" 'BEGIN { printf "%9.2f ms", (b - a) / 1e6 / k }')"
-		pkill -x emacs; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; sleep 0.5
+		c1=$(cpu $P)
+		put "$t emacs_$name $(awk -v a="$c0" -v b="$c1" -v k="$keys" 'BEGIN { printf "%.2f", (b - a) / 1e6 / k }')"
+		pkill -x emacs; kill $P 2>/dev/null; wait $P 2>/dev/null; sleep 0.5
 	done
-	printf '%-10s%s\n' "$t" "$line"
+	ms=""
+	for i in 1 2 3 4 5; do
+		rm -f "$DIR/done"
+		(launch "$t" sh -c "trap : INT; yes; touch $DIR/done; sleep 1") >/dev/null 2>&1 &
+		P=$!
+		sleep 2
+		a=$(now)
+		wtype -k Shift_L -M ctrl -k c -m ctrl
+		for j in $(seq 3000); do [ -e "$DIR/done" ] && break; sleep 0.002; done
+		b=$(now)
+		[ -e "$DIR/done" ] && ms="$ms $(((b - a) / 1000000))" || ms="$ms 9999"
+		kill $P 2>/dev/null; wait $P 2>/dev/null; sleep 0.3
+	done
+	put "$t ctrl_c $(echo $ms | tr ' ' '\n' | sort -n | sed -n 3p)"
 done
+python3 - "$R" "$TERMS" <<'PY'
+import sys
+res, terms = {}, sys.argv[2].split()
+for line in open(sys.argv[1]):
+    t, k, *v = line.split()
+    res[(t, k)] = v[0] if v else "-"
+def table(title, cols):
+    print("\n" + title)
+    print("%-10s" % "terminal" + "".join("%15s" % h for h, _ in cols))
+    for t in terms:
+        print("%-10s" % t + "".join("%15s" % res.get((t, k), "-") for _, k in cols))
+table("CPU of the terminal, % of a core, 60 Hz", [("cell", "cpu_cell"), ("scroll", "cpu_scroll"), ("full", "cpu_full"), ("GPU node", "gpu")])
+table("CPU of sway meanwhile, % of a core", [("cell", "sway_cell"), ("scroll", "sway_scroll"), ("full", "sway_full")])
+table("updates written in time of 480; frames committed", [("cell", "updates_cell"), ("scroll", "updates_scroll"), ("full", "updates_full"), ("frames cell", "frames_cell"), ("frames scroll", "frames_scroll"), ("frames full", "frames_full")])
+table("emacs, CPU ms a key", [("type", "emacs_type"), ("line", "emacs_line"), ("page", "emacs_page")])
+table("Ctrl+C during yes, ms (median of 5); PSS after scroll, MB", [("Ctrl+C", "ctrl_c"), ("PSS", "pss")])
+PY

@@ -16,7 +16,10 @@ harness_dir() {
 	mkdir -p "$DIR/home" "$DIR/config"
 	export DIR XDG_RUNTIME_DIR=$DIR HOME=$DIR/home XDG_CONFIG_HOME=$DIR/config
 	export SHELL=${HARNESS_SHELL:-/bin/bash}
-	export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+	# pixman, which holds the buffer it shows; MWT_RENDERER=gles2 for the GPU, which
+	# lets go of it at once (make gles)
+	export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=${MWT_RENDERER:-pixman}
+	[ "$WLR_RENDERER" = gles2 ] && export WLR_RENDER_DRM_DEVICE=${WLR_RENDER_DRM_DEVICE:-/dev/dri/renderD128}
 	export LANG=C.UTF-8 LC_ALL=C.UTF-8
 	unset WAYLAND_DISPLAY DISPLAY TERMINFO TERMINFO_DIRS MWC_ACTIVE MWC_INACTIVE TMUX
 	tic -x -o "$HOME/.terminfo" mwt.info || { echo "FAIL: mwt.info does not compile"; exit 1; }

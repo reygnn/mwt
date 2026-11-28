@@ -560,7 +560,10 @@ def test_scroll_pool():
               "a scroll starts the picture further on in its pool", f"offsets {offs[:8]}")
         check(offs and 0 in offs[offs.index(max(offs)):],
               "and at the pool's end at its start again", f"offsets {offs[-8:]}")
-        check(bufs == 2, "the wl_buffers it left are destroyed", f"{bufs} of {len(made)} live")
+        # pixman holds the buffer shown, so mwt draws in two; gles2 lets go of it
+        # at once, and one is enough
+        nbuf = 1 if os.environ.get("WLR_RENDERER") == "gles2" else 2
+        check(bufs == nbuf, "the wl_buffers it left are destroyed", f"{bufs} of {len(made)} live")
         swaymsg('[app_id="mwt"]', "resize", "set", "600", "300")
         settle()
         win.feed(b"x")
@@ -568,7 +571,7 @@ def test_scroll_pool():
         pools = pool_requests(log)[2]
         with open(f"/proc/{win.proc.pid}/maps") as f:
             maps = f.read().count("memfd:mwt")
-        check(pools == 2 and maps == 2, "a new size leaves two pools, the old ones freed",
+        check(pools == nbuf and maps == nbuf, "a new size leaves a pool for each buffer, the old ones freed",
               f"{pools} pools, {maps} mapped")
     with Window() as win:
         win.feed(head + b"".join(lines))

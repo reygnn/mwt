@@ -31,6 +31,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make profile` | where mwt spends its time, in the `make evil` container; measures only |
+| `make gles` | `make pixel` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
 | `make terms` | mwt against foot, Alacritty, kitty, xterm and urxvt: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 
@@ -76,8 +77,8 @@ memmove. With double buffering,
 rows that differ from the buffer shown last are copied first, after the same
 move. A compositor that draws with GL lets go of a buffer at once and gets the
 same one again: it scrolls in place, and the other takes the whole picture
-should it be used. sway's pixman renderer, which the tests run under, holds the
-buffer shown, so no test reaches that. Output follows frame callbacks. A build with
+should it be used. sway's pixman renderer, which `make evil` runs under, holds the
+buffer shown; `make gles` runs `make pixel` under its gles2 renderer for that path. Output follows frame callbacks. A build with
 `-DMWT_CHECK_REDRAW` compares each frame with a full redraw; `make evil` runs `make
 pixel` with it.
 
