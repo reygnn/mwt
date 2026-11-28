@@ -1321,6 +1321,10 @@ static void draw_shift(struct buffer *b)
 		memset(vt->dirty + top, true, (size_t)(bot - top + 1));
 		return;
 	}
+	/* All of the block is drawn anew: nothing to move. In a flood more than a
+	 * screen scrolls by in a frame, and the VT core's count starts again. */
+	if (!memchr(vt->dirty + top, false, (size_t)(bot - top + 1)))
+		return;
 	if (move_whole(vt->rows, top, bot, n) &&
 	    shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px)) {
 		memset(vt->dirty, true, (size_t)top);

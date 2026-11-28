@@ -600,6 +600,29 @@ def test_region_pool():
           "" if slow == fast else f"cells (row, column) {diff_cells(slow, fast)[:12]}")
 
 
+def test_flood_moves_nothing():
+    """More than a screen of lines in one frame, with a few left over that the VT
+    core counts as a move: every row is drawn anew, so the picture stays where
+    it is in its pool. One row not drawn anew, the first, and it moves."""
+    log = os.path.join(mwtlib.DIR, "flood.log")
+    flood = RESET + b"\033[24;1H" + b"".join(b"z%d\r\n" % i for i in range(247))
+    most = b"\r\n" + b"".join(b"\033[%d;1H\033[4%dmrow %d\033[K" % (y, y % 7 + 1, y) for y in range(2, 25))
+    with Window(env={"WAYLAND_DEBUG": "client"}, stderr=log) as win:
+        win.feed(flood)
+        settle()
+        offs = [o for o, w, h in pool_requests(log)[0]]
+        check(not any(offs), "a flood moves no picture in its pool", f"offsets {offs}")
+        win.feed(most)
+        moved = settle()
+        offs = [o for o, w, h in pool_requests(log)[0]]
+        check(any(offs), "all rows but the first drawn anew: it moves", f"offsets {offs}")
+    with Window() as win:
+        win.feed(flood + most)
+        fresh = settle()
+    check(moved == fresh, "and shows the row that was below it",
+          "" if moved == fresh else f"cells (row, column) {diff_cells(moved, fresh)[:12]}")
+
+
 def red_rows(img):
     """How many pixel rows the red first row of the test image has."""
     x = img.w // 2
@@ -979,6 +1002,7 @@ def main():
     test_partial_redraw()
     test_scroll_pool()
     test_region_pool()
+    test_flood_moves_nothing()
     test_damage(mouse)
     test_selection_scrolls(mouse)
     test_zoom()
