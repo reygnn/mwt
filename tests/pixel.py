@@ -623,6 +623,43 @@ def test_flood_moves_nothing():
           "" if moved == fresh else f"cells (row, column) {diff_cells(moved, fresh)[:12]}")
 
 
+def test_glyph_table():
+    """A glyph inside its cell is drawn from a table of what each alpha makes of the
+    cell's two colors; under MWT_CHECK_REDRAW each frame is compared with one mixed
+    pixel by pixel. The first glyph black on black: the table is not what the memory
+    began as. What must not take the table, on backgrounds that change from cell
+    to cell: glyphs that leave their cell, italics to the left and right, a glyph
+    one before it leans into (Th), at the top (U+01D7), at the bottom (U+23A7,
+    in a frame of its own: the row below is not drawn after it), and in a tiled
+    window narrower than a cell."""
+    red = COLORS16[1]
+    with Window() as win:
+        win.feed(RESET + b"\033[38;2;0;0;0;48;2;0;0;0mX")
+        settle()
+    lean = "FTVWY#&3@AKMXZwfj\u0133\u0141\u010f\u203f"
+    text = "".join("\033[%sm" % style + "".join("\033[4%dm%s" % (i % 6 + 1, c) for i, c in enumerate(lean))
+                   + "\033[49mThFkWhYbVlTi\033[0m\r\n" for style in ("0", "1", "3", "1;3"))
+    with Window() as win:
+        win.feed(RESET + (text + "\033[41m\033[K\r\n\033[0m \u01d7\r\n\r\n\033[41m\033[K\033[0m").encode())
+        settle()
+        win.feed("\033[7;2H\u23a7".encode())
+        g = Grid(settle(), 80, 24)
+        check(g.ch - 1 in g.full_rows(1, 4, red), "a glyph higher than its cell stays out of the row above",
+              f"rows of the cell above in its color: {g.full_rows(1, 4, red)}")
+        check(0 in g.full_rows(1, 7, red), "one lower than its cell out of the row below",
+              f"rows of the cell below in its color: {g.full_rows(1, 7, red)}")
+    swaymsg("output", "HEADLESS-1", "resolution", "7x400")
+    try:
+        with Window() as win:
+            swaymsg('[app_id="mwt"]', "floating", "disable")
+            settle()
+            win.feed(RESET + b"W\r\nM\r\n#")
+            settle()
+    finally:
+        swaymsg("output", "HEADLESS-1", "resolution", "1000x700")
+        time.sleep(0.3)
+
+
 def red_rows(img):
     """How many pixel rows the red first row of the test image has."""
     x = img.w // 2
@@ -1003,6 +1040,7 @@ def main():
     test_scroll_pool()
     test_region_pool()
     test_flood_moves_nothing()
+    test_glyph_table()
     test_damage(mouse)
     test_selection_scrolls(mouse)
     test_zoom()

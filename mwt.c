@@ -836,6 +836,32 @@ static bool cursor_shown(void)
 	return !(t.vt->mode & MODE_HIDECURSOR) && t.vt->view == 0;
 }
 
+/* check_redraw() draws its picture with blit() alone: the table against the mixing */
+static bool mix_only;
+
+/* A glyph on its cell's background where nothing was drawn over that yet: a
+ * pixel is what its alpha makes of the two colors, mixed once for the pair
+ * and looked up. Pixel by pixel in blit() it was three quarters of the drawing. */
+static void blit_flat(struct buffer *b, const struct glyph *g, int ox, int oy, uint32_t fg,
+		      uint32_t bg)
+{
+	static uint32_t lut[256], lut_fg, lut_bg;
+	static bool have;
+	if (!have || lut_fg != fg || lut_bg != bg) {
+		for (unsigned a = 0; a < 256; a++)
+			lut[a] = blend(bg, fg, a);
+		lut_fg = fg;
+		lut_bg = bg;
+		have = true;
+	}
+	for (int gy = 0; gy < g->h; gy++) {
+		uint32_t *row = b->data + (size_t)(oy + gy) * b->w + ox;
+		const uint8_t *a = g->alpha + gy * g->w;
+		for (int gx = 0; gx < g->w; gx++)
+			row[gx] = lut[a[gx]];
+	}
+}
+
 static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 		     int64_t ea, int ec)
 {
@@ -849,7 +875,7 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 
 	/* Backgrounds first, a run of cells of one color at a time, then what goes on
 	 * top. Each of those stays inside its own cell, so the order does not show. */
-	int run_x = 0, run_w = 0;
+	int run_x = 0, run_w = 0, glyph_x1 = 0; /* glyph_x1: the glyphs so far end there */
 	uint32_t run_bg = 0;
 	for (int pass = 0; pass < 2; pass++) {
 		for (int col = 0; col < vt->cols; col++) {
@@ -920,10 +946,18 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 				 * are drawn whole, what it covers there is drawn again
 				 * with it. No more: a glyph far too wide would cover
 				 * the text after it; font.c fits the fallback ones. */
-				if (g->w)
+				/* inside its cell, which no glyph before it leans into,
+				 * and inside the buffer, which a tiny window has less of */
+				int ox = x0 + g->left, oy = y0 + t.ascent - g->top;
+				if (g->w && !mix_only && ox >= MAX(x0, glyph_x1) &&
+				    ox + g->w <= MIN(x0 + span * t.cw, b->w) && oy >= y0 &&
+				    oy + g->h <= MIN(y0 + t.ch, b->h))
+					blit_flat(b, g, ox, oy, fg, bg);
+				else if (g->w)
 					blit(b, g, x0, y0 + t.ascent, MAX(t.pad, x0 - t.cw),
 					     MIN(t.pad + vt->cols * t.cw, x0 + (span + 1) * t.cw),
 					     y0, y0 + t.ch, fg);
+				glyph_x1 = MAX(glyph_x1, ox + g->w);
 			}
 			int thick = MAX(1, t.scale);
 			/* invisible hides the lines too, as xterm: hidden input fields */
@@ -1168,8 +1202,10 @@ static void check_redraw(const struct buffer *b, int64_t ba, int bc, int64_t ea,
 	ref.w = b->w;
 	ref.h = b->h;
 	fill_rect(&ref, 0, 0, b->w, b->h, t.col.bg);
+	mix_only = true;
 	for (int r = 0; r < t.vt->rows; r++)
 		draw_row(&ref, r, t.sel.active, ba, bc, ea, ec);
+	mix_only = false;
 	for (size_t i = 0; i < b->size / sizeof *b->data; i++)
 		if (ref.data[i] != b->data[i]) {
 			fprintf(stderr, "mwt: redraw check failed at %zu,%zu\n",
