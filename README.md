@@ -129,6 +129,7 @@ them with `mwt -a indigo3`.
 COMPAT.md goes through the VT100's sequences, and those after it, one by one.
 docs/RESIZE.md has the rules a change of the window's size follows, and what was
 measured.
+docs/PERFORMANCE.md has throughput and CPU in daily use against other terminals.
 
 
 ## Deliberately left out
