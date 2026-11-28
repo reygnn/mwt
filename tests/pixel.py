@@ -648,7 +648,12 @@ def test_glyph_table():
               f"rows of the cell above in its color: {g.full_rows(1, 4, red)}")
         check(0 in g.full_rows(1, 7, red), "one lower than its cell out of the row below",
               f"rows of the cell below in its color: {g.full_rows(1, 7, red)}")
-    swaymsg("output", "HEADLESS-1", "resolution", "7x400")
+    # narrower than a cell and its padding; sway 1.12 tiles no window narrower
+    # than 10 pixels, and gives one in an output of 7 no size at all
+    narrow = 10
+    check(narrow < 2 * mwtlib.PAD + g.cw, "the narrow window is narrower than a cell",
+          f"{narrow} for a cell of {g.cw} and padding {mwtlib.PAD}")
+    swaymsg("output", "HEADLESS-1", "resolution", f"{narrow}x400")
     try:
         with Window() as win:
             swaymsg('[app_id="mwt"]', "floating", "disable")
