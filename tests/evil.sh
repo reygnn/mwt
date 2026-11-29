@@ -1016,7 +1016,7 @@ args() {
 	: >"$LOG"
 	timeout 3 "$MWT" -g 4096x2048 -e sleep 30 >>"$LOG" 2>&1
 	rc=$?
-	if [ "$rc" = 2 ]; then ok "-g with a buffer over 2 GiB is refused"; else gap "-g 4096x2048 ends with code $rc instead of 2"; fi
+	if [ "$rc" = 125 ]; then ok "-g with a buffer over 2 GiB is refused"; else gap "-g 4096x2048 ends with code $rc instead of 125"; fi
 	: >"$LOG"
 	for f in 'monospace:size=100000' 'monospace:size=0.01' 'monospace:size=-3' 'Nichtda:size=11' 'a:b' 'monospace:bold:italic:size=1e9' "$(printf 'x%.0s' {1..5000})"; do
 		timeout 3 "$MWT" -f "$f" -e sleep 30 >>"$LOG" 2>&1

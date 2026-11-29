@@ -31,16 +31,17 @@ use `TERM=xterm-256color ssh host` or `infocmp -x mwt | ssh host tic -x -`.
 * `-v` prints the version, set in `version.h`, and the commit built, as
   `0.3.5+DATE.TIME.HASH` with its commit time in UTC and `.dirty` for changes not
   committed. XTVERSION reports the same.
-* `-h` prints the usage and exits with code 2.
+* `-h` prints the usage on stdout and exits with code 0.
 * `-f "JetBrains Mono:size=12"` takes a fontconfig pattern.
 * `-a` sets the app_id, default `mwt`. mwc's mwmrc and the mwtrc match on it.
 * `-T` sets the window title, default `mwt`, until a program sets its own.
 * `-e` ends the options; what follows is the command.
 * `-g` takes 1x1 to 4096x2048, as long as the window buffer stays under 2 GiB;
-  beyond that mwt exits with code 2.
+  beyond that mwt exits with code 125.
 * Without a command, mwt starts `$SHELL`, or the passwd entry's shell where `$SHELL` is
   not an absolute path or does not start.
-* mwt exits with the command's code; with 0 when its window is closed (CAVEATS.md).
+* mwt exits with the command's code, with 0 when its window is closed, and with 125
+  when it fails itself (CAVEATS.md).
 
 Colors, font, padding and scrollback are set in `config.h` and take effect on a
 rebuild. The colors and what opens a URL can also be set in the mwtrc.

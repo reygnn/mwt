@@ -43,22 +43,28 @@ if [ "$rc" != 0 ] || [ "$out" != "mwt $version" ]; then
 	echo "args: FAIL mwt -v: '$out', exit $rc, expected 'mwt $version', exit 0"
 	fails=$((fails + 1))
 fi
-run 2 '^usage: mwt' -h
-run 2 '^usage: mwt' -x
-run 2 '^usage: mwt' -g
+n=$((n + 1))
+out=$("$MWT" -h 2>"$DIR/err")
+rc=$?
+if [ "$rc" != 0 ] || ! grep -q '^usage: mwt' <<<"$out" || [ -s "$DIR/err" ]; then
+	echo "args: FAIL mwt -h: exit $rc, '$(head -1 <<<"$out")' on stdout, expected usage and 0"
+	fails=$((fails + 1))
+fi
+run 125 '^usage: mwt' -x
+run 125 '^usage: mwt' -g
 for g in 0x0 10x x 10 -1x-1 80x0 99999999999999999999x1 1x99999999999999999999 \
 	4097x1 1x2049 '80x24 ' 80X24; do
-	run 2 - -g "$g"
+	run 125 - -g "$g"
 done
 if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
-	run 2 'needs a buffer over 2 GiB' -g 4096x2048
-	run 1 'out of range' -f 'monospace:size=100000'
-	run 1 'cannot connect to Wayland display' -g 80x24
-	run 1 'cannot connect to Wayland display' -g 1x1 -e true
+	run 125 'needs a buffer over 2 GiB' -g 4096x2048
+	run 125 'out of range' -f 'monospace:size=100000'
+	run 125 'cannot connect to Wayland display' -g 80x24
+	run 125 'cannot connect to Wayland display' -g 1x1 -e true
 	# a family fontconfig does not know: a warning where it gives a proportional one
 	case $(fc-match -f '%{spacing}' NoSuchFamilyMwt 2>/dev/null) in
 	90 | 100 | 110) ;;
-	*) run 1 'not monospaced' -f NoSuchFamilyMwt ;;
+	*) run 125 'not monospaced' -f NoSuchFamilyMwt ;;
 	esac
 	n=$((n + 1))
 	"$MWT" -f monospace -g 80x24 >"$DIR/out" 2>"$DIR/err" </dev/null

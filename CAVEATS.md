@@ -14,8 +14,8 @@ mwt is started.
 `mwt -e` exits with the command's code, 127 or 126 when it does not start, as in sh,
 and 128 and the signal for one it died of. When the window is closed, mwt exits with 0
 whatever the shell ends with: closing is how a terminal ends, and a launcher that runs
-mwt as a systemd unit would mark it failed. mwt's own errors exit with 1 and 2, which a
-command may end with too.
+mwt as a systemd unit would mark it failed. mwt's own errors exit with 125, as those of
+env and timeout do; a command may end with that too.
 
 When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
 exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on
@@ -29,7 +29,7 @@ ends 25 to 35 % later than without the pause. An echo of typed input waits once.
 ## Window size
 
 `-g` and the window are limited to a grid of 4096x2048 and a buffer under 2 GiB. With a
-9x18 pixel font that is about 1800x1800 cells; `-g` refuses more with exit code 2, and
+9x18 pixel font that is about 1800x1800 cells; `-g` refuses more with exit code 125, and
 the grid stays at 4096x2048 in the largest window. A zoom that would pass 2 GiB is
 refused, with a message on stderr.
 

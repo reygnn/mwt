@@ -221,17 +221,21 @@ static struct {
 static void link_hover(void);
 static void pointer_cell(int *col, int *row);
 
+/* mwt's own failure, as with env and timeout: 126 and 127 say the command did
+ * not start, any other code is the command's */
+#define EXIT_MWT 125
+
 static void die(const char *msg)
 {
 	fprintf(stderr, "mwt: %s\n", msg);
-	exit(1);
+	exit(EXIT_MWT);
 }
 
 /* die, with what errno says */
 static void die_errno(const char *msg)
 {
 	fprintf(stderr, "mwt: %s: %s\n", msg, strerror(errno));
-	exit(1);
+	exit(EXIT_MWT);
 }
 
 /* ---- pty output ------------------------------------------------------- */
@@ -2721,11 +2725,12 @@ static void read_pty(void)
 
 /* ---- main ------------------------------------------------------------- */
 
-static void usage(void)
+/* asked for with -h: on stdout, and no failure */
+_Noreturn static void usage(bool asked)
 {
-	fprintf(stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] [-g COLSxROWS] "
-		"[-e] [command [args...]]\n");
-	exit(2);
+	fprintf(asked ? stdout : stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] "
+		"[-g COLSxROWS] [-e] [command [args...]]\n");
+	exit(asked ? 0 : EXIT_MWT);
 }
 
 int main(int argc, char **argv)
@@ -2751,15 +2756,16 @@ int main(int argc, char **argv)
 			case GEOM_RANGE:
 				fprintf(stderr, "mwt: -g takes 1x1 up to %dx%d\n",
 					VT_MAX_COLS, VT_MAX_ROWS);
-				usage();
+				usage(false);
 				break;
 			case GEOM_SYNTAX:
-				usage();
+				usage(false);
 				break;
 			}
 			break;
 		case 'e': goto done; /* the rest is the command */
-		default: usage();
+		case 'h': usage(true);
+		default: usage(false);
 		}
 	}
 done:;
@@ -2797,7 +2803,7 @@ done:;
 	if (!buffer_fits(init_w, init_h)) {
 		fprintf(stderr, "mwt: -g %dx%d with this font needs a buffer over 2 GiB\n",
 			t.init_cols, t.init_rows);
-		exit(2);
+		exit(EXIT_MWT);
 	}
 
 	struct vt_callbacks cb = { .write = vt_reply, .title = vt_title, .color = vt_color,
