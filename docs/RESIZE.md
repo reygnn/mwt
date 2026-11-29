@@ -446,6 +446,10 @@ their numbers.
 | D19 | Keep the content a resize cut (an origin), and the history as lines? | Not built. The places of 2.9 instead: a tenth of the code, an eighth of the cases left (M3). |
 | D20 | A saved cursor that was never set: recorded as none? | Yes (S6, C5). |
 | D21 | `ED 2` on the main screen: keep what it erases in the history? | No, as xterm, foot, Konsole and kitty: a program that redraws the main screen with `ED 2` would fill the history with its pictures. |
+| D22 | A row of the history before the last of its line: its own tail, or the line's? | Its own, and its gap cell (H1); another width gives it the line's (L5). The line's at once broke A4 and A1 for the rows a resize moves into the history. |
+| D23 | At one column, what goes with a wide glyph that ended the line? | The content back to its last placed cell that is text; the line ends empty where a blank went, and a place there is behind the new end by the cells between that are no dropped wide glyphs (L6, K6). |
+| D24 | A start kept below the screen, where V5 moved the screen up for the cursor? | Gone with the rows cut there: the state's start stands for it (K2). |
+| D25 | A saved cursor whose row a shorter window cut below the screen, at another height alone? | Gone too, as at another width: the last row stands for it, also in a taller window (K2, K6). |
 
 
 ## 5. Results

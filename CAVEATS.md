@@ -7,9 +7,9 @@ mwt or outside it, is in BUGS.md.
 ## The shell
 
 The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINES` and
-`COLUMNS`, and `SHELL` where another shell than `$SHELL` starts. Started from within tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come
-along and mislead programs into tmux passthrough or kitty's protocols; unset them where
-mwt is started.
+`COLUMNS`, and `SHELL` where another shell than `$SHELL` starts. Started from within
+tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come along and mislead programs into
+tmux passthrough or kitty's protocols; unset them where mwt is started.
 
 `mwt -e` exits with the command's code, 127 when it is not there and 126 when it does
 not start otherwise, as in sh, and 128 and the signal for one it died of. When the
@@ -109,8 +109,10 @@ and a shorter window loses its last lines.
 
 A cursor a program saved (DECSC, `CSI s`, `?1048`, `?1049`) goes with the text of its
 row in a resize, to the nearest row where that is no longer on the screen, and back to
-its own when that is on the screen again and the program wrote nothing. Without one,
-DECRC goes to the first row and column, as in any window of that size.
+its own when that row comes back from the history and the program wrote nothing. A row
+a shorter window cut below the screen is gone: the cursor stays in the last row, also
+in a taller window again. Without one, DECRC goes to the first row and column, as in
+any window of that size.
 
 The alternate screen is not laid out anew: its program draws it again. A narrower
 window cuts it off, and behind it the main screen is laid out all the same. A resize
