@@ -40,15 +40,10 @@ static int checks, failures;
  * bit out of here, and its directed case then expects the rules. */
 enum {
 	BUG_L6 = 1 << 0,    /* the blanks before a wide glyph that goes at one column stay */
-	/* another height alone takes the cursors' columns and wraps as the state
-	 * has them: no column kept is read (K5), and a saved cursor moved onto the
-	 * screen keeps its wrap (C5) */
-	BUG_SAMEW = 1 << 1,
-	NBUGS = 2,
+	NBUGS = 1,
 };
 static const char *const bug_name[NBUGS] = {
 	"L6, the blanks before a wide glyph at one column",
-	"K5 and C5, the cursors' columns and wraps at another height alone",
 };
 static unsigned bugs; /* the ones the model does now */
 
@@ -591,17 +586,12 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	map_far(&m, H + e0, m.ocols, false, autowrap, false, &E, &col, &p, &far);
 	if (same && m.o[H + e0].join)
 		E++;
-	/* the cursor: in its row as the state has it, from the column kept;
-	 * BUGS.md: at the same width vt.c takes the state's and keeps the column
-	 * kept as it was */
-	bool k5 = (bugs & BUG_SAMEW) && same && cur;
+	/* the cursor: in its row as the state has it, from the column kept */
 	int cfar;
-	if (cur && !k5)
+	if (cur)
 		map_far(&m, H + cy, in->cx, false, place_wrap, true, &c, &e->c.x, &e->c.wrap, &cfar);
 	else
 		map_far(&m, H + cy, cx, cw, place_wrap, false, &c, &e->c.x, &e->c.wrap, &cfar);
-	if (k5)
-		cfar = in->cx;
 	int t = S;                                       /* V1 */
 	if (full && E - (R0 - 1) < t)                    /* V2 */
 		t = E - (R0 - 1);
@@ -623,11 +613,7 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	e->s = (struct vcur){ 0, 0, vt->saved_pri.wrapnext };
 	if (e->saved) {
 		bool row_kept = cur && H + in->sy >= 0 && in->sy < m.orows;
-		if (row_kept && k5) {
-			map_far(&m, H + in->sy, vt->saved_pri.x, vt->saved_pri.wrapnext, place_wrap, false,
-				&srow, &e->s.x, &e->s.wrap, &sfar);
-			sfar = in->sx;
-		} else if (row_kept) {
+		if (row_kept) {
 			map_far(&m, H + in->sy, in->sx, false, place_wrap, true, &srow, &e->s.x, &e->s.wrap,
 				&sfar);
 		}
@@ -635,7 +621,7 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 			map_far(&m, H + vt->saved_pri.y, vt->saved_pri.x, vt->saved_pri.wrapnext,
 				place_wrap, false, &srow, &e->s.x, &e->s.wrap, &sfar);
 		int clamped = srow < t ? t : srow > t + R - 1 ? t + R - 1 : srow;
-		if (clamped != srow && !((bugs & BUG_SAMEW) && same))
+		if (clamped != srow)
 			e->s.wrap = false;
 		e->s.y = clamped - t;
 	}
@@ -1022,12 +1008,16 @@ static void directed(void)
 		{ "L6: a\\e[2C漢 at 5x3 to 1x3", 5, 3, 10, "a\033[2C\xe6\xbc\xa2",
 		  { { 1, 3, NULL } }, 1, 0 },
 		{ "C5: saved below a shorter window", 4, 5, 10, "\033[4;1Habcd\0337\033[H",
-		  { { 4, 2, NULL } }, 1, 1 },
+		  { { 4, 2, NULL } }, 1, -1 },
 		{ "C5: saved into the history", 4, 3, 10, "abcd\0337\r\n\nx",
-		  { { 4, 1, NULL } }, 1, 1 },
+		  { { 4, 1, NULL } }, 1, -1 },
 		{ "K5: a column kept, another height alone twice", 5, 1, 0,
 		  "abcde\0337\r\033[41m\033[2K\033[m\033[?7l\033[?47h",
-		  { { 5, 5, "" }, { 5, 2, NULL } }, 2, 1 },
+		  { { 5, 5, "" }, { 5, 2, NULL } }, 2, -1 },
+		{ "K5: a saved wrap the next character went on from, another height twice", 6, 3, 10,
+		  "abcdef\0337g\033[H", { { 6, 5, "" }, { 6, 4, "" }, { 3, 4, NULL } }, 3, -1 },
+		{ "K5: the cursor's, behind the alternate screen", 6, 3, 10,
+		  "abcdef\0337g\0338\033[?47h", { { 6, 5, "" }, { 6, 4, "" }, { 3, 4, NULL } }, 3, -1 },
 		{ "K2: saved row below, another height alone", 3, 4, 10, "\033[3;1H\0337\033[H",
 		  { { 13, 1, "" }, { 13, 6, NULL } }, 2, -1 },
 		{ "K2: a start kept below the screen", 4, 3, 10,

@@ -15,16 +15,6 @@ with the cursor in the last of them and a wrap pending. By docs/RESIZE.md L6 the
 go with the character: the rows `a` and an empty one, the cursor in column 0 and no wrap
 pending.
 
-Another height alone takes the cursors' columns and wraps as the state has them. By
-docs/RESIZE.md K5 it reads the columns the last resize kept, by C3, and by C5 a saved
-cursor moved onto the screen has no wrap pending. Three examples, found by test_reflow:
-`\e[4;1Habcd\e7\e[H` at 4x5, resized to 4x2, saves 3,3 with a wrap pending and gives
-3,1 still pending, and an `x` after DECRC goes to a new row and scrolls the screen
-instead of into the last column; `abcd\e7\r\n\nx` at 4x3, resized to 4x1, keeps the
-wrap of a saved cursor whose row went into the history; and
-`abcde\e7\r\e[41m\e[2K\e[m\e[?7l\e[?47h` at 5x1, resized to 5x5 and then 5x2, keeps
-4,0 pending behind a row that is no longer full.
-
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).

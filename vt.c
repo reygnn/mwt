@@ -1163,6 +1163,35 @@ static int screen_end(const struct vt *vt, int cy)
 	return e;
 }
 
+/* A place kept at the same width (RESIZE.md K5): column x of old row g, read by
+ * C1 to C3 in the rows as they are. Behind the join of a row that goes on it is
+ * the first cell of the next row (C1), *dg 1: a wrap that was pending behind a
+ * full row the next character went on from, kept from the state at the first
+ * resize. Past the last column it is the last one, a wrap pending where the
+ * row's text fills it and pw (autowrap, or a place behind the alternate screen,
+ * X2). *far is what K1 keeps of it. */
+static void kept_place(const struct vt *vt, int g, int x, bool pw, int *dg, int *col, bool *pend,
+		       int *far)
+{
+	int len, wrap;
+	uint32_t tail;
+	const struct cell *l = old_cells(vt, g, &len, &wrap, &tail);
+	*dg = 0;
+	*pend = false;
+	if (wrap && x >= wrap) {
+		*dg = 1;
+		*col = *far = 0;
+		return;
+	}
+	*far = x;
+	if (x < vt->cols) {
+		*col = x;
+		return;
+	}
+	*col = vt->cols - 1;
+	*pend = pw && content_len(l, len, tail) == vt->cols;
+}
+
 /* The main screen and the history for cols by rows, in *rf, with vt left as it
  * is; false when out of memory, and then nothing is allocated. m[0] is the
  * cursor, or the place it left behind for the alternate screen, m[1] the saved
@@ -1261,6 +1290,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	int cx = alt ? vt->pri_x : vt->c.wrapnext ? vt->cols : vt->c.x;
 	int sx = s->wrapnext ? vt->cols : s->x;
 	int64_t sy = s->y;
+	bool kept = vt->keep_cur, skept = kept;
 	if (vt->keep_cur) {
 		cx = vt->kept_cx;
 		sx = vt->kept_sx;
@@ -1272,6 +1302,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	if (sy < -vt->hist_count || sy >= vt->rows) {
 		sx = s->wrapnext ? vt->cols : s->x;
 		sy = s->y;
+		skept = false;
 	}
 	struct view v = { .rows = vt->rows, .end = screen_end(vt, *py) };
 	v.full = v.end == vt->rows - 1;
@@ -1290,6 +1321,8 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	struct reflow rf = { 0 };
 	struct mark m[4];
 	struct row **npri;
+	int cdg = 0, ccol = 0, sdg = 0, scol = 0, cfar = cx, sfar = sx;
+	bool cpend = false, spend = false;
 	if (anew) {
 		/* Another width: the lines of the main screen and of the history are
 		 * laid out for it, behind the alternate screen too. */
@@ -1310,6 +1343,17 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		 * on into, which a row that ends it empty has none of (C1, L3), as
 		 * reflow() puts it */
 		int end = v.end + (v.end + 1 < vt->rows && vt->pri[v.end]->wrap);
+		/* The places kept are read by C1 to C3 in the rows as they are
+		 * (K5); the state's keep their columns and wraps (2.5). */
+		bool pw = alt || (vt->mode & MODE_AUTOWRAP);
+		if (kept) {
+			kept_place(vt, vt->hist_count + *py, cx, pw, &cdg, &ccol, &cpend, &cfar);
+			*py += cdg;
+		}
+		if (skept) {
+			kept_place(vt, (int)(vt->hist_count + sy), sx, pw, &sdg, &scol, &spend, &sfar);
+			sy += sdg;
+		}
 		t = v.full ? v.end - (rows - 1) : v.top - MAX(0, rows - v.rows);
 		t = MAX(t, -vt->hist_count);
 		if (end - t > rows - 1)
@@ -1339,7 +1383,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		free(ntabs);
 		return false;
 	}
-	bool pend[2] = { false, false };
+	bool pend[2] = { false, false }, sclamped = false;
 	if (anew) {
 		/* the new history in the old one's place; the lines count on from
 		 * where they did, past those that fell off its far end */
@@ -1402,13 +1446,26 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 			vt->scrolled -= pull; /* the lines count from the same place still */
 		}
 		*py -= (int)t;
-		/* a saved cursor moves with its screen, to its first row or its
-		 * last at most */
+		if (kept) {
+			if (alt) {
+				vt->pri_x = ccol + cpend;
+			} else {
+				vt->c.x = ccol;
+				pend[0] = cpend;
+			}
+		}
+		/* A saved cursor moves with its screen, to its first row or its
+		 * last at most; moved there, it has no wrap pending (C5). */
 		sy -= t;
-		if (vt->pri_saved)
+		if (vt->pri_saved) {
 			vt->saved_pri.y = (int)CLAMP(sy, 0, rows - 1);
-		vt->kept_cx = cx;
-		vt->kept_sx = sx;
+			if (skept)
+				vt->saved_pri.x = scol;
+			pend[1] = skept ? spend : vt->saved_pri.wrapnext;
+			sclamped = sy != vt->saved_pri.y;
+		}
+		vt->kept_cx = cfar;
+		vt->kept_sx = sfar;
 		vt->kept_top = v.top - t;
 		vt->kept_tx = v.tx;
 	}
@@ -1444,8 +1501,8 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	clamp_cursor(&vt->saved_pri, cols, rows);
 	clamp_cursor(&vt->saved_alt, cols, rows);
 	if (!anew) {
-		vt->c.wrapnext = wn[0];
-		vt->saved_pri.wrapnext = wn[1];
+		vt->c.wrapnext = kept && !alt ? pend[0] : wn[0];
+		vt->saved_pri.wrapnext = pend[1] && !sclamped;
 		vt->saved_alt.wrapnext = wn[2];
 	} else {
 		/* a cursor right behind a row its text now fills waits there to
