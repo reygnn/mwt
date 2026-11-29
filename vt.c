@@ -696,9 +696,12 @@ static void default_cursor(struct vt_cursor *c)
 	c->tmpl = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
 }
 
+/* The tab stops are kept for the widest screen there can be, as xterm keeps
+ * them: a resize leaves them alone, and a narrower window and back loses
+ * none (RESIZE.md 2.10). */
 static void reset_tabs(struct vt *vt)
 {
-	for (int i = 0; i < vt->cols; i++)
+	for (int i = 0; i < VT_MAX_COLS; i++)
 		vt->tabs[i] = i && i % 8 == 0;
 }
 
@@ -805,7 +808,7 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	vt->alt = alloc_screen(vt->cols, vt->rows);
 	vt->line = vt->pri;
 	vt->dirty = calloc(vt->rows, sizeof *vt->dirty);
-	vt->tabs = calloc(vt->cols, sizeof *vt->tabs);
+	vt->tabs = calloc(VT_MAX_COLS, sizeof *vt->tabs);
 	vt->hist_cap = MAX(histsize, 0);
 	vt->renum_next = -1;
 	if (vt->hist_cap) {
@@ -1451,15 +1454,13 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	}
 	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows);
 	bool *ndirty = calloc(rows, sizeof *ndirty);
-	bool *ntabs = calloc(cols, sizeof *ntabs);
-	if (!npri || !nalt || !ndirty || !ntabs || !room) {
+	if (!npri || !nalt || !ndirty || !room) {
 		if (anew)
 			reflow_free(vt, &rf);
 		else
 			free_screen(npri, rows);
 		free_screen(nalt, rows);
 		free(ndirty);
-		free(ntabs);
 		return false;
 	}
 	bool pend[2] = { false, false }, sclamped = false;
@@ -1564,12 +1565,9 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		vt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);
 
 	free(vt->dirty);
-	free(vt->tabs);
 	vt->dirty = ndirty;
-	vt->tabs = ntabs;
 	vt->cols = cols;
 	vt->rows = rows;
-	reset_tabs(vt);
 	vt->top = 0;
 	vt->bot = rows - 1;
 	/* A wrap that is pending stays so in a window of the same width: the cursor
@@ -2251,7 +2249,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		if (arg(vt, 0, 0) == 0)
 			vt->tabs[c->x] = false;
 		else if (arg(vt, 0, 0) == 3)
-			memset(vt->tabs, 0, vt->cols * sizeof *vt->tabs);
+			memset(vt->tabs, 0, VT_MAX_COLS * sizeof *vt->tabs); /* those beyond the screen too */
 		break;
 	case 'h': case 'l':
 		for (int i = 0; i < vt->nparams; i++) {

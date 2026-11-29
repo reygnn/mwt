@@ -376,7 +376,7 @@ state then says more than the screen and the history show (I7).
 | `DECAWM` | W3, J1, J2 and C3 read it; not for S7 and the saved cursor behind the alternate screen (X2) |
 | `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), J7, cursor home, no saved cursors, no S7, modes, tab stops, region; ends K3 and K4; not the history |
 | `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home, and on the main screen counts as none (S6) |
-| `HTS` `TBC` | nothing here; a resize resets the tab stops |
+| `HTS` `TBC` | nothing here; a resize leaves the tab stops alone, as xterm: they are kept for 4096 columns, a narrower window and back loses none, a wider one gets no new ones, and `TBC 3` clears those beyond the screen too |
 | `vt_scroll_view()` | nothing here; a resize resets the view |
 | `vt_resize()` | L, C, V, H2, H3, H5, H6, X1, K1 to K6; to the size it has none of them, and nothing is reset (A4) |
 
@@ -388,9 +388,9 @@ of the main screen with its cells (written or not included), join and tail;
 every row of the history as the row interface gives it, with its tail; the
 cursor, the saved cursor (or that there is none) and S7, each with column,
 row and pending wrap; the number of rows in the history and the number of the
-first one (H5). Not compared: the alternate screen and its cursors (X1), the
-tab stops, the scroll region and the view (a resize resets them), and what is
-to be redrawn.
+first one (H5); the tab stops. Not compared: the alternate screen and its
+cursors (X1), the scroll region and the view (a resize resets them), and what
+is to be redrawn.
 
 A3, A8 and A9 went with the origin, which was not built (D19); the others kept
 their numbers.
@@ -411,7 +411,7 @@ their numbers.
   history reached its limit in neither, and `W0 >= 2` if the stream has wide
   characters (W4 drops them at one column).
 - **A4. The same size.** A resize to the current size does nothing: no
-  region, tab stop or view is reset, the places of K1 and `e0` stay, and mwt
+  region or view is reset, the places of K1 and `e0` stay, and mwt
   sends no `SIGWINCH`. A compositor sends such a configure often (focus,
   tiling).
 - **A5. The cursor.** After a resize it is on the screen, at the line position

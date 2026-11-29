@@ -631,8 +631,9 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
  * erased behind it; every row of the history as the row interface gives it;
  * the cursor, the saved cursor and the place behind the alternate screen; the
  * rows in the history and the number of the first one. Not the alternate
- * screen and its cursors, the tab stops, the scroll region and the view,
- * which a resize resets, nor what is to be redrawn. NULL, or what differs.
+ * screen and its cursors, nor the scroll region and the view, which a resize
+ * resets, nor what is to be redrawn; the tab stops, which it leaves alone,
+ * are compared. NULL, or what differs.
  *
  * What it can leave out:
  *   SAME_BUT_INNER  the tail of a row that goes on, and with it the cell a
@@ -660,6 +661,8 @@ static const char *same_state(const struct vt *a, const struct vt *b, int but)
 	const char *w;
 	if (a->cols != b->cols || a->rows != b->rows)
 		return "the size";
+	if (memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs))
+		return "the tab stops";
 	if (a->hist_count != b->hist_count || vt_abs_first(a) != vt_abs_first(b) ||
 	    a->scrolled != b->scrolled) {
 		snprintf(why, sizeof why, "the history: %d rows from %lld, %d rows from %lld",
@@ -1238,6 +1241,32 @@ static void test_rules_text(void)
 	CHECK(vt->keep_view);
 	w(vt, "\033[4H\033[L\033[3H");
 	CHECK(!vt->keep_view);
+	vt_free(vt);
+
+	/* 2.10: a resize leaves the tab stops alone, as xterm. Narrower and back
+	 * loses none, a wider window gets no new ones, and TBC 3 clears those
+	 * beyond the screen too. */
+	vt = mk(20, 2, 0);
+	w(vt, "\033[3g\033[1;4H\033H\033[1;16H\033H");
+	CHECK(vt_resize(vt, 10, 2));
+	w(vt, "\r\t");
+	CHECK(vt->c.x == 3);
+	w(vt, "\t");
+	CHECK(vt->c.x == 9);
+	CHECK(vt_resize(vt, 30, 2));
+	w(vt, "\r\t\t");
+	CHECK(vt->c.x == 15);
+	w(vt, "\t");
+	CHECK(vt->c.x == 29);
+	CHECK(vt_resize(vt, 10, 2));
+	w(vt, "\033[3g");
+	CHECK(vt_resize(vt, 20, 2));
+	w(vt, "\r\t");
+	CHECK(vt->c.x == 19);
+	w(vt, "\033c");
+	CHECK(vt_resize(vt, 30, 2));
+	w(vt, "\r\t\t\t");
+	CHECK(vt->c.x == 24);
 	vt_free(vt);
 
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid

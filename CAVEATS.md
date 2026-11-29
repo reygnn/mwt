@@ -117,7 +117,9 @@ any window of that size.
 
 The alternate screen is not laid out anew: its program draws it again. A narrower
 window cuts it off, and behind it the main screen is laid out all the same. A resize
-also sets the tab stops back to every eighth column.
+leaves the tab stops alone, as xterm does: they are kept for 4096 columns, so a
+narrower window and back loses none, and a wider one gets no new ones. foot and kitty
+set them back to every eighth column, Alacritty keeps those that still fit.
 
 
 ## Selection and paste
