@@ -48,9 +48,9 @@ A selection or an underlined link below a scroll region that starts in the first
 the main screen stays on its pixels when the region scrolls. The region pushes its rows
 into the history, so the lines below it get new numbers while their rows are not drawn
 anew: the selection is on other cells than the picture shows, and a later redraw of one
-of those rows mixes the two. Where the whole picture moves (`move_whole()`), as for emacs
-and vim with a status line, those rows are drawn anew; with many rows below the region,
-6 of 24, it shows. Found by reading, not confirmed by running.
+of those rows mixes the two. Where the whole picture moves (`move_whole()`), as for
+emacs and vim with a status line, those rows are drawn anew; with many rows below the
+region, 6 of 24, it shows. Found by reading, not confirmed by running.
 
 ### Sequences
 
@@ -76,20 +76,27 @@ Accents above the font's ascent, as on Ǖ, are cut at the row.
 
 ## Outside mwt
 
+Each with the program and version it was seen with, and where it is reported upstream.
+
 bash draws its line again after a resize, by the rows it counted at the old width:
 readline does not know that the line was laid out anew. After many columns in one step,
 as in a tiling compositor, the line with the prompt can show twice; dragged column by
 column it does not. Seen with bash 5.3, a line of 50 to 75 characters and a window
-going from 80 to 40 columns.
+going from 80 to 40 columns. Every terminal that lays lines out anew has it (GNOME
+Terminal, Alacritty, kitty, WezTerm); not fixed upstream as of bash 5.3. Reported on
+bug-bash in 2017 (https://lists.gnu.org/archive/html/bug-bash/2017-06/msg00094.html)
+and for Ubuntu as LP #1927063 (https://bugs.launchpad.net/bugs/1927063).
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
-replies end up on the shell's command line.
+replies end up on the shell's command line. Every shell and terminal: nobody does
+anything wrong, so there is nothing to report.
 
 If nobody reads the replies, as with `cat` of a recorded file, the kernel's line
 discipline echoes them back into the running output. That shows as `^[[>1;10;0c` on
 the screen. If a piece of output ends in ESC and the echo after it starts with `c`, the
 result is ESC c: a reset, which also leaves the alternate screen, so what follows lands
 on the normal screen and in the history. mwt only sees the mixed stream and cannot tell
-echo from output; neither can xterm. The remedy:
+echo from output; neither can xterm. Seen with Linux's line discipline (n_tty), which
+does what POSIX asks of echo; nothing to report. The remedy:
 
     stty -echo; cat file; stty echo
