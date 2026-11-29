@@ -86,6 +86,11 @@ Invarianten und Rundreisen, nicht die Regeln selbst.
   in make check. test_renumber_chain in test_sel ist der feste Anfang.
 * test/mutants: make mutants für die headless Module, statt der Mutanten
   von Hand.
+* Der Reflow gegen andere Terminals, als Bericht wie make width und make
+  terms: dieselben Bytes an xterm, st, foot, Alacritty und kitty (die Images
+  xterm-probe, st-probe, mwt-terms), Resize, den Schirm zurücklesen, und
+  zeigen, wo mwt anders umbricht. Kein Bestehen oder Scheitern: RESIZE.md ist
+  mwts Regelwerk, die anderen haben ihre eigenen.
 
 Tests, die noch fehlen, als Kür:
 
