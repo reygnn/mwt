@@ -1042,20 +1042,20 @@ shells() {
 	T 'echo shell-da' -k Return
 	if try 5 'shell-da'; then ok "an empty SHELL falls back to the passwd entry"; else gap "SHELL='': no usable shell"; fi
 	stop_mwt
-	# CAVEATS.md promises these: the window closes at once, and -e exits 0
+	# As BUGS.md has them: the window closes at once, and -e exits 0
 	local i
 	for s in /nichtda bash; do
 		start_mwt SHELL="$s"
 		for ((i = 0; i < 25; i++)); do alive || break; sleep 0.2; done
-		if alive; then gap "SHELL='$s': the window stays, CAVEATS.md says it closes"; else ok "SHELL='$s': the window closes at once"; fi
+		if alive; then gap "SHELL='$s': the window stays, BUGS.md says it closes"; else ok "SHELL='$s': the window closes at once"; fi
 		stop_mwt
 	done
 	"$MWT" -e /nichtda/prog >"$LOG" 2>&1
 	rc=$?
-	if [ "$rc" = 0 ]; then ok "mwt -e of a missing program exits 0"; else gap "mwt -e of a missing program: code $rc, CAVEATS.md says 0"; fi
+	if [ "$rc" = 0 ]; then ok "mwt -e of a missing program exits 0"; else gap "mwt -e of a missing program: code $rc, BUGS.md says 0"; fi
 	"$MWT" -e sh -c 'exit 7' >"$LOG" 2>&1
 	rc=$?
-	if [ "$rc" = 0 ]; then ok "mwt -e of 'exit 7' exits 0"; else gap "mwt -e of 'exit 7': code $rc, CAVEATS.md says 0"; fi
+	if [ "$rc" = 0 ]; then ok "mwt -e of 'exit 7' exits 0"; else gap "mwt -e of 'exit 7': code $rc, BUGS.md says 0"; fi
 	: >"$LOG"
 }
 # With no terminfo mwt warns on stderr. Closed at the start, fd 2 may by then be

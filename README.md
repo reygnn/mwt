@@ -158,8 +158,8 @@ checks:
   adversarial cases such as floods, stalled pipes and running out of memory.
 * `make terminfo` checks that `mwt.info` promises only what mwt does.
 * Every fix comes with a test that fails without it, checked by taking the fix out.
-* What is left open is written down rather than hidden: see CAVEATS.md, TODO, and the
-  reviews in `docs/history`.
+* What is left open is written down rather than hidden: see CAVEATS.md, BUGS.md, TODO,
+  and the reviews in `docs/history`.
 
 
 ## In mwc

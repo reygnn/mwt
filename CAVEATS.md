@@ -1,15 +1,10 @@
 # Caveats
 
-Behaviour of mwt that is meant that way or that mwt cannot change.
+Decisions in mwt's code where no clear rule says what is right. What goes wrong, in
+mwt or outside it, is in BUGS.md.
 
 
 ## The shell
-
-`mwt -e` always exits with 0, also when the command fails or does not start. The error
-message goes to the window, which closes at once.
-
-If `$SHELL` is not executable or not an absolute path (`SHELL=bash`), the window closes
-at once. Only an empty or unset `$SHELL` falls back to the passwd entry.
 
 The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINES` and
 `COLUMNS`. Started from within tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come
@@ -46,8 +41,7 @@ autowrap joined is one line; rows a program broke itself (vim, a table) stay row
 are wrapped each on its own. Rows of one line that a program moved apart, with a scroll
 region or with lines put in or taken out between them, are no longer one; rows that move
 together stay one line. In a window one column wide, wide characters are gone, as they
-are when written there. A line that ended in one behind erased blanks ends with an empty
-row from then on.
+are when written there.
 
 Blanks a program wrote at the end of a line are text like any character, also where
 nothing shows of them: a line padded with blanks takes the rows its length needs in a
@@ -85,21 +79,12 @@ line of its own.
 A resize remembers where it found the cursor, a saved cursor and the first row of the
 screen, and the next one starts from there, not from where a narrower or shorter window
 left them. The cursors' places hold until the program writes to the main screen; what a
-full-screen program draws on the alternate one does not count. The first row holds
-until rows of the main screen scroll, or its text ends in another row than the resize
-left it in. So a screen that was erased and partly filled again is the same after
-narrower and wider, also at a prompt: bash and zsh write the prompt again after every
-change of size, and that scrolls nothing. Not with a command line typed and not yet
-entered that takes a row more in the narrower window: the shell writes it again in the
-last row, the screen scrolls, and wider again the rows from before the erase are back
-above the text. And nothing a window cut is remembered: rows past the end of the
-history, rows below the screen, a wide character at one column.
-
-bash draws its line again after a resize, by the rows it counted at the old width:
-readline does not know that the line was laid out anew. After many columns in one step,
-as in a tiling compositor, the line with the prompt can show twice; dragged column by
-column it does not. Seen with bash 5.3, a line of 50 to 75 characters and a window
-going from 80 to 40 columns.
+full-screen program draws on the alternate one does not count. The first row holds until
+rows of the main screen scroll, or its text ends in another row than the resize left it
+in. So a screen that was erased and partly filled again is the same after narrower and
+wider, also at a prompt: bash and zsh write the prompt again after every change of size,
+and that scrolls nothing. And nothing a window cut is remembered: rows past the end of
+the history, rows below the screen, a wide character at one column.
 
 Narrower, the same text takes more rows. Where the history is full, its oldest lines
 fall off its far end for them, and a wider window does not bring them back: narrower
@@ -190,18 +175,6 @@ decides. A token over 1024 bytes is dropped.
 
 ## Replies and the line discipline
 
-Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
-replies end up on the shell's command line.
-
-If nobody reads the replies, as with `cat` of a recorded file, the kernel's line
-discipline echoes them back into the running output. That shows as `^[[>1;10;0c` on
-the screen. If a piece of output ends in ESC and the echo after it starts with `c`, the
-result is ESC c: a reset, which also leaves the alternate screen, so what follows lands
-on the normal screen and in the history. mwt only sees the mixed stream and cannot tell
-echo from output; neither can xterm. The remedy:
-
-    stty -echo; cat file; stty echo
-
 A program that stops output with `tcflow(TCOOFF)` is the only one that can start it
 again. The stop is in the kernel; no key helps.
 
@@ -281,11 +254,10 @@ esctest wants xterm's 41 and 314 or more, and programs like vim would take mwt f
 Combining characters are discarded, see Character widths. Setting colors through OSC is
 ignored; queries are answered.
 
-REP past a screenful and a row leaves the screen as all the copies would, but puts fewer
-lines in the history. DECSTR resets all of SGR, as DEC has it; xterm keeps faint, crossed
-out and double underline. A tab back (CBT) at the end of a full line moves the cursor
-and the next character is written there; in xterm 407 it goes to the next line all the
-same, as after a tab forward, which leaves the wrap pending in mwt too.
+DECSTR resets all of SGR, as DEC has it; xterm keeps faint, crossed out and double
+underline. A tab back (CBT) at the end of a full line moves the cursor and the next
+character is written there; in xterm 407 it goes to the next line all the same, as after
+a tab forward, which leaves the wrap pending in mwt too.
 
 A character that is not ASCII ends a sequence. xterm puts a combining mark on the
 character before, ignores a C1, and reads U+00A0 to U+00FF as their ASCII counterparts.
@@ -294,11 +266,9 @@ SUB is dropped where xterm prints ␦.
 
 ## Input
 
-mwt binds the first seat the compositor announces. Should that seat go away, another one
-it announced already is not taken up; only a seat announced later is. Other globals
-that go away (clipboard, primary selection, decorations, activation, the viewporter
-for the mouse pointer) are kept; what mwt
-asks of them then does nothing.
+mwt binds the first seat the compositor announces. Other globals that go away
+(clipboard, primary selection, decorations, activation, the viewporter for the mouse
+pointer) are kept; what mwt asks of them then does nothing.
 
 A mouse that goes off the seat with its button down on an item of the context menu runs
 the item where the compositor sends the release itself, as sway does: mwt cannot tell
@@ -306,12 +276,10 @@ it from one let go. Where a compositor does not, the menu closes first and the r
 mwt makes up run nothing.
 
 With Ctrl, a letter of a layout that is not Latin is taken as the Latin letter in its
-place, so Ctrl+C interrupts on a Russian layout. Keys outside the three rows of letters
-are not: with only such a layout in the keymap, Ctrl on them sends what the layout has
-there: on a Ukrainian layout Ctrl+\ gives ґ rather than raising SIGQUIT. With a Latin
-layout beside it, xkbcommon gives for Ctrl what that layout has on the key: ESC and GS
-for the keys of [ and ] beside `us`, the letter and `+` beside `de`. Beside `us` that
-holds for Latin layouts too: Ctrl+Shift on the key of § on `fr,us` is Ctrl+? there.
+place, so Ctrl+C interrupts on a Russian layout. With a Latin layout beside it,
+xkbcommon gives for Ctrl what that layout has on the key: ESC and GS for the keys of [
+and ] beside `us`, the letter and `+` beside `de`. Beside `us` that holds for Latin
+layouts too: Ctrl+Shift on the key of § on `fr,us` is Ctrl+? there.
 
 Ctrl+? sends DEL, unless Ctrl+Shift on the key of `?` is a shortcut of mwt: on the key of
 `+`, `=`, `-` or `0` it zooms, in on the Danish, Finnish, Norwegian, Swedish, Estonian
@@ -337,11 +305,7 @@ A character the font has only in a bold or italic face, as U+27BF only in DejaVu
 Mono Bold, is drawn from another font in the other styles, and from that face only when
 no font on the system has it.
 
-A face that maps a character to an empty glyph counts as having it. DejaVu Sans Mono
-Oblique does so for U+1D3D, which is blank in italic and bold italic.
-
-A glyph of the font may reach a cell into its neighbours, as an italic does. Accents
-above the font's ascent, as on Ǖ, are cut at the row.
+A glyph of the font may reach a cell into its neighbours, as an italic does.
 
 A glyph from another font is drawn smaller where it does not fit its one or two cells,
 and not at all where it would be less than a pixel high then: U+FDFD from Noto Sans

@@ -460,7 +460,7 @@ Measured on the VT core, without a pty, unless it says otherwise.
   with each of the three, for prompts of one and two lines and for a screen
   cleared at 120 columns. With a command line typed and not entered that takes
   two rows at 40 columns, bash and zsh scroll the screen when they write it
-  again, and the rows from before the Ctrl-L come back (K4, CAVEATS.md).
+  again, and the rows from before the Ctrl-L come back (K4, BUGS.md).
 - **M5. The recordings** (A10). Step 4, by J5: `torturet.vt`, `xmas-05.vt`,
   `xmas-02.vt`, `xmas.large` and `xmas2.vt`; the cells are the same, joins are
   gone, none is new. Step 5, by D1 and H1: 73 recordings, only rows of the
