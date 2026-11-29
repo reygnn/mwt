@@ -98,6 +98,11 @@ struct vt_callbacks {
 	/* 0xRRGGBB of a palette index, COL_DEFAULT_FG, COL_DEFAULT_BG or COL_CURSOR,
 	 * for OSC 4/10/11/12 queries; without it they get no answer */
 	uint32_t (*color)(void *ud, uint32_t c);
+	/* A region from the first row of the main screen pushed n rows into the
+	 * history and the rows below it stayed: their lines, from line from on as
+	 * they were counted, count n more now. What holds a line (a selection)
+	 * moves it along, or it slips onto the text above. */
+	void (*renumber)(void *ud, int64_t from, int n);
 	void *ud;
 };
 

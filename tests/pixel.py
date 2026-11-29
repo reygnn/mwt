@@ -6,6 +6,7 @@ them does not break this. Run with `make pixel`, through tests/headless.sh."""
 import os
 import random
 import re
+import subprocess
 import sys
 import time
 
@@ -508,6 +509,42 @@ def test_selection_scrolls(mouse):
             check(before == [10] and after == [10 + moved],
                   f"a selection while rows move, {name}", f"rows {before}, then {after}")
             at(40, 20)
+            mouse.send("click", "left")
+            settle()
+
+
+def test_selection_below_region(mouse):
+    """A region from the first row of the main screen pushes its rows into the
+    history, and the lines count on with them; the rows below it do not move. A
+    selection there stays on its text, in the picture and in what is copied, as a
+    selection in the region goes up with its text."""
+    for n, name in ((1, "a line feed"), (3, "SU 3")):
+        with Window() as win:
+            win.feed(b"\033c\033[?25l" +
+                     b"".join(b"\033[%d;1Hzeile %d abcdefghijkl" % (r + 1, r) for r in range(24)) +
+                     b"\033[1;18r")
+            g = Grid(settle(), 80, 24)
+            x, y, _, _ = rect()
+
+            def at(col, row):
+                x0, y0, x1, y1 = g.box(col, row)
+                mouse.send("move", x + (x0 + x1) // 2, y + (y0 + y1) // 2)
+                time.sleep(0.1)
+
+            at(2, 20)
+            mouse.send("down", "left")
+            at(12, 20)
+            mouse.send("up", "left")
+            before = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
+            win.feed(b"\033[18;1H\n" if n == 1 else b"\033[3S")
+            after = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
+            combo("c", "ctrl", "shift")
+            got = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True,
+                                 timeout=5).stdout
+            check(before == [20] and after == [20] and got == "ile 20 abcd",
+                  f"a selection below a region from the first row, {name}",
+                  f"rows {before}, then {after}, copied {got!r}")
+            at(40, 22)
             mouse.send("click", "left")
             settle()
 
@@ -1154,6 +1191,7 @@ def main():
     test_cursor_tiny()
     test_damage(mouse)
     test_selection_scrolls(mouse)
+    test_selection_below_region(mouse)
     test_selection_ends_while_scrolling(mouse)
     test_zoom()
     test_zoom_tiled()

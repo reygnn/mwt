@@ -353,6 +353,19 @@ static void vt_bell(void *ud)
 	xdg_activation_token_v1_commit(tok);
 }
 
+/* A region from the first row scrolled into the history: what is below it
+ * keeps its place on the screen, and so must the selection, the link under
+ * the pointer and the click that may become a double click on it. Without, the
+ * selection slipped onto the line above while its pixels stayed. */
+static void vt_renumber(void *ud, int64_t from, int n)
+{
+	(void)ud;
+	sel_renumber(&t.sel, from, n);
+	sel_renumber_line(&t.link.ba, from, n);
+	sel_renumber_line(&t.link.ea, from, n);
+	sel_renumber_line(&t.clicks.abs, from, n);
+}
+
 /* Only noted: a program may set thousands in one read, and each would be a
  * request; the event loop sends the last one once a turn (send_title). */
 static void vt_title(void *ud, const char *s)
@@ -2808,7 +2821,7 @@ done:;
 	}
 
 	struct vt_callbacks cb = { .write = vt_reply, .title = vt_title, .color = vt_color,
-				   .bell = vt_bell };
+				   .bell = vt_bell, .renumber = vt_renumber };
 	t.vt = vt_new(t.init_cols, t.init_rows, histsize, &cb);
 	if (!t.vt)
 		die("out of memory");

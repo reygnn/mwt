@@ -25,16 +25,6 @@ With a command line typed and not yet entered that takes a row more in the narro
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).
 
-### Selection and links
-
-A selection or an underlined link below a scroll region that starts in the first row of
-the main screen stays on its pixels when the region scrolls. The region pushes its rows
-into the history, so the lines below it get new numbers while their rows are not drawn
-anew: the selection is on other cells than the picture shows, and a later redraw of one
-of those rows mixes the two. Where the whole picture moves (`move_whole()`), as for
-emacs and vim with a status line, those rows are drawn anew; with many rows below the
-region, 6 of 24, it shows. Found by reading, not confirmed by running.
-
 ### Input
 
 Should the seat mwt bound go away, another one the compositor announced already is not

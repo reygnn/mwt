@@ -537,6 +537,10 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	if (hist)
 		for (int i = 0; i < n; i++)
 			push_hist(vt, vt->line[i]);
+	/* Only then the lines count on (push_hist); the region keeps its text
+	 * with them, the rows below it do not. */
+	if (hist && vt->hist_cap > 0 && vt->bot < vt->rows - 1 && vt->cb.renumber)
+		vt->cb.renumber(vt->cb.ud, (int64_t)vt->scrolled - n + vt->bot + 1, n);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[orig], n * sizeof *tmp);
 	memmove(&vt->line[orig], &vt->line[orig + n],

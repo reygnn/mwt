@@ -621,6 +621,22 @@ static void test_all(void)
 	vt_free(vt);
 }
 
+/* Lines from 100 on count 3 more: an end there follows its text, one above
+ * stays; a selection from above into them grows by the lines between. */
+static void test_renumber(void)
+{
+	struct sel s = { .active = true, .aa = 99, .ac = 2, .ea = 100, .ec = 5 };
+	sel_renumber(&s, 100, 3);
+	CHECK(s.aa == 99 && s.ac == 2 && s.ea == 103 && s.ec == 5);
+	s = (struct sel){ .active = true, .aa = 104, .ea = 101 }; /* dragged upwards */
+	sel_renumber(&s, 100, 1);
+	CHECK(s.aa == 105 && s.ea == 102);
+	int64_t a = 100, b = 99;
+	sel_renumber_line(&a, 100, 2);
+	sel_renumber_line(&b, 100, 2);
+	CHECK(a == 102 && b == 99);
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
@@ -637,6 +653,7 @@ int main(void)
 	test_drag();
 	test_drag_marks();
 	test_all();
+	test_renumber();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

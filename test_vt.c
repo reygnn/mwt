@@ -60,10 +60,25 @@ static uint32_t on_color(void *ud, uint32_t c)
 	       c == COL_CURSOR ? 0x00ff7f : c << 16 | 0x0102;
 }
 
+/* the renumber callbacks, summed: calls, the from of the last, rows */
+static int renum_calls, renum_rows;
+static int64_t renum_from;
+
+static void on_renumber(void *ud, int64_t from, int n)
+{
+	(void)ud;
+	renum_calls++;
+	renum_from = from;
+	renum_rows += n;
+}
+
 static struct vt *mk(int cols, int rows, int hist)
 {
-	struct vt_callbacks cb = { .write = on_write, .title = on_title, .color = on_color };
+	struct vt_callbacks cb = { .write = on_write, .title = on_title, .color = on_color,
+				   .renumber = on_renumber };
 	replybuf[0] = titlebuf[0] = 0;
+	renum_calls = renum_rows = 0;
+	renum_from = -1;
 	return vt_new(cols, rows, hist, &cb);
 }
 
@@ -5065,11 +5080,46 @@ static void test_alloc_failures(void)
 	vt_free(vt);
 }
 
+/* A region from the first row of the main screen that scrolls into the
+ * history: the lines below it count on, and the callback says from which line
+ * and by how many. Only then: not for the whole screen, a region further down,
+ * the alternate screen or no history. */
+static void test_renumber(void)
+{
+	struct vt *vt = mk(10, 6, 20);
+	w(vt, "a\r\nb\r\nc\r\nd\r\ne\r\nf\033[1;4r\033[4;1H");
+	uint64_t s0 = vt->scrolled;
+	w(vt, "\n");
+	CHECK(vt->scrolled == s0 + 1 && renum_calls == 1 && renum_rows == 1);
+	CHECK(renum_from == (int64_t)s0 + 4); /* row 4 below the region, as counted before */
+	/* the text below kept its line: e is row 4 still, its line one more */
+	int len;
+	const struct cell *l = vt_abs_line(vt, (int64_t)s0 + 5, &len);
+	CHECK(l && len >= 1 && l[0].cp == 'e');
+	w(vt, "\033[3S");
+	CHECK(renum_calls == 2 && renum_rows == 4 && renum_from == (int64_t)s0 + 1 + 4);
+	/* the whole screen: everything moves with the text, nothing to say */
+	w(vt, "\033[r\033[6;1H\n");
+	CHECK(renum_calls == 2);
+	/* a region further down keeps its lines in place: no history */
+	w(vt, "\033[2;4r\033[4;1H\n");
+	CHECK(renum_calls == 2);
+	/* the alternate screen has no history */
+	w(vt, "\033[r\033[?1049h\033[1;4r\033[4;1H\n\033[?1049l");
+	CHECK(renum_calls == 2);
+	vt_free(vt);
+	vt = mk(10, 6, 0); /* no history: the lines do not count on */
+	w(vt, "\033[1;4r\033[4;1H\n");
+	CHECK(renum_calls == 0);
+	vt_free(vt);
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
 		setlocale(LC_CTYPE, "");
 	test_wrap();
+	test_renumber();
 	test_cursor_erase();
 	test_scroll_history();
 	test_row_extent();
