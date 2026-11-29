@@ -1180,6 +1180,86 @@ static void test_shift(void)
 	CHECK(shifted > 2000 && viewed > 200);
 }
 
+/* What the review of RESIZE.md's text on 2026-11-29 made explicit: each as the
+ * code did it already, held here so the text and the code stay one. */
+static void test_rules_text(void)
+{
+	/* A4: a resize to the size it has resets nothing, and keeps e0 */
+	struct vt *vt = mk(10, 4, 10);
+	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\033[2;3r\033[1;4H\033H");
+	vt_scroll_view(vt, 2);
+	int end = vt->kept_end;
+	CHECK(vt_resize(vt, 10, 4));
+	CHECK(vt->top == 1 && vt->bot == 2 && vt->tabs[3] && vt->view == 2);
+	CHECK(vt->kept_end == end && !vt->keep_view);
+	vt_free(vt);
+
+	/* W3: without autowrap a wide glyph that does not fit goes into the last
+	 * two cells, and the cursor stays in the last column */
+	vt = mk(5, 2, 0);
+	w(vt, "\033[?7labcd\xe4\xbd\xa0");
+	CHECK(vt->pri[0]->c[2].cp == 'c' && vt->pri[0]->c[3].cp == 0x4f60 &&
+	      (vt->pri[0]->c[4].attr & ATTR_WDUMMY));
+	CHECK(vt->c.x == 4 && vt->c.y == 0 && !vt->c.wrapnext && !vt->pri[0]->wrap);
+	vt_free(vt);
+
+	/* L6 and L4: at one column, what is taken back leaves no content here;
+	 * the line is one row then, not one that ends empty */
+	vt = mk(3, 3, 10);
+	w(vt, "\033[1;3H\xe4\xbd\xa0");
+	CHECK(vt->pri[0]->wrap == 2);
+	CHECK(vt_resize(vt, 1, 3));
+	CHECK(!vt->pri[0]->wrap && !vt->pri[1]->wrap && vt->hist_count == 0);
+	vt_free(vt);
+
+	/* the DECSTBM row: a resize resets the region and keeps DECOM */
+	vt = mk(10, 4, 10);
+	w(vt, "\033[2;3r\033[?6h");
+	CHECK(vt_resize(vt, 8, 4));
+	CHECK(vt->c.origin && vt->top == 0 && vt->bot == 3);
+	vt_free(vt);
+
+	/* RIS leaves the alternate screen without DECRC, and ends K3 and K4 */
+	vt = mk(10, 4, 10);
+	w(vt, "ab\033[1;8H\033[?1049hx");
+	CHECK(vt_resize(vt, 6, 4));
+	CHECK(vt->keep_cur && vt->keep_view);
+	w(vt, "\033c");
+	CHECK(!(vt->mode & MODE_ALTSCREEN) && vt->c.x == 0 && vt->c.y == 0 && !vt->pri_saved);
+	CHECK(!vt->keep_cur && !vt->keep_view && vt->pri[0]->used == 0);
+	vt_free(vt);
+
+	/* K4: IL in the last row moves no row that stays, and ends the start all
+	 * the same; ED 0 and a prompt written again do not */
+	vt = mk(10, 4, 10);
+	w(vt, "a\r\nb\r\n$ ");
+	CHECK(vt_resize(vt, 8, 4));
+	w(vt, "\r\033[J$ ");
+	CHECK(vt->keep_view);
+	w(vt, "\033[4H\033[L\033[3H");
+	CHECK(!vt->keep_view);
+	vt_free(vt);
+
+	/* D7: erasing the row a full row went on into keeps that join (J6); laid
+	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
+	for (int mid = 0; mid < 2; mid++) {
+		vt = mk(80, 4, 10);
+		char row[81];
+		memset(row, '0', 80);
+		row[80] = 0;
+		w(vt, row);
+		w(vt, "x\r\033[2K");
+		CHECK(vt->pri[0]->wrap == 80);
+		if (mid)
+			CHECK(vt_resize(vt, 100, 4) && vt->pri[0]->wrap == 80);
+		w(vt, "y");
+		CHECK(vt->pri[0]->wrap == (mid ? 0 : 80));
+		if (mid)
+			CHECK(vt_resize(vt, 80, 4) && !vt->pri[0]->wrap);
+		vt_free(vt);
+	}
+}
+
 /* A row of the history whose join goes is stored as push_hist() stores a row
  * that ends its line: the cells before the join that were none of its content
  * go with it (H1). Kept, the row was longer than after any change of width and
@@ -5190,6 +5270,7 @@ int main(void)
 	test_utf8_runs();
 	test_shift();
 	test_hist_unjoined();
+	test_rules_text();
 	printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

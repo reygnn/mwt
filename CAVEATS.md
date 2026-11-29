@@ -73,8 +73,9 @@ the last column are text, as a bar of blanks a program wrote is: it takes the ro
 width needs, as a status line in reverse does.
 
 Without autowrap (`CSI ? 7 l`) there is no place behind a full row: a cursor behind
-text that fills a row of the new width is on its last character, and stays on it in a
-wider window. Behind the alternate screen the main screen's cursor and its saved one
+text that fills a row of the new width is on its last character. A wider window takes it
+back behind the text only while nothing was written since (RESIZE.md K1); after a
+write it stays on that character. Behind the alternate screen the main screen's cursor and its saved one
 keep that place all the same: autowrap is then the full-screen program's.
 
 Text that reached the last row of the screen still does afterwards: narrower, the rows
