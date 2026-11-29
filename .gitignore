@@ -26,5 +26,6 @@
 /test_shell
 /test_util
 /test_box
+/test_reflow
 __pycache__/
 /test_link

@@ -401,6 +401,13 @@ their numbers.
 - **A10. The recordings.** `replay.sums` changes only where a rule says so,
   and each change says which sums and by which rule; none is regenerated
   wholesale (M5).
+- **A11. The model.** `test_reflow.c` lays a random state out by the text of
+  1.1, 2.4 to 2.7 and X2, written from the rules and not from `vt.c`, and
+  compares one resize of a VT core that was never resized with it: rows,
+  joins, tails, the history and the cursors. A round that differs only as
+  BUGS.md says the code does instead counts and shows; any other difference
+  fails `make check`. The places of 2.9 are not in it yet: no state has been
+  resized before.
 
 
 ## 4. Decisions

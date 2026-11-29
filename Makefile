@@ -113,11 +113,14 @@ test_util: test_util.c util.c util.h
 test_box: test_box.c box.c box.h
 	$(CC) $(TEST_CFLAGS) -o $@ test_box.c box.c -lm
 
+test_reflow: test_reflow.c vt.c vt.h $(VERSION_H)
+	$(CC) $(TEST_CFLAGS) -O1 -o $@ test_reflow.c vt.c
+
 # The unit tests (test_vt, test_rc, test_input, test_paste, test_sel,
-# test_link, test_shell, test_util, test_box), mwt's command line without a compositor (tests/args.sh), then
+# test_link, test_shell, test_util, test_box, test_reflow), mwt's command line without a compositor (tests/args.sh), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c;
 # no clang needed.
-check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box fuzz_regress mwt
+check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress mwt
 	./test_vt
 	./test_rc
 	./test_input
@@ -127,6 +130,7 @@ check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_
 	./test_shell
 	./test_util
 	./test_box
+	./test_reflow
 	tests/args.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@rm -f fuzz_regress.log
@@ -280,7 +284,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 

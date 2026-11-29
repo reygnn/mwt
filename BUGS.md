@@ -21,6 +21,12 @@ tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n
 such a row has the line's tail; only the next change of width gives it that. Either
 `push_hist()` does, or H1 says what the code does.
 
+A saved cursor whose row a shorter window cuts off is moved onto the screen with its
+wrap pending, where the width stays: by docs/RESIZE.md C5 it has none then.
+`\e[4;1Habcd\e7\e[H` at 4x5, resized to 4x2, saves 3,3 with a wrap pending and gives
+3,1 still pending; an `x` after DECRC goes to a new row and scrolls the screen instead
+of into the last column. Found by test_reflow.
+
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).
