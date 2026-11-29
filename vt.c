@@ -768,7 +768,10 @@ static void soft_reset(struct vt *vt)
 	/* only the saved cursor of the screen it is on, as xterm */
 	struct vt_cursor *saved = vt->mode & MODE_ALTSCREEN ? &vt->saved_alt : &vt->saved_pri;
 	*saved = vt->c;
-	saved->x = saved->y = 0; /* and keeps a pending wrap, as xterm */
+	/* home, and no wrap pending: none saved is the same in a window of any
+	 * size (RESIZE.md C5). xterm keeps the cursor's pending wrap there. */
+	saved->x = saved->y = 0;
+	saved->wrapnext = false;
 	if (saved == &vt->saved_pri)
 		vt->pri_saved = false;
 }
@@ -1573,14 +1576,14 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	/* A wrap that is pending stays so in a window of the same width: the cursor
 	 * is in the last column still. Dropped, the next character wrote over the
 	 * one before it. */
-	bool wn[3] = { vt->c.wrapnext, vt->saved_pri.wrapnext, vt->saved_alt.wrapnext };
+	bool cwrap = vt->c.wrapnext, awrap = vt->saved_alt.wrapnext;
 	clamp_cursor(&vt->c, cols, rows);
 	clamp_cursor(&vt->saved_pri, cols, rows);
 	clamp_cursor(&vt->saved_alt, cols, rows);
 	if (!anew) {
-		vt->c.wrapnext = kept && !alt ? pend[0] : wn[0];
+		vt->c.wrapnext = kept && !alt ? pend[0] : cwrap;
 		vt->saved_pri.wrapnext = pend[1] && !sclamped;
-		vt->saved_alt.wrapnext = wn[2];
+		vt->saved_alt.wrapnext = awrap;
 	} else {
 		/* a cursor right behind a row its text now fills waits there to
 		 * wrap, as after the character that filled it */
@@ -1592,8 +1595,6 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		if ((vt->mode & MODE_AUTOWRAP) || alt)
 			vt->saved_pri.wrapnext = pend[1];
 	}
-	if (!vt->pri_saved)
-		vt->saved_pri.wrapnext = wn[1]; /* as the reset left it */
 	vt->kept_end = screen_end(vt, *py);
 	vt->view = 0;
 	vt_mark_all(vt);

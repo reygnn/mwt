@@ -218,8 +218,9 @@ where they hold (K2).
 - **C4.** No row is made for a cursor behind its line's content (D4).
 - **C5.** The cursor's row is on the screen (2.6). A saved cursor whose row is
   not is moved to the nearest row of the screen, in its column, no wrap
-  pending. No saved cursor (S6) stays none: `DECRC` then goes home, as on a
-  terminal of the new size that was given the same bytes.
+  pending. No saved cursor (S6) stays none: `DECRC` then goes home with no
+  wrap pending, as on a terminal of the new size that was given the same
+  bytes.
 
 ### 2.6 Which rows the screen shows
 
@@ -377,10 +378,22 @@ state then says more than the screen and the history show (I7).
 | 47, 1047, 1049 | X1, X2; leaving ends the cursors' places (K3) |
 | `DECAWM` | W3, J1, J2 and C3 read it; not for S7 and the saved cursor behind the alternate screen (X2) |
 | `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), J7, cursor home, no saved cursors, no S7, modes, tab stops, region; ends K3 and K4; not the history |
-| `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home, and on the main screen counts as none (S6) |
+| `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S6); xterm keeps the cursor's pending wrap in it (CAVEATS) |
 | `HTS` `TBC` | nothing here; a resize leaves the tab stops alone, as xterm: they are kept for 4096 columns, a narrower window and back loses none, a wider one gets no new ones, and `TBC 3` clears those beyond the screen too |
 | `vt_scroll_view()` | nothing here; a resize resets the view |
 | `vt_resize()` | L, C, V, H2, H3, H5, H6, X1, K1 to K6; to the size it has none of them, and nothing is reset (A4) |
+
+A pending wrap (S5), which C1 reads as the column behind the last one, is
+dropped by `CR`, `BS`, `CBT`, `LF`, `VT`, `FF`, `IND`, `NEL`, `RI`, every
+cursor movement (`CUU`, `CUD`, `CUF`, `CUB`, `CNL`, `CPL`, `CHA`, `HPA`, `VPA`,
+`CUP`), `IL`, `DL`, `DECSTBM`, `DECOM` and the erases (`EL`, `ED 0` to `ED 2`,
+`ECH`, `ICH`, `DCH`). It stays with `HT`, `CHT`, `SU`, `SD`, `ED 3`, `SGR`,
+`DECSC`, `DECAWM`, `IRM`, `HTS`, `SO`, `SI`, `BEL`, `DECSCUSR`, `DECSTR`, and
+47, 1047 and 1049 either way. xterm 390 does the same in the 40 of them
+measured (Review-2026-11-29), but `CBT` (CAVEATS). A wrap that
+stays belongs to the cursor, not to its row: after `SU` it is in a row made
+new, and the next character sets that row's join (J1), as `DECRC` and leaving
+1049 can bring a wrap back to a row its text does not fill (C1).
 
 
 ## 3. What the tests check

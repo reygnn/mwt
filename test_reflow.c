@@ -603,10 +603,10 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	/* The saved cursor: C1 to C3 from the row and the column kept, then C5. A
 	 * row kept that went beyond the history's limit or below the screen is
 	 * none: the place the state shows stands for it, row and column (K2). None
-	 * saved stays none: DECRC goes home, in a window of any size (C5), with
-	 * the wrap DECSTR left pending there, as xterm. */
+	 * saved stays none: DECRC goes home, in a window of any size (C5), with no
+	 * wrap pending (2.10, DECSTR). */
 	int srow = 0, sfar = 0;
-	e->s = (struct vcur){ 0, 0, vt->saved_pri.wrapnext };
+	e->s = (struct vcur){ 0, 0, false };
 	if (e->saved) {
 		bool row_kept = cur && H + in->sy >= 0 && in->sy < m.orows;
 		if (row_kept) {

@@ -919,10 +919,14 @@ static void test_xterm_resets(void)
 	w(vt, "\033[2;5H\0337\033[?1049h\033[!p\033[?1049l\033[4;1H\0338X");
 	CHECK(vt->c.y == 1 && vt->c.x == 5 && vt->pri[1]->c[4].cp == 'X');
 	vt_free(vt);
-	/* the saved cursor it resets keeps a pending wrap, as xterm */
+	/* the saved cursor it resets is home with no wrap pending, also where
+	 * the cursor has one (RESIZE.md 2.10; xterm keeps it there) */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[1;10HZ\033[!p\0338Y");
-	CHECK(vt->pri[0]->c[0].cp == ' ' && vt->pri[1]->c[0].cp == 'Y');
+	CHECK(vt->pri[0]->c[0].cp == 'Y' && vt->pri[1]->c[0].cp == ' ' && !vt->pri[0]->wrap);
+	CHECK(!vt->saved_alt.wrapnext);
+	w(vt, "\033[?1049h\033[1;10HZ\033[!p");
+	CHECK(vt->c.wrapnext && !vt->saved_alt.wrapnext && vt->saved_alt.x == 0);
 	vt_free(vt);
 }
 
@@ -2221,18 +2225,18 @@ static void test_reflow(void)
 	CHECK(vt->hist_count == 7 && vt->c.x == 0 && vt->c.y == 1 && vt->pri[1]->c[0].cp == 'X');
 	vt_free(vt);
 	/* A wrap pending is the place behind the row, wherever the cursor is
-	 * (C1): DECSTR leaves one in the home position, and DECRC brings it
-	 * there. The next character goes behind the line, and so does the
-	 * cursor in another width; a cursor saved there as well. */
+	 * (C1): saved behind a full row that is erased since, DECRC brings it
+	 * back to a row its text no longer fills. The cursor goes behind the
+	 * line in another width; a cursor saved there as well. */
 	vt = mk(10, 3, 10);
-	w(vt, "abcdefghij\033[!p\0338");
-	CHECK(vt->c.x == 0 && vt->c.y == 0 && vt->c.wrapnext);
+	w(vt, "abcdefghij\0337\033[2K\0338");
+	CHECK(vt->c.x == 9 && vt->c.y == 0 && vt->c.wrapnext && !vt->pri[0]->used);
 	CHECK(vt_resize(vt, 20, 3));
 	CHECK(vt->c.x == 10 && vt->c.y == 0 && !vt->c.wrapnext);
 	vt_free(vt);
 	vt = mk(10, 3, 10);
-	w(vt, "abcdefghij\033[!p\0338\0337\033[2;1H");
-	CHECK(vt->pri_saved && vt->saved_pri.x == 0 && vt->saved_pri.wrapnext);
+	w(vt, "abcdefghij\0337\033[2K\033[2;1H");
+	CHECK(vt->pri_saved && vt->saved_pri.x == 9 && vt->saved_pri.wrapnext);
 	CHECK(vt_resize(vt, 20, 3));
 	CHECK(vt->saved_pri.x == 10 && vt->saved_pri.y == 0 && !vt->saved_pri.wrapnext);
 	vt_free(vt);
@@ -4898,13 +4902,16 @@ static void test_saved_none(void)
 		vt_free(a);
 		vt_free(b);
 	}
-	/* DECSTR leaves a pending wrap in what it resets, as xterm: a resize
-	 * leaves that as it is, with another width too */
-	vt = mk(10, 3, 10);
-	w(vt, "abcdefghij\033[!p");
-	CHECK(vt->saved_pri.wrapnext && !vt->pri_saved);
-	CHECK(vt_resize(vt, 20, 3) && vt->saved_pri.wrapnext && vt->saved_pri.x == 0);
-	CHECK(vt_resize(vt, 20, 5) && vt->saved_pri.wrapnext);
+	/* None saved after DECSTR is home with no wrap pending, at any size:
+	 * DECRC and a character write the first cell, as at the new size (C5) */
+	vt = mk(6, 3, 10);
+	w(vt, "abcdef\033[!p");
+	CHECK(vt->c.wrapnext && !vt->saved_pri.wrapnext && !vt->pri_saved);
+	CHECK(vt_resize(vt, 10, 3) && !vt->saved_pri.wrapnext && vt->saved_pri.x == 0);
+	CHECK(vt_resize(vt, 10, 5) && !vt->saved_pri.wrapnext);
+	w(vt, "\0338X");
+	CHECK_STR(row(vt, 0), "Xbcdef");
+	CHECK(!vt->pri[0]->wrap && vt->c.x == 1 && vt->c.y == 0);
 	vt_free(vt);
 }
 

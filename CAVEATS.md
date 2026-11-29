@@ -273,7 +273,10 @@ lines in the history: 8 bytes could ask for 65535 rows of work. DECSTR resets al
 SGR, as DEC has it; xterm keeps faint, crossed out and double underline. A tab back
 (CBT) at the end of a full line moves the cursor and the next character is written
 there; in xterm 407 it goes to the next line all the same, as after a tab forward, which
-leaves the wrap pending in mwt too.
+leaves the wrap pending in mwt too. DECSTR sends the saved cursor it resets home with no wrap pending;
+xterm keeps the cursor's pending wrap in it, so that DECRC and a character go to the
+next line, which foot, kitty and Alacritty do not. Kept, it took a wrap to another
+width that the same bytes do not leave there (RESIZE.md C5).
 
 A character that is not ASCII ends a sequence. xterm puts a combining mark on the
 character before, ignores a C1, and reads U+00A0 to U+00FF as their ASCII counterparts.
