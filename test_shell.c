@@ -757,6 +757,24 @@ static void test_spawn(void)
 	no_close_range(fds, out, sizeof out);
 	close(50);
 	close(3);
+	/* With 3 free, the copy of mwt's stderr is 3 in the child: it must not
+	 * reach the shell. With 2 closed there is no copy, and a 3 mwt was
+	 * given still goes. */
+	CHECK(run(fds, NULL, out, sizeof out) == 0);
+	CHECK(!strcmp(out, "0, 1, 2\r\n"));
+	fflush(stderr);
+	int saved = dup(2);
+	fd = open("/dev/null", O_RDONLY);
+	CHECK(dup2(fd, 3) == 3);
+	if (fd != 3)
+		close(fd);
+	close(2);
+	int rc2 = run(fds, NULL, out, sizeof out);
+	dup2(saved, 2);
+	close(saved);
+	close(3);
+	CHECK(rc2 == 0);
+	CHECK(!strcmp(out, "0, 1, 2\r\n"));
 
 	/* the pty is the shell's controlling terminal, in a session of its own */
 	char *ctty[] = { "sh", "-c",
@@ -829,6 +847,30 @@ static void test_spawn(void)
 	CHECK(rc == 126);
 	CHECK(strstr(out, "Permission denied") && strstr(err, path));
 	unlink(path);
+	/* a path through a file: 126, as sh has it; 127 only for none there */
+	char *notdir[] = { "/etc/passwd/x", NULL };
+	CHECK(run(notdir, NULL, out, sizeof out) == 126);
+
+	/* A stderr nobody reads any more: the message must not kill the child
+	 * (SIGPIPE is back at its default there), neither for the code nor for
+	 * the shell that is to start after a $SHELL that cannot be run. */
+	int dead[2];
+	CHECK(pipe(dead) == 0);
+	close(dead[0]);
+	fflush(stderr);
+	int saved2 = dup(2);
+	dup2(dead[1], 2);
+	close(dead[1]);
+	signal(SIGPIPE, SIG_IGN); /* as mwt has it */
+	int rc_none = run(none, NULL, out, sizeof out);
+	setenv("SHELL", "bash", 1);
+	int rc_sh = run(NULL, "echo pw-$((4+4))\rexit 8\r", out, sizeof out);
+	unsetenv("SHELL");
+	signal(SIGPIPE, SIG_DFL);
+	dup2(saved2, 2);
+	close(saved2);
+	CHECK(rc_none == 127);
+	CHECK(rc_sh == 8 && strstr(out, "pw-8"));
 
 	/* no command: $SHELL, else the passwd entry's */
 	setenv("SHELL", "/bin/sh", 1);

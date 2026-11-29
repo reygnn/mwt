@@ -159,20 +159,26 @@ static void close_from(int lo)
 }
 
 /* Why what was to start did not, on the pty and on mwt's stderr (err, or -1);
- * errno kept. */
+ * errno kept. The child has SIGPIPE back at its default by now: a stderr
+ * nobody reads any more (a launcher gone, `| head -0`) would kill it, and the
+ * shell after it would not start. Ignored, a SIGPIPE raised is dropped. */
 static void say(int err, const char *what, const char *why)
 {
 	int e = errno;
 	dprintf(2, "mwt: %s: %s\n", what, why);
-	if (err >= 0)
+	if (err >= 0) {
+		struct sigaction ign = { .sa_handler = SIG_IGN }, old;
+		sigaction(SIGPIPE, &ign, &old);
 		dprintf(err, "mwt: %s: %s\n", what, why);
+		sigaction(SIGPIPE, &old, NULL);
+	}
 	errno = e;
 }
 
-/* sh's codes for a command that does not start */
+/* sh's codes for a command that does not start: 127 only for none there */
 static int exec_code(int e)
 {
-	return e == ENOENT || e == ENOTDIR ? 127 : 126;
+	return e == ENOENT ? 127 : 126;
 }
 
 /* $SHELL, the passwd entry's, /bin/sh: the first that starts. SHELL=bash would

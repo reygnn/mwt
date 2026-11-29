@@ -11,11 +11,12 @@ The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINE
 along and mislead programs into tmux passthrough or kitty's protocols; unset them where
 mwt is started.
 
-`mwt -e` exits with the command's code, 127 or 126 when it does not start, as in sh,
-and 128 and the signal for one it died of. When the window is closed, mwt exits with 0
-whatever the shell ends with: closing is how a terminal ends, and a launcher that runs
-mwt as a systemd unit would mark it failed. mwt's own errors exit with 125, as those of
-env and timeout do; a command may end with that too.
+`mwt -e` exits with the command's code, 127 when it is not there and 126 when it does
+not start otherwise, as in sh, and 128 and the signal for one it died of. When the
+window is closed, mwt exits with 0 whatever the shell ends with: closing is how a
+terminal ends, and a launcher that runs mwt as a systemd unit would mark it failed.
+mwt's own errors exit with 125, as those of env and timeout do, and so does a
+compositor that goes away or a protocol error; a command may end with 125 too.
 
 When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
 exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on

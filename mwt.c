@@ -124,6 +124,7 @@ static struct {
 	bool cfg_fixed;    /* maximized, fullscreen or tiled: use size as given */
 	bool configured, focused, running, need_redraw;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
+	bool failed;      /* it ended for mwt: the display lost, poll failing */
 	bool acked;        /* a configure acked and not yet committed */
 	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
 	int min_w, min_h;  /* the last min size sent */
@@ -2893,6 +2894,8 @@ done:;
 			wl_display_cancel_read(t.display);
 			if (errno == EINTR)
 				continue;
+			fprintf(stderr, "mwt: poll: %s\n", strerror(errno));
+			t.failed = true;
 			break;
 		}
 		if (t.child.fd < 0 && child_gone(&t.child)) {
@@ -2903,10 +2906,16 @@ done:;
 			wl_display_read_events(t.display);
 		else
 			wl_display_cancel_read(t.display);
-		if (fds[0].revents & (POLLERR | POLLHUP))
+		if ((fds[0].revents & (POLLERR | POLLHUP)) ||
+		    wl_display_dispatch_pending(t.display) < 0) {
+			/* a protocol error, or the compositor gone: mwt's failure,
+			 * not a window closed */
+			int e = wl_display_get_error(t.display);
+			fprintf(stderr, "mwt: the Wayland display is gone%s%s\n", e ? ": " : "",
+				e ? strerror(e) : "");
+			t.failed = true;
 			break;
-		if (wl_display_dispatch_pending(t.display) < 0)
-			break;
+		}
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
 		 * the frame came that much later. */
@@ -2953,5 +2962,5 @@ done:;
 	if (t.shell_ended)
 		child_wait(&t.child, HANGUP_GRACE_MS);
 	child_hangup(&t.child, &t.pty, HANGUP_GRACE_MS);
-	return child_exit_code(&t.child);
+	return t.failed ? EXIT_MWT : child_exit_code(&t.child);
 }

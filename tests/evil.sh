@@ -1591,12 +1591,18 @@ scale_limit() {
 	stop_mwt
 }
 compositor_dies() {
-	start_mwt
+	start_rc "$MWT"
 	T 'sleep 777' -k Return
 	sleep 0.5
 	kill -9 "$SWAY"
-	sleep 2
+	local i
+	for ((i = 0; i < 25; i++)); do [ -s "$DIR/rc" ] && break; sleep 0.2; done
 	if alive; then gap "mwt survives its compositor"; else ok "mwt ends with the compositor: $(tail -1 "$LOG" | cut -c1-90)"; fi
+	# mwt's failure, not a window closed
+	local rc
+	rc=$(cat "$DIR/rc" 2>/dev/null)
+	if [ "$rc" = 125 ]; then ok "mwt exits 125 without its compositor"; else gap "mwt without its compositor: code ${rc:-none}, not 125"; fi
+	if grep -q '^mwt: the Wayland display is gone' "$LOG"; then ok "and says so"; else gap "nothing on stderr when the compositor dies"; fi
 	pgrep -f 'sleep 777' >/dev/null && gap "the foreground program is orphaned when the compositor dies"
 	pkill -x sleep
 	start_sway
