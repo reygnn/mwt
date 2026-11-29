@@ -386,11 +386,13 @@ state then says more than the screen and the history show (I7).
 A pending wrap (S5), which C1 reads as the column behind the last one, is
 dropped by `CR`, `BS`, `CBT`, `LF`, `VT`, `FF`, `IND`, `NEL`, `RI`, every
 cursor movement (`CUU`, `CUD`, `CUF`, `CUB`, `CNL`, `CPL`, `CHA`, `HPA`, `VPA`,
-`CUP`), `IL`, `DL`, `DECSTBM`, `DECOM` and the erases (`EL`, `ED 0` to `ED 2`,
-`ECH`, `ICH`, `DCH`). It stays with `HT`, `CHT`, `SU`, `SD`, `ED 3`, `SGR`,
+`CUP`), `IL` and `DL` with the cursor in the region, a `DECSTBM` that sets one,
+`DECOM` and the erases (`EL`, `ED 0` to `ED 2`, `ECH`, `ICH`, `DCH`). `IL` and
+`DL` outside the region and a `DECSTBM` that is not valid (`CSI 2 ; 2 r`) do
+nothing and keep it. It stays with `HT`, `CHT`, `SU`, `SD`, `ED 3`, `SGR`,
 `DECSC`, `DECAWM`, `IRM`, `HTS`, `SO`, `SI`, `BEL`, `DECSCUSR`, `DECSTR`, and
 47, 1047 and 1049 either way. xterm 390 does the same in the 40 of them
-measured (Review-2026-11-29), but `CBT` (CAVEATS). A wrap that
+measured (Review-2026-11-29, scenario P), but `CBT` (CAVEATS). A wrap that
 stays belongs to the cursor, not to its row: after `SU` it is in a row made
 new, and the next character sets that row's join (J1), as `DECRC` and leaving
 1049 can bring a wrap back to a row its text does not fill (C1).
