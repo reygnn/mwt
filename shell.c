@@ -130,23 +130,28 @@ void out_drop(struct out *o, int fd)
 		out_write(o, fd, "\033[201~", 6);
 }
 
-/* Every fd from lo up closed: close_range, else what /proc/self/fd lists, else
- * each up to the hard limit, as one opened before the soft limit was lowered
- * may lie above it; at most 2^20, fs.nr_open's default. close_range is not
- * there before Linux 5.9, nor in glibc before 2.34, and a seccomp filter may
- * refuse it. */
-static void close_from(int lo)
+/* Every fd from lo up closed but keep (or -1): close_range, else what
+ * /proc/self/fd lists, else each up to the hard limit, as one opened before the
+ * soft limit was lowered may lie above it; at most 2^20, fs.nr_open's default.
+ * close_range is not there before Linux 5.9, nor in glibc before 2.34, and a
+ * seccomp filter may refuse it. */
+static void close_from(int lo, int keep)
 {
 #ifdef SYS_close_range
-	if (syscall(SYS_close_range, (unsigned)lo, ~0U, 0U) == 0)
+	if (keep < lo) {
+		if (syscall(SYS_close_range, (unsigned)lo, ~0U, 0U) == 0)
+			return;
+	} else if ((keep == lo || syscall(SYS_close_range, (unsigned)lo, (unsigned)keep - 1, 0U) == 0) &&
+		   syscall(SYS_close_range, (unsigned)keep + 1, ~0U, 0U) == 0) {
 		return;
+	}
 #endif
 	DIR *d = opendir("/proc/self/fd");
 	if (d) {
 		int dfd = dirfd(d);
 		for (struct dirent *e; (e = readdir(d));) {
 			int fd = atoi(e->d_name);
-			if (fd >= lo && fd != dfd)
+			if (fd >= lo && fd != dfd && fd != keep)
 				close(fd);
 		}
 		closedir(d);
@@ -155,7 +160,8 @@ static void close_from(int lo)
 	struct rlimit rl;
 	long max = getrlimit(RLIMIT_NOFILE, &rl) < 0 ? 65536 : (long)MIN(rl.rlim_max, 1 << 20);
 	for (long fd = lo; fd < max; fd++)
-		close((int)fd);
+		if (fd != keep)
+			close((int)fd);
 }
 
 /* Why what was to start did not, on mwt's stderr (err, or -1); errno kept.
@@ -255,11 +261,14 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 	if (c->pid == 0) {
 		close(*pty);
 		/* mwt's stderr, for why nothing started: the window that would show
-		 * it closes at once */
+		 * it closes at once. Close-on-exec, so a shell that starts does not
+		 * get it. */
 		int err = fcntl(2, F_DUPFD_CLOEXEC, 3);
-		/* mwt's failure, not the command's */
+		/* mwt's failure, not the command's. login_tty fails before it
+		 * moves the pty onto 0 to 2: without a copy, 2 is mwt's stderr
+		 * still. */
 		if (login_tty(slave) < 0) {
-			tell(err, "login_tty", strerror(errno));
+			tell(err >= 0 ? err : 2, "login_tty", strerror(errno));
 			_exit(125);
 		}
 		setenv("TERM", term, 1);
@@ -276,11 +285,7 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 		sigprocmask(SIG_SETMASK, &none, NULL);
 		/* nor what mwt was given open: what mwt opens is CLOEXEC, an fd
 		 * its parent left open would reach the shell and all it starts */
-		if (err > 3 && dup3(err, 3, O_CLOEXEC) == 3)
-			err = 3;
-		close_from(err == 3 ? 4 : 3);
-		if (err != 3)
-			err = -1;
+		close_from(3, err);
 		if (argv && argv[0]) {
 			execvp(argv[0], argv);
 			say(err, argv[0], strerror(errno));
@@ -447,7 +452,7 @@ bool opener_spawn(char *const argv[], const char *token)
 				fprintf(stderr, "mwt: %s: %s\n", argv[0], strerror(e));
 			_exit(127);
 		}
-		close_from(4);
+		close_from(4, -1);
 		/* also as its older name, which GTK 3 reads, as GLib sets both;
 		 * one mwt was started with is not for the link */
 		if (token) {

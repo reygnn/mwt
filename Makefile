@@ -102,7 +102,7 @@ test_link: test_link.c link.c link.h paste.c paste.h vt.c vt.h $(VERSION_H)
 # The shell and its pty with real ptys, pipes and processes, close_range refused
 # by seccomp; kill, realloc, opendir, fork and dup3 through --wrap, as small working fakes.
 test_shell: test_shell.c shell.c shell.h paste.c paste.h
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty \
+	$(CC) $(TEST_CFLAGS) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty,--wrap=close,--wrap=fcntl \
 		-o $@ test_shell.c shell.c paste.c -lutil
 
 test_util: test_util.c util.c util.h

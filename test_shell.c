@@ -7,6 +7,7 @@
 #include <poll.h>
 #include <pty.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -76,6 +77,37 @@ pid_t __wrap_fork(void)
 	if (kill_middle && pid > 0 && getpid() != test_pid)
 		raise(SIGKILL);
 	return pid;
+}
+
+/* close that takes its time after closing close_slow, when asked: the child
+ * then surely dies of the kernel's SIGHUP for the pty before mwt looks at it */
+int __real_close(int fd);
+static int close_slow = -1;
+int __wrap_close(int fd)
+{
+	int r = __real_close(fd);
+	if (fd == close_slow) {
+		close_slow = -1;
+		usleep(200000);
+	}
+	return r;
+}
+
+/* fcntl whose F_DUPFD_CLOEXEC fails, when asked, as with no fd left; the child
+ * inherits the flag. Every fcntl here takes one argument at most. */
+int __real_fcntl(int fd, int cmd, ...);
+static bool dupfd_fails;
+int __wrap_fcntl(int fd, int cmd, ...)
+{
+	va_list ap;
+	va_start(ap, cmd);
+	void *arg = va_arg(ap, void *);
+	va_end(ap);
+	if (dupfd_fails && cmd == F_DUPFD_CLOEXEC) {
+		errno = EMFILE;
+		return -1;
+	}
+	return __real_fcntl(fd, cmd, arg);
 }
 
 /* login_tty that fails, when asked, as it may when the kernel refuses the
@@ -734,14 +766,26 @@ static void no_close_range(char **fds, char *out, size_t cap)
 		CHECK(getrlimit(RLIMIT_NOFILE, &rl) == 0);
 		struct rlimit low = { 20, rl.rlim_max };
 		CHECK(setrlimit(RLIMIT_NOFILE, &low) == 0);
+		/* and the copy of mwt's stderr kept for why nothing started, on
+		 * each way: a missing program says so there */
+		static char err[256];
+		char *none[] = { "/nicht/da", NULL };
 		no_proc = true;
 		CHECK(run(fds, NULL, out, cap) == 0);
 		CHECK(!strcmp(out, "0, 1, 2\r\n"));
+		err_begin();
+		int rc = run(none, NULL, out, cap);
+		err_end(err, sizeof err);
+		CHECK(rc == 127 && strstr(err, "mwt: /nicht/da: "));
 		no_proc = false;
 		low.rlim_max = 20; /* for good, in this child only */
 		CHECK(setrlimit(RLIMIT_NOFILE, &low) == 0);
 		CHECK(run(fds, NULL, out, cap) == 0);
 		CHECK(!strcmp(out, "0, 1, 2\r\n"));
+		err_begin();
+		rc = run(none, NULL, out, cap);
+		err_end(err, sizeof err);
+		CHECK(rc == 127 && strstr(err, "mwt: /nicht/da: "));
 		_exit(failures != 0);
 	}
 	int st = 0;
@@ -970,6 +1014,29 @@ static void test_spawn(void)
 	login_tty_fails = false;
 	CHECK(rc == 125);
 	CHECK(strstr(err, "mwt: login_tty: Operation not permitted\n"));
+	/* also without a copy of stderr, no fd left for it: 2 is mwt's still */
+	login_tty_fails = dupfd_fails = true;
+	err_begin();
+	rc = run(cat_argv, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	login_tty_fails = dupfd_fails = false;
+	CHECK(rc == 125);
+	CHECK(strstr(err, "mwt: login_tty: Operation not permitted\n"));
+	/* Without a copy the rest is said on the pty only, and nothing of mwt's
+	 * reaches the shell. */
+	dupfd_fails = true;
+	err_begin();
+	rc = run(none, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 127 && strstr(out, "mwt: /nicht/da: No such file or directory") && !err[0]);
+	fd = open("/dev/null", O_RDONLY);
+	CHECK(dup2(fd, 3) == 3);
+	if (fd != 3)
+		close(fd);
+	CHECK(run(fds, NULL, out, sizeof out) == 0);
+	CHECK(!strcmp(out, "0, 1, 2\r\n"));
+	close(3);
+	dupfd_fails = false;
 
 	/* the master: nonblocking, not for what mwt starts later; a pidfd */
 	struct child c;
@@ -1109,6 +1176,18 @@ static void test_exit_code(void)
 	CHECK(shown(pty, "ready"));
 	child_hangup(&c, &pty, 5000);
 	CHECK(c.pid == 0 && c.hung && WIFEXITED(c.status) && WEXITSTATUS(c.status) == 3);
+	CHECK(child_exit_code(&c) == 0);
+	close(c.fd);
+
+	/* Hung up for sure before the pty closes: one that dies of the kernel's
+	 * SIGHUP for it at once, and is gone by the time mwt looks, is one mwt
+	 * hung up, 0 and not 129. */
+	char *quiet[] = { "sh", "-c", "echo ready; exec sleep 30", NULL };
+	CHECK(child_spawn(&c, &pty, quiet, "mwt-test", 80, 24));
+	CHECK(shown(pty, "ready"));
+	close_slow = pty;
+	child_hangup(&c, &pty, 5000);
+	CHECK(c.pid == 0 && c.hung && WIFSIGNALED(c.status) && WTERMSIG(c.status) == SIGHUP);
 	CHECK(child_exit_code(&c) == 0);
 	close(c.fd);
 
