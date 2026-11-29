@@ -47,6 +47,34 @@ Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
   Keine falschen Pixel, nur Arbeit. Gelesen, nicht gemessen; aus der Review
   vom 2026-11-28, Punkt 8.
 
+Resize, aus der Review vom 2026-11-29 (Review-2026-11-29.md, Abschnitt 5):
+
+* Ein kürzeres Fenster schneidet die Zeilen unter dem Schirm ab, wenn der
+  Cursor weiter oben steht (V5, V6): im Szenario F zwei von sechs. foot und
+  kitty verlieren keine. foot lässt dafür das Textende gewinnen und schiebt
+  den Cursor von seinem Text weg, das soll mwt nicht. kitty hebt die Zeilen
+  unsichtbar unter dem Schirm auf und zeigt sie in einem höheren Fenster
+  wieder. Für mwt hieße das: sie behalten, solange nichts geschrieben wird,
+  wie K3 die Plätze der Cursor; gegen I7 und ein Stück der Herkunft, die D19
+  nicht gebaut hat. Zuerst messen, was kitty mit den aufgehobenen Zeilen
+  macht, wenn das Programm inzwischen schreibt. Meist trifft es, was ein
+  Programm gerade unter den Cursor zeichnet (Listen von zsh, fzf mit
+  --height), und das zeichnet es nach dem SIGWINCH neu. Ein verzögertes
+  Resize (unten) hilft nur beim Ziehen: ein Split im Tiling-Compositor kommt
+  als eine Größe ohne resizing und schneidet weiter.
+* Ein verzögertes Resize beim Ziehen, wie foots resize-delay-ms (100 ms):
+  solange xdg_toplevel resizing meldet, die neue Größe zurückhalten, bis sie
+  so lange ruht oder das Ziehen endet; dann einmal Reflow und TIOCSWINSZ.
+  Spart die Neuzeichnungen der Shell und die Zwischengrößen, die schneiden
+  (K6). D17 drehte sich damit um. Bringt nur, wo Zwischengrößen kommen: unter
+  sway immer, unter mwc nur mit moveOpaque 1 (sonst ein Rahmen und eine
+  Größe beim Loslassen; mit moveOpaque wartet mwc auf das Ack jeder Größe).
+  Dazu: resizing in tl_configure() (bisher maximiert, Vollbild, gekachelt);
+  was das Fenster in der Wartezeit zeigt, mit einem Grid, das nicht zum
+  Fenster passt, wie update_grid() es bei Speichermangel schon behält; ob
+  draw_row() ein Grid sauber beschneidet, das größer ist als das Fenster,
+  ist ungelesen. Testbar mit mwcs vinput.
+
 Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
 
 * Eine Selektion bleibt auf Text stehen, den das Programm überschreibt, und
