@@ -158,6 +158,48 @@ static void close_from(int lo)
 		close((int)fd);
 }
 
+/* Why what was to start did not, on the pty and on mwt's stderr (err, or -1);
+ * errno kept. */
+static void say(int err, const char *what, const char *why)
+{
+	int e = errno;
+	dprintf(2, "mwt: %s: %s\n", what, why);
+	if (err >= 0)
+		dprintf(err, "mwt: %s: %s\n", what, why);
+	errno = e;
+}
+
+/* sh's codes for a command that does not start */
+static int exec_code(int e)
+{
+	return e == ENOENT || e == ENOTDIR ? 127 : 126;
+}
+
+/* $SHELL, the passwd entry's, /bin/sh: the first that starts. SHELL=bash would
+ * be run from the directory mwt was started in, if at all. */
+static void exec_shell(int err)
+{
+	const char *env = getenv("SHELL");
+	struct passwd *pw = getpwuid(getuid());
+	const char *sh[] = {
+		env && *env ? env : NULL,
+		pw && pw->pw_shell && *pw->pw_shell ? pw->pw_shell : NULL,
+		"/bin/sh",
+	};
+	errno = ENOENT;
+	for (int i = 0; i < 3; i++) {
+		if (!sh[i] || (i && sh[i - 1] && !strcmp(sh[i], sh[i - 1])))
+			continue;
+		if (sh[i][0] != '/') {
+			say(err, sh[i], "SHELL is not an absolute path");
+			errno = ENOENT;
+			continue;
+		}
+		execl(sh[i], sh[i], (char *)NULL);
+		say(err, sh[i], strerror(errno));
+	}
+}
+
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
 		 int rows)
 {
@@ -165,6 +207,8 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 	int slave;
 	c->pid = -1;
 	c->fd = -1;
+	c->status = -1;
+	c->hung = false;
 	*pty = -1;
 	if (openpty(pty, &slave, NULL, NULL, &ws) < 0)
 		return false;
@@ -187,6 +231,9 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 	}
 	if (c->pid == 0) {
 		close(*pty);
+		/* mwt's stderr, for why nothing started: the window that would show
+		 * it closes at once */
+		int err = fcntl(2, F_DUPFD_CLOEXEC, 3);
 		if (login_tty(slave) < 0)
 			_exit(127);
 		setenv("TERM", term, 1);
@@ -203,19 +250,18 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 		sigprocmask(SIG_SETMASK, &none, NULL);
 		/* nor what mwt was given open: what mwt opens is CLOEXEC, an fd
 		 * its parent left open would reach the shell and all it starts */
-		close_from(3);
+		if (err > 3 && dup3(err, 3, O_CLOEXEC) == 3)
+			err = 3;
+		close_from(err == 3 ? 4 : 3);
+		if (err != 3)
+			err = -1;
 		if (argv && argv[0]) {
 			execvp(argv[0], argv);
-			perror(argv[0]);
+			say(err, argv[0], strerror(errno));
 		} else {
-			const char *sh = getenv("SHELL");
-			struct passwd *pw = getpwuid(getuid());
-			if (!sh || !*sh)
-				sh = pw && pw->pw_shell && *pw->pw_shell ? pw->pw_shell : "/bin/sh";
-			execl(sh, sh, (char *)NULL);
-			perror(sh);
+			exec_shell(err);
 		}
-		_exit(127);
+		_exit(exec_code(errno));
 	}
 	close(slave);
 	fcntl(*pty, F_SETFL, fcntl(*pty, F_GETFL) | O_NONBLOCK);
@@ -228,12 +274,26 @@ bool child_gone(struct child *c)
 {
 	if (c->pid <= 0)
 		return true;
-	pid_t r = waitpid(c->pid, NULL, WNOHANG);
+	int st;
+	pid_t r = waitpid(c->pid, &st, WNOHANG);
 	if (r == c->pid || (r < 0 && errno == ECHILD)) {
+		if (r == c->pid)
+			c->status = st;
 		c->pid = 0;
 		return true;
 	}
 	return false;
+}
+
+int child_exit_code(const struct child *c)
+{
+	if (c->hung || c->status < 0)
+		return 0;
+	if (WIFEXITED(c->status))
+		return WEXITSTATUS(c->status);
+	if (WIFSIGNALED(c->status))
+		return 128 + WTERMSIG(c->status);
+	return 0;
 }
 
 static int64_t now_ms(void)
@@ -295,6 +355,9 @@ void child_wait(struct child *c, int ms)
 
 void child_hangup(struct child *c, int *pty, int ms)
 {
+	/* before the pty closes: the kernel's SIGHUP for it is mwt's too */
+	if (!child_gone(c))
+		c->hung = true;
 	if (*pty >= 0) {
 		close(*pty);
 		*pty = -1;

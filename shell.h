@@ -71,17 +71,23 @@ bool shell_signal_drops(const struct out *o, bool pasting, int fd, unsigned char
  * for the program unread, and a paste bracket that went out open is closed. */
 void out_drop(struct out *o, int fd);
 
-/* The shell: its pid, 0 once it is gone, and a pidfd or -1. */
+/* The shell: its pid, 0 once it is gone, and a pidfd or -1; its wait status
+ * once reaped here, else -1; whether child_hangup() found it still running. */
 struct child {
 	pid_t pid;
 	int fd;
+	int status;
+	bool hung;
 };
 
 /* argv, or $SHELL, the passwd entry's or /bin/sh, on a new pty of cols x rows,
- * its master nonblocking and close-on-exec in *pty. The child gets TERM=term,
- * COLORTERM=truecolor, no LINES or COLUMNS, default signals, none blocked, and
- * no file descriptor but 0 to 2; the pty has IUTF8. False when there is no pty
- * or no fork, with errno set and nothing left open. */
+ * its master nonblocking and close-on-exec in *pty. A $SHELL that is not an
+ * absolute path or does not start gives way to the next, with a line on the pty
+ * and on mwt's stderr. The child gets TERM=term, COLORTERM=truecolor, no LINES
+ * or COLUMNS, default signals, none blocked, and no file descriptor but 0 to 2;
+ * the pty has IUTF8. What does not start ends the child with 127 when it is not
+ * there, else 126, as in sh, and says why on the pty and on mwt's stderr. False
+ * when there is no pty or no fork, with errno set and nothing left open. */
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
 		 int rows);
 
@@ -95,6 +101,12 @@ void child_wait(struct child *c, int ms);
 /* Closes the pty, which hangs up the session, sends SIGHUP and waits ms for the
  * child. No SIGKILL: what ignores SIGHUP (nohup) or takes longer has a reason. */
 void child_hangup(struct child *c, int *pty, int ms);
+
+/* mwt's exit code: the child's, 128 and the signal for one it died of, 0 when
+ * child_hangup() ended it or its status is not known. Closing the window is how
+ * a terminal ends, not a failure: a launcher that runs mwt as a systemd unit
+ * would mark every closed window failed. */
+int child_exit_code(const struct child *c);
 
 /* argv[0] started with argv in a session of its own, for a link: with
  * XDG_ACTIVATION_TOKEN and DESKTOP_STARTUP_ID set to token, or neither when

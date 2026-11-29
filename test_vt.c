@@ -4330,6 +4330,17 @@ static void test_places(void)
 	w(vt, "\033[H\033[2Jtext\033[?1049l");
 	CHECK(vt->c.x == 17 && vt->c.y == 0);
 	vt_free(vt);
+	/* The cursor 1049 saved keeps its wrap behind the alternate screen also
+	 * while the program there has autowrap off, as S7 does (X2): back on
+	 * the main screen, the next character goes to a new row. */
+	vt = mk(18, 8, 10);
+	w(vt, "\033[40G\033Mq\033[?1049h\033[?7l");
+	CHECK(vt_resize(vt, 16, 8) && vt_resize(vt, 27, 8) && vt_resize(vt, 18, 8));
+	CHECK(vt->saved_pri.x == 17 && vt->saved_pri.y == 0 && vt->saved_pri.wrapnext);
+	w(vt, "\033[?7h\033[?1049lr");
+	CHECK_STR(row(vt, 0), "                 q");
+	CHECK_STR(row(vt, 1), "r");
+	vt_free(vt);
 	/* Leaving it ends them: after 47 the cursor is the alternate screen's
 	 * (X2), in the column that one had it in, and stays there. */
 	vt = mk(20, 2, 10);

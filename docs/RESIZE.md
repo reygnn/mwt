@@ -280,7 +280,9 @@ In this order:
   back as the cursor only by `DECRC` (mode 1049); modes 47 and 1047 leave the
   cursor where the alternate screen had it, clamped. It is a place in the line
   and no cursor: behind a row its line's content fills it stays behind it
-  without autowrap too, and the next width reads it there.
+  without autowrap too, and the next width reads it there. So does the
+  cursor 1049 brings back: C3 gives it its wrap pending whatever autowrap
+  the program on the alternate screen set.
 
 ### 2.9 The places kept
 

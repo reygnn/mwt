@@ -1042,20 +1042,45 @@ shells() {
 	T 'echo shell-da' -k Return
 	if try 5 'shell-da'; then ok "an empty SHELL falls back to the passwd entry"; else gap "SHELL='': no usable shell"; fi
 	stop_mwt
-	# As BUGS.md has them: the window closes at once, and -e exits 0
+	# one that cannot be run gives way to the passwd entry's, and says why
 	local i
 	for s in /nichtda bash; do
 		start_mwt SHELL="$s"
-		for ((i = 0; i < 25; i++)); do alive || break; sleep 0.2; done
-		if alive; then gap "SHELL='$s': the window stays, BUGS.md says it closes"; else ok "SHELL='$s': the window closes at once"; fi
+		T 'echo shell-da' -k Return
+		if try 5 'shell-da'; then ok "SHELL='$s' falls back to the passwd entry"; else gap "SHELL='$s': no usable shell"; fi
+		if grep -q "^mwt: $s: " "$LOG"; then ok "SHELL='$s': said on stderr"; else gap "SHELL='$s': nothing on stderr"; fi
 		stop_mwt
 	done
+	# -e: the command's code, 127 for one not there, 128 and the signal
 	"$MWT" -e /nichtda/prog >"$LOG" 2>&1
 	rc=$?
-	if [ "$rc" = 0 ]; then ok "mwt -e of a missing program exits 0"; else gap "mwt -e of a missing program: code $rc, BUGS.md says 0"; fi
-	"$MWT" -e sh -c 'exit 7' >"$LOG" 2>&1
+	if [ "$rc" = 127 ]; then ok "mwt -e of a missing program exits 127"; else gap "mwt -e of a missing program: code $rc, not 127"; fi
+	if grep -q '^mwt: /nichtda/prog: No such file or directory$' "$LOG"; then ok "mwt -e of a missing program: said on stderr"; else gap "mwt -e of a missing program: nothing on stderr"; fi
+	"$MWT" -e sh -c 'kill -TERM $$' >"$LOG" 2>&1
 	rc=$?
-	if [ "$rc" = 0 ]; then ok "mwt -e of 'exit 7' exits 0"; else gap "mwt -e of 'exit 7': code $rc, BUGS.md says 0"; fi
+	if [ "$rc" = 143 ]; then ok "mwt -e of one killed by SIGTERM exits 143"; else gap "mwt -e killed by SIGTERM: code $rc, not 143"; fi
+	# The pty's end may come before the pidfd's: each time the code, not the
+	# 0 of a shell mwt hung up on.
+	local bad=0
+	for ((i = 0; i < 20; i++)); do
+		"$MWT" -e sh -c 'exit 7' >"$LOG" 2>&1
+		rc=$?
+		[ "$rc" = 7 ] || bad=$((bad + 1))
+	done
+	if [ "$bad" = 0 ]; then ok "mwt -e of 'exit 7' exits 7, 20 of 20"; else gap "mwt -e of 'exit 7': $bad of 20 not 7 (last $rc)"; fi
+	# the window closed: 0, though the shell ends with a code of its own
+	"$MWT" -e sh -c 'trap "exit 3" HUP; while :; do sleep 0.1; done' >"$LOG" 2>&1 &
+	local pid=$!
+	if wait_mwt; then
+		swaymsg -q '[app_id="mwt"] kill'
+		wait "$pid"
+		rc=$?
+		if [ "$rc" = 0 ]; then ok "mwt with its window closed exits 0"; else gap "mwt with its window closed: code $rc, not 0"; fi
+	else
+		gap "mwt -e with a trap: no window"
+		kill "$pid" 2>/dev/null
+	fi
+	check_log
 	: >"$LOG"
 }
 # With no terminfo mwt warns on stderr. Closed at the start, fd 2 may by then be

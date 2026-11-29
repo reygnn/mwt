@@ -1407,11 +1407,16 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		vt->c.wrapnext = wn[0];
 		vt->saved_pri.wrapnext = wn[1];
 		vt->saved_alt.wrapnext = wn[2];
-	} else if (vt->mode & MODE_AUTOWRAP) {
+	} else {
 		/* a cursor right behind a row its text now fills waits there to
 		 * wrap, as after the character that filled it */
-		vt->c.wrapnext = pend[0];
-		vt->saved_pri.wrapnext = pend[1];
+		if (vt->mode & MODE_AUTOWRAP)
+			vt->c.wrapnext = pend[0];
+		/* Behind the alternate screen the cursor 1049 brings back is a
+		 * place, as S7 is (X2): the program there turned autowrap off for
+		 * itself, not for the main screen. */
+		if ((vt->mode & MODE_AUTOWRAP) || alt)
+			vt->saved_pri.wrapnext = pend[1];
 	}
 	if (!vt->pri_saved)
 		vt->saved_pri.wrapnext = wn[1]; /* as the reset left it */

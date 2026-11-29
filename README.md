@@ -38,7 +38,9 @@ use `TERM=xterm-256color ssh host` or `infocmp -x mwt | ssh host tic -x -`.
 * `-e` ends the options; what follows is the command.
 * `-g` takes 1x1 to 4096x2048, as long as the window buffer stays under 2 GiB;
   beyond that mwt exits with code 2.
-* Without a command, mwt starts `$SHELL`.
+* Without a command, mwt starts `$SHELL`, or the passwd entry's shell where `$SHELL` is
+  not an absolute path or does not start.
+* mwt exits with the command's code; with 0 when its window is closed (CAVEATS.md).
 
 Colors, font, padding and scrollback are set in `config.h` and take effect on a
 rebuild. The colors and what opens a URL can also be set in the mwtrc.

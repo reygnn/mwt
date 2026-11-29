@@ -7,16 +7,6 @@ in CAVEATS.md.
 
 ## In mwt
 
-### The shell
-
-`mwt -e` always exits with 0, also when the command fails or does not start. The error
-message goes to the window, which closes at once, so it is hardly seen.
-
-If `$SHELL` is not executable or not an absolute path (`SHELL=bash`), the window closes
-at once. Only an empty or unset `$SHELL` falls back to the passwd entry.
-
-`tests/evil.sh` checks both as they are now and reports a gap once they change.
-
 ### Window size
 
 In a window one column wide, a wide character that ended a line leaves the blanks before
@@ -31,13 +21,6 @@ tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n
 such a row has the line's tail; only the next change of width gives it that. Either
 `push_hist()` does, or H1 says what the code does.
 
-A cursor saved behind the alternate screen loses its pending wrap when the program there
-turned autowrap off. `\e[40G\eMq\e[?1049h\e[?7l` at 18x8, then 16x8, 27x8 and 18x8:
-after `\e[?1049l` the next character writes over the `q`. The place behind the
-alternate screen keeps its pending wrap without autowrap (docs/RESIZE.md X2), the saved
-cursor does not, as C3 reads the autowrap mode of the moment. Either C3 reads the main
-screen's for the saved cursor, or this is a decision for CAVEATS.md.
-
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).
@@ -51,11 +34,6 @@ anew: the selection is on other cells than the picture shows, and a later redraw
 of those rows mixes the two. Where the whole picture moves (`move_whole()`), as for
 emacs and vim with a status line, those rows are drawn anew; with many rows below the
 region, 6 of 24, it shows. Found by reading, not confirmed by running.
-
-### Sequences
-
-REP past a screenful and a row leaves the screen as all the copies would, but puts
-fewer lines in the history.
 
 ### Input
 

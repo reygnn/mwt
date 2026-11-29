@@ -123,6 +123,7 @@ static struct {
 	int cfg_w, cfg_h;
 	bool cfg_fixed;    /* maximized, fullscreen or tiled: use size as given */
 	bool configured, focused, running, need_redraw;
+	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool acked;        /* a configure acked and not yet committed */
 	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
 	int min_w, min_h;  /* the last min size sent */
@@ -2705,8 +2706,10 @@ static void read_pty(void)
 	};
 	bool gone = false;
 	size_t total = shell_read(t.pty, &turn, &gone);
-	if (gone)
+	if (gone) {
 		t.running = false; /* the child is gone */
+		t.shell_ended = true;
+	}
 	if (!total)
 		return;
 	bool alt = t.vt->mode & MODE_ALTSCREEN;
@@ -2886,8 +2889,10 @@ done:;
 				continue;
 			break;
 		}
-		if (t.child.fd < 0 && child_gone(&t.child))
+		if (t.child.fd < 0 && child_gone(&t.child)) {
 			t.running = false;
+			t.shell_ended = true;
+		}
 		if (fds[0].revents & POLLIN)
 			wl_display_read_events(t.display);
 		else
@@ -2916,8 +2921,10 @@ done:;
 		}
 		if (t.paste_fd >= 0 && (fds[3].revents & (POLLIN | POLLHUP | POLLERR)))
 			read_paste();
-		if (fds[4].revents & POLLIN)
+		if (fds[4].revents & POLLIN) {
 			t.running = false; /* the pty may stay open, held by jobs */
+			t.shell_ended = true;
+		}
 		if (fds[5].revents & POLLIN) {
 			uint64_t n;
 			if (read(t.toast.fd, &n, sizeof n) == sizeof n)
@@ -2935,6 +2942,10 @@ done:;
 		xfer_drop(0);
 	wl_registry_destroy(t.registry);
 	wl_display_disconnect(t.display); /* the window goes first */
+	/* The pty's end can come before the pidfd's: a shell that is about to end
+	 * is reaped rather than taken for one mwt hung up. */
+	if (t.shell_ended)
+		child_wait(&t.child, HANGUP_GRACE_MS);
 	child_hangup(&t.child, &t.pty, HANGUP_GRACE_MS);
-	return 0;
+	return child_exit_code(&t.child);
 }

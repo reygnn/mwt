@@ -17,6 +17,7 @@
 #include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -554,7 +555,7 @@ static void test_drop(void)
 
 static void test_gone(void)
 {
-	struct child c = { 0, -1 };
+	struct child c = { 0, -1, -1, false };
 	CHECK(child_gone(&c));
 	/* not our child: ECHILD, gone, and no signal can follow */
 	c.pid = 1;
@@ -563,7 +564,7 @@ static void test_gone(void)
 	pid_t pid = fork();
 	if (pid == 0)
 		_exit(0);
-	c = (struct child){ pid, -1 };
+	c = (struct child){ pid, -1, -1, false };
 	int64_t t0 = now_ms();
 	child_wait(&c, 5000);
 	CHECK(c.pid == 0 && now_ms() - t0 < 2000);
@@ -574,7 +575,7 @@ static void test_gone(void)
 		pause();
 		_exit(0);
 	}
-	c = (struct child){ pid, syscall_pidfd(pid) };
+	c = (struct child){ pid, syscall_pidfd(pid), -1, false };
 	CHECK(!child_gone(&c) && c.pid == pid);
 	t0 = now_ms();
 	child_wait(&c, 200);
@@ -591,7 +592,7 @@ static void test_gone(void)
 		usleep(100000);
 		_exit(0);
 	}
-	c = (struct child){ pid, -1 };
+	c = (struct child){ pid, -1, -1, false };
 	t0 = now_ms();
 	child_wait(&c, 5000);
 	took = now_ms() - t0;
@@ -604,9 +605,35 @@ static void test_gone(void)
 		_exit(0);
 	for (int i = 0; i < 500 && __real_kill(pid, 0) == 0; i++)
 		usleep(2000);
-	c = (struct child){ pid, -1 };
+	c = (struct child){ pid, -1, -1, false };
 	CHECK(child_gone(&c) && c.pid == 0);
 	signal(SIGCHLD, SIG_DFL);
+}
+
+/* mwt's stderr into a pipe from err_begin() to err_end(), which gives what came:
+ * the child's copy of it ends with the child */
+static int err_pipe[2], err_saved = -1;
+
+static void err_begin(void)
+{
+	fflush(stderr);
+	CHECK(pipe2(err_pipe, O_CLOEXEC) == 0);
+	err_saved = dup(2);
+	dup2(err_pipe[1], 2);
+	close(err_pipe[1]);
+}
+
+static void err_end(char *buf, size_t cap)
+{
+	fflush(stderr);
+	dup2(err_saved, 2);
+	close(err_saved);
+	size_t len = 0;
+	ssize_t n;
+	while (len < cap - 1 && (n = read(err_pipe[0], buf + len, cap - 1 - len)) > 0)
+		len += (size_t)n;
+	buf[len] = 0;
+	close(err_pipe[0]);
 }
 
 /* the shell's output until it ends, and its exit status */
@@ -779,10 +806,29 @@ static void test_spawn(void)
 	int hs = 0;
 	CHECK(waitpid(helper, &hs, 0) == helper && WIFEXITED(hs) && WEXITSTATUS(hs) == 0);
 
-	/* a program that is not there */
+	/* a program that is not there: 127, as in sh; why on the pty and on
+	 * mwt's stderr, as the window closes at once */
+	static char err[1024];
 	char *none[] = { "/nicht/da", NULL };
-	CHECK(run(none, NULL, out, sizeof out) == 127);
-	CHECK(strstr(out, "/nicht/da: No such file or directory"));
+	err_begin();
+	int rc = run(none, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 127);
+	CHECK(strstr(out, "mwt: /nicht/da: No such file or directory"));
+	CHECK(strstr(err, "mwt: /nicht/da: No such file or directory\n"));
+
+	/* one that is there but may not be run: 126 */
+	char path[] = "/tmp/test_shell.XXXXXX";
+	int nfd = mkstemp(path);
+	CHECK(nfd >= 0 && write(nfd, "#!/bin/sh\n", 10) == 10 && fchmod(nfd, 0644) == 0);
+	close(nfd);
+	char *noexec[] = { path, NULL };
+	err_begin();
+	rc = run(noexec, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 126);
+	CHECK(strstr(out, "Permission denied") && strstr(err, path));
+	unlink(path);
 
 	/* no command: $SHELL, else the passwd entry's */
 	setenv("SHELL", "/bin/sh", 1);
@@ -791,6 +837,23 @@ static void test_spawn(void)
 	setenv("SHELL", "", 1);
 	CHECK(run(NULL, "echo pw-$((1+1))\rexit 4\r", out, sizeof out) == 4);
 	CHECK(strstr(out, "pw-2"));
+
+	/* A $SHELL that cannot be run gives way to the passwd entry's, and says
+	 * so: not a path, from the directory mwt was started in; not there. */
+	setenv("SHELL", "bash", 1);
+	err_begin();
+	rc = run(NULL, "echo pw-$((2+3))\rexit 5\r", out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 5 && strstr(out, "pw-5"));
+	CHECK(strstr(out, "mwt: bash: SHELL is not an absolute path"));
+	CHECK(strstr(err, "mwt: bash: SHELL is not an absolute path\n"));
+	setenv("SHELL", "/nicht/da", 1);
+	err_begin();
+	rc = run(NULL, "echo pw-$((3+3))\rexit 6\r", out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 6 && strstr(out, "pw-6"));
+	CHECK(strstr(out, "mwt: /nicht/da: No such file or directory"));
+	CHECK(strstr(err, "mwt: /nicht/da: No such file or directory\n"));
 	unsetenv("SHELL");
 
 	/* the master: nonblocking, not for what mwt starts later; a pidfd */
@@ -887,6 +950,71 @@ static void test_hangup(void)
 	nkills = 0;
 	child_hangup(&c, &pty, 5000);
 	CHECK(nkills == 0 && c.pid == 0);
+	close(c.fd);
+	signal(SIGCHLD, SIG_DFL);
+}
+
+/* mwt's exit code: the child's, or 0 when mwt hung up on it */
+static void test_exit_code(void)
+{
+	struct child c;
+	int pty;
+	struct pollfd p;
+	char *seven[] = { "sh", "-c", "exit 7", NULL };
+	CHECK(child_spawn(&c, &pty, seven, "mwt-test", 80, 24));
+	CHECK(c.status == -1 && !c.hung && child_exit_code(&c) == 0);
+	p = (struct pollfd){ c.fd, POLLIN, 0 };
+	CHECK(poll(&p, 1, 5000) == 1);
+	nkills = 0;
+	child_hangup(&c, &pty, 5000); /* it ended first: reaped, not hung up */
+	CHECK(nkills == 0 && !c.hung && child_exit_code(&c) == 7);
+	close(c.fd);
+
+	/* reaped by the event loop before */
+	char *one[] = { "false", NULL };
+	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24));
+	child_wait(&c, 5000);
+	child_hangup(&c, &pty, 5000);
+	CHECK(child_exit_code(&c) == 1);
+	close(c.fd);
+
+	/* a signal: 128 and its number, as $? in sh */
+	char *term[] = { "sh", "-c", "kill -TERM $$", NULL };
+	CHECK(child_spawn(&c, &pty, term, "mwt-test", 80, 24));
+	child_wait(&c, 5000);
+	CHECK(c.pid == 0 && child_exit_code(&c) == 128 + SIGTERM);
+	child_hangup(&c, &pty, 5000);
+	close(c.fd);
+
+	/* Hung up by mwt: 0, also for a shell that ends with a code of its own
+	 * on SIGHUP, the kernel's for the pty or mwt's. */
+	char *hup[] = { "sh", "-c", "trap 'exit 3' HUP; echo ready; while :; do sleep 0.05; done",
+			NULL };
+	CHECK(child_spawn(&c, &pty, hup, "mwt-test", 80, 24));
+	CHECK(shown(pty, "ready"));
+	child_hangup(&c, &pty, 5000);
+	CHECK(c.pid == 0 && c.hung && WIFEXITED(c.status) && WEXITSTATUS(c.status) == 3);
+	CHECK(child_exit_code(&c) == 0);
+	close(c.fd);
+
+	/* one that outlives the hangup: no status, 0 */
+	char *nohup[] = { "sh", "-c", "trap '' HUP; echo ready; exec sleep 30", NULL };
+	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24));
+	pid_t pid = c.pid;
+	CHECK(shown(pty, "ready"));
+	child_hangup(&c, &pty, 100);
+	CHECK(c.pid == pid && c.status == -1 && child_exit_code(&c) == 0);
+	__real_kill(pid, SIGKILL);
+	waitpid(pid, NULL, 0);
+	close(c.fd);
+
+	/* SIGCHLD ignored, the kernel reaped it: not known, 0 */
+	signal(SIGCHLD, SIG_IGN);
+	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24));
+	p = (struct pollfd){ c.fd, POLLIN, 0 };
+	CHECK(poll(&p, 1, 5000) == 1);
+	child_hangup(&c, &pty, 5000);
+	CHECK(c.pid == 0 && !c.hung && child_exit_code(&c) == 0);
 	close(c.fd);
 	signal(SIGCHLD, SIG_DFL);
 }
@@ -1180,6 +1308,7 @@ int main(void)
 	test_gone();
 	test_spawn();
 	test_hangup();
+	test_exit_code();
 	test_opener();
 	printf("test_shell: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

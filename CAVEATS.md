@@ -11,6 +11,12 @@ The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINE
 along and mislead programs into tmux passthrough or kitty's protocols; unset them where
 mwt is started.
 
+`mwt -e` exits with the command's code, 127 or 126 when it does not start, as in sh,
+and 128 and the signal for one it died of. When the window is closed, mwt exits with 0
+whatever the shell ends with: closing is how a terminal ends, and a launcher that runs
+mwt as a systemd unit would mark it failed. mwt's own errors exit with 1 and 2, which a
+command may end with too.
+
 When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
 exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on
 without a terminal; mwt does not kill it.
@@ -255,10 +261,12 @@ esctest wants xterm's 41 and 314 or more, and programs like vim would take mwt f
 Combining characters are discarded, see Character widths. Setting colors through OSC is
 ignored; queries are answered.
 
-DECSTR resets all of SGR, as DEC has it; xterm keeps faint, crossed out and double
-underline. A tab back (CBT) at the end of a full line moves the cursor and the next
-character is written there; in xterm 407 it goes to the next line all the same, as after
-a tab forward, which leaves the wrap pending in mwt too.
+REP past a screenful and a row leaves the screen as all the copies would, but puts fewer
+lines in the history: 8 bytes could ask for 65535 rows of work. DECSTR resets all of
+SGR, as DEC has it; xterm keeps faint, crossed out and double underline. A tab back
+(CBT) at the end of a full line moves the cursor and the next character is written
+there; in xterm 407 it goes to the next line all the same, as after a tab forward, which
+leaves the wrap pending in mwt too.
 
 A character that is not ASCII ends a sequence. xterm puts a combining mark on the
 character before, ignores a C1, and reads U+00A0 to U+00FF as their ASCII counterparts.
