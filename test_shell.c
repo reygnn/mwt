@@ -18,6 +18,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <pwd.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -75,6 +76,19 @@ pid_t __wrap_fork(void)
 	if (kill_middle && pid > 0 && getpid() != test_pid)
 		raise(SIGKILL);
 	return pid;
+}
+
+/* login_tty that fails, when asked, as it may when the kernel refuses the
+ * controlling terminal; the child inherits the flag */
+int __real_login_tty(int fd);
+static bool login_tty_fails;
+int __wrap_login_tty(int fd)
+{
+	if (login_tty_fails) {
+		errno = EPERM;
+		return -1;
+	}
+	return __real_login_tty(fd);
 }
 
 /* dup3 that fails, when asked; the child inherits the flag */
@@ -884,11 +898,16 @@ static void test_spawn(void)
 	 * so: not a path, from the directory mwt was started in; not there. */
 	setenv("SHELL", "bash", 1);
 	err_begin();
-	rc = run(NULL, "echo pw-$((2+3))\rexit 5\r", out, sizeof out);
+	rc = run(NULL, "echo pw-$((2+3)) $SHELL\rexit 5\r", out, sizeof out);
 	err_end(err, sizeof err);
 	CHECK(rc == 5 && strstr(out, "pw-5"));
-	CHECK(strstr(out, "mwt: bash: SHELL is not an absolute path"));
-	CHECK(strstr(err, "mwt: bash: SHELL is not an absolute path\n"));
+	/* and the shell that started is $SHELL from then on */
+	struct passwd *pw = getpwuid(getuid());
+	char want[300];
+	snprintf(want, sizeof want, "pw-5 %s\r\n", pw && pw->pw_shell && *pw->pw_shell ? pw->pw_shell : "/bin/sh");
+	CHECK(strstr(out, want));
+	CHECK(strstr(out, "mwt: bash: not an absolute path"));
+	CHECK(strstr(err, "mwt: bash: not an absolute path\n"));
 	setenv("SHELL", "/nicht/da", 1);
 	err_begin();
 	rc = run(NULL, "echo pw-$((3+3))\rexit 6\r", out, sizeof out);
@@ -896,7 +915,34 @@ static void test_spawn(void)
 	CHECK(rc == 6 && strstr(out, "pw-6"));
 	CHECK(strstr(out, "mwt: /nicht/da: No such file or directory"));
 	CHECK(strstr(err, "mwt: /nicht/da: No such file or directory\n"));
+
+	/* Each shell tried once: with every exec failing for real (E2BIG, an
+	 * environment string over the kernel's 128 KiB), SHELL=/bin/sh is not
+	 * tried again as the last resort. */
+	static char big[200 * 1024];
+	memset(big, 'x', sizeof big - 1);
+	setenv("MWT_TEST_BIG", big, 1);
+	setenv("SHELL", "/bin/sh", 1);
+	err_begin();
+	rc = run(NULL, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	unsetenv("MWT_TEST_BIG");
+	CHECK(rc == 126);
+	int sh_lines = 0;
+	for (const char *q = err; (q = strstr(q, "mwt: /bin/sh: ")); q++)
+		sh_lines++;
+	CHECK(sh_lines == 1);
+	CHECK(strstr(err, "Argument list too long"));
 	unsetenv("SHELL");
+
+	/* no controlling terminal: mwt's failure, 125, said on its stderr */
+	login_tty_fails = true;
+	err_begin();
+	rc = run(cat_argv, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	login_tty_fails = false;
+	CHECK(rc == 125);
+	CHECK(strstr(err, "mwt: login_tty: Operation not permitted\n"));
 
 	/* the master: nonblocking, not for what mwt starts later; a pidfd */
 	struct child c;

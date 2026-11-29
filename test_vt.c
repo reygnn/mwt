@@ -4341,6 +4341,14 @@ static void test_places(void)
 	CHECK_STR(row(vt, 0), "                 q");
 	CHECK_STR(row(vt, 1), "r");
 	vt_free(vt);
+	/* Only there: on the main screen without autowrap a cursor DECSC saved
+	 * right behind a full row waits for no wrap, as C3 has it. */
+	vt = mk(10, 3, 10);
+	w(vt, "abcdefghij\0337\033[?7l\033[3;1H");
+	CHECK(vt->saved_pri.wrapnext);
+	CHECK(vt_resize(vt, 5, 3));
+	CHECK(vt->saved_pri.x == 4 && !vt->saved_pri.wrapnext);
+	vt_free(vt);
 	/* Leaving it ends them: after 47 the cursor is the alternate screen's
 	 * (X2), in the column that one had it in, and stays there. */
 	vt = mk(20, 2, 10);

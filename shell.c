@@ -158,14 +158,13 @@ static void close_from(int lo)
 		close((int)fd);
 }
 
-/* Why what was to start did not, on the pty and on mwt's stderr (err, or -1);
- * errno kept. The child has SIGPIPE back at its default by now: a stderr
- * nobody reads any more (a launcher gone, `| head -0`) would kill it, and the
- * shell after it would not start. Ignored, a SIGPIPE raised is dropped. */
-static void say(int err, const char *what, const char *why)
+/* Why what was to start did not, on mwt's stderr (err, or -1); errno kept.
+ * The child has SIGPIPE back at its default by now: a stderr nobody reads any
+ * more (a launcher gone, `| head -0`) would kill it, and the shell after it
+ * would not start. Ignored, a SIGPIPE raised is dropped. */
+static void tell(int err, const char *what, const char *why)
 {
 	int e = errno;
-	dprintf(2, "mwt: %s: %s\n", what, why);
 	if (err >= 0) {
 		struct sigaction ign = { .sa_handler = SIG_IGN }, old;
 		sigaction(SIGPIPE, &ign, &old);
@@ -175,14 +174,25 @@ static void say(int err, const char *what, const char *why)
 	errno = e;
 }
 
+/* the same on the pty too, which the window shows */
+static void say(int err, const char *what, const char *why)
+{
+	int e = errno;
+	dprintf(2, "mwt: %s: %s\n", what, why);
+	errno = e;
+	tell(err, what, why);
+}
+
 /* sh's codes for a command that does not start: 127 only for none there */
 static int exec_code(int e)
 {
 	return e == ENOENT ? 127 : 126;
 }
 
-/* $SHELL, the passwd entry's, /bin/sh: the first that starts. SHELL=bash would
- * be run from the directory mwt was started in, if at all. */
+/* $SHELL, the passwd entry's, /bin/sh: the first that starts, each once.
+ * SHELL=bash would be run from the directory mwt was started in, if at all.
+ * Another than $SHELL becomes $SHELL: what the shell starts from it (vim's :sh,
+ * tmux, sudo -s) would fail the same way. */
 static void exec_shell(int err)
 {
 	const char *env = getenv("SHELL");
@@ -194,11 +204,18 @@ static void exec_shell(int err)
 	};
 	errno = ENOENT;
 	for (int i = 0; i < 3; i++) {
-		if (!sh[i] || (i && sh[i - 1] && !strcmp(sh[i], sh[i - 1])))
+		bool tried = !sh[i];
+		for (int j = 0; j < i && !tried; j++)
+			tried = sh[j] && !strcmp(sh[i], sh[j]);
+		if (tried)
 			continue;
 		if (sh[i][0] != '/') {
-			say(err, sh[i], "SHELL is not an absolute path");
+			say(err, sh[i], "not an absolute path");
 			errno = ENOENT;
+			continue;
+		}
+		if (i && setenv("SHELL", sh[i], 1) < 0) {
+			say(err, sh[i], strerror(errno));
 			continue;
 		}
 		execl(sh[i], sh[i], (char *)NULL);
@@ -240,8 +257,11 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 		/* mwt's stderr, for why nothing started: the window that would show
 		 * it closes at once */
 		int err = fcntl(2, F_DUPFD_CLOEXEC, 3);
-		if (login_tty(slave) < 0)
-			_exit(127);
+		/* mwt's failure, not the command's */
+		if (login_tty(slave) < 0) {
+			tell(err, "login_tty", strerror(errno));
+			_exit(125);
+		}
 		setenv("TERM", term, 1);
 		setenv("COLORTERM", "truecolor", 1);
 		unsetenv("LINES");

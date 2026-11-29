@@ -2835,7 +2835,8 @@ done:;
 		die_errno("cannot connect to Wayland display");
 	t.registry = wl_display_get_registry(t.display);
 	wl_registry_add_listener(t.registry, &reg_listener, NULL);
-	wl_display_roundtrip(t.display);
+	if (wl_display_roundtrip(t.display) < 0)
+		die_errno("the Wayland display is gone");
 	if (!t.compositor || !t.shm || !t.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
 	load_cursor_theme();
@@ -2857,7 +2858,9 @@ done:;
 	/* before the roundtrip: a close in it would be lost */
 	t.running = true;
 	wl_surface_commit(t.surface);
-	wl_display_roundtrip(t.display);
+	/* gone here, the command must not start: it would be hung up at once */
+	if (wl_display_roundtrip(t.display) < 0)
+		die_errno("the Wayland display is gone");
 
 	if (t.running) /* closed already: no command to start and hang up */
 		spawn(cmd);
@@ -2906,8 +2909,11 @@ done:;
 			wl_display_read_events(t.display);
 		else
 			wl_display_cancel_read(t.display);
-		if ((fds[0].revents & (POLLERR | POLLHUP)) ||
-		    wl_display_dispatch_pending(t.display) < 0) {
+		/* Dispatched first: a compositor sends wl_display.error and hangs
+		 * up, and the hangup comes with the error, which only a dispatch
+		 * reads and says. */
+		if (wl_display_dispatch_pending(t.display) < 0 ||
+		    (fds[0].revents & (POLLERR | POLLHUP))) {
 			/* a protocol error, or the compositor gone: mwt's failure,
 			 * not a window closed */
 			int e = wl_display_get_error(t.display);

@@ -12,6 +12,7 @@ set -u
 }
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
+RCWRAP=$PWD/tests/rcwrap.py
 NAME=$(basename "$MWT")
 VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
 ONLY=${ONLY:-}
@@ -1372,11 +1373,13 @@ flood_source() {
 	sleep 1
 	alive || gap "mwt died with a paste that does not end"
 }
-# Runs mwt with its exit code in $DIR/rc, which tells a crash from a clean end.
+# Runs mwt with how it ended in $DIR/rc: its exit code, or "sig N" for a signal
+# that killed it. A code of 128 and more is no crash: mwt passes on the one its
+# shell died of, and the shell gets the limits a case sets for mwt.
 start_rc() {
 	LOG=$DIR/log.$CASE
 	rm -f "$DIR/rc"
-	(cd "$HOME" && sh -c '"$@" >>"'"$LOG"'" 2>&1; echo $? >"'"$DIR/rc"'"' sh "$@" &)
+	(cd "$HOME" && python3 "$RCWRAP" "$LOG" "$DIR/rc" "$@" &)
 	wait_mwt
 }
 # A crash is a gap, ending with a message is fine.
@@ -1385,7 +1388,9 @@ rc_ok() {
 	alive && return 0
 	for ((rc = 0; rc < 25; rc++)); do [ -s "$DIR/rc" ] && break; sleep 0.2; done
 	rc=$(cat "$DIR/rc" 2>/dev/null)
-	if [ "${rc:-999}" -ge 128 ]; then gap "$1: mwt ended with code ${rc:-unknown}"; tail -3 "$LOG" | cut -c1-110; fi
+	case ${rc:-none} in
+	sig* | none) gap "$1: mwt ended with ${rc:-no code}"; tail -3 "$LOG" | cut -c1-110 ;;
+	esac
 	return 0
 }
 fd_limit() {
