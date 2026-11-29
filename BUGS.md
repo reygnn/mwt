@@ -44,6 +44,16 @@ With Ctrl, keys outside the three rows of letters are not taken as their Latin k
 With only a layout that is not Latin in the keymap, Ctrl on them sends what the layout
 has there: on a Ukrainian layout Ctrl+\ gives ґ rather than raising SIGQUIT.
 
+### Wayland
+
+The event loop waits for the queue to empty before it reads (`mwt.c`, the
+`wl_display_prepare_read()` loop) and does not look at what
+`wl_display_dispatch_pending()` returns. Once the display has an error, libwayland
+dispatches nothing more and returns -1, so events still queued keep the queue full:
+mwt would spin there at full CPU instead of ending with 125. A protocol error that
+arrives with other events behind it would do it. Found by reading; `compositor_dies`
+in `tests/evil.sh` never showed it.
+
 ### Fonts
 
 A face that maps a character to an empty glyph counts as having it. DejaVu Sans Mono
