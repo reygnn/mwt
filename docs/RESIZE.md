@@ -402,8 +402,8 @@ their numbers.
 - **A6. Out of memory.** With each allocation of a resize failed once: the
   same state as before.
 - **A7. Every rule has a test.** Each rule is named in a comment at the code
-  that implements it and in a check in `test_vt.c` that fails with the rule
-  broken.
+  that implements it and in a check in `test_vt.c`, or a directed case of
+  `test_reflow.c`, that fails with the rule broken.
 - **A10. The recordings.** `replay.sums` changes only where a rule says so,
   and each change says which sums and by which rule; none is regenerated
   wholesale (M5).
@@ -483,6 +483,9 @@ Measured on the VT core, without a pty, unless it says otherwise.
   - Plain output: none of 26450 cases a seed.
   - The checks of one resize from the kept places: none of 100000 cases
     fails, on seeds 1, 7, 3 and 11.
+  - Not counted again since the fixes of 2026-11-29 (M9): the tool was in a
+    session's scratchpad and is gone. test_reflow checks each resize against
+    the rules instead (A11), with K6's losses in them.
 - **M4. Shells.** After a change of size bash 5.2.21 and 5.3.20 write `CR`,
   `EL`, `CR` and the last line of their prompt, zsh 5.9 and 5.9.2 `ED 0` and
   the prompt, fish 3.7.0 and 4.9.3 nothing. After Ctrl-L and output that does
@@ -524,3 +527,12 @@ Measured on the VT core, without a pty, unless it says otherwise.
   - Before the two, in instructions (cachegrind, 6 MB), the branch added less
     than it lost in time: CJK 750.7 million for 726.0 on `main` (3.4 %),
     ASCII 0.5 and 1.4 %.
+- **M9. The model** (A11), 2026-11-29. Its first runs found five places
+  where `vt.c` and the rules parted, besides H1 and L6 as BUGS.md had them:
+  C5's wrap and K5's columns at another height alone, the saved cursor's row
+  and the start kept below the screen (D24, D25), and three gaps in the text
+  (K2's column, a start below the screen, X1's cursors). With the fixes,
+  none of 200000 rounds differs from the rules. A resize of a history of
+  5000 lines costs 0.13 % more instructions than before them (cachegrind,
+  20 rounds of 120 to 80 columns and two heights); writing is unchanged to
+  the instruction.
