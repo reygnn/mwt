@@ -19,12 +19,38 @@ at once. Only an empty or unset `$SHELL` falls back to the passwd entry.
 
 ### Window size
 
-In a window one column wide, a line that ended in a wide character behind erased blanks
-ends with an empty row from then on.
+In a window one column wide, a wide character that ended a line leaves the blanks before
+it in the line. `a\e[2C漢` at 5x3, resized to 1x3, gives the rows `a`, a blank and an
+empty one, with the cursor behind the blank and a wrap pending. By docs/RESIZE.md L6 the
+blanks go with the character: the rows `a` and an empty one, the cursor in column 0 and
+no wrap pending.
+
+A row of a line that goes into the history before the line's last row keeps its own
+tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n` at
+6x2 leaves a red tail and a red gap cell on the row in the history. By docs/RESIZE.md H1
+such a row has the line's tail; only the next change of width gives it that. Either
+`push_hist()` does, or H1 says what the code does.
+
+A cursor saved behind the alternate screen loses its pending wrap when the program there
+turned autowrap off. `\e[40G\eMq\e[?1049h\e[?7l` at 18x8, then 16x8, 27x8 and 18x8:
+after `\e[?1049l` the next character writes over the `q`. The place behind the
+alternate screen keeps its pending wrap without autowrap (docs/RESIZE.md X2), the saved
+cursor does not, as C3 reads the autowrap mode of the moment. Either C3 reads the main
+screen's for the saved cursor, or this is a decision for CAVEATS.md.
 
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).
+
+### Selection and links
+
+A selection or an underlined link below a scroll region that starts in the first row of
+the main screen stays on its pixels when the region scrolls. The region pushes its rows
+into the history, so the lines below it get new numbers while their rows are not drawn
+anew: the selection is on other cells than the picture shows, and a later redraw of one
+of those rows mixes the two. Where the whole picture moves (`move_whole()`), as for emacs
+and vim with a status line, those rows are drawn anew; with many rows below the region,
+6 of 24, it shows. Found by reading, not confirmed by running.
 
 ### Sequences
 

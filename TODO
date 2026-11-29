@@ -40,6 +40,12 @@ Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
   mehreren write() schickt, nicht halb gezeichnet wird.
 * Beim Resize und Zoom bei jedem Schritt zwei neue memfd-Puffer; ein Pool,
   der nur wächst, sparte die Seitenfehler.
+* buffer_catch_up() kopiert die Zeilen außerhalb eines Scrollbereichs ganz,
+  die der Frame danach ohnehin neu zeichnet: drawn_anew() nimmt sie als
+  unbewegt, draw_shift() markiert sie erst später, wenn move_whole() gilt.
+  Bei emacs Modeline und Echo-Bereich, zwei Zeilen Fensterbreite pro Frame.
+  Keine falschen Pixel, nur Arbeit. Gelesen, nicht gemessen; aus der Review
+  vom 2026-11-28, Punkt 8.
 
 Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
 

@@ -369,6 +369,9 @@ first one (H5). Not compared: the alternate screen and its cursors (X1), the
 tab stops, the scroll region and the view (a resize resets them), and what is
 to be redrawn.
 
+A3, A8 and A9 went with the origin, which was not built (D19); the others kept
+their numbers.
+
 - **A0. Invariants.** I2, I3 and I8 after every operation and every resize,
   for the kept fuzz findings, random streams with resizes in between, and the
   recordings of `make replay`.
@@ -398,6 +401,9 @@ to be redrawn.
 
 
 ## 4. Decisions
+
+D5 and D11 went with the origin, which was not built (D19); the others kept
+their numbers.
 
 | | Question | Decided |
 |---|---|---|

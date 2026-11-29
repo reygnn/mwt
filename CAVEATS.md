@@ -41,7 +41,8 @@ autowrap joined is one line; rows a program broke itself (vim, a table) stay row
 are wrapped each on its own. Rows of one line that a program moved apart, with a scroll
 region or with lines put in or taken out between them, are no longer one; rows that move
 together stay one line. In a window one column wide, wide characters are gone, as they
-are when written there.
+are when written there. A line that ended in one behind erased blanks ends with an empty
+row from then on.
 
 Blanks a program wrote at the end of a line are text like any character, also where
 nothing shows of them: a line padded with blanks takes the rows its length needs in a
