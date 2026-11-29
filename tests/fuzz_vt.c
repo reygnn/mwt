@@ -226,7 +226,7 @@ static void compare(const struct vt *a, const struct vt *b,
 		die("scroll region differs between whole and chunked", b);
 	if (a->cursor_style != b->cursor_style)
 		die("cursor style differs between whole and chunked", b);
-	if (memcmp(a->tabs, b->tabs, (size_t)a->cols * sizeof *a->tabs))
+	if (memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs)) /* those beyond the screen too */
 		die("tab stops differ between whole and chunked", b);
 	for (int r = 0; r < a->rows; r++)
 		if (!same_cells(a->pri[r]->c, b->pri[r]->c, a->cols) ||

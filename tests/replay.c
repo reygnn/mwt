@@ -204,7 +204,7 @@ static const char *difference(const struct vt *a, const struct vt *b)
 		return "scroll region";
 	if (a->cursor_style != b->cursor_style)
 		return "cursor style";
-	if (memcmp(a->tabs, b->tabs, a->cols * sizeof *a->tabs))
+	if (memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs)) /* those beyond the screen too */
 		return "tab stops";
 	for (int r = 0; r < a->rows; r++) {
 		if (!same_row(a->pri[r], b->pri[r], a->cols))

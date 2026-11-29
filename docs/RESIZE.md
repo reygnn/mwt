@@ -44,6 +44,7 @@ Schritt N".
 | S6 | the saved cursor, the same three, or none: never set since the last reset | `DECSC`, `SCOSC`, 1048, 1049; `RIS` and `DECSTR` make it none |
 | S7 | behind the alternate screen: the place the cursor left on the main one | X2 |
 | S8 | the history: rows at the current width, each with its join and tail | H rules |
+| S9 | the tab stops, for 4096 columns, also beyond the last one; a resize leaves them alone | `HTS`, `TBC`, `RIS` |
 
 The alternate screen has cells, joins, tails, a cursor and a saved cursor by
 the same rules W, E and J. It has no history and is not laid out (X1).
@@ -62,7 +63,8 @@ They hold after every operation and after every resize.
 - **I7.** Nothing is kept that the screen and the history do not show, but
   what K1 lists: where the cursor (or S7), the saved cursor and the screen's
   start were before a resize clamped them, that screen's height and whether
-  it was full, and `e0` after the resize. No cell is kept.
+  it was full, and `e0` after the resize; and the tab stops beyond the last
+  column (S9). No cell is kept.
 - **I8.** On the main screen, and from the newest line of the history into
   its first row, every join is one the layout would make at this width: the
   row after it has no content (the line ends empty), or the join is `cols`, or

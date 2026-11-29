@@ -608,7 +608,7 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
 	    !fuzz_cursor(&a->saved_alt, &b->saved_alt) || a->mode != b->mode ||
 	    a->state != b->state || a->top != b->top || a->bot != b->bot ||
 	    a->cursor_style != b->cursor_style || a->hist_count != b->hist_count ||
-	    a->scrolled != b->scrolled || memcmp(a->tabs, b->tabs, (size_t)a->cols * sizeof *a->tabs))
+	    a->scrolled != b->scrolled || memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs))
 		return false;
 	if ((a->mode & MODE_ALTSCREEN) && (a->pri_x != b->pri_x || a->pri_y != b->pri_y))
 		return false;
