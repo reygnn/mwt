@@ -483,9 +483,22 @@ Measured on the VT core, without a pty, unless it says otherwise.
   - Plain output: none of 26450 cases a seed.
   - The checks of one resize from the kept places: none of 100000 cases
     fails, on seeds 1, 7, 3 and 11.
-  - Not counted again since the fixes of 2026-11-29 (M9): the tool was in a
-    session's scratchpad and is gone. test_reflow checks each resize against
-    the rules instead (A11), with K6's losses in them.
+  - After the fixes of 2026-11-29 (M9), with `make roundtrip`
+    (`tests/roundtrip.c`), not to be held against the counts above: its
+    output has the alternate screen, DECSTR, regions, colours and small
+    histories, a way on which something was cut is one on which the text, a
+    line's empty end or a tail's colour differs, and a place pending in a
+    row that goes on is the next row's first cell (C1). Of about 83500
+    counted cases a seed (seeds 1, 7, 3, 100000 cases each; 16 % cut), 3807
+    to 3840 leave a trace; with 5000 rows of history 4703 to 4800 of 86700
+    (13 % cut). By the first thing that differs, seed 1: the saved cursor's
+    wrap 1641, the saved cursor 801, the tail of a row that goes on 946
+    (L5, D22), where the screen starts 227, S7 175, the cursor's wrap 46.
+    Most go with a shorter window on the way: the saved cursor moved onto
+    the screen by C5, its row cut below it (D25); then K6's wrap behind a
+    row its text no longer fills, and autowrap off. test_reflow holds each
+    resize to the rules (A11): what is left are the rules' traces, as far
+    as the samples looked at show, not faults.
 - **M4. Shells.** After a change of size bash 5.2.21 and 5.3.20 write `CR`,
   `EL`, `CR` and the last line of their prompt, zsh 5.9 and 5.9.2 `ED 0` and
   the prompt, fish 3.7.0 and 4.9.3 nothing. After Ctrl-L and output that does

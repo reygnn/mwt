@@ -26,6 +26,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently |
+| `make roundtrip` | how often a way through other sizes leaves a trace (RESIZE.md A1, M3); a report |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |
 | `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, about 30 minutes |
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |

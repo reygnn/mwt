@@ -249,6 +249,12 @@ oldwayland:
 width: mwt
 	tests/width.sh
 
+# docs/RESIZE.md M3: how often a way through other sizes leaves a trace (A1),
+# seeds 1, 7 and 3, a small history and one of 5000 rows. A report.
+roundtrip: tests/roundtrip.c vt.c vt.h $(VERSION_H)
+	$(CC) -std=c11 -Wall -Wextra -O2 -I. -o tests/roundtrip tests/roundtrip.c vt.c
+	for s in 1 7 3; do tests/roundtrip 100000 $$s && tests/roundtrip 100000 $$s 5000; done
+
 # esctest under a headless sway, a report (see tests/esctest.sh); fetched on the
 # first run. Needs sway and python3.
 esctest: mwt-esctest
@@ -284,8 +290,8 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean
