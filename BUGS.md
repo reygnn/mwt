@@ -39,6 +39,16 @@ Terminal, Alacritty, kitty, WezTerm); not fixed upstream as of bash 5.3. Reporte
 bug-bash in 2017 (https://lists.gnu.org/archive/html/bug-bash/2017-06/msg00094.html)
 and for Ubuntu as LP #1927063 (https://bugs.launchpad.net/bugs/1927063).
 
+Emacs in a terminal ignores a size below its minimum and then, back at the size it had,
+draws nothing: it never took the small one, so to Emacs nothing changed. A smaller
+window cut the alternate screen (RESIZE.md X1, D6), and the rows cut stay empty until
+`M-x redraw-display` (or `C-l`, which redraws too). Seen with Emacs 31.1 (`-nw -Q`) in
+mwt under sway, and with Emacs 29.3 on the VT core: at 80x24, a window of 10x2, 4x2,
+3x2, 2x10 or 1x1 and back leaves 15 to 23 of 24 rows empty; 8x4, 10x3 and larger do
+not. xterm and foot cut the alternate screen as well. Not reported upstream, as far
+as a search found; bug #28346 (https://debbugs.gnu.org/28346) is a hang below a set
+margin, a different case.
+
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
 anything wrong, so there is nothing to report.
