@@ -1074,9 +1074,17 @@ shells() {
 	local pid=$!
 	if wait_mwt; then
 		swaymsg -q '[app_id="mwt"] kill'
-		wait "$pid"
-		rc=$?
-		if [ "$rc" = 0 ]; then ok "mwt with its window closed exits 0"; else gap "mwt with its window closed: code $rc, not 0"; fi
+		# at most 5 s, the 2 s mwt gives the shell and more: then a gap, not a hang
+		for ((i = 0; i < 25; i++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+		if kill -0 "$pid" 2>/dev/null; then
+			gap "mwt with its window closed did not end within 5 s"
+			kill -9 "$pid" 2>/dev/null
+			wait "$pid"
+		else
+			wait "$pid"
+			rc=$?
+			if [ "$rc" = 0 ]; then ok "mwt with its window closed exits 0"; else gap "mwt with its window closed: code $rc, not 0"; fi
+		fi
 	else
 		gap "mwt -e with a trap: no window"
 		kill "$pid" 2>/dev/null

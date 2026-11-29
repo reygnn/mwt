@@ -46,8 +46,12 @@ fi
 n=$((n + 1))
 out=$("$MWT" -h 2>"$DIR/err")
 rc=$?
-if [ "$rc" != 0 ] || ! grep -q '^usage: mwt' <<<"$out" || [ -s "$DIR/err" ]; then
-	echo "args: FAIL mwt -h: exit $rc, '$(head -1 <<<"$out")' on stdout, expected usage and 0"
+case $out in
+'usage: mwt'*) usage_out=1 ;;
+*) usage_out= ;;
+esac
+if [ "$rc" != 0 ] || [ -z "$usage_out" ] || [ -s "$DIR/err" ]; then
+	echo "args: FAIL mwt -h: exit $rc, '$(printf '%s\n' "$out" | head -1)' on stdout, expected usage and 0"
 	fails=$((fails + 1))
 fi
 run 125 '^usage: mwt' -x

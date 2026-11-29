@@ -1412,9 +1412,9 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		 * wrap, as after the character that filled it */
 		if (vt->mode & MODE_AUTOWRAP)
 			vt->c.wrapnext = pend[0];
-		/* Behind the alternate screen the cursor 1049 brings back is a
-		 * place, as S7 is (X2): the program there turned autowrap off for
-		 * itself, not for the main screen. */
+		/* Behind the alternate screen the saved cursor is a place, as S7
+		 * is (X2): autowrap now says nothing of the main screen, which
+		 * 1049 brings it back to. */
 		if ((vt->mode & MODE_AUTOWRAP) || alt)
 			vt->saved_pri.wrapnext = pend[1];
 	}

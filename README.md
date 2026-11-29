@@ -38,8 +38,8 @@ use `TERM=xterm-256color ssh host` or `infocmp -x mwt | ssh host tic -x -`.
 * `-e` ends the options; what follows is the command.
 * `-g` takes 1x1 to 4096x2048, as long as the window buffer stays under 2 GiB;
   beyond that mwt exits with code 125.
-* Without a command, mwt starts `$SHELL`, or the passwd entry's shell where `$SHELL` is
-  not an absolute path or does not start.
+* Without a command, mwt starts `$SHELL`; where that is empty, not an absolute path or
+  does not start, the passwd entry's shell, then `/bin/sh`.
 * mwt exits with the command's code, with 0 when its window is closed, and with 125
   when it fails itself (CAVEATS.md).
 

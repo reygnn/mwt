@@ -612,6 +612,32 @@ static void test_gone(void)
 	took = now_ms() - t0;
 	CHECK(c.pid == 0 && took >= 90 && took < 1000);
 
+	/* A stopped child is not gone: Ctrl+Z in a shell without job control,
+	 * or kill -STOP from outside, must not end mwt. */
+	pid = fork();
+	if (pid == 0) {
+		raise(SIGSTOP);
+		_exit(9);
+	}
+	char stat[64], st[256];
+	snprintf(stat, sizeof stat, "/proc/%d/stat", (int)pid);
+	bool stopped = false;
+	for (int i = 0; i < 500 && !stopped; i++) {
+		FILE *f = fopen(stat, "r");
+		if (f) {
+			stopped = fgets(st, sizeof st, f) && strstr(st, ") T ");
+			fclose(f);
+		}
+		if (!stopped)
+			usleep(2000);
+	}
+	CHECK(stopped);
+	c = (struct child){ pid, -1, -1, false };
+	CHECK(!child_gone(&c) && c.pid == pid);
+	__real_kill(pid, SIGCONT);
+	child_wait(&c, 5000);
+	CHECK(c.pid == 0 && child_exit_code(&c) == 9);
+
 	/* SIGCHLD ignored: the kernel reaped it, waitpid says ECHILD */
 	signal(SIGCHLD, SIG_IGN);
 	pid = fork();
@@ -893,6 +919,7 @@ static void test_spawn(void)
 	setenv("SHELL", "", 1);
 	CHECK(run(NULL, "echo pw-$((1+1))\rexit 4\r", out, sizeof out) == 4);
 	CHECK(strstr(out, "pw-2"));
+	CHECK(!strstr(out, "mwt:")); /* an empty one is none, not a bad one */
 
 	/* A $SHELL that cannot be run gives way to the passwd entry's, and says
 	 * so: not a path, from the directory mwt was started in; not there. */

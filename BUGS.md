@@ -10,10 +10,10 @@ in CAVEATS.md.
 ### Window size
 
 In a window one column wide, a wide character that ended a line leaves the blanks before
-it in the line. `a\e[2C漢` at 5x3, resized to 1x3, gives the rows `a`, a blank and an
-empty one, with the cursor behind the blank and a wrap pending. By docs/RESIZE.md L6 the
-blanks go with the character: the rows `a` and an empty one, the cursor in column 0 and
-no wrap pending.
+it in the line. `a\e[2C漢` at 5x3, resized to 1x3, gives the rows `a` and two blanks,
+with the cursor in the last of them and a wrap pending. By docs/RESIZE.md L6 the blanks
+go with the character: the rows `a` and an empty one, the cursor in column 0 and no wrap
+pending.
 
 A row of a line that goes into the history before the line's last row keeps its own
 tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n` at

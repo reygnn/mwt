@@ -7,7 +7,7 @@ mwt or outside it, is in BUGS.md.
 ## The shell
 
 The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINES` and
-`COLUMNS`. Started from within tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come
+`COLUMNS`, and `SHELL` where another shell than `$SHELL` starts. Started from within tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come
 along and mislead programs into tmux passthrough or kitty's protocols; unset them where
 mwt is started.
 
@@ -74,7 +74,8 @@ width needs, as a status line in reverse does.
 
 Without autowrap (`CSI ? 7 l`) there is no place behind a full row: a cursor behind
 text that fills a row of the new width is on its last character, and stays on it in a
-wider window.
+wider window. Behind the alternate screen the main screen's cursor and its saved one
+keep that place all the same: autowrap is then the full-screen program's.
 
 Text that reached the last row of the screen still does afterwards: narrower, the rows
 that no longer fit go into the history from the top, and wider, they come back. Text

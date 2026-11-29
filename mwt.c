@@ -216,7 +216,7 @@ static struct {
 		bool pending; /* to draw again once a buffer is free */
 		bool moved;   /* its place waits for a commit of the window */
 	} toast;
-} t = { .pty = -1, .repeat_fd = -1, .paste_fd = -1, .child = { 0, -1 }, .scale = 1,
+} t = { .pty = -1, .repeat_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 }, .scale = 1,
 	.toast = { .fd = -1 } };
 
 static void link_hover(void);
@@ -2915,7 +2915,14 @@ done:;
 		if (wl_display_dispatch_pending(t.display) < 0 ||
 		    (fds[0].revents & (POLLERR | POLLHUP))) {
 			/* a protocol error, or the compositor gone: mwt's failure,
-			 * not a window closed */
+			 * not a window closed. libwayland before 1.23 reads 4 KiB at
+			 * a time, and an error behind more is still unread: what is
+			 * left is read and dispatched, which cannot block once the
+			 * other end is gone. */
+			if (!wl_display_get_error(t.display) &&
+			    (fds[0].revents & (POLLERR | POLLHUP)))
+				for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
+					;
 			int e = wl_display_get_error(t.display);
 			fprintf(stderr, "mwt: the Wayland display is gone%s%s\n", e ? ": " : "",
 				e ? strerror(e) : "");

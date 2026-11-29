@@ -281,8 +281,8 @@ In this order:
   cursor where the alternate screen had it, clamped. It is a place in the line
   and no cursor: behind a row its line's content fills it stays behind it
   without autowrap too, and the next width reads it there. So does the
-  cursor 1049 brings back: C3 gives it its wrap pending whatever autowrap
-  the program on the alternate screen set.
+  saved cursor (S6) while the alternate screen is shown: C3 gives it its
+  wrap pending whatever autowrap is set then.
 
 ### 2.9 The places kept
 
@@ -328,7 +328,8 @@ kept.
 - **K6.** What the places do not bring back is what a size on the way cut:
   rows beyond the history's limit, rows below the screen, wide glyphs at one
   column. Nor a wrap that was pending where the row's text does not reach the
-  last column: C3 gives no such place.
+  last column, or while autowrap is off on the main screen: C3 gives no such
+  place.
 
 With them A1 holds for a way on which nothing was cut and nothing written.
 Where the start of the screen holds past a write (K4), A1 is not asked: the
@@ -352,7 +353,7 @@ state then says more than the screen and the history show (I7).
 | `DECSTBM` | the cursor home; a resize resets the region |
 | `DECSC` `DECRC` `SCOSC` `SCORC`, 1048 | S6, cursor; without a saved one, `DECRC` goes home |
 | 47, 1047, 1049 | X1, X2; leaving ends the cursors' places (K3) |
-| `DECAWM` | W3, J1, J2 and C3 read it |
+| `DECAWM` | W3, J1, J2 and C3 read it; not for S7 and the saved cursor behind the alternate screen (X2) |
 | `RIS` | all rows new (E1), J7, cursor home, no saved cursors, modes, tab stops, region; not the history |
 | `DECSTR` | modes, region, the cursor's attributes; no saved cursor on the screen that is shown |
 | `HTS` `TBC` | nothing here; a resize resets the tab stops |
