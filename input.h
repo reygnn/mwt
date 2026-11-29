@@ -41,7 +41,9 @@ void input_leave(struct xkb_state *st);
 enum vt_key input_vt_key(xkb_keysym_t sym);
 
 /* With Ctrl, the Latin letter a key of a non-Latin layout means: from another
- * layout of the keymap, else from its place on QWERTY; sym when there is none. */
+ * layout of the keymap, else from its place on QWERTY; sym when there is none.
+ * In a keymap with no Latin layout at all, also the keys QWERTY has ` [ \ ] /
+ * on give those, for the controls they make (Ctrl+\ raises SIGQUIT). */
 xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym);
 
 /* A press of code in st, through compose when it is not NULL. The modes of vt

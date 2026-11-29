@@ -40,10 +40,6 @@ region, 6 of 24, it shows. Found by reading, not confirmed by running.
 Should the seat mwt bound go away, another one the compositor announced already is not
 taken up; only a seat announced later is.
 
-With Ctrl, keys outside the three rows of letters are not taken as their Latin key.
-With only a layout that is not Latin in the keymap, Ctrl on them sends what the layout
-has there: on a Ukrainian layout Ctrl+\ gives ґ rather than raising SIGQUIT.
-
 ### Fonts
 
 A face that maps a character to an empty glyph counts as having it. DejaVu Sans Mono

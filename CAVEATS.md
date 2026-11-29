@@ -287,10 +287,13 @@ it from one let go. Where a compositor does not, the menu closes first and the r
 mwt makes up run nothing.
 
 With Ctrl, a letter of a layout that is not Latin is taken as the Latin letter in its
-place, so Ctrl+C interrupts on a Russian layout. With a Latin layout beside it,
-xkbcommon gives for Ctrl what that layout has on the key: ESC and GS for the keys of [
-and ] beside `us`, the letter and `+` beside `de`. Beside `us` that holds for Latin
-layouts too: Ctrl+Shift on the key of § on `fr,us` is Ctrl+? there.
+place, so Ctrl+C interrupts on a Russian layout. In a keymap with no Latin layout, so
+are the keys of `` ` [ \ ] / `` on QWERTY, for the controls they make: Ctrl+\ raises
+SIGQUIT on a Ukrainian layout. The keys of `; ' , .` make none and keep their letter, as
+ж on Russian does. With a Latin layout beside it, xkbcommon gives for Ctrl what that
+layout has on the key: ESC and GS for the keys of [ and ] beside `us`, the letter and
+`+` beside `de`. Beside `us` that holds for Latin layouts too: Ctrl+Shift on the key of
+§ on `fr,us` is Ctrl+? there.
 
 Ctrl+? sends DEL, unless Ctrl+Shift on the key of `?` is a shortcut of mwt: on the key of
 `+`, `=`, `-` or `0` it zooms, in on the Danish, Finnish, Norwegian, Swedish, Estonian

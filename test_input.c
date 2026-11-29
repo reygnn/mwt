@@ -375,9 +375,32 @@ static void test_non_latin(void)
 	CHECK(key(&k, KEY_A, C | S).act == DO_SELECT_ALL);
 	/* Alt alone keeps the letter */
 	CHECK_SEND(key(&k, KEY_C, A), "\033с");
-	/* х and ъ are where [ and ] are; with no Latin layout in the keymap Ctrl
-	 * keeps them (CAVEATS.md), us,ru below gives ESC */
-	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "х");
+	/* х, ъ and ё are where [, ] and ` are: with no Latin layout in the keymap
+	 * Ctrl makes the controls of those, ESC, GS and NUL, as us,ru below
+	 * does through xkbcommon. ж, э, б and ю, where ; ' , . are, make none on
+	 * QWERTY either: they stay. */
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
+	CHECK_SEND(key(&k, KEY_RIGHTBRACE, C), "\x1d");
+	CHECK(key(&k, KEY_GRAVE, C).n == 1 && key(&k, KEY_GRAVE, C).buf[0] == 0);
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C | A), "\033\033");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "ж");
+	CHECK_SEND(key(&k, KEY_APOSTROPHE, C), "э");
+	CHECK_SEND(key(&k, KEY_COMMA, C), "б");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, 0), "х");
+	kb_free(&k);
+
+	/* ua has ґ where \ is: Ctrl+\ raises SIGQUIT, FS */
+	k = kb_new("ua", NULL);
+	CHECK_SEND(key(&k, KEY_BACKSLASH, 0), "ґ");
+	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "\x1c");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
+	CHECK_SEND(key(&k, KEY_RIGHTBRACE, C), "\x1d");
+	CHECK_SEND(key(&k, KEY_C, C), "\x03");
+	kb_free(&k);
+	/* th has a letter where / is: Ctrl+/ is US, as xkbcommon makes it on us */
+	k = kb_new("th", NULL);
+	CHECK(xkb_keysym_to_utf32(xkb_state_key_get_one_sym(k.st, KEY_SLASH + 8)) >= 0x80);
+	CHECK_SEND(key(&k, KEY_SLASH, C), "\x1f");
 	kb_free(&k);
 
 	k = kb_new("gr", NULL);

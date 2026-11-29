@@ -60,6 +60,21 @@ enum vt_key input_vt_key(xkb_keysym_t sym)
 	return VT_KEY_COUNT;
 }
 
+/* Whether a layout of the keymap has a Latin letter on the key of A: then
+ * xkbcommon gives Ctrl on the other keys as that layout has them. */
+static bool latin_layout(struct xkb_keymap *km)
+{
+	xkb_keycode_t a = KEY_A + 8;
+	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, a);
+	for (xkb_layout_index_t l = 0; l < layouts; l++) {
+		const xkb_keysym_t *syms;
+		if (xkb_keymap_key_get_syms_by_level(km, a, l, 0, &syms) == 1 &&
+		    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)
+			return true;
+	}
+	return false;
+}
+
 /* Without Ctrl+C a Russian or Greek layout would interrupt nothing. Keys without
  * a Latin place keep what they are, like the German umlauts. */
 xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym)
@@ -82,7 +97,30 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 		if (k >= 0 && k < (int)strlen(rows[i].row))
 			return (xkb_keysym_t)rows[i].row[k];
 	}
+	/* Only with no Latin layout: on de the key of [ is ü, and stays ü. The
+	 * keys whose QWERTY character Ctrl makes a control of; ; ' , . make none. */
+	static const struct { int key; xkb_keysym_t sym; } controls[] = {
+		{ KEY_GRAVE, XKB_KEY_grave }, { KEY_LEFTBRACE, XKB_KEY_bracketleft },
+		{ KEY_BACKSLASH, XKB_KEY_backslash }, { KEY_RIGHTBRACE, XKB_KEY_bracketright },
+		{ KEY_SLASH, XKB_KEY_slash },
+	};
+	for (size_t i = 0; i < LEN(controls); i++)
+		if (key == controls[i].key)
+			return latin_layout(km) ? sym : controls[i].sym;
 	return sym;
+}
+
+/* The control Ctrl makes of a Latin letter or of ` [ \ ] /, as xkbcommon does
+ * on QWERTY; -1 for another. */
+static int ctrl_char(xkb_keysym_t latin)
+{
+	if ((latin >= XKB_KEY_a && latin <= XKB_KEY_z) || latin == XKB_KEY_grave ||
+	    latin == XKB_KEY_bracketleft || latin == XKB_KEY_backslash ||
+	    latin == XKB_KEY_bracketright)
+		return (int)(latin & 0x1f);
+	if (latin == XKB_KEY_slash)
+		return 0x1f;
+	return -1;
 }
 
 /* the first keysym of the key's first level, in the layout now active */
@@ -195,8 +233,8 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 
 	if (ctrl) {
 		xkb_keysym_t latin = input_ctrl_latin(xkb_state_get_keymap(st), code, sym);
-		if (latin != sym && latin >= XKB_KEY_a && latin <= XKB_KEY_z) {
-			char c = (char)(latin & 0x1f);
+		if (latin != sym && ctrl_char(latin) >= 0) {
+			char c = (char)ctrl_char(latin);
 			send(out, alt, &c, 1);
 			return false;
 		}
