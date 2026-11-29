@@ -37,14 +37,12 @@ static int checks, failures;
 /* What BUGS.md says vt.c does instead of a rule, one bit each. A step that
  * differs from the rules but is what the model gives with exactly one of these
  * is counted under it and shown; any other difference fails. A fix takes its
- * bit out of here, and its directed case then expects the rules. */
+ * bit out of here, and its directed case then expects the rules. None stands
+ * now; the arrays keep a slot more, for C has none of length 0. */
 enum {
-	BUG_L6 = 1 << 0,    /* the blanks before a wide glyph that goes at one column stay */
-	NBUGS = 1,
+	NBUGS = 0,
 };
-static const char *const bug_name[NBUGS] = {
-	"L6, the blanks before a wide glyph at one column",
-};
+static const char *const bug_name[NBUGS + 1] = { "" };
 static unsigned bugs; /* the ones the model does now */
 
 static void nop_write(void *ud, const char *b, size_t n) { (void)ud; (void)b; (void)n; }
@@ -227,17 +225,15 @@ static void lay_out(struct model *m, struct line *l)
 		for (int i = 0; i < len; i++)
 			if (l->c[i].attr & (ATTR_WIDE | ATTR_WDUMMY))
 				placed[i] = false;
-		if (!(bugs & BUG_L6)) {
-			int e = len;
-			while (e > 0 && !(placed[e - 1] && is_text(l->c[e - 1], l->tail)))
-				e--;
-			for (int i = e; i < len; i++) {
-				if (placed[i])
-					ends_empty = true; /* a blank went */
-				placed[i] = false;
-			}
-			l->end = e;
+		int e = len;
+		while (e > 0 && !(placed[e - 1] && is_text(l->c[e - 1], l->tail)))
+			e--;
+		for (int i = e; i < len; i++) {
+			if (placed[i])
+				ends_empty = true; /* a blank went */
+			placed[i] = false;
 		}
+		l->end = e;
 	}
 	int nplaced = 0;
 	for (int i = 0; i < len; i++)
@@ -1006,7 +1002,7 @@ static void directed(void)
 		int nstep, want;
 	} cases[] = {
 		{ "L6: a\\e[2C漢 at 5x3 to 1x3", 5, 3, 10, "a\033[2C\xe6\xbc\xa2",
-		  { { 1, 3, NULL } }, 1, 0 },
+		  { { 1, 3, NULL } }, 1, -1 },
 		{ "C5: saved below a shorter window", 4, 5, 10, "\033[4;1Habcd\0337\033[H",
 		  { { 4, 2, NULL } }, 1, -1 },
 		{ "C5: saved into the history", 4, 3, 10, "abcd\0337\r\n\nx",
@@ -1061,9 +1057,9 @@ int main(void)
 		vt_free(vt);
 	}
 	const char *env = getenv("MODEL_SEEDS"), *sh = getenv("MODEL_SHOW");
-	long rounds = env ? atol(env) : 20000, showr = sh ? atol(sh) : -1, bad = 0, known[NBUGS] = { 0 };
-	long first_known[NBUGS], first_bad = -1;
-	char why[256], ex_known[NBUGS][256], ex_bad[256] = "";
+	long rounds = env ? atol(env) : 20000, showr = sh ? atol(sh) : -1, bad = 0;
+	long known[NBUGS + 1] = { 0 }, first_known[NBUGS + 1], first_bad = -1;
+	char why[256], ex_known[NBUGS + 1][256], ex_bad[256] = "";
 	for (long round = 0; round < rounds; round++) {
 		rnd_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL;
 		int W, R;

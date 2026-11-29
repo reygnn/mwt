@@ -9,12 +9,6 @@ in CAVEATS.md.
 
 ### Window size
 
-In a window one column wide, a wide character that ended a line leaves the blanks before
-it in the line. `a\e[2C漢` at 5x3, resized to 1x3, gives the rows `a` and two blanks,
-with the cursor in the last of them and a wrap pending. By docs/RESIZE.md L6 the blanks
-go with the character: the rows `a` and an empty one, the cursor in column 0 and no wrap
-pending.
-
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
 the rows from before an erase are back above the text (docs/RESIZE.md, M4 and K4).

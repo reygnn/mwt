@@ -920,6 +920,13 @@ struct reflow {
 	uint32_t *hist_tail;
 	int hist_n;
 	bool nomem;
+	/* At one column, the line being laid out is taken back from its end to its
+	 * last placed cell that is text, in row cut_g at cut_i, -1 for none
+	 * (RESIZE.md L6): from there on nothing is placed, cut_on once that is
+	 * reached. cut_empty: the line then ends empty; cut_f is the cells placed
+	 * in its last row, cut_d the cells gone since that a place counts. */
+	int cut_g, cut_i, cut_f, cut_d;
+	bool cut_empty, cut_on;
 };
 
 /* Old row g, the history's first, as it is kept: its cells, how many, its
@@ -1049,6 +1056,53 @@ static void reflow_mark_on(struct reflow *rf, int g, int lo, int hi, int to, int
 	}
 }
 
+/* L6's cut of the line from old row g on, at one column: its last placed cell
+ * that is text, (-1, -1) for none, and whether the line ends empty: a placed
+ * blank behind that cell goes, or its last row had no content already. */
+static void w1_cut(const struct vt *vt, int g, uint32_t tail, int *cg, int *ci, bool *empty)
+{
+	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	bool blank = false;
+	int rows = 0, n = 0;
+	*cg = *ci = -1;
+	for (bool more = true; more; g++) {
+		const struct cell *l = old_row(vt, g, &n, &more);
+		rows++;
+		for (int i = 0; i < n; i++) {
+			if ((l[i].attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY)) {
+				i++; /* not placed */
+				continue;
+			}
+			struct cell c = l[i].attr & (ATTR_WIDE | ATTR_WDUMMY) ? blankc : l[i];
+			if ((c.attr & ATTR_TEXT) || !is_tail_blank(c, tail)) {
+				*cg = g;
+				*ci = i;
+				blank = false;
+			} else {
+				blank = true;
+			}
+		}
+	}
+	*empty = *cg >= 0 && (blank || (rows > 1 && !n));
+}
+
+/* Marks of row g in its cells from lo up to hi, in what L6 took back: behind
+ * the line's new end in the row being filled, its last, far cells on (behind
+ * the row's content by their distance to lo past it when to_end), with a wrap
+ * pending where that row is full (C3). */
+static void reflow_mark_cut(struct reflow *rf, int g, int lo, int hi, int far, bool to_end)
+{
+	for (int k = 0; k < rf->nm; k++) {
+		struct mark *m = &rf->m[k];
+		if (m->g != g || m->x < lo || m->x >= hi)
+			continue;
+		m->row = rf->row;
+		m->far = far + (to_end ? m->x - lo : 0);
+		m->col = MIN(m->far, rf->cols - 1);
+		m->pend = rf->cut_f == rf->cols;
+	}
+}
+
 static void reflow_walk(struct reflow *rf)
 {
 	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
@@ -1064,8 +1118,13 @@ static void reflow_walk(struct reflow *rf)
 			break;
 		int n;
 		bool more, marked = false;
-		if (!joined)
+		if (!joined) {
 			tail = line_tail(vt, g);
+			if (cols == 1)
+				w1_cut(vt, g, tail, &rf->cut_g, &rf->cut_i, &rf->cut_empty);
+			rf->cut_on = false;
+			rf->cut_d = 0;
+		}
 		const struct cell *l = old_row(vt, g, &n, &more);
 		/* In a row that goes on, a mark behind its content is at the first
 		 * cell of the next row: a wrap pending, where the next character
@@ -1080,12 +1139,27 @@ static void reflow_walk(struct reflow *rf)
 		 * into it from where it ends now, in the middle of a row too, as on
 		 * the alternate screen after a wider window. Left out, all below it
 		 * moved up a row with every other width. */
-		if (joined && !more && !n && rf->x)
+		if (joined && !more && !n && rf->x && !rf->cut_on)
 			reflow_row_done(rf, rf->x, tail);
 		joined = more;
 		for (int i = 0; i < n; i++) {
 			struct cell c = l[i];
 			int w = (c.attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY) ? 2 : 1;
+			/* L6: past the cut nothing is placed; where a blank went the
+			 * line ends empty, in a row of its own */
+			if (cols == 1 && (g > rf->cut_g || (g == rf->cut_g && i > rf->cut_i))) {
+				if (!rf->cut_on) {
+					if (rf->cut_empty)
+						reflow_row_done(rf, rf->x, tail);
+					rf->cut_f = rf->x;
+					rf->cut_on = true;
+				}
+				if (marked)
+					reflow_mark_cut(rf, g, i, i + w, rf->cut_f + rf->cut_d, false);
+				rf->cut_d += w == 1; /* a wide glyph is gone (K6) */
+				i += w - 1;
+				continue;
+			}
 			/* half a wide glyph alone, which nothing should leave: a blank */
 			if (w == 1 && (c.attr & (ATTR_WIDE | ATTR_WDUMMY)))
 				c = blankc;
@@ -1117,7 +1191,9 @@ static void reflow_walk(struct reflow *rf)
 		}
 		if (more)
 			continue;
-		if (marked)
+		if (marked && rf->cut_on)
+			reflow_mark_cut(rf, g, n, INT_MAX, rf->cut_f + rf->cut_d, true);
+		else if (marked)
 			reflow_mark(rf, g, n, INT_MAX, rf->x);
 		reflow_row_done(rf, 0, tail);
 	}
