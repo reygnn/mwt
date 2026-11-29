@@ -4642,15 +4642,16 @@ static void test_places(void)
 	CHECK(vt->c.x == 17 && vt->c.y == 0);
 	CHECK(vt->saved_pri.x == 15 && vt->saved_pri.y == 0);
 	vt_free(vt);
-	/* The saved cursor below a shorter window: in its last row meanwhile,
-	 * and back in its own. Not from another width: the rows below the
-	 * screen are gone, and the last row stands for its own. */
+	/* The saved cursor below a shorter window: in its last row, and there it
+	 * stays in a taller one, as with another width: the rows below the
+	 * screen are gone, and the last row stands for its own (RESIZE.md K2,
+	 * K6; the user's decision, where this once came back to row 5). */
 	vt = mk(20, 6, 10);
 	w(vt, "ab\033[6;18H\0337\033[H");
 	CHECK(vt_resize(vt, 20, 3));
 	CHECK(vt->saved_pri.x == 17 && vt->saved_pri.y == 2);
 	CHECK(vt_resize(vt, 20, 6));
-	CHECK(vt->saved_pri.x == 17 && vt->saved_pri.y == 5);
+	CHECK(vt->saved_pri.x == 17 && vt->saved_pri.y == 2);
 	CHECK(vt_resize(vt, 20, 3));
 	CHECK(vt_resize(vt, 12, 3));
 	CHECK(vt->saved_pri.x == 11 && vt->saved_pri.y == 2);
