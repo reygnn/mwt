@@ -1490,6 +1490,18 @@ int main(void)
 {
 	signal(SIGPIPE, SIG_IGN); /* as mwt */
 	test_pid = getpid();
+	/* The shells started here are the user's (the passwd entry's for a bad
+	 * $SHELL), interactive on a pty: in an empty home they read no rc file,
+	 * which may start another shell (a ~/.bashrc that execs fish) or print. */
+	char home[] = "/tmp/test_shell-home.XXXXXX";
+	if (!mkdtemp(home)) {
+		perror("mkdtemp");
+		return 1;
+	}
+	setenv("HOME", home, 1);
+	unsetenv("XDG_CONFIG_HOME");
+	unsetenv("ENV");
+	unsetenv("BASH_ENV");
 	test_write();
 	test_write_front();
 	test_write_random();
@@ -1504,6 +1516,11 @@ int main(void)
 	test_hangup();
 	test_exit_code();
 	test_opener();
+	/* bash leaves its history there */
+	char rm[64];
+	snprintf(rm, sizeof rm, "rm -rf %s", home);
+	if (system(rm) != 0)
+		fprintf(stderr, "test_shell: %s left behind\n", home);
 	printf("test_shell: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }
