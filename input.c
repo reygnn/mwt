@@ -60,16 +60,75 @@ enum vt_key input_vt_key(xkb_keysym_t sym)
 	return VT_KEY_COUNT;
 }
 
-/* Whether a layout of the keymap has a Latin letter on the key of A: then
- * xkbcommon gives Ctrl on the other keys as that layout has them. */
+static const struct { int first; const char *row; } letter_rows[] = {
+	{ KEY_Q, "qwertyuiop" }, { KEY_A, "asdfghjkl" }, { KEY_Z, "zxcvbnm" },
+};
+
+/* Whether a layout of the keymap is Latin: a-z on most of the 26 letter keys
+ * (lv(ergonomic) has š on the key of A). Then xkbcommon gives Ctrl on the other
+ * keys as that layout has them, and a letter without a Latin place stays. */
 static bool latin_layout(struct xkb_keymap *km)
+{
+	xkb_layout_index_t layouts = xkb_keymap_num_layouts(km);
+	for (xkb_layout_index_t l = 0; l < layouts; l++) {
+		int latin = 0;
+		for (size_t i = 0; i < LEN(letter_rows); i++)
+			for (int k = 0; letter_rows[i].row[k]; k++) {
+				const xkb_keysym_t *syms;
+				xkb_keycode_t code = (xkb_keycode_t)(letter_rows[i].first + k + 8);
+				if (l < xkb_keymap_num_layouts_for_key(km, code) &&
+				    xkb_keymap_key_get_syms_by_level(km, code, l, 0, &syms) == 1 &&
+				    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)
+					latin++;
+			}
+		if (latin >= 13)
+			return true;
+	}
+	return false;
+}
+
+/* Whether a layout has kana on the key of A: jp(kana), whose keys of @ [ ] \
+ * are not where QWERTY has them. */
+static bool kana_layout(struct xkb_keymap *km)
 {
 	xkb_keycode_t a = KEY_A + 8;
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, a);
 	for (xkb_layout_index_t l = 0; l < layouts; l++) {
 		const xkb_keysym_t *syms;
 		if (xkb_keymap_key_get_syms_by_level(km, a, l, 0, &syms) == 1 &&
-		    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)
+		    syms[0] >= XKB_KEY_kana_fullstop && syms[0] <= XKB_KEY_semivoicedsound)
+			return true;
+	}
+	return false;
+}
+
+/* The level sym is on, in the first layout that has it there; -1 for none. */
+static int sym_level(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym)
+{
+	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, code);
+	for (xkb_layout_index_t l = 0; l < layouts; l++) {
+		xkb_level_index_t levels = xkb_keymap_num_levels_for_key(km, code, l);
+		for (xkb_level_index_t v = 0; v < levels; v++) {
+			const xkb_keysym_t *syms;
+			int n = xkb_keymap_key_get_syms_by_level(km, code, l, v, &syms);
+			for (int i = 0; i < n; i++)
+				if (syms[i] == sym)
+					return (int)v;
+		}
+	}
+	return -1;
+}
+
+/* Whether a layout has ASCII on the key at level: then xkbcommon gives Ctrl
+ * from that one, as from a Latin layout (ru,il: il's ] on the key of х). */
+static bool ascii_elsewhere(struct xkb_keymap *km, xkb_keycode_t code, int level)
+{
+	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, code);
+	for (xkb_layout_index_t l = 0; l < layouts; l++) {
+		const xkb_keysym_t *syms;
+		if (xkb_keymap_key_get_syms_by_level(km, code, l, (xkb_level_index_t)level,
+						     &syms) == 1 &&
+		    xkb_keysym_to_utf32(syms[0]) >= 0x20 && xkb_keysym_to_utf32(syms[0]) < 0x7f)
 			return true;
 	}
 	return false;
@@ -88,38 +147,58 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 		    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)
 			return syms[0];
 	}
-	static const struct { int first; const char *row; } rows[] = {
-		{ KEY_Q, "qwertyuiop" }, { KEY_A, "asdfghjkl" }, { KEY_Z, "zxcvbnm" },
-	};
+	/* The rest only for a keymap with no Latin layout: on de the key of [ is
+	 * ü, and stays ü. */
+	if (latin_layout(km))
+		return sym;
 	int key = (int)code - 8;
-	for (size_t i = 0; i < LEN(rows); i++) {
-		int k = key - rows[i].first;
-		if (k >= 0 && k < (int)strlen(rows[i].row))
-			return (xkb_keysym_t)rows[i].row[k];
+	for (size_t i = 0; i < LEN(letter_rows); i++) {
+		int k = key - letter_rows[i].first;
+		if (k >= 0 && k < (int)strlen(letter_rows[i].row))
+			return (xkb_keysym_t)letter_rows[i].row[k];
 	}
-	/* Only with no Latin layout: on de the key of [ is ü, and stays ü. The
-	 * keys whose QWERTY character Ctrl makes a control of; ; ' , . make none. */
-	static const struct { int key; xkb_keysym_t sym; } controls[] = {
-		{ KEY_GRAVE, XKB_KEY_grave }, { KEY_LEFTBRACE, XKB_KEY_bracketleft },
-		{ KEY_BACKSLASH, XKB_KEY_backslash }, { KEY_RIGHTBRACE, XKB_KEY_bracketright },
-		{ KEY_SLASH, XKB_KEY_slash },
+	/* The keys whose character on QWERTY, or on JIS for kana, Ctrl makes a
+	 * control of, without and with Shift; ; ' , . make none. Not for AltGr's
+	 * levels, nor where a layout has ASCII there for xkbcommon to take. */
+	static const struct { int key; xkb_keysym_t sym[2]; } qwerty[] = {
+		{ KEY_GRAVE, { XKB_KEY_grave, XKB_KEY_asciitilde } },
+		{ KEY_LEFTBRACE, { XKB_KEY_bracketleft, XKB_KEY_braceleft } },
+		{ KEY_BACKSLASH, { XKB_KEY_backslash, XKB_KEY_bar } },
+		{ KEY_RIGHTBRACE, { XKB_KEY_bracketright, XKB_KEY_braceright } },
+		{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },
+	}, jis[] = {
+		{ KEY_EQUAL, { XKB_KEY_asciicircum, XKB_KEY_asciitilde } },
+		{ KEY_YEN, { XKB_KEY_backslash, XKB_KEY_bar } },
+		{ KEY_LEFTBRACE, { XKB_KEY_at, XKB_KEY_grave } },
+		{ KEY_RIGHTBRACE, { XKB_KEY_bracketleft, XKB_KEY_braceleft } },
+		{ KEY_BACKSLASH, { XKB_KEY_bracketright, XKB_KEY_braceright } },
+		{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },
+		{ KEY_RO, { XKB_KEY_backslash, XKB_KEY_underscore } },
 	};
-	for (size_t i = 0; i < LEN(controls); i++)
-		if (key == controls[i].key)
-			return latin_layout(km) ? sym : controls[i].sym;
+	bool kana = kana_layout(km);
+	size_t n = kana ? LEN(jis) : LEN(qwerty);
+	for (size_t i = 0; i < n; i++) {
+		if (key != (kana ? jis[i].key : qwerty[i].key))
+			continue;
+		int level = sym_level(km, code, sym);
+		if (level < 0 || level > 1 || ascii_elsewhere(km, code, level))
+			return sym;
+		return kana ? jis[i].sym[level] : qwerty[i].sym[level];
+	}
 	return sym;
 }
 
-/* The control Ctrl makes of a Latin letter or of ` [ \ ] /, as xkbcommon does
- * on QWERTY; -1 for another. */
+/* The control Ctrl makes of a Latin letter or of @ [ \ ] ^ _ ` { | } ~ / ?, as
+ * xkbcommon does on QWERTY, and DEL for ? as mwt has it (key_bytes); -1 for
+ * another. */
 static int ctrl_char(xkb_keysym_t latin)
 {
-	if ((latin >= XKB_KEY_a && latin <= XKB_KEY_z) || latin == XKB_KEY_grave ||
-	    latin == XKB_KEY_bracketleft || latin == XKB_KEY_backslash ||
-	    latin == XKB_KEY_bracketright)
+	if (latin >= XKB_KEY_at && latin <= XKB_KEY_asciitilde)
 		return (int)(latin & 0x1f);
 	if (latin == XKB_KEY_slash)
 		return 0x1f;
+	if (latin == XKB_KEY_question)
+		return 0x7f;
 	return -1;
 }
 

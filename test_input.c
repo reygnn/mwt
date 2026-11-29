@@ -79,6 +79,29 @@ static struct kb kb_new(const char *layout, const char *variant)
 	return k;
 }
 
+/* a keymap for another model, as jp106 for the keys only JIS has */
+static struct kb kb_model(const char *model, const char *layout, const char *variant)
+{
+	struct xkb_rule_names names = { .model = model, .layout = layout, .variant = variant };
+	struct kb k = { xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS),
+			NULL };
+	if (!k.km) {
+		fprintf(stderr, "test_input: no keymap for %s %s; xkeyboard-config?\n", model, layout);
+		exit(1);
+	}
+	k.st = xkb_state_new(k.km);
+	return k;
+}
+
+/* the keysym at level (0 none, 1 Shift, 2 AltGr) of layout 0 */
+static xkb_keysym_t sym_at(const struct kb *k, int key, int level)
+{
+	const xkb_keysym_t *syms;
+	return xkb_keymap_key_get_syms_by_level(k->km, (xkb_keycode_t)(key + 8), 0,
+						(xkb_level_index_t)level, &syms) == 1 ? syms[0]
+										     : XKB_KEY_NoSymbol;
+}
+
 /* us with the keys given changed: from parts every xkeyboard-config has, as
  * older ones (Ubuntu 24.04) lack options such as fkeys:basic_13-24 */
 static struct kb kb_text(const char *keys)
@@ -387,6 +410,80 @@ static void test_non_latin(void)
 	CHECK_SEND(key(&k, KEY_APOSTROPHE, C), "э");
 	CHECK_SEND(key(&k, KEY_COMMA, C), "б");
 	CHECK_SEND(key(&k, KEY_LEFTBRACE, 0), "х");
+	/* with Shift, the shifted character's control: ~ is RS, as us,ru gives */
+	CHECK_SEND(key(&k, KEY_GRAVE, C | S), "\x1e");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C | S), "\033");
+	kb_free(&k);
+
+	/* A layout with ASCII on the key, Latin or not, is xkbcommon's to take:
+	 * gr's ` and ~ beside ru, il's ] (mirrored) on the key of х. */
+	k = kb_new("ru,gr", NULL);
+	CHECK_SEND(key(&k, KEY_GRAVE, C | S), "\x1e");
+	kb_free(&k);
+	k = kb_new("ru,il", NULL);
+	{
+		struct kb u = kb_new("il", NULL);
+		struct key_out want = key(&u, KEY_LEFTBRACE, C);
+		CHECK(want.n == 1 && key(&k, KEY_LEFTBRACE, C).n == 1 &&
+		      key(&k, KEY_LEFTBRACE, C).buf[0] == want.buf[0]);
+		kb_free(&u);
+	}
+	kb_free(&k);
+
+	/* AltGr's levels keep their character: only the keys' first two levels
+	 * stand for QWERTY's */
+	k = kb_new("in", "deva");
+	{
+		xkb_keysym_t third = sym_at(&k, KEY_LEFTBRACE, 2);
+		CHECK(third != XKB_KEY_NoSymbol && xkb_keysym_to_utf32(third) >= 0x80);
+		CHECK(input_ctrl_latin(k.km, KEY_LEFTBRACE + 8, third) == third);
+		CHECK(input_ctrl_latin(k.km, KEY_LEFTBRACE + 8, sym_at(&k, KEY_LEFTBRACE, 0)) ==
+		      XKB_KEY_bracketleft);
+	}
+	kb_free(&k);
+
+	/* lv(ergonomic) is Latin though its key of A has š: Ctrl keeps š, ž and ķ,
+	 * as de keeps ü */
+	k = kb_new("lv", "ergonomic");
+	CHECK(sym_at(&k, KEY_A, 0) == XKB_KEY_scaron);
+	CHECK_SEND(key(&k, KEY_A, C), "š");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "ž");
+	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "ķ");
+	kb_free(&k);
+
+	/* one Latin letter does not make Cyrillic Latin: Ctrl+х is ESC still */
+	{
+		const char *text = "xkb_keymap {\n"
+			"  xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n"
+			"  xkb_types { include \"complete\" };\n"
+			"  xkb_compat { include \"complete\" };\n"
+			"  xkb_symbols { include \"pc+ru\"\n    key <AC01> { [ a, A ] };\n  };\n"
+			"};\n";
+		struct kb one = { xkb_keymap_new_from_string(ctx, text, XKB_KEYMAP_FORMAT_TEXT_V1,
+							     XKB_KEYMAP_COMPILE_NO_FLAGS), NULL };
+		CHECK(one.km);
+		if (one.km) {
+			one.st = xkb_state_new(one.km);
+			CHECK_SEND(key(&one, KEY_LEFTBRACE, C), "\033");
+			kb_free(&one);
+		}
+	}
+
+	/* gr's « on the ISO key is no QWERTY key: it stays */
+	k = kb_new("gr", NULL);
+	CHECK(xkb_keysym_to_utf32(sym_at(&k, KEY_102ND, 0)) >= 0x80);
+	CHECK(input_ctrl_latin(k.km, KEY_102ND + 8, sym_at(&k, KEY_102ND, 0)) ==
+	      sym_at(&k, KEY_102ND, 0));
+	kb_free(&k);
+
+	/* JIS with kana: the keys of @ [ ] \ ^ are where jp106 has them; the \
+	 * of the key RO raises SIGQUIT */
+	k = kb_model("jp106", "jp", "kana");
+	CHECK(xkb_keysym_to_utf32(sym_at(&k, KEY_RO, 0)) >= 0x80);
+	CHECK_SEND(key(&k, KEY_RO, C), "\x1c");
+	CHECK(key(&k, KEY_LEFTBRACE, C).n == 1 && key(&k, KEY_LEFTBRACE, C).buf[0] == 0);
+	CHECK_SEND(key(&k, KEY_RIGHTBRACE, C), "\033");
+	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "\x1d");
 	kb_free(&k);
 
 	/* ua has ґ where \ is: Ctrl+\ raises SIGQUIT, FS */
@@ -401,6 +498,7 @@ static void test_non_latin(void)
 	k = kb_new("th", NULL);
 	CHECK(xkb_keysym_to_utf32(xkb_state_key_get_one_sym(k.st, KEY_SLASH + 8)) >= 0x80);
 	CHECK_SEND(key(&k, KEY_SLASH, C), "\x1f");
+	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x7f"); /* Ctrl+? is DEL, as th,us */
 	kb_free(&k);
 
 	k = kb_new("gr", NULL);
