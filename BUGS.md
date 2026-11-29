@@ -21,6 +21,17 @@ tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n
 such a row has the line's tail; only the next change of width gives it that. Either
 `push_hist()` does, or H1 says what the code does.
 
+Another height alone takes a saved cursor back to the row the last resize kept, also
+when that row went below the screen or beyond the history's limit: by docs/RESIZE.md K2
+it has no row left, and the place the state shows stands for it, as another width has
+it. `\e[3;1H\e7\e[H` at 3x4, resized to 13x1 and then 13x6, puts the saved cursor back
+into row 2, of rows that are new. Found by test_reflow.
+
+A start of the screen that a resize kept below the screen, where V5 moved the screen up
+for the cursor and the start's row went, is the oldest row of the history at another
+width, and goes on as kept at the same width; by docs/RESIZE.md K2 it went with the rows
+cut there, and the start the state shows stands for it. Found by test_reflow.
+
 A saved cursor whose row a shorter window cuts off is moved onto the screen with its
 wrap pending, where the width stays: by docs/RESIZE.md C5 it has none then.
 `\e[4;1Habcd\e7\e[H` at 4x5, resized to 4x2, saves 3,3 with a wrap pending and gives

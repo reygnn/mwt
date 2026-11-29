@@ -2,14 +2,16 @@
  *
  * The model is written from the rules, not from vt.c: slow and plain, one line
  * at a time. A random state is made by random output on a VT core that was
- * never resized, so no place of 2.9 holds and every place comes from the
- * state; then one resize, and the model's screen, history and cursors are
- * compared with what vt_resize() gave. Rules: 1.1 (content, lines), L1 to L6,
- * C1 to C5, V1 to V6, H3, X2 for the saved cursor.
+ * never resized, so at the first resize no place of 2.9 holds and every place
+ * comes from the state; then up to four resizes, with output between them now and then, and
+ * after each the model's screen, history and cursors are compared with what
+ * vt_resize() gave. Rules: 1.1 (content, lines), L1 to L6, C1 to C5, V1 to
+ * V6, I3, H1, H3, X2, K1 to K5, A4.
  *
  * What it reports goes to BUGS.md or is fixed on its own; it is not changed
  * here to fit the code. MODEL_SEEDS sets the rounds (default 20000),
- * MODEL_SHOW=n prints round n in full. */
+ * MODEL_SHOW=n prints round n in full, with the places the model and vt.c
+ * kept after each resize. */
 #define _GNU_SOURCE
 #include <locale.h>
 #include <stdbool.h>
@@ -313,9 +315,11 @@ static void c1(const struct model *m, int g, int x, bool pending, int *line, int
 	*pos = r->join ? r->off + (x < r->join ? x : r->join) : r->off + x;
 }
 
-/* C2, C3: a line position to a new row and column, and whether a wrap waits */
+/* C2, C3: a line position to a new row and column, whether a wrap waits, and
+ * the column before the last one stopped it (K1: past the last one as far as
+ * it goes) */
 static void c23(const struct model *m, int line, int pos, bool autowrap, int *row, int *col,
-		bool *pending)
+		bool *pending, int *far)
 {
 	const struct line *l = &m->l[line];
 	*pending = false;
@@ -323,13 +327,14 @@ static void c23(const struct model *m, int line, int pos, bool autowrap, int *ro
 		for (int i = pos; i < l->len; i++)
 			if (l->at_row[i] >= 0) {
 				*row = l->at_row[i];
-				*col = l->at_col[i];
+				*col = *far = l->at_col[i];
 				return;
 			}
 		pos = l->len; /* none placed after it: C3 */
 	}
 	int d = pos - l->len, f = l->last_f, W = m->W;
 	*row = l->nrow0 + l->nrows - 1;
+	*far = f + d;
 	if (f + d < W) {
 		*col = f + d;
 	} else {
@@ -338,20 +343,29 @@ static void c23(const struct model *m, int line, int pos, bool autowrap, int *ro
 	}
 }
 
-static void map(const struct model *m, int g, int x, bool wrap, bool autowrap, int *row,
-		int *col, bool *pending)
+/* A place at old row g, column x (cols for a wrap pending), to the new
+ * document: by C1 to C3 for another width; at the same width it keeps its
+ * column and its wrap, and only its row moves (2.5, V) */
+static void map_far(const struct model *m, int g, int x, bool wrap, bool autowrap, int *row,
+		    int *col, bool *pending, int *far)
 {
-	/* 2.5 maps places when the width changes; at the same width a place
-	 * keeps its column and its wrap, and only its row moves (V) */
 	if (m->W == m->ocols) {
 		*row = g;
 		*col = x < m->W ? x : m->W - 1;
 		*pending = wrap;
+		*far = wrap ? m->W : x;
 		return;
 	}
 	int line, pos;
 	c1(m, g, x, wrap, &line, &pos);
-	c23(m, line, pos, autowrap, row, col, pending);
+	c23(m, line, pos, autowrap, row, col, pending, far);
+}
+
+static void map(const struct model *m, int g, int x, bool wrap, bool autowrap, int *row,
+		int *col, bool *pending)
+{
+	int far;
+	map_far(m, g, x, wrap, autowrap, row, col, pending, &far);
 }
 
 static void free_model(struct model *m)
@@ -418,7 +432,33 @@ static void free_expect(struct expect *e)
 	free(e->screen);
 }
 
-static void expect(const struct vt *vt, int W, int R, struct expect *e)
+/* The places a resize keeps for the next (K1), as the model has them: whether
+ * the cursors' hold (K3) and the screen's start (K4); the cursor's column, or
+ * S7's, and the saved cursor's before the last column stopped them, the saved
+ * cursor's row from the screen's first, off it too; the row and the cell the
+ * screen started with, from its first row now, that screen's height and
+ * whether it was full; the row the text ended in after the resize. */
+struct kept {
+	bool cur, view;
+	int cx, sx, sy;
+	int top, tx, rows, end;
+	bool full;
+};
+
+/* e0 of 2.6 on a screen: its last row with content or with a tail that is not
+ * the default, or the cursor's row if that is lower */
+static int text_end(const struct nrow *screen, int R, int W, int cy)
+{
+	int e0 = -1;
+	for (int r = 0; r < R; r++)
+		if (row_content(screen[r].c, W, screen[r].join, screen[r].tail) ||
+		    screen[r].tail != COL_DEFAULT_BG)
+			e0 = r;
+	return cy > e0 ? cy : e0;
+}
+
+static void expect(const struct vt *vt, int W, int R, const struct kept *in, struct kept *out,
+		   struct expect *e)
 {
 	struct model m = { 0 };
 	read_state(&m, vt);
@@ -437,9 +477,37 @@ static void expect(const struct vt *vt, int W, int R, struct expect *e)
 	int cy = alt ? vt->pri_y : vt->c.y, cx = alt ? vt->pri_x : vt->c.x;
 	bool cw = alt ? vt->pri_x >= m.ocols : vt->c.wrapnext;
 	bool place_wrap = alt || autowrap;
+	bool same = W == m.ocols;
 	e->alt = alt;
 
-	/* 2.6 */
+	/* A4: a resize to the current size does nothing, and the places stay as
+	 * they were */
+	if (same && R == R0) {
+		e->W = W;
+		e->R = R;
+		e->cx = alt ? (cw ? cx - 1 : cx) : cx;
+		e->cpend = cw;
+		e->cy = cy;
+		e->saved = vt->pri_saved;
+		e->sx = vt->saved_pri.x;
+		e->sy = vt->saved_pri.y;
+		e->spend = vt->saved_pri.wrapnext;
+		e->nhist = H;
+		e->hist = xmalloc((size_t)(H ? H : 1) * sizeof *e->hist);
+		for (int i = 0; i < H; i++)
+			e->hist[i] = copy_row(&m.n[i], W, false);
+		e->screen = xmalloc((size_t)R * sizeof *e->screen);
+		for (int r = 0; r < R; r++)
+			e->screen[r] = copy_row(&m.n[H + r], W, false);
+		if (in)
+			*out = *in;
+		else
+			*out = (struct kept){ 0 };
+		free_model(&m);
+		return;
+	}
+
+	/* 2.6, from the state */
 	int e0 = -1;
 	for (int r = 0; r < R0; r++)
 		if (m.o[H + r].content || m.o[H + r].tail != COL_DEFAULT_BG)
@@ -447,10 +515,45 @@ static void expect(const struct vt *vt, int W, int R, struct expect *e)
 	if (cy > e0)
 		e0 = cy;
 	bool full = e0 == R0 - 1, p;
-	int S, E, c, col;
-	map(&m, H, 0, false, autowrap, &S, &col, &p);
+	/* K2: where the places hold, from them. The screen's start holds only
+	 * while the text ends where the last resize left it (K4). */
+	bool cur = in && in->cur, view = in && in->view && e0 == in->end;
+	/* A start below the screen went with the rows a size on the way cut
+	 * there: the state's start stands for it, with its height and whether it
+	 * was full (K2, K6). BUGS.md: vt.c takes the oldest row for it at another
+	 * width, and goes on from it as kept at the same width. */
+	bool below = view && in->top > m.orows - 1;
+	if (below && !as_bugs)
+		view = false;
+	int S, Scol, E, c, col, far;
+	if (view) {
+		int g = H + in->top;
+		if (g < 0) /* beyond the history's far end: the oldest row there is */
+			g = 0;
+		R0 = in->rows;
+		full = in->full;
+		if (below && !same) {
+			S = 0;
+			Scol = 0;
+		} else {
+			map_far(&m, g, in->tx, false, autowrap, &S, &Scol, &p, &far);
+		}
+	} else {
+		map_far(&m, H, 0, false, autowrap, &S, &Scol, &p, &far);
+	}
+	/* E: the place behind the last cell of row e0; in a row whose line goes
+	 * on that is the first cell of the next row (C1), at the same width too */
 	map(&m, H + e0, m.ocols, false, autowrap, &E, &col, &p);
-	map(&m, H + cy, cx, cw, place_wrap, &c, &e->cx, &e->cpend);
+	if (same && m.o[H + e0].join)
+		E++;
+	/* the cursor: in its row as the state has it, from the column kept */
+	int cfar;
+	if (cur && !same)
+		map_far(&m, H + cy, in->cx, false, place_wrap, &c, &e->cx, &e->cpend, &cfar);
+	else
+		map_far(&m, H + cy, cx, cw, place_wrap, &c, &e->cx, &e->cpend, &cfar);
+	if (cur && same)
+		cfar = in->cx;
 	int t = S;                                       /* V1 */
 	if (full && E - (R0 - 1) < t)                    /* V2 */
 		t = E - (R0 - 1);
@@ -463,19 +566,34 @@ static void expect(const struct vt *vt, int W, int R, struct expect *e)
 		t = c;
 	e->cy = c - t;
 
-	/* the saved cursor: C1 to C3, then C5 */
+	/* the saved cursor: C1 to C3 from the row and the column kept, then C5.
+	 * A row kept that went beyond the history's limit or below the screen is
+	 * none: the place the state shows stands for it, row and column (K2). */
 	e->saved = vt->pri_saved;
+	int srow = 0, sfar = 0;
 	if (e->saved) {
-		int srow;
-		map(&m, H + vt->saved_pri.y, vt->saved_pri.x, vt->saved_pri.wrapnext, place_wrap,
-		    &srow, &e->sx, &e->spend);
-		if (srow < t || srow > t + R - 1) {
-			srow = srow < t ? t : t + R - 1;
-			/* BUGS.md: at the same width the wrap stays */
-			if (!(as_bugs && W == m.ocols))
-				e->spend = false;
+		int g = H + vt->saved_pri.y, x = vt->saved_pri.x;
+		bool wr = vt->saved_pri.wrapnext;
+		bool row_kept = cur && H + in->sy >= 0 && in->sy < m.orows;
+		/* BUGS.md: another height alone takes the row kept back also when it
+		 * went below the screen or beyond the history's limit */
+		if (as_bugs && cur && same)
+			row_kept = true;
+		if (row_kept) {
+			g = H + in->sy;
+			if (!same) {
+				x = in->sx;
+				wr = false;
+			}
 		}
-		e->sy = srow - t;
+		map_far(&m, g, x, wr, place_wrap, &srow, &e->sx, &e->spend, &sfar);
+		if (cur && same)
+			sfar = in->sx;
+		int clamped = srow < t ? t : srow > t + R - 1 ? t + R - 1 : srow;
+		/* BUGS.md: at the same width the wrap stays */
+		if (clamped != srow && !(as_bugs && same))
+			e->spend = false;
+		e->sy = clamped - t;
 	}
 
 	/* H3: the history keeps the newest hist_cap rows before t */
@@ -501,6 +619,17 @@ static void expect(const struct vt *vt, int W, int R, struct expect *e)
 			n->tail = COL_DEFAULT_BG;
 		}
 	}
+
+	/* K1, for the next resize */
+	out->cur = out->view = true;
+	out->cx = cur && same ? in->cx : cfar;
+	out->sx = sfar;
+	out->sy = srow - t;
+	out->top = S - t;
+	out->tx = Scol;
+	out->rows = R0;
+	out->full = full;
+	out->end = text_end(e->screen, R, W, e->cy);
 	free_model(&m);
 }
 
@@ -561,13 +690,15 @@ static const char *differs(const struct vt *vt, const struct expect *e, char *wh
 /* One resize against the model by the rules, and against it with what
  * BUGS.md says vt.c does instead: 0 the same as the rules, 1 the same as
  * BUGS.md says, 2 neither; why holds the difference to the rules. */
-static int against_model(struct vt *vt, int W, int R, char *why, size_t cap)
+static int against_model(struct vt *vt, int W, int R, const struct kept *in_strict,
+			 const struct kept *in_known, struct kept *out_strict, struct kept *out_known,
+			 char *why, size_t cap)
 {
 	struct expect strict, known;
 	as_bugs = false;
-	expect(vt, W, R, &strict);
+	expect(vt, W, R, in_strict, out_strict, &strict);
 	as_bugs = true;
-	expect(vt, W, R, &known);
+	expect(vt, W, R, in_known, out_known, &known);
 	as_bugs = false;
 	int res = 2;
 	if (!vt_resize(vt, W, R)) {
@@ -622,23 +753,67 @@ static struct vt *random_state(int *W, int *R)
 	return vt;
 }
 
+/* Output between two resizes, a byte at a time, and what it ends of the
+ * places (K3, K4): the cursors' with any byte while the main screen is shown
+ * and with leaving the alternate screen; the screen's start once rows of the
+ * main screen move, seen as the rows' order changing. One row has no order to
+ * change: a main screen of one row that is written to ends the round, false.
+ * Nor has IL or SU in a region of one row, which move rows by 2.10 all the
+ * same: of the output below these two say so themselves. */
+static bool write_between(struct vt *vt, const char *s, struct kept *k1, struct kept *k2)
+{
+	if (!(vt->mode & MODE_ALTSCREEN) && (strstr(s, "\033[L") || strstr(s, "\033[S"))) {
+		k1->view = false;
+		k2->view = false;
+	}
+	for (; *s; s++) {
+		bool alt = vt->mode & MODE_ALTSCREEN;
+		if (!alt && vt->rows == 1)
+			return false;
+		struct row *before[8];
+		int n = vt->rows < 8 ? vt->rows : 8;
+		memcpy(before, vt->pri, (size_t)n * sizeof *before);
+		vt_write(vt, s, 1);
+		bool cur = alt && (vt->mode & MODE_ALTSCREEN);
+		bool view = !memcmp(before, vt->pri, (size_t)n * sizeof *before);
+		k1->cur &= cur;
+		k2->cur &= cur;
+		k1->view &= view;
+		k2->view &= view;
+	}
+	return true;
+}
+
+/* what may come between two resizes: none, what a full-screen program draws on
+ * the alternate screen, or anything but a region */
+static const char *const between[] = {
+	"", "", "", "\033[H\033[2Jtext\033[2;1H-- x --", "\033[?1049h\033[Hdraw", "\033[?1049l",
+	"x", "\r\n", "\033[A", "\033[2J", "\033[H", "\033[K", "\0337", "\0338",
+	"\033[?7l", "\033[?7h", "\033[S", "\033[L", "abc\r", "\033[41m\033[K\033[m",
+};
+
 /* the rows of the main screen and the history, for MODEL_SHOW */
 static void show(const struct vt *vt, const char *when)
 {
-	fprintf(stderr, "  %s, %dx%d, cursor %d,%d%s, saved %s%d,%d%s, autowrap %d, history %d:\n",
-		when, vt->cols, vt->rows, vt->c.x, vt->c.y, vt->c.wrapnext ? "+" : "",
+	fprintf(stderr, "  %s, %dx%d, %s, cursor %d,%d%s, S7 %d,%d, saved %s%d,%d%s, autowrap %d, history %d:\n",
+		when, vt->cols, vt->rows, vt->mode & MODE_ALTSCREEN ? "alternate" : "main",
+		vt->c.x, vt->c.y, vt->c.wrapnext ? "+" : "", vt->pri_x, vt->pri_y,
 		vt->pri_saved ? "" : "none ", vt->saved_pri.x, vt->saved_pri.y,
 		vt->saved_pri.wrapnext ? "+" : "", !!(vt->mode & MODE_AUTOWRAP), vt->hist_count);
 	int64_t first = vt_abs_first(vt);
 	for (int64_t i = first; i < first + vt->hist_count + vt->rows; i++) {
-		int len;
-		const struct cell *c = vt_abs_line(vt, i, &len);
+		int len = vt->cols;
+		const struct cell *c = i < (int64_t)vt->scrolled ? vt_abs_line(vt, i, &len)
+			: vt->pri[i - (int64_t)vt->scrolled]->c; /* the main screen, also behind the alternate */
 		fprintf(stderr, "    %s|", i < (int64_t)vt->scrolled ? "h" : "s");
 		for (int x = 0; c && x < len; x++)
 			fprintf(stderr, "%s", c[x].attr & ATTR_WDUMMY ? "" :
 				c[x].cp == ' ' ? (c[x].bg != COL_DEFAULT_BG ? "_" : ".") :
 				c[x].cp < 0x80 ? (char[]){ (char)c[x].cp, 0 } : "W");
-		fprintf(stderr, "| wrap %d tail %u\n", vt_abs_wraps(vt, i), (unsigned)vt_abs_tail(vt, i));
+		bool scr = i >= (int64_t)vt->scrolled;
+		fprintf(stderr, "| wrap %d tail %u\n",
+			scr ? vt->pri[i - (int64_t)vt->scrolled]->wrap : vt_abs_wraps(vt, i),
+			scr ? (unsigned)vt->pri[i - (int64_t)vt->scrolled]->tail : (unsigned)vt_abs_tail(vt, i));
 	}
 }
 
@@ -683,11 +858,39 @@ int main(void)
 		rnd_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL;
 		int W, R;
 		struct vt *vt = random_state(&W, &R);
-		if (round == showr)
-			show(vt, "before");
-		int res = against_model(vt, W, R, why, sizeof why);
-		if (round == showr)
-			show(vt, "after");
+		struct kept ks, kk, os, ok;
+		const struct kept *in_s = NULL, *in_k = NULL;
+		int steps = 1 + (int)(rnd() % 4), res = 0;
+		for (int step = 0; step < steps && !res; step++) {
+			if (step) {
+				W = 1 + (int)(rnd() % 16);
+				R = 1 + (int)(rnd() % 8);
+			}
+			if (round == showr)
+				show(vt, "before");
+			res = against_model(vt, W, R, in_s, in_k, &os, &ok, why, sizeof why);
+			if (round == showr) {
+				show(vt, "after");
+				fprintf(stderr, "  kept, model: cur %d view %d cx %d sx %d sy %d top %d tx %d rows %d full %d end %d\n"
+					"  kept, vt.c:  cur %d view %d cx %d sx %d sy %lld top %lld tx %d rows %d full %d end %d\n",
+					os.cur, os.view, os.cx, os.sx, os.sy, os.top, os.tx, os.rows, os.full, os.end,
+					vt->keep_cur, vt->keep_view, vt->kept_cx, vt->kept_sx, (long long)vt->kept_sy,
+					(long long)vt->kept_top, vt->kept_tx, vt->kept_rows, vt->kept_full, vt->kept_end);
+				if (res)
+					fprintf(stderr, "  step %d: %s\n", step, why);
+			}
+			ks = os;
+			kk = ok;
+			in_s = &ks;
+			in_k = &kk;
+			if (!res && step + 1 < steps) {
+				const char *b = between[rnd() % (sizeof between / sizeof *between)];
+				if (round == showr)
+					fprintf(stderr, "  written: \"%s\"\n", b[0] == 033 ? "ESC..." : b);
+				if (!write_between(vt, b, &ks, &kk))
+					break;
+			}
+		}
 		checks++;
 		if (res) {
 			const char *k = res == 1 ? kind(why, W) : "new";

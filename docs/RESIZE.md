@@ -305,11 +305,13 @@ kept.
 - **K2.** A resize reads C1 to C3 from the columns and the row K1 kept, and
   V1 to V5 from the start, the height and "full" K1 kept, where they hold
   (K3, K4); from the state otherwise. A saved cursor whose row went beyond
-  the history's limit or below the screen has no row left: the nearest row,
-  as the state shows it, stands for it. A start beyond the history's far end
-  is the oldest row there is. For a screen that was full the start has no
-  say: V2 and V4 put the end of the text in the last row, whatever row the
-  screen started in.
+  the history's limit or below the screen has no row left: the place the
+  state shows stands for it, row and column. A start beyond the history's far
+  end is the oldest row there is. A start below the screen went with the
+  rows a size on the way cut there (K6): the start the state shows stands
+  for it, with that screen's height and whether it was full. For a screen
+  that was full the start has no say: V2 and V4 put the end of the text in
+  the last row, whatever row the screen started in.
 - **K3.** The cursors' places hold until the program writes to the main
   screen: any byte written while it is shown, and leaving the alternate
   screen. The program has seen the size and goes on from where the cursor is
@@ -402,12 +404,13 @@ their numbers.
   and each change says which sums and by which rule; none is regenerated
   wholesale (M5).
 - **A11. The model.** `test_reflow.c` lays a random state out by the text of
-  1.1, 2.4 to 2.7 and X2, written from the rules and not from `vt.c`, and
-  compares one resize of a VT core that was never resized with it: rows,
-  joins, tails, the history and the cursors. A round that differs only as
-  BUGS.md says the code does instead counts and shows; any other difference
-  fails `make check`. The places of 2.9 are not in it yet: no state has been
-  resized before.
+  1.1, 2.4 to 2.7, X2, 2.9 and A4, written from the rules and not from
+  `vt.c`, and compares up to four resizes, with output between them now and
+  then, with it: rows, joins, tails, the history, the cursors and the places
+  kept. A round that differs only as BUGS.md says the code does instead
+  counts and shows; any other difference fails `make check`. That rows moved
+  (K4) it sees by their order, and in a region of one row only for the
+  output it knows moves rows.
 
 
 ## 4. Decisions
