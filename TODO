@@ -64,6 +64,29 @@ Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
   ändert: cursor_size.
   Die Wayland-Callbacks bleiben bei den Black-Box-Tests unter sway.
 
+Tests, die nicht mehr nur Beispiele prüfen (2026-11-29, in dieser Reihenfolge):
+Die Fehler der letzten Reviews lagen in Kombinationen, die kein Test
+hingeschrieben hatte; die Zufallstests prüfen nur den VT-Kern und nur
+Invarianten und Rundreisen, nicht die Regeln selbst.
+
+* test/reflow-model: ein langsames, einfaches Referenzmodell der Regeln in
+  docs/RESIZE.md (L1 bis L6, H1, C1 bis C3, V, K) in test_vt, gegen
+  vt_resize() auf zufälligen Zuständen, auch wo A1 nicht gilt (eine
+  Spalte, breite Zeichen, Autowrap aus). Was es findet, kommt nach BUGS.md
+  oder in fix/reflow-rest.
+* fix/reflow-rest: H1 und L6 aus BUGS.md, gegen das Modell, mit Messung
+  gegen main (Instruktionen mit cachegrind, Zeit mit ausgerichteten
+  Funktionen).
+* test/redraw-driver: zufällige Szenen unter MWT_CHECK_REDRAW, Ausgabe mit
+  Bereichen, Scrollen, Alternate Screen und Resizes, dazwischen Selektionen,
+  Links unter dem Zeiger und der zurückgescrollte View; begrenzt in make
+  evil, wie soak.
+* test/sel-property: eine Selektion kopiert denselben Text, solange niemand
+  ihre Zellen überschreibt, über zufällige Ströme gegen VT-Kern und sel.c,
+  in make check. test_renumber_chain in test_sel ist der feste Anfang.
+* test/mutants: make mutants für die headless Module, statt der Mutanten
+  von Hand.
+
 Tests, die noch fehlen, als Kür:
 
 * Noch feste Pausen in den Tests: T, K und C warten nach jedem wtype 0,3 s,
