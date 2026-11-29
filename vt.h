@@ -101,8 +101,9 @@ struct vt_callbacks {
 	/* A region from the first row of the main screen pushed n rows into the
 	 * history and the rows below it stayed: their lines, from line from on as
 	 * they were counted, count n more now. What holds a line (a selection)
-	 * moves it along, or it slips onto the text above. */
-	void (*renumber)(void *ud, int64_t from, int n);
+	 * moves it along, or it slips onto the text above. Once at the end of a
+	 * vt_write() for the moves of one region one after the other. */
+	void (*renumber)(void *ud, int64_t from, int64_t n);
 	void *ud;
 };
 
@@ -194,6 +195,12 @@ struct vt {
 
 	struct vt_callbacks cb;
 	bool allow_checksum;      /* answer DECRQCRA; it lets programs read the screen */
+	/* cb.renumber waiting for the end of vt_write(), renum_n 0 for none, and
+	 * the from that goes on with it (-1 for none); whether there is a history
+	 * and a callback for it. At the end, where it moves none of the fields a
+	 * write uses all the time. */
+	int64_t renum_from, renum_n, renum_next;
+	bool renum_on;
 };
 
 /* sizes are clamped to 1..VT_MAX_*; NULL when out of memory */

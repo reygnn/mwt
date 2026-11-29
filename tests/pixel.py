@@ -535,12 +535,22 @@ def test_selection_below_region(mouse):
             mouse.send("down", "left")
             at(12, 20)
             mouse.send("up", "left")
-            before = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
+            img = settle()
+            before = [r for r in range(24) if Grid(img, 80, 24).corner(5, r) == SEL_BG]
             win.feed(b"\033[18;1H\n" if n == 1 else b"\033[3S")
+            # the region drawn moved before the picture is read: its rows change
+            end = time.time() + 5
+            while mwtlib.shot() == img and time.time() < end:
+                time.sleep(0.05)
             after = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
             combo("c", "ctrl", "shift")
-            got = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True,
-                                 timeout=5).stdout
+            # polled: under ASan the copy may come after the paste asks
+            got, end = "", time.time() + 3
+            while got != "ile 20 abcd" and time.time() < end:
+                got = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True,
+                                     timeout=5).stdout
+                if got != "ile 20 abcd":
+                    time.sleep(0.1)
             check(before == [20] and after == [20] and got == "ile 20 abcd",
                   f"a selection below a region from the first row, {name}",
                   f"rows {before}, then {after}, copied {got!r}")

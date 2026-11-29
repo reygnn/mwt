@@ -63,8 +63,8 @@ bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
 
 /* Lines from from on count n more (vt_callbacks.renumber): *abs follows its
  * text, and so do both ends of s. */
-void sel_renumber_line(int64_t *abs, int64_t from, int n);
-void sel_renumber(struct sel *s, int64_t from, int n);
+void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
+void sel_renumber(struct sel *s, int64_t from, int64_t n);
 
 /* Everything down to the last line with text, the scrollback and the screen,
  * on the alternate screen only that; false when there is no text. */

@@ -2,6 +2,7 @@
  * on its own, the same with the VT core reading it, and the VT core fed from memory.
  * usage: profbench mem|pty|pty+vt file [COLSxROWS], 200x55 if not given */
 #define _GNU_SOURCE
+#include "sel.h"
 #include "vt.h"
 
 #include <fcntl.h>
@@ -21,6 +22,20 @@ static void no_reply(void *ud, const char *buf, size_t len)
 	(void)len;
 }
 
+/* what mwt's vt_renumber does, in sel.c as there: a region from the first row
+ * costs that call, and the measure would miss it without */
+static struct sel sel = { .active = true };
+static struct { int64_t ba, ea, click; } ends;
+
+static void renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	sel_renumber(&sel, from, n);
+	sel_renumber_line(&ends.ba, from, n);
+	sel_renumber_line(&ends.ea, from, n);
+	sel_renumber_line(&ends.click, from, n);
+}
+
 static double now(void)
 {
 	struct timespec ts;
@@ -37,7 +52,7 @@ int main(int argc, char **argv)
 	if (argc == 4 && sscanf(argv[3], "%dx%d", &cols, &rows) != 2)
 		return 2;
 	setlocale(LC_ALL, "");
-	static const struct vt_callbacks cb = { .write = no_reply };
+	static const struct vt_callbacks cb = { .write = no_reply, .renumber = renumber };
 	struct vt *vt = vt_new(cols, rows, 5000, &cb);
 	if (!vt)
 		return 1;

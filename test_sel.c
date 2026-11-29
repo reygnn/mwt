@@ -621,6 +621,52 @@ static void test_all(void)
 	vt_free(vt);
 }
 
+/* The whole chain, with the VT core telling: a selection below a region
+ * from the first row copies the same text whatever moves the region. */
+static struct sel *chain_sel;
+
+static void chain_renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	sel_renumber(chain_sel, from, n);
+}
+
+static void test_renumber_chain(void)
+{
+	static const char *const moves[] = {
+		"\033[5;1H\n", "\033[5;1H\033D", "\033[5;1H\033E", "\033[3S", "\033[99S",
+		"\033[1;1H\033[2M", "\033[5;1Hxxxxxxxxxxxxxxxxxxxxyyyy", "\033[5;1Hx\033[70b",
+		"\033[5;1Hx\033[65535b", "\033M", "\033[2T", "\033[1;1H\033[L", "\033[3J",
+		"\033[5;1H\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+	};
+	for (int hist = 0; hist <= 10; hist += 10)
+		for (size_t m = 0; m < sizeof moves / sizeof *moves; m++) {
+			struct sel s = { 0 };
+			chain_sel = &s;
+			struct vt_callbacks cb = { .write = nop_write, .renumber = chain_renumber };
+			struct vt *vt = vt_new(20, 8, hist, &cb);
+			for (int r = 0; r < 8; r++) {
+				char line[32];
+				snprintf(line, sizeof line, "\033[%d;1Hrow %d text", r + 1, r);
+				vt_write(vt, line, strlen(line));
+			}
+			vt_write(vt, "\033[1;5r", 7);
+			/* rows 6 and 7, below the region */
+			s = (struct sel){ .active = true, .aa = (int64_t)vt->scrolled + 5, .ac = 0,
+					  .ea = (int64_t)vt->scrolled + 6, .ec = 9 };
+			char *before = sel_text(vt, &s);
+			vt_write(vt, moves[m], strlen(moves[m]));
+			char *after = sel_text(vt, &s);
+			CHECK(before && after && !strcmp(before, after));
+			if (before && after && strcmp(before, after))
+				fprintf(stderr, "  move %zu, history %d: '%s', then '%s'\n", m, hist,
+					before, after);
+			free(before);
+			free(after);
+			vt_free(vt);
+		}
+}
+
 /* Lines from 100 on count 3 more: an end there follows its text, one above
  * stays; a selection from above into them grows by the lines between. */
 static void test_renumber(void)
@@ -654,6 +700,7 @@ int main(void)
 	test_drag_marks();
 	test_all();
 	test_renumber();
+	test_renumber_chain();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

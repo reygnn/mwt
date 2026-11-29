@@ -519,6 +519,37 @@ void vt_scroll_view(struct vt *vt, int delta)
  * put() has just wrapped it and writes on in that row (goes_on). The row
  * above those that move is followed by another than before; not the
  * history's newest, which the rows that go there follow as they did. */
+/* The renumber the VT core has waiting, told; then from on n waits. Out of
+ * scroll_up's way: it runs once a write, the line feeds many times. */
+__attribute__((cold, noinline)) static void renumber_start(struct vt *vt, int64_t from,
+							      int64_t n)
+{
+	if (vt->renum_n)
+		vt->cb.renumber(vt->cb.ud, vt->renum_from, vt->renum_n);
+	vt->renum_from = from;
+	vt->renum_n = n;
+	vt->renum_next = n ? from + n : -1;
+}
+
+/* The n rows a region from the first row pushed into the history renumber
+ * the rows below it. One line at a time that was an indirect call a line, 13 %
+ * on short ones: a move that goes on from the last, from where its lines are
+ * now, is one with it, (f, n1) then (f + n1, n2) being (f, n1 + n2). Not in
+ * scroll_up, whose size moves the code after it: 96 bytes there cost the whole
+ * screen's scroll 1 to 2 %. */
+static inline void renumber_below(struct vt *vt, int n)
+{
+	if (!vt->renum_on)
+		return;
+	int64_t from = (int64_t)vt->scrolled - n + vt->bot + 1;
+	if (__builtin_expect(from == vt->renum_next, 1)) {
+		vt->renum_n += n;
+		vt->renum_next += n;
+	} else {
+		renumber_start(vt, from, n);
+	}
+}
+
 static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
 	if (orig < vt->top || orig > vt->bot)
@@ -534,13 +565,14 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	if (orig > 0)
 		vt->line[orig - 1]->wrap = 0;
 	bool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);
-	if (hist)
+	if (hist) {
 		for (int i = 0; i < n; i++)
 			push_hist(vt, vt->line[i]);
-	/* Only then the lines count on (push_hist); the region keeps its text
-	 * with them, the rows below it do not. */
-	if (hist && vt->hist_cap > 0 && vt->bot < vt->rows - 1 && vt->cb.renumber)
-		vt->cb.renumber(vt->cb.ud, (int64_t)vt->scrolled - n + vt->bot + 1, n);
+		/* Only then the lines count on (push_hist); the region keeps its
+		 * text with them, the rows below it do not. */
+		if (vt->bot < vt->rows - 1)
+			renumber_below(vt, n);
+	}
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[orig], n * sizeof *tmp);
 	memmove(&vt->line[orig], &vt->line[orig + n],
@@ -775,6 +807,7 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	vt->dirty = calloc(vt->rows, sizeof *vt->dirty);
 	vt->tabs = calloc(vt->cols, sizeof *vt->tabs);
 	vt->hist_cap = MAX(histsize, 0);
+	vt->renum_next = -1;
 	if (vt->hist_cap) {
 		vt->hist = calloc(vt->hist_cap, sizeof *vt->hist);
 		vt->hist_len = calloc(vt->hist_cap, sizeof *vt->hist_len);
@@ -790,6 +823,7 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	}
 	if (cb)
 		vt->cb = *cb;
+	vt->renum_on = vt->hist_cap > 0 && vt->cb.renumber;
 	vt_reset(vt);
 	return vt;
 }
@@ -2580,6 +2614,8 @@ void vt_write(struct vt *vt, const char *buf, size_t len)
 			feed(vt, 0xfffd);
 		}
 	}
+	if (vt->renum_n)
+		renumber_start(vt, 0, 0);
 }
 
 /* ---- keys ------------------------------------------------------------- */

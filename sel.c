@@ -162,13 +162,13 @@ bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col)
 	return true;
 }
 
-void sel_renumber_line(int64_t *abs, int64_t from, int n)
+void sel_renumber_line(int64_t *abs, int64_t from, int64_t n)
 {
 	if (*abs >= from)
 		*abs += n;
 }
 
-void sel_renumber(struct sel *s, int64_t from, int n)
+void sel_renumber(struct sel *s, int64_t from, int64_t n)
 {
 	sel_renumber_line(&s->aa, from, n);
 	sel_renumber_line(&s->ea, from, n);

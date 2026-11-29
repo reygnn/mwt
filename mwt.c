@@ -357,7 +357,7 @@ static void vt_bell(void *ud)
  * keeps its place on the screen, and so must the selection, the link under
  * the pointer and the click that may become a double click on it. Without, the
  * selection slipped onto the line above while its pixels stayed. */
-static void vt_renumber(void *ud, int64_t from, int n)
+static void vt_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	sel_renumber(&t.sel, from, n);

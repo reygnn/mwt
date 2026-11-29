@@ -61,10 +61,11 @@ static uint32_t on_color(void *ud, uint32_t c)
 }
 
 /* the renumber callbacks, summed: calls, the from of the last, rows */
-static int renum_calls, renum_rows;
+static int renum_calls;
+static int64_t renum_rows;
 static int64_t renum_from;
 
-static void on_renumber(void *ud, int64_t from, int n)
+static void on_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	renum_calls++;
@@ -5107,6 +5108,23 @@ static void test_renumber(void)
 	/* the alternate screen has no history */
 	w(vt, "\033[r\033[?1049h\033[1;4r\033[4;1H\n\033[?1049l");
 	CHECK(renum_calls == 2);
+	vt_free(vt);
+
+	/* The moves of one region in one write are told once, at its end: 100
+	 * line feeds are one renumber of 100. Another region, or another write,
+	 * is another. */
+	vt = mk(10, 6, 200);
+	w(vt, "\033[1;4r\033[4;1H");
+	s0 = vt->scrolled;
+	char lfs[101];
+	memset(lfs, '\n', 100);
+	lfs[100] = 0;
+	w(vt, lfs);
+	CHECK(renum_calls == 1 && renum_rows == 100 && renum_from == (int64_t)s0 + 4);
+	w(vt, "\n");
+	CHECK(renum_calls == 2 && renum_rows == 101 && renum_from == (int64_t)s0 + 100 + 4);
+	w(vt, "\n\n\033[1;3r\033[3;1H\n\n");
+	CHECK(renum_calls == 4 && renum_rows == 105 && renum_from == (int64_t)s0 + 103 + 3);
 	vt_free(vt);
 	vt = mk(10, 6, 0); /* no history: the lines do not count on */
 	w(vt, "\033[1;4r\033[4;1H\n");

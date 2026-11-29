@@ -48,6 +48,7 @@ struct said {
 	size_t reply_bytes;
 	char title[VT_OSC_MAX + 1];
 	int titles, bells;
+	const struct vt *vt;
 };
 
 static void on_write(void *ud, const char *b, size_t n)
@@ -78,12 +79,24 @@ static uint32_t on_color(void *ud, uint32_t c)
 	return c * 0x10101u;
 }
 
+/* Lines that stayed below a region from the first row: some, and on the
+ * screen, past the history; vt.scrolled only falls in vt_resize(), after the
+ * write that told it. */
+static void on_renumber(void *ud, int64_t from, int64_t n)
+{
+	const struct vt *vt = ((struct said *)ud)->vt;
+	if (n <= 0 || from <= 0 || from + n > (int64_t)vt->scrolled + vt->rows)
+		abort();
+}
+
 static struct vt *mk(int cols, int rows, struct said *s)
 {
 	*s = (struct said){ .replies = 0xcbf29ce484222325u };
 	struct vt_callbacks cb = { .write = on_write, .title = on_title, .bell = on_bell,
-				   .color = on_color, .ud = s };
-	return vt_new(cols, rows, HIST, &cb);
+				   .color = on_color, .renumber = on_renumber, .ud = s };
+	struct vt *vt = vt_new(cols, rows, HIST, &cb);
+	s->vt = vt;
+	return vt;
 }
 
 static void die(const char *what, const struct vt *vt)

@@ -16,7 +16,7 @@ CFLAGS="-O2 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-inline-f
 	make -j"$(nproc)" 2>&1 | grep -E 'warning|error'
 [ -x mwt ] || { echo "mwt did not build"; exit 1; }
 gcc -O2 -shared -fPIC -fno-omit-frame-pointer tests/profsampler.c -o "$F/sampler.so" -ldl || exit 1
-gcc -O2 -g -std=c11 -I. tests/profbench.c vt.c -o "$F/bench" -lutil -lm || exit 1
+gcc -O2 -g -std=c11 -I. tests/profbench.c vt.c sel.c paste.c -o "$F/bench" -lutil -lm || exit 1
 python3 tests/profgen.py "$F" tests/vt100/videos || exit 1
 
 DIR=$(mktemp -d /tmp/prof.XXXXXX) || exit 1
