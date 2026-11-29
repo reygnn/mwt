@@ -44,13 +44,11 @@ enum {
 	 * has them: no column kept is read (K5), and a saved cursor moved onto the
 	 * screen keeps its wrap (C5) */
 	BUG_SAMEW = 1 << 1,
-	BUG_K2ROW = 1 << 2, /* another height alone takes a saved cursor back to a row that went */
-	NBUGS = 3,
+	NBUGS = 2,
 };
 static const char *const bug_name[NBUGS] = {
 	"L6, the blanks before a wide glyph at one column",
 	"K5 and C5, the cursors' columns and wraps at another height alone",
-	"K2, the saved cursor's row at another height alone",
 };
 static unsigned bugs; /* the ones the model does now */
 
@@ -625,14 +623,7 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	e->s = (struct vcur){ 0, 0, vt->saved_pri.wrapnext };
 	if (e->saved) {
 		bool row_kept = cur && H + in->sy >= 0 && in->sy < m.orows;
-		if ((bugs & BUG_K2ROW) && cur && same)
-			row_kept = true;
-		if (row_kept && (H + in->sy < 0 || in->sy >= m.orows)) {
-			/* BUGS.md: the row as kept, though no row of the document */
-			srow = H + in->sy;
-			e->s = (struct vcur){ in->sx < W ? in->sx : W - 1, 0, false };
-			sfar = in->sx;
-		} else if (row_kept && k5) {
+		if (row_kept && k5) {
 			map_far(&m, H + in->sy, vt->saved_pri.x, vt->saved_pri.wrapnext, place_wrap, false,
 				&srow, &e->s.x, &e->s.wrap, &sfar);
 			sfar = in->sx;
@@ -1038,7 +1029,7 @@ static void directed(void)
 		  "abcde\0337\r\033[41m\033[2K\033[m\033[?7l\033[?47h",
 		  { { 5, 5, "" }, { 5, 2, NULL } }, 2, 1 },
 		{ "K2: saved row below, another height alone", 3, 4, 10, "\033[3;1H\0337\033[H",
-		  { { 13, 1, "" }, { 13, 6, NULL } }, 2, 2 },
+		  { { 13, 1, "" }, { 13, 6, NULL } }, 2, -1 },
 		{ "K2: a start kept below the screen", 4, 3, 10,
 		  "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\033[3;1H\033[K\033[2;1H",
 		  { { 4, 6, "\033[2;1H" }, { 4, 2, "" }, { 4, 4, NULL } }, 3, -1 },

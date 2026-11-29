@@ -15,12 +15,6 @@ with the cursor in the last of them and a wrap pending. By docs/RESIZE.md L6 the
 go with the character: the rows `a` and an empty one, the cursor in column 0 and no wrap
 pending.
 
-Another height alone takes a saved cursor back to the row the last resize kept, also
-when that row went below the screen or beyond the history's limit: by docs/RESIZE.md K2
-it has no row left, and the place the state shows stands for it, as another width has
-it. `\e[3;1H\e7\e[H` at 3x4, resized to 13x1 and then 13x6, puts the saved cursor back
-into row 2, of rows that are new. Found by test_reflow.
-
 Another height alone takes the cursors' columns and wraps as the state has them. By
 docs/RESIZE.md K5 it reads the columns the last resize kept, by C3, and by C5 a saved
 cursor moved onto the screen has no wrap pending. Three examples, found by test_reflow:

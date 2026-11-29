@@ -1266,6 +1266,13 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		sx = vt->kept_sx;
 		sy = vt->kept_sy;
 	}
+	/* The saved cursor from its row, if that is a row still: one that went off
+	 * the far end of the history or below the screen is gone, and the place the
+	 * state shows stands for it, row and column (K2), at either width. */
+	if (sy < -vt->hist_count || sy >= vt->rows) {
+		sx = s->wrapnext ? vt->cols : s->x;
+		sy = s->y;
+	}
 	struct view v = { .rows = vt->rows, .end = screen_end(vt, *py) };
 	v.full = v.end == vt->rows - 1;
 	if (vt->keep_view && v.end == vt->kept_end && vt->kept_top < vt->rows) {
@@ -1285,16 +1292,9 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	struct row **npri;
 	if (anew) {
 		/* Another width: the lines of the main screen and of the history are
-		 * laid out for it, behind the alternate screen too. The saved
-		 * cursor from its row, if that is a row still: one that went off
-		 * the far end of the history or below the screen is gone, and the
-		 * place the state shows stands for it, row and column. */
+		 * laid out for it, behind the alternate screen too. */
 		m[0] = (struct mark){ .g = vt->hist_count + *py, .x = cx };
-		if (sy >= -vt->hist_count && sy < vt->rows)
-			m[1] = (struct mark){ .g = (int)(vt->hist_count + sy), .x = sx };
-		else
-			m[1] = (struct mark){ .g = vt->hist_count + s->y,
-					      .x = s->wrapnext ? vt->cols : s->x };
+		m[1] = (struct mark){ .g = (int)(vt->hist_count + sy), .x = sx };
 		npri = reflow(vt, cols, rows, &rf, m, &v) ? rf.scr : NULL;
 	} else {
 		/* Another height alone: the rows stay as they are, and which of
