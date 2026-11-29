@@ -45,14 +45,12 @@ enum {
 	 * screen keeps its wrap (C5) */
 	BUG_SAMEW = 1 << 1,
 	BUG_K2ROW = 1 << 2, /* another height alone takes a saved cursor back to a row that went */
-	BUG_BELOW = 1 << 3, /* a start kept below the screen: the oldest row, or goes on */
-	NBUGS = 4,
+	NBUGS = 3,
 };
 static const char *const bug_name[NBUGS] = {
 	"L6, the blanks before a wide glyph at one column",
 	"K5 and C5, the cursors' columns and wraps at another height alone",
 	"K2, the saved cursor's row at another height alone",
-	"K2, a start kept below the screen",
 };
 static unsigned bugs; /* the ones the model does now */
 
@@ -576,8 +574,7 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	 * the screen went with the rows cut there: the state's start stands for
 	 * it, with its height and whether it was full (K2, K6). */
 	bool cur = in && in->cur, view = in && in->view && e0 == in->end;
-	bool below = view && in->top > m.orows - 1;
-	if (below && !(bugs & BUG_BELOW))
+	if (view && in->top > m.orows - 1)
 		view = false;
 	int S, Scol, E, c, col, far;
 	if (view) {
@@ -585,9 +582,6 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 		full = in->full;
 		if (H + in->top < 0) { /* beyond the history's far end: its first cell */
 			map_far(&m, 0, 0, false, autowrap, false, &S, &Scol, &p, &far);
-		} else if (below && !same) { /* BUGS.md */
-			S = 0;
-			Scol = 0;
 		} else {
 			map_far(&m, H + in->top, in->tx, false, autowrap, false, &S, &Scol, &p, &far);
 		}
@@ -1047,7 +1041,7 @@ static void directed(void)
 		  { { 13, 1, "" }, { 13, 6, NULL } }, 2, 2 },
 		{ "K2: a start kept below the screen", 4, 3, 10,
 		  "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\033[3;1H\033[K\033[2;1H",
-		  { { 4, 6, "\033[2;1H" }, { 4, 2, "" }, { 4, 4, NULL } }, 3, 3 },
+		  { { 4, 6, "\033[2;1H" }, { 4, 2, "" }, { 4, 4, NULL } }, 3, -1 },
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
 		struct vt *vt = vt_new(cases[i].cols, cases[i].rows, cases[i].hist, &cb);
@@ -1065,10 +1059,10 @@ static void directed(void)
 		checks++;
 		if (res != cases[i].want) {
 			failures++;
-			fprintf(stderr, "test_reflow: directed \"%s\": %s, expected %s%s\n", cases[i].name,
+			fprintf(stderr, "test_reflow: directed \"%s\": %s, expected %s%s%s\n", cases[i].name,
 				res == -1 ? "as the rules" : res == NBUGS ? "new" : bug_name[res],
 				cases[i].want == -1 ? "the rules" : bug_name[cases[i].want],
-				res == -1 ? "" : why);
+				res == -1 ? "" : ": ", res == -1 ? "" : why);
 		}
 		vt_free(vt);
 	}

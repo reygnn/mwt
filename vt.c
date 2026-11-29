@@ -1254,7 +1254,9 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	 * that holds, and what the state shows otherwise. A pending wrap is the
 	 * place behind the row, wherever the cursor is (C1). The screen's start
 	 * holds while its text ends where that resize left it: cleared, or
-	 * written further down, it is another screen (K4). */
+	 * written further down, it is another screen (K4). A start below the
+	 * screen went with the rows a size on the way cut there: the state's
+	 * start stands for it (K2). */
 	const struct vt_cursor *s = &vt->saved_pri;
 	int cx = alt ? vt->pri_x : vt->c.wrapnext ? vt->cols : vt->c.x;
 	int sx = s->wrapnext ? vt->cols : s->x;
@@ -1266,7 +1268,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	}
 	struct view v = { .rows = vt->rows, .end = screen_end(vt, *py) };
 	v.full = v.end == vt->rows - 1;
-	if (vt->keep_view && v.end == vt->kept_end) {
+	if (vt->keep_view && v.end == vt->kept_end && vt->kept_top < vt->rows) {
 		v.top = vt->kept_top;
 		v.tx = vt->kept_tx;
 		v.rows = vt->kept_rows;
