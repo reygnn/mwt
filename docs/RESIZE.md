@@ -178,10 +178,11 @@ A line is laid out in rows of `W` cells when the width changes:
 - **L6.** At `W = 1`, wide glyphs are not placed, and are gone (K6).
 
 Nothing else about a line changes: no cell gets another character, colour or
-attribute, none is added to the content, and none leaves it but by L6. With a
-wide glyph that ended the line, L6 takes the tail blanks before it out of the
-content as well: they are the line's end then, and no content by 1.1. Where
-they began a row, the line ends empty.
+attribute, none is added to the content, and none leaves it but by L6. At
+`W = 1` the content is then taken back from its end to the last placed cell
+that is written or no tail blank (1.1). If that took out a blank, the line
+ends empty. A line position in what was taken out is behind the new end by
+its distance from it (C3).
 
 ### 2.5 The cursor
 
@@ -249,9 +250,8 @@ In this order:
   That is `LF`, `IND` and `NEL` at the bottom of a region that starts in the
   first row, `SU` there, and `DL` in the first row. Not on the alternate
   screen. Out of memory, the row goes in without content. By I8 the row counts
-  in the history as it did on the screen. What the history does not keep of a
-  row before the last of its line is that row's own tail: its gap cell is
-  shown in the line's tail from then on.
+  in the history as it did on the screen, with its own tail and its gap cell;
+  only another width gives every row of the line the line's tail (L5).
 - **H2.** A resize changes no line of the history but by H3. Only its layout
   is another.
 - **H3.** The limit counts rows at the current width. Rows beyond it are
@@ -261,8 +261,9 @@ In this order:
   screen then begins a line.
 - **H5.** Rows have numbers that count on from the oldest row of the history
   (`vt_abs_first()`). A resize keeps the number of the oldest row; the others
-  follow from the rows at the new width. H1 does not give a row that stays
-  another number.
+  follow from the rows at the new width, and the rows H3 removes take theirs
+  with them. H1 does not give a row that stays another number. Without a
+  history the numbers do not count on.
 - **H6.** A taller window, or a layout with fewer rows, shows rows of the
   history on the screen again (V2, V3).
 
@@ -273,8 +274,10 @@ In this order:
   J3b); a wide glyph cut in half is erased, a join behind the cut is cleared.
   Rows are taken from the top or the bottom so that the cursor stays, and
   the join of the row that is then the last is cleared. I8 and J9 are not for
-  this screen: a wider window leaves its joins where they were. Nothing of it
-  is kept for another size (D6).
+  this screen: a wider window leaves its joins where they were. Its cursor
+  and its saved cursor move with its rows, onto the screen, and keep a wrap
+  pending only at the same width. Nothing of it is kept for another size
+  (D6).
 - **X2.** While it is shown, S7 holds the main screen's place: the cursor as
   it was when the alternate screen was entered. It is used for V5 and comes
   back as the cursor only by `DECRC` (mode 1049); modes 47 and 1047 leave the
@@ -302,16 +305,16 @@ kept.
   its first row now; that screen's height, and whether its text reached its
   last row (2.6: it was full); and the row the text ends in after the resize
   (2.6: `e0`).
-- **K2.** A resize reads C1 to C3 from the columns and the row K1 kept, and
-  V1 to V5 from the start, the height and "full" K1 kept, where they hold
-  (K3, K4); from the state otherwise. A saved cursor whose row went beyond
-  the history's limit or below the screen has no row left: the place the
-  state shows stands for it, row and column. A start beyond the history's far
-  end is the oldest row there is. A start below the screen went with the
-  rows a size on the way cut there (K6): the start the state shows stands
-  for it, with that screen's height and whether it was full. For a screen
-  that was full the start has no say: V2 and V4 put the end of the text in
-  the last row, whatever row the screen started in.
+- **K2.** A resize reads C1 to C3 from the columns and the row K1 kept, and V1
+  to V5 from the start, the height and "full" K1 kept, where they hold (K3,
+  K4); from the state otherwise. A saved cursor whose row went beyond the
+  history's limit or below the screen has no row left: the place the state
+  shows stands for it, row and column. A start beyond the history's far end is
+  the first cell of the oldest row there is. A start below the screen went
+  with the rows a size on the way cut there (K6): the start the state shows
+  stands for it, with that screen's height and whether it was full. For a
+  screen that was full the start has no say: V2 and V4 put the end of the text
+  in the last row, whatever row the screen started in.
 - **K3.** The cursors' places hold until the program writes to the main
   screen: any byte written while it is shown, and leaving the alternate
   screen. The program has seen the size and goes on from where the cursor is
@@ -326,7 +329,8 @@ kept.
   it is another screen, and what was kept of the one before ("it was full")
   is not said of it.
 - **K5.** A change of the height alone keeps the places and reads them, as a
-  change of the width does: V1 to V5 in rows at the same width (D12).
+  change of the width does: V1 to V5 in rows at the same width (D12), and a
+  column kept past the last one by C3 in the rows as they are.
 - **K6.** What the places do not bring back is what a size on the way cut:
   rows beyond the history's limit, rows below the screen, wide glyphs at one
   column. Nor a wrap that was pending where the row's text does not reach the
@@ -404,13 +408,16 @@ their numbers.
   and each change says which sums and by which rule; none is regenerated
   wholesale (M5).
 - **A11. The model.** `test_reflow.c` lays a random state out by the text of
-  1.1, 2.4 to 2.7, X2, 2.9 and A4, written from the rules and not from
-  `vt.c`, and compares up to four resizes, with output between them now and
-  then, with it: rows, joins, tails, the history, the cursors and the places
-  kept. A round that differs only as BUGS.md says the code does instead
-  counts and shows; any other difference fails `make check`. That rows moved
-  (K4) it sees by their order, and in a region of one row only for the
-  output it knows moves rows.
+  1.1, 2.4 to 2.9 and A4, written from the rules and not from `vt.c`, and
+  compares up to four resizes, with output between them now and then, with
+  it: the main screen's rows, joins and tails, the history and its line
+  numbers, the alternate screen, the cursors, the saved cursors and the
+  view. That output moved rows (K4) it says from the bytes and the cursor,
+  as 2.10 lists the operations. It runs once by the rules and once with each
+  BUGS.md entry alone, each keeping its own places for the next resize; a
+  round that only one entry explains counts and shows, any other difference
+  fails `make check`. Directed cases hold each entry to its example, and
+  expect the rules once it is fixed.
 
 
 ## 4. Decisions

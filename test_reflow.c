@@ -3,15 +3,21 @@
  * The model is written from the rules, not from vt.c: slow and plain, one line
  * at a time. A random state is made by random output on a VT core that was
  * never resized, so at the first resize no place of 2.9 holds and every place
- * comes from the state; then up to four resizes, with output between them now and then, and
- * after each the model's screen, history and cursors are compared with what
- * vt_resize() gave. Rules: 1.1 (content, lines), L1 to L6, C1 to C5, V1 to
- * V6, I3, H1, H3, X2, K1 to K5, A4.
+ * comes from the state; then up to four resizes, with output between them now
+ * and then, and after each the model's main screen, history, line numbers,
+ * alternate screen, cursors and view are compared with what vt_resize() gave.
+ * Rules: 1.1, L1 to L6, C1 to C5, V1 to V6, I3, H1, H3, H5, X1, X2, K1 to K5,
+ * A4. Directed cases after the random ones hold each BUGS.md entry to its
+ * example.
+ *
+ * The model reads the state through the rows, the history's row interface,
+ * the cursors, the modes and the places behind the alternate screen; nothing
+ * of how vt.c keeps its places. Whether output moved rows (K4) it says from
+ * the bytes and the cursor, as 2.10 lists the operations.
  *
  * What it reports goes to BUGS.md or is fixed on its own; it is not changed
  * here to fit the code. MODEL_SEEDS sets the rounds (default 20000),
- * MODEL_SHOW=n prints round n in full, with the places the model and vt.c
- * kept after each resize. */
+ * MODEL_SHOW=n prints round n in full. */
 #define _GNU_SOURCE
 #include <locale.h>
 #include <stdbool.h>
@@ -19,21 +25,36 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #include "vt.h"
 
 static int checks, failures;
 
-/* The model a second time with what BUGS.md says vt.c does instead: H1 (a row
- * of the history before the last of its line keeps its own tail), L6 (the
- * blanks before a wide glyph that goes at one column stay) and C5 (at the same
- * width a saved cursor moved onto the screen keeps its wrap). A round that
- * differs from the rules only so is counted and shown, not failed; one that
- * differs from both fails. A fix takes its part out of here. */
-static bool as_bugs;
-
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+/* What BUGS.md says vt.c does instead of a rule, one bit each. A step that
+ * differs from the rules but is what the model gives with exactly one of these
+ * is counted under it and shown; any other difference fails. A fix takes its
+ * bit out of here, and its directed case then expects the rules. */
+enum {
+	BUG_L6 = 1 << 0,    /* the blanks before a wide glyph that goes at one column stay */
+	/* another height alone takes the cursors' columns and wraps as the state
+	 * has them: no column kept is read (K5), and a saved cursor moved onto the
+	 * screen keeps its wrap (C5) */
+	BUG_SAMEW = 1 << 1,
+	BUG_K2ROW = 1 << 2, /* another height alone takes a saved cursor back to a row that went */
+	BUG_BELOW = 1 << 3, /* a start kept below the screen: the oldest row, or goes on */
+	NBUGS = 4,
+};
+static const char *const bug_name[NBUGS] = {
+	"L6, the blanks before a wide glyph at one column",
+	"K5 and C5, the cursors' columns and wraps at another height alone",
+	"K2, the saved cursor's row at another height alone",
+	"K2, a start kept below the screen",
+};
+static unsigned bugs; /* the ones the model does now */
 
 static void nop_write(void *ud, const char *b, size_t n) { (void)ud; (void)b; (void)n; }
 
@@ -67,6 +88,12 @@ static bool is_tail_blank(struct cell c, uint32_t tail)
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && c.bg == tail && !c.attr;
 }
 
+/* written, or no tail blank: what makes content (1.1) */
+static bool is_text(struct cell c, uint32_t tail)
+{
+	return (c.attr & ATTR_TEXT) || !is_tail_blank(c, tail);
+}
+
 /* An old row as the state shows it, its cells to its width with tail blanks
  * behind what the history keeps. */
 struct orow {
@@ -83,7 +110,7 @@ static int row_content(const struct cell *c, int w, int join, uint32_t tail)
 		return join;
 	int e = 0;
 	for (int x = 0; x < w; x++)
-		if ((c[x].attr & ATTR_TEXT) || !is_tail_blank(c[x], tail))
+		if (is_text(c[x], tail))
 			e = x + 1;
 	return e;
 }
@@ -97,11 +124,12 @@ struct line {
 	int first, rows;     /* old rows */
 	/* laid out (2.4): where each content cell went, -1 for not placed */
 	int *at_row, *at_col;
+	int end;             /* the content's end after L6: positions from it on are C3's */
 	int nrow0, nrows;    /* its new rows in the document */
 	int last_f;          /* content cells placed in its last row, 0 if it ends empty */
 };
 
-/* The new document's rows */
+/* a row of the new document, or of the alternate screen */
 struct nrow {
 	struct cell *c;
 	int join;
@@ -200,25 +228,24 @@ static void lay_out(struct model *m, struct line *l)
 	bool *placed = xmalloc((size_t)(len ? len : 1));
 	for (int i = 0; i < len; i++)
 		placed[i] = true;
-	/* L6: at one column wide glyphs are not placed; one that ended the line
-	 * takes the tail blanks before it out of the content too, and where they
-	 * began a row the line ends empty */
+	l->end = len;
+	/* L6: at one column wide glyphs are not placed, and the content is taken
+	 * back from its end to the last placed cell that is written or no tail
+	 * blank; if that took out a blank, the line ends empty */
 	if (W == 1) {
 		for (int i = 0; i < len; i++)
 			if (l->c[i].attr & (ATTR_WIDE | ATTR_WDUMMY))
 				placed[i] = false;
-		if (len && (l->c[len - 1].attr & ATTR_WDUMMY) && !as_bugs) {
+		if (!(bugs & BUG_L6)) {
 			int e = len;
-			while (e > 0 && !placed[e - 1])
+			while (e > 0 && !(placed[e - 1] && is_text(l->c[e - 1], l->tail)))
 				e--;
-			int b = e;
-			while (b > 0 && !(l->c[b - 1].attr & ATTR_TEXT) &&
-			       is_tail_blank(l->c[b - 1], l->tail))
-				b--;
-			for (int i = b; i < e; i++)
+			for (int i = e; i < len; i++) {
+				if (placed[i])
+					ends_empty = true; /* a blank went */
 				placed[i] = false;
-			if (b < e)
-				ends_empty = true; /* each blank began a row at W = 1 */
+			}
+			l->end = e;
 		}
 	}
 	int nplaced = 0;
@@ -273,20 +300,14 @@ static void lay_out(struct model *m, struct line *l)
 }
 
 /* The same width: nothing is laid out (2.4), the rows are the old rows, each
- * with its own tail but for H1: a row of the history before the last of its
- * line shows the line's tail. */
+ * with its own tail and gap cell, in the history too (H1). */
 static void keep_layout(struct model *m)
 {
 	for (int g = 0; g < m->H + m->orows; g++) {
 		const struct orow *o = &m->o[g];
-		const struct line *l = &m->l[o->line];
-		bool inner_hist = g < m->H && g < l->first + l->rows - 1 && !as_bugs;
-		struct nrow *r = new_row(m, inner_hist ? l->tail : o->tail);
+		struct nrow *r = new_row(m, o->tail);
 		memcpy(r->c, o->c, (size_t)m->W * sizeof *r->c);
 		r->join = o->join;
-		if (inner_hist) /* its gap cell too */
-			for (int x = o->join; x < m->W; x++)
-				r->c[x] = tail_blank(l->tail);
 	}
 	for (int i = 0; i < m->nl; i++) {
 		struct line *l = &m->l[i];
@@ -297,6 +318,7 @@ static void keep_layout(struct model *m)
 				l->at_row[m->o[g].off + x] = g;
 				l->at_col[m->o[g].off + x] = x;
 			}
+		l->end = l->len;
 		l->nrow0 = l->first;
 		l->nrows = l->rows;
 		l->last_f = l->ends_empty ? 0 : m->o[l->first + l->rows - 1].content;
@@ -317,22 +339,27 @@ static void c1(const struct model *m, int g, int x, bool pending, int *line, int
 
 /* C2, C3: a line position to a new row and column, whether a wrap waits, and
  * the column before the last one stopped it (K1: past the last one as far as
- * it goes) */
+ * it goes). A position in what L6 took back is behind the new end by its
+ * distance from it. */
 static void c23(const struct model *m, int line, int pos, bool autowrap, int *row, int *col,
 		bool *pending, int *far)
 {
 	const struct line *l = &m->l[line];
 	*pending = false;
-	if (pos < l->len) {
-		for (int i = pos; i < l->len; i++)
+	if (pos < l->end) {
+		for (int i = pos; i < l->end; i++)
 			if (l->at_row[i] >= 0) {
 				*row = l->at_row[i];
 				*col = *far = l->at_col[i];
 				return;
 			}
-		pos = l->len; /* none placed after it: C3 */
 	}
-	int d = pos - l->len, f = l->last_f, W = m->W;
+	/* behind the end by the cells that are still there between: the wide
+	 * glyphs L6 dropped are gone, and a place does not keep them (K6) */
+	int d = 0;
+	for (int i = l->end; i < pos; i++)
+		d += i >= l->len || !(l->c[i].attr & (ATTR_WIDE | ATTR_WDUMMY));
+	int f = l->last_f, W = m->W;
 	*row = l->nrow0 + l->nrows - 1;
 	*far = f + d;
 	if (f + d < W) {
@@ -344,12 +371,13 @@ static void c23(const struct model *m, int line, int pos, bool autowrap, int *ro
 }
 
 /* A place at old row g, column x (cols for a wrap pending), to the new
- * document: by C1 to C3 for another width; at the same width it keeps its
- * column and its wrap, and only its row moves (2.5, V) */
-static void map_far(const struct model *m, int g, int x, bool wrap, bool autowrap, int *row,
-		    int *col, bool *pending, int *far)
+ * document. A place the state shows keeps its column and its wrap at the same
+ * width, and only its row moves (2.5, V); a place kept goes by C1 to C3 at
+ * any width, also from a column past the last one (K5). */
+static void map_far(const struct model *m, int g, int x, bool wrap, bool autowrap, bool kept,
+		    int *row, int *col, bool *pending, int *far)
 {
-	if (m->W == m->ocols) {
+	if (m->W == m->ocols && !kept) {
 		*row = g;
 		*col = x < m->W ? x : m->W - 1;
 		*pending = wrap;
@@ -359,13 +387,6 @@ static void map_far(const struct model *m, int g, int x, bool wrap, bool autowra
 	int line, pos;
 	c1(m, g, x, wrap, &line, &pos);
 	c23(m, line, pos, autowrap, row, col, pending, far);
-}
-
-static void map(const struct model *m, int g, int x, bool wrap, bool autowrap, int *row,
-		int *col, bool *pending)
-{
-	int far;
-	map_far(m, g, x, wrap, autowrap, row, col, pending, &far);
 }
 
 static void free_model(struct model *m)
@@ -384,53 +405,7 @@ static void free_model(struct model *m)
 	free(m->n);
 }
 
-/* ---- the comparison ------------------------------------------------------ */
-
-static const char *same_row(const struct cell *a, int join_a, uint32_t tail_a,
-			    const struct cell *b, int join_b, uint32_t tail_b, int w)
-{
-	static char why[96];
-	if (join_a != join_b || tail_a != tail_b) {
-		snprintf(why, sizeof why, "join %d tail %u, model join %d tail %u", join_a,
-			 (unsigned)tail_a, join_b, (unsigned)tail_b);
-		return why;
-	}
-	for (int x = 0; x < w; x++)
-		if (a[x].cp != b[x].cp || a[x].fg != b[x].fg || a[x].bg != b[x].bg ||
-		    a[x].attr != b[x].attr) {
-			snprintf(why, sizeof why, "column %d: U+%04X bg %u attr %#x, model U+%04X bg %u attr %#x",
-				 x, (unsigned)a[x].cp, (unsigned)a[x].bg, a[x].attr,
-				 (unsigned)b[x].cp, (unsigned)b[x].bg, b[x].attr);
-			return why;
-		}
-	return NULL;
-}
-
-/* What the model says a resize gives: the history's rows, the screen's, the
- * cursor and the saved cursor. */
-struct expect {
-	struct nrow *hist, *screen;
-	int nhist, R, W;
-	int cx, cy, sx, sy;
-	bool cpend, spend, saved, alt;
-};
-
-static struct nrow copy_row(const struct nrow *n, int W, bool no_join)
-{
-	struct nrow r = { xmalloc((size_t)W * sizeof *r.c), no_join ? 0 : n->join, n->tail };
-	memcpy(r.c, n->c, (size_t)W * sizeof *r.c);
-	return r;
-}
-
-static void free_expect(struct expect *e)
-{
-	for (int i = 0; i < e->nhist; i++)
-		free(e->hist[i].c);
-	for (int i = 0; i < e->R; i++)
-		free(e->screen[i].c);
-	free(e->hist);
-	free(e->screen);
-}
+/* ---- what a resize gives -------------------------------------------------- */
 
 /* The places a resize keeps for the next (K1), as the model has them: whether
  * the cursors' hold (K3) and the screen's start (K4); the cursor's column, or
@@ -445,6 +420,44 @@ struct kept {
 	bool full;
 };
 
+struct vcur {
+	int x, y;
+	bool wrap;
+};
+
+/* What the model says a resize gives */
+struct expect {
+	struct nrow *hist, *screen, *alt;
+	int nhist, R, W;
+	int64_t first;         /* H5: the oldest row's number */
+	struct vcur c;         /* the cursor, or S7 behind the alternate screen */
+	struct vcur s;         /* the saved cursor; with none, home as DECRC goes */
+	bool saved, shown_alt;
+	int view;              /* 0: a resize resets it, but A4 leaves it */
+	struct vcur ac, sac;   /* the alternate screen's cursor while it is shown, its saved one */
+};
+
+static struct nrow copy_row(const struct nrow *n, int W, bool no_join)
+{
+	struct nrow r = { xmalloc((size_t)W * sizeof *r.c), no_join ? 0 : n->join, n->tail };
+	memcpy(r.c, n->c, (size_t)W * sizeof *r.c);
+	return r;
+}
+
+static void free_rows(struct nrow *r, int n)
+{
+	for (int i = 0; i < n; i++)
+		free(r[i].c);
+	free(r);
+}
+
+static void free_expect(struct expect *e)
+{
+	free_rows(e->hist, e->nhist);
+	free_rows(e->screen, e->R);
+	free_rows(e->alt, e->R);
+}
+
 /* e0 of 2.6 on a screen: its last row with content or with a tail that is not
  * the default, or the cursor's row if that is lower */
 static int text_end(const struct nrow *screen, int R, int W, int cy)
@@ -457,13 +470,59 @@ static int text_end(const struct nrow *screen, int R, int W, int cy)
 	return cy > e0 ? cy : e0;
 }
 
+/* X1: the alternate screen is not laid out. Cut on the right or padded there
+ * with default blanks, which erases the new cells (E1, J3b); a wide glyph cut
+ * in half is erased, a join behind the cut is cleared. Rows are taken from
+ * the top or the bottom so that its cursor stays, and the last row's join is
+ * cleared. Its cursors move with the rows, onto the screen, and keep a wrap
+ * pending only at the same width. */
+static void alt_screen(const struct vt *vt, int W, int R, struct expect *e)
+{
+	bool alt = vt->mode & MODE_ALTSCREEN;
+	const struct vt_cursor *ac = alt ? &vt->c : &vt->saved_alt;
+	int shift = ac->y - (R - 1) > 0 ? ac->y - (R - 1) : 0;
+	e->alt = xmalloc((size_t)R * sizeof *e->alt);
+	for (int r = 0; r < R; r++) {
+		struct nrow *n = &e->alt[r];
+		n->c = xmalloc((size_t)W * sizeof *n->c);
+		for (int x = 0; x < W; x++)
+			n->c[x] = tail_blank(COL_DEFAULT_BG);
+		n->join = 0;
+		n->tail = COL_DEFAULT_BG;
+		if (r + shift >= vt->rows)
+			continue;
+		const struct row *o = vt->alt[r + shift];
+		for (int x = 0; x < W && x < vt->cols; x++)
+			n->c[x] = o->c[x];
+		n->tail = W > vt->cols ? COL_DEFAULT_BG : o->tail;
+		n->join = o->wrap <= W ? o->wrap : 0;
+		if (W < vt->cols && (n->c[W - 1].attr & ATTR_WIDE))
+			n->c[W - 1] = tail_blank(COL_DEFAULT_BG);
+		for (int x = n->join; n->join && x < W; x++)
+			if (!is_tail_blank(n->c[x], n->tail))
+				n->join = 0;
+	}
+	e->alt[R - 1].join = 0;
+	bool same = W == vt->cols;
+	const struct vt_cursor *cs[2] = { &vt->c, &vt->saved_alt };
+	struct vcur *out[2] = { &e->ac, &e->sac };
+	for (int i = 0; i < 2; i++) {
+		int y = cs[i]->y - shift;
+		out[i]->y = y < 0 ? 0 : y > R - 1 ? R - 1 : y;
+		out[i]->x = cs[i]->x < W ? cs[i]->x : W - 1;
+		out[i]->wrap = same && cs[i]->wrapnext;
+	}
+}
+
 static void expect(const struct vt *vt, int W, int R, const struct kept *in, struct kept *out,
 		   struct expect *e)
 {
+	*e = (struct expect){ 0 };
 	struct model m = { 0 };
 	read_state(&m, vt);
 	m.W = W;
-	if (W == m.ocols)
+	bool same = W == m.ocols;
+	if (same)
 		keep_layout(&m);
 	else
 		for (int i = 0; i < m.nl; i++)
@@ -476,22 +535,20 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 	bool alt = vt->mode & MODE_ALTSCREEN;
 	int cy = alt ? vt->pri_y : vt->c.y, cx = alt ? vt->pri_x : vt->c.x;
 	bool cw = alt ? vt->pri_x >= m.ocols : vt->c.wrapnext;
+	if (cw && cx >= m.ocols)
+		cx = m.ocols - 1;
 	bool place_wrap = alt || autowrap;
-	bool same = W == m.ocols;
-	e->alt = alt;
+	e->shown_alt = alt;
+	e->W = W;
+	e->R = R;
+	e->saved = vt->pri_saved;
 
 	/* A4: a resize to the current size does nothing, and the places stay as
 	 * they were */
 	if (same && R == R0) {
-		e->W = W;
-		e->R = R;
-		e->cx = alt ? (cw ? cx - 1 : cx) : cx;
-		e->cpend = cw;
-		e->cy = cy;
-		e->saved = vt->pri_saved;
-		e->sx = vt->saved_pri.x;
-		e->sy = vt->saved_pri.y;
-		e->spend = vt->saved_pri.wrapnext;
+		e->c = (struct vcur){ cx, cy, cw };
+		e->s = (struct vcur){ vt->saved_pri.x, vt->saved_pri.y, vt->saved_pri.wrapnext };
+		e->first = vt_abs_first(vt);
 		e->nhist = H;
 		e->hist = xmalloc((size_t)(H ? H : 1) * sizeof *e->hist);
 		for (int i = 0; i < H; i++)
@@ -499,10 +556,9 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 		e->screen = xmalloc((size_t)R * sizeof *e->screen);
 		for (int r = 0; r < R; r++)
 			e->screen[r] = copy_row(&m.n[H + r], W, false);
-		if (in)
-			*out = *in;
-		else
-			*out = (struct kept){ 0 };
+		alt_screen(vt, W, R, e);
+		e->view = vt->view;
+		*out = in ? *in : (struct kept){ 0 };
 		free_model(&m);
 		return;
 	}
@@ -516,43 +572,43 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 		e0 = cy;
 	bool full = e0 == R0 - 1, p;
 	/* K2: where the places hold, from them. The screen's start holds only
-	 * while the text ends where the last resize left it (K4). */
+	 * while the text ends where the last resize left it (K4). A start below
+	 * the screen went with the rows cut there: the state's start stands for
+	 * it, with its height and whether it was full (K2, K6). */
 	bool cur = in && in->cur, view = in && in->view && e0 == in->end;
-	/* A start below the screen went with the rows a size on the way cut
-	 * there: the state's start stands for it, with its height and whether it
-	 * was full (K2, K6). BUGS.md: vt.c takes the oldest row for it at another
-	 * width, and goes on from it as kept at the same width. */
 	bool below = view && in->top > m.orows - 1;
-	if (below && !as_bugs)
+	if (below && !(bugs & BUG_BELOW))
 		view = false;
 	int S, Scol, E, c, col, far;
 	if (view) {
-		int g = H + in->top;
-		if (g < 0) /* beyond the history's far end: the oldest row there is */
-			g = 0;
 		R0 = in->rows;
 		full = in->full;
-		if (below && !same) {
+		if (H + in->top < 0) { /* beyond the history's far end: its first cell */
+			map_far(&m, 0, 0, false, autowrap, false, &S, &Scol, &p, &far);
+		} else if (below && !same) { /* BUGS.md */
 			S = 0;
 			Scol = 0;
 		} else {
-			map_far(&m, g, in->tx, false, autowrap, &S, &Scol, &p, &far);
+			map_far(&m, H + in->top, in->tx, false, autowrap, false, &S, &Scol, &p, &far);
 		}
 	} else {
-		map_far(&m, H, 0, false, autowrap, &S, &Scol, &p, &far);
+		map_far(&m, H, 0, false, autowrap, false, &S, &Scol, &p, &far);
 	}
 	/* E: the place behind the last cell of row e0; in a row whose line goes
 	 * on that is the first cell of the next row (C1), at the same width too */
-	map(&m, H + e0, m.ocols, false, autowrap, &E, &col, &p);
+	map_far(&m, H + e0, m.ocols, false, autowrap, false, &E, &col, &p, &far);
 	if (same && m.o[H + e0].join)
 		E++;
-	/* the cursor: in its row as the state has it, from the column kept */
+	/* the cursor: in its row as the state has it, from the column kept;
+	 * BUGS.md: at the same width vt.c takes the state's and keeps the column
+	 * kept as it was */
+	bool k5 = (bugs & BUG_SAMEW) && same && cur;
 	int cfar;
-	if (cur && !same)
-		map_far(&m, H + cy, in->cx, false, place_wrap, &c, &e->cx, &e->cpend, &cfar);
+	if (cur && !k5)
+		map_far(&m, H + cy, in->cx, false, place_wrap, true, &c, &e->c.x, &e->c.wrap, &cfar);
 	else
-		map_far(&m, H + cy, cx, cw, place_wrap, &c, &e->cx, &e->cpend, &cfar);
-	if (cur && same)
+		map_far(&m, H + cy, cx, cw, place_wrap, false, &c, &e->c.x, &e->c.wrap, &cfar);
+	if (k5)
 		cfar = in->cx;
 	int t = S;                                       /* V1 */
 	if (full && E - (R0 - 1) < t)                    /* V2 */
@@ -564,42 +620,45 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 		t = 0;
 	if (c < t)                                       /* V5 */
 		t = c;
-	e->cy = c - t;
+	e->c.y = c - t;
 
-	/* the saved cursor: C1 to C3 from the row and the column kept, then C5.
-	 * A row kept that went beyond the history's limit or below the screen is
-	 * none: the place the state shows stands for it, row and column (K2). */
-	e->saved = vt->pri_saved;
+	/* The saved cursor: C1 to C3 from the row and the column kept, then C5. A
+	 * row kept that went beyond the history's limit or below the screen is
+	 * none: the place the state shows stands for it, row and column (K2). None
+	 * saved stays none: DECRC goes home, in a window of any size (C5), with
+	 * the wrap DECSTR left pending there, as xterm. */
 	int srow = 0, sfar = 0;
+	e->s = (struct vcur){ 0, 0, vt->saved_pri.wrapnext };
 	if (e->saved) {
-		int g = H + vt->saved_pri.y, x = vt->saved_pri.x;
-		bool wr = vt->saved_pri.wrapnext;
 		bool row_kept = cur && H + in->sy >= 0 && in->sy < m.orows;
-		/* BUGS.md: another height alone takes the row kept back also when it
-		 * went below the screen or beyond the history's limit */
-		if (as_bugs && cur && same)
+		if ((bugs & BUG_K2ROW) && cur && same)
 			row_kept = true;
-		if (row_kept) {
-			g = H + in->sy;
-			if (!same) {
-				x = in->sx;
-				wr = false;
-			}
-		}
-		map_far(&m, g, x, wr, place_wrap, &srow, &e->sx, &e->spend, &sfar);
-		if (cur && same)
+		if (row_kept && (H + in->sy < 0 || in->sy >= m.orows)) {
+			/* BUGS.md: the row as kept, though no row of the document */
+			srow = H + in->sy;
+			e->s = (struct vcur){ in->sx < W ? in->sx : W - 1, 0, false };
 			sfar = in->sx;
+		} else if (row_kept && k5) {
+			map_far(&m, H + in->sy, vt->saved_pri.x, vt->saved_pri.wrapnext, place_wrap, false,
+				&srow, &e->s.x, &e->s.wrap, &sfar);
+			sfar = in->sx;
+		} else if (row_kept) {
+			map_far(&m, H + in->sy, in->sx, false, place_wrap, true, &srow, &e->s.x, &e->s.wrap,
+				&sfar);
+		}
+		else
+			map_far(&m, H + vt->saved_pri.y, vt->saved_pri.x, vt->saved_pri.wrapnext,
+				place_wrap, false, &srow, &e->s.x, &e->s.wrap, &sfar);
 		int clamped = srow < t ? t : srow > t + R - 1 ? t + R - 1 : srow;
-		/* BUGS.md: at the same width the wrap stays */
-		if (clamped != srow && !(as_bugs && same))
-			e->spend = false;
-		e->sy = clamped - t;
+		if (clamped != srow && !((bugs & BUG_SAMEW) && same))
+			e->s.wrap = false;
+		e->s.y = clamped - t;
 	}
 
-	/* H3: the history keeps the newest hist_cap rows before t */
+	/* H3: the history keeps the newest hist_cap rows before t; H5: the oldest
+	 * row's number is kept, and the rows H3 removes take theirs */
 	int h0 = t - vt->hist_cap > 0 ? t - vt->hist_cap : 0;
-	e->W = W;
-	e->R = R;
+	e->first = vt_abs_first(vt) + (vt->hist_cap ? h0 : 0);
 	e->nhist = t - h0;
 	e->hist = xmalloc((size_t)(e->nhist ? e->nhist : 1) * sizeof *e->hist);
 	for (int i = 0; i < e->nhist; i++)
@@ -619,18 +678,46 @@ static void expect(const struct vt *vt, int W, int R, const struct kept *in, str
 			n->tail = COL_DEFAULT_BG;
 		}
 	}
+	alt_screen(vt, W, R, e);
 
 	/* K1, for the next resize */
 	out->cur = out->view = true;
-	out->cx = cur && same ? in->cx : cfar;
+	out->cx = cfar;
 	out->sx = sfar;
 	out->sy = srow - t;
 	out->top = S - t;
 	out->tx = Scol;
 	out->rows = R0;
 	out->full = full;
-	out->end = text_end(e->screen, R, W, e->cy);
+	out->end = text_end(e->screen, R, W, e->c.y);
 	free_model(&m);
+}
+
+/* ---- the comparison ------------------------------------------------------ */
+
+static const char *same_row(const struct cell *a, int join_a, uint32_t tail_a,
+			    const struct cell *b, int join_b, uint32_t tail_b, int w)
+{
+	static char why[128];
+	if (join_a != join_b || tail_a != tail_b) {
+		snprintf(why, sizeof why, "join %d tail %u, model join %d tail %u", join_a,
+			 (unsigned)tail_a, join_b, (unsigned)tail_b);
+		return why;
+	}
+	for (int x = 0; x < w; x++)
+		if (a[x].cp != b[x].cp || a[x].fg != b[x].fg || a[x].bg != b[x].bg ||
+		    a[x].attr != b[x].attr) {
+			snprintf(why, sizeof why, "column %d: U+%04X bg %u attr %#x, model U+%04X bg %u attr %#x",
+				 x, (unsigned)a[x].cp, (unsigned)a[x].bg, a[x].attr,
+				 (unsigned)b[x].cp, (unsigned)b[x].bg, b[x].attr);
+			return why;
+		}
+	return NULL;
+}
+
+static bool same_cur(int x, int y, bool wrap, struct vcur c)
+{
+	return x == c.x && y == c.y && wrap == c.wrap;
 }
 
 /* vt after its resize against what the model said: NULL, or what differs */
@@ -639,6 +726,15 @@ static const char *differs(const struct vt *vt, const struct expect *e, char *wh
 	int W = e->W;
 	if (vt->hist_count != e->nhist) {
 		snprintf(why, cap, "history: %d rows, model %d", vt->hist_count, e->nhist);
+		return why;
+	}
+	if (vt_abs_first(vt) != e->first) {
+		snprintf(why, cap, "the oldest row's number %lld, model %lld",
+			 (long long)vt_abs_first(vt), (long long)e->first);
+		return why;
+	}
+	if (vt->view != e->view) {
+		snprintf(why, cap, "the view %d after the resize, model %d", vt->view, e->view);
 		return why;
 	}
 	int64_t first = vt_abs_first(vt);
@@ -667,69 +763,135 @@ static const char *differs(const struct vt *vt, const struct expect *e, char *wh
 			w = why;
 		}
 	}
-	if (!w && e->alt && (vt->pri_x != e->cx + e->cpend || vt->pri_y != e->cy)) {
-		snprintf(why, cap, "the place behind the alternate screen %d,%d, model %d,%d%s",
-			 vt->pri_x, vt->pri_y, e->cx, e->cy, e->cpend ? "+" : "");
-		w = why;
+	for (int r = 0; !w && r < e->R; r++) {
+		const struct row *vr = vt->alt[r];
+		const char *d = same_row(vr->c, vr->wrap, vr->tail, e->alt[r].c, e->alt[r].join,
+					 e->alt[r].tail, W);
+		if (d) {
+			snprintf(why, cap, "alternate screen row %d: %s", r, d);
+			w = why;
+		}
 	}
-	if (!w && !e->alt && (vt->c.x != e->cx || vt->c.y != e->cy || vt->c.wrapnext != e->cpend)) {
+	if (w)
+		return w;
+	if (e->shown_alt) {
+		if (vt->pri_x != e->c.x + e->c.wrap || vt->pri_y != e->c.y) {
+			snprintf(why, cap, "the place behind the alternate screen %d,%d, model %d,%d%s",
+				 vt->pri_x, vt->pri_y, e->c.x, e->c.y, e->c.wrap ? "+" : "");
+			return why;
+		}
+		if (!same_cur(vt->c.x, vt->c.y, vt->c.wrapnext, e->ac)) {
+			snprintf(why, cap, "the alternate screen's cursor %d,%d%s, model %d,%d%s", vt->c.x,
+				 vt->c.y, vt->c.wrapnext ? "+" : "", e->ac.x, e->ac.y, e->ac.wrap ? "+" : "");
+			return why;
+		}
+	} else if (!same_cur(vt->c.x, vt->c.y, vt->c.wrapnext, e->c)) {
 		snprintf(why, cap, "cursor %d,%d%s, model %d,%d%s", vt->c.x, vt->c.y,
-			 vt->c.wrapnext ? "+" : "", e->cx, e->cy, e->cpend ? "+" : "");
-		w = why;
+			 vt->c.wrapnext ? "+" : "", e->c.x, e->c.y, e->c.wrap ? "+" : "");
+		return why;
 	}
-	if (!w && e->saved &&
-	    (vt->saved_pri.x != e->sx || vt->saved_pri.y != e->sy || vt->saved_pri.wrapnext != e->spend)) {
-		snprintf(why, cap, "saved cursor %d,%d%s, model %d,%d%s", vt->saved_pri.x,
-			 vt->saved_pri.y, vt->saved_pri.wrapnext ? "+" : "", e->sx, e->sy,
-			 e->spend ? "+" : "");
-		w = why;
+	if (vt->pri_saved != e->saved ||
+	    !same_cur(vt->saved_pri.x, vt->saved_pri.y, vt->saved_pri.wrapnext, e->s)) {
+		snprintf(why, cap, "saved cursor %s%d,%d%s, model %s%d,%d%s", vt->pri_saved ? "" : "none ",
+			 vt->saved_pri.x, vt->saved_pri.y, vt->saved_pri.wrapnext ? "+" : "",
+			 e->saved ? "" : "none ", e->s.x, e->s.y, e->s.wrap ? "+" : "");
+		return why;
 	}
-	return w;
+	if (!same_cur(vt->saved_alt.x, vt->saved_alt.y, vt->saved_alt.wrapnext, e->sac)) {
+		snprintf(why, cap, "the alternate screen's saved cursor %d,%d%s, model %d,%d%s",
+			 vt->saved_alt.x, vt->saved_alt.y, vt->saved_alt.wrapnext ? "+" : "", e->sac.x,
+			 e->sac.y, e->sac.wrap ? "+" : "");
+		return why;
+	}
+	return NULL;
 }
 
-/* One resize against the model by the rules, and against it with what
- * BUGS.md says vt.c does instead: 0 the same as the rules, 1 the same as
- * BUGS.md says, 2 neither; why holds the difference to the rules. */
-static int against_model(struct vt *vt, int W, int R, const struct kept *in_strict,
-			 const struct kept *in_known, struct kept *out_strict, struct kept *out_known,
-			 char *why, size_t cap)
+/* The model by the rules, and with each entry of BUGS.md alone, as chains:
+ * each keeps its own places (K1) for the next resize, and lives on while vt.c
+ * looks as it says. A step can look the same by two of them and keep other
+ * places in each, as the L6 bug keeps another column at one column. */
+struct chains {
+	bool alive[NBUGS + 1], has[NBUGS + 1];
+	struct kept k[NBUGS + 1];
+};
+
+static void chains_start(struct chains *ch)
 {
-	struct expect strict, known;
-	as_bugs = false;
-	expect(vt, W, R, in_strict, out_strict, &strict);
-	as_bugs = true;
-	expect(vt, W, R, in_known, out_known, &known);
-	as_bugs = false;
-	int res = 2;
+	for (int b = 0; b <= NBUGS; b++)
+		ch->alive[b] = true, ch->has[b] = false;
+}
+
+/* One resize: -1 while the rules' chain lives, else the first entry whose
+ * chain does, NBUGS for none; why holds the difference to the rules. */
+static int against_model(struct vt *vt, int W, int R, struct chains *ch, char *why, size_t cap)
+{
+	struct expect ex[NBUGS + 1];
+	struct kept ko[NBUGS + 1];
+	for (int b = 0; b <= NBUGS; b++) {
+		if (!ch->alive[b])
+			continue;
+		bugs = b ? 1u << (b - 1) : 0;
+		expect(vt, W, R, ch->has[b] ? &ch->k[b] : NULL, &ko[b], &ex[b]);
+	}
+	bugs = 0;
 	if (!vt_resize(vt, W, R)) {
 		snprintf(why, cap, "vt_resize failed");
-	} else {
-		char other[256];
-		if (!differs(vt, &strict, why, cap))
-			res = 0;
-		else if (!differs(vt, &known, other, sizeof other))
-			res = 1;
+		for (int b = 0; b <= NBUGS; b++)
+			if (ch->alive[b])
+				free_expect(&ex[b]);
+		return NBUGS;
 	}
-	free_expect(&strict);
-	free_expect(&known);
-	return res;
+	char other[256];
+	for (int b = 0; b <= NBUGS; b++) {
+		if (!ch->alive[b])
+			continue;
+		ch->alive[b] = !differs(vt, &ex[b], b ? other : why, b ? sizeof other : cap);
+		ch->k[b] = ko[b];
+		ch->has[b] = true;
+		free_expect(&ex[b]);
+	}
+	if (ch->alive[0])
+		return -1;
+	for (int b = 1; b <= NBUGS; b++)
+		if (ch->alive[b])
+			return b - 1;
+	return NBUGS;
+}
+
+static void write_between(struct vt *vt, const char *s, struct kept *k);
+
+static void chains_write(struct vt *vt, const char *s, struct chains *ch)
+{
+	/* the same bytes end the same places in every chain: run it once */
+	struct kept k = { .cur = true, .view = true };
+	write_between(vt, s, &k);
+	for (int b = 0; b <= NBUGS; b++) {
+		ch->k[b].cur &= k.cur;
+		ch->k[b].view &= k.view;
+	}
 }
 
 /* ---- random states -------------------------------------------------------- */
 
+#define X20 "xxxxxxxxxxxxxxxxxxxx"
+
 static const char *const frags[] = {
-	"\r", "\n", "\r\n", "\b", "abc", " ", "x", "xxxxxxxxxxxxxxxxxxxx", "  ",
+	"\r", "\n", "\r\n", "\b", "abc", " ", "x", X20, "  ",
 	"\xe6\xbc\xa2", "\xe6\xbc\xa2\xe5\xad\x97", "\xf0\x9f\x99\x82", "\xc3\xa4",
+	"\xe6\xbc\xa2\xe6\xbc\xa2\xe6\xbc\xa2\xe6\xbc\xa2\xe6\xbc\xa2\xe6\xbc\xa2\xe6\xbc\xa2",
+	"\xe6\xbc\xa2\xe6\xbc\xa2\033[2D",
 	"\033[K", "\033[1K", "\033[2K", "\033[J", "\033[1J", "\033[2J",
 	"\033[H", "\033[2;3H", "\033[1;2H", "\033[2;1H", "\033[3;1H", "\033[3G", "\033[40G",
 	"\033[99999C", "\033[D", "\033[C", "\033[A", "\033[B", "\033[G",
 	"\033[P", "\033[@", "\033[X", "\033[2P", "\033[2@", "\033[2X", "\033[99X", "\033[9b",
 	"\033[4h", "\033[4l", "\033[?7l", "\033[?7h", "\033[?7h", "\033[?7h",
 	"\033[41m", "\033[44m", "\033[49m", "\033[0m", "\033[7m", "\033[1m",
-	"\0337", "\0338", "\033D", "\033E", "\033M",
+	"\0337", "\0338", "\033[s", "\033[u", "\033[?1048h", "\033[?1048l", "\033[99999Cx\0337",
+	"\033D", "\033E", "\033M", "\033[!p",
 	"\033[L", "\033[M", "\033[S", "\033[T", "\033[2S",
 	"\033[2;4r", "\033[1;2r", "\033[r", "\033[3J",
 	"\033[?1049h", "\033[?1049l", "\033[?47h", "\033[?47l", "\033[?1047h", "\033[?1047l",
+	X20 "\033[2K\033[A", X20 "\033[A\033[2K\033[H", X20 "\r\n", "xxxxxxxxx\r\n",
 };
 
 static void w(struct vt *vt, const char *s)
@@ -741,191 +903,265 @@ static struct vt *random_state(int *W, int *R)
 {
 	static const struct vt_callbacks cb = { .write = nop_write };
 	int cols = 1 + (int)(rnd() % 14), rows = 1 + (int)(rnd() % 6);
-	struct vt *vt = vt_new(cols, rows, (int)(rnd() % 24), &cb);
+	int hist = rnd() % 2 ? (int)(rnd() % 4) : (int)(rnd() % 24);
+	struct vt *vt = vt_new(cols, rows, hist, &cb);
 	if (!vt)
 		exit(2);
-	int ops = (int)(rnd() % 60);
+	if (rnd() % 16 == 0)
+		w(vt, "\033c");
+	int ops = (int)(rnd() % 90);
 	for (int i = 0; i < ops; i++)
 		w(vt, frags[rnd() % (sizeof frags / sizeof *frags)]);
+	/* now and then lines that wrap, more of them than the screen has rows:
+	 * a full screen for V2 */
+	if (rnd() % 4 == 0)
+		for (int i = 0; i < rows + 2; i++)
+			w(vt, "\r\n" X20);
 	w(vt, "\033[r"); /* a resize resets the region; not under test here */
 	*W = 1 + (int)(rnd() % 16);
 	*R = 1 + (int)(rnd() % 8);
 	return vt;
 }
 
+/* Whether the byte at s, written now, moves rows of the main screen (2.10: IL,
+ * DL, SU, SD, RI at the top, LF, IND, NEL at the bottom, and a character that
+ * wraps there), by the bytes and the cursor; after a reset none holds (K4). */
+static bool moves_rows(const struct vt *vt, const char *s)
+{
+	if (s[0] == 033 && s[1] == 'c') /* vt_reset(), from either screen */
+		return true;
+	if (vt->mode & MODE_ALTSCREEN)
+		return false;
+	bool bottom = vt->c.y == vt->bot, top = vt->c.y == vt->top;
+	if (*s == '\n' || *s == '\v' || *s == '\f')
+		return bottom;
+	if (s[0] == 033 && (s[1] == 'D' || s[1] == 'E'))
+		return bottom;
+	if (s[0] == 033 && s[1] == 'M')
+		return top;
+	if (s[0] == 033 && s[1] == '[') {
+		const char *p = s + 2;
+		while (*p >= '0' && *p <= '9')
+			p++;
+		return *p == 'L' || *p == 'M' || *p == 'S' || *p == 'T';
+	}
+	/* a character with a wrap pending, or a wide one that does not fit in
+	 * the last cell (J1, J2) */
+	unsigned char b = (unsigned char)*s;
+	if (!bottom || !(vt->mode & MODE_AUTOWRAP) || !((b >= 0x20 && b < 0x7f) || b >= 0xc2))
+		return false;
+	wchar_t wc = b;
+	if (b >= 0xc2 && mbtowc(&wc, s, 4) <= 0)
+		return false;
+	return vt->c.wrapnext || (wcwidth(wc) == 2 && vt->c.x == vt->cols - 1 && vt->cols > 1);
+}
+
 /* Output between two resizes, a byte at a time, and what it ends of the
  * places (K3, K4): the cursors' with any byte while the main screen is shown
  * and with leaving the alternate screen; the screen's start once rows of the
- * main screen move, seen as the rows' order changing. One row has no order to
- * change: a main screen of one row that is written to ends the round, false.
- * Nor has IL or SU in a region of one row, which move rows by 2.10 all the
- * same: of the output below these two say so themselves. */
-static bool write_between(struct vt *vt, const char *s, struct kept *k1, struct kept *k2)
+ * main screen move, or with a reset. */
+static void write_between(struct vt *vt, const char *s, struct kept *k)
 {
-	if (!(vt->mode & MODE_ALTSCREEN) && (strstr(s, "\033[L") || strstr(s, "\033[S"))) {
-		k1->view = false;
-		k2->view = false;
+	while (*s) {
+		/* an escape sequence as one: its bytes print nothing */
+		size_t n = 1;
+		if (s[0] == 033 && s[1] == '[') {
+			n = 2;
+			while (s[n] && !(s[n] >= 0x40 && s[n] <= 0x7e))
+				n++;
+			n += !!s[n];
+		} else if (s[0] == 033 && s[1]) {
+			n = 2;
+		}
+		if (moves_rows(vt, s))
+			k->view = false;
+		for (size_t i = 0; i < n; i++) {
+			bool alt = vt->mode & MODE_ALTSCREEN;
+			vt_write(vt, s + i, 1);
+			if (!(alt && (vt->mode & MODE_ALTSCREEN)))
+				k->cur = false;
+		}
+		s += n;
 	}
-	for (; *s; s++) {
-		bool alt = vt->mode & MODE_ALTSCREEN;
-		if (!alt && vt->rows == 1)
-			return false;
-		struct row *before[8];
-		int n = vt->rows < 8 ? vt->rows : 8;
-		memcpy(before, vt->pri, (size_t)n * sizeof *before);
-		vt_write(vt, s, 1);
-		bool cur = alt && (vt->mode & MODE_ALTSCREEN);
-		bool view = !memcmp(before, vt->pri, (size_t)n * sizeof *before);
-		k1->cur &= cur;
-		k2->cur &= cur;
-		k1->view &= view;
-		k2->view &= view;
-	}
-	return true;
 }
 
 /* what may come between two resizes: none, what a full-screen program draws on
  * the alternate screen, or anything but a region */
 static const char *const between[] = {
 	"", "", "", "\033[H\033[2Jtext\033[2;1H-- x --", "\033[?1049h\033[Hdraw", "\033[?1049l",
-	"x", "\r\n", "\033[A", "\033[2J", "\033[H", "\033[K", "\0337", "\0338",
-	"\033[?7l", "\033[?7h", "\033[S", "\033[L", "abc\r", "\033[41m\033[K\033[m",
+	"\033[?1049h\033[9;1H\0337draw",
+	"x", "\r\n", "\n", "\033[A", "\033[2J", "\033[H", "\033[K", "\0337", "\0338",
+	"\033[?7l", "\033[?7h", "\033[S", "\033[L", "\033[M", "\033[T", "\033M", "abc\r",
+	"\033[41m\033[K\033[m", "\xe6\xbc\xa2", "\033[3J", "\033[!p", "\033c",
 };
 
 /* the rows of the main screen and the history, for MODEL_SHOW */
 static void show(const struct vt *vt, const char *when)
 {
-	fprintf(stderr, "  %s, %dx%d, %s, cursor %d,%d%s, S7 %d,%d, saved %s%d,%d%s, autowrap %d, history %d:\n",
-		when, vt->cols, vt->rows, vt->mode & MODE_ALTSCREEN ? "alternate" : "main",
-		vt->c.x, vt->c.y, vt->c.wrapnext ? "+" : "", vt->pri_x, vt->pri_y,
-		vt->pri_saved ? "" : "none ", vt->saved_pri.x, vt->saved_pri.y,
-		vt->saved_pri.wrapnext ? "+" : "", !!(vt->mode & MODE_AUTOWRAP), vt->hist_count);
+	fprintf(stderr, "  %s, %dx%d, %s, cursor %d,%d%s, S7 %d,%d, saved %s%d,%d%s, autowrap %d, "
+		"history %d from %lld:\n", when, vt->cols, vt->rows,
+		vt->mode & MODE_ALTSCREEN ? "alternate" : "main", vt->c.x, vt->c.y,
+		vt->c.wrapnext ? "+" : "", vt->pri_x, vt->pri_y, vt->pri_saved ? "" : "none ",
+		vt->saved_pri.x, vt->saved_pri.y, vt->saved_pri.wrapnext ? "+" : "",
+		!!(vt->mode & MODE_AUTOWRAP), vt->hist_count, (long long)vt_abs_first(vt));
 	int64_t first = vt_abs_first(vt);
 	for (int64_t i = first; i < first + vt->hist_count + vt->rows; i++) {
+		bool scr = i >= first + vt->hist_count;
 		int len = vt->cols;
-		const struct cell *c = i < (int64_t)vt->scrolled ? vt_abs_line(vt, i, &len)
-			: vt->pri[i - (int64_t)vt->scrolled]->c; /* the main screen, also behind the alternate */
-		fprintf(stderr, "    %s|", i < (int64_t)vt->scrolled ? "h" : "s");
+		const struct row *row = scr ? vt->pri[i - first - vt->hist_count] : NULL;
+		const struct cell *c = scr ? row->c : vt_abs_line(vt, i, &len);
+		fprintf(stderr, "    %s|", scr ? "s" : "h");
 		for (int x = 0; c && x < len; x++)
 			fprintf(stderr, "%s", c[x].attr & ATTR_WDUMMY ? "" :
 				c[x].cp == ' ' ? (c[x].bg != COL_DEFAULT_BG ? "_" : ".") :
 				c[x].cp < 0x80 ? (char[]){ (char)c[x].cp, 0 } : "W");
-		bool scr = i >= (int64_t)vt->scrolled;
-		fprintf(stderr, "| wrap %d tail %u\n",
-			scr ? vt->pri[i - (int64_t)vt->scrolled]->wrap : vt_abs_wraps(vt, i),
-			scr ? (unsigned)vt->pri[i - (int64_t)vt->scrolled]->tail : (unsigned)vt_abs_tail(vt, i));
+		fprintf(stderr, "| wrap %d tail %u\n", scr ? row->wrap : vt_abs_wraps(vt, i),
+			scr ? (unsigned)row->tail : (unsigned)vt_abs_tail(vt, i));
 	}
 }
 
-/* What kind of difference: a tail of a row that goes on (H1), anything at
- * one column (L6), or by what differs first. */
-static const char *kind(const char *d, int W)
+/* ---- directed cases -------------------------------------------------------- */
+
+/* Each BUGS.md entry's example, and the bit that explains it while the entry
+ * stands; once fixed, the case expects the rules (-1). */
+static void directed(void)
 {
-	if (W == 1)
-		return "one column (L6)";
-	if (strstr(d, "tail") && !strstr(d, "column")) {
-		int ja, jb;
-		const char *j = strstr(d, "join ");
-		if (j && sscanf(j, "join %d", &ja) == 1 && (j = strstr(d, "model join ")) &&
-		    sscanf(j, "model join %d", &jb) == 1 && ja == jb && ja)
-			return "the tail of a row that goes on (H1)";
+	static const struct vt_callbacks cb = { .write = nop_write };
+	static const struct {
+		const char *name;
+		int cols, rows, hist;
+		const char *bytes;
+		struct { int W, R; const char *between; } step[4];
+		int nstep, want;
+	} cases[] = {
+		{ "L6: a\\e[2C漢 at 5x3 to 1x3", 5, 3, 10, "a\033[2C\xe6\xbc\xa2",
+		  { { 1, 3, NULL } }, 1, 0 },
+		{ "C5: saved below a shorter window", 4, 5, 10, "\033[4;1Habcd\0337\033[H",
+		  { { 4, 2, NULL } }, 1, 1 },
+		{ "C5: saved into the history", 4, 3, 10, "abcd\0337\r\n\nx",
+		  { { 4, 1, NULL } }, 1, 1 },
+		{ "K5: a column kept, another height alone twice", 5, 1, 0,
+		  "abcde\0337\r\033[41m\033[2K\033[m\033[?7l\033[?47h",
+		  { { 5, 5, "" }, { 5, 2, NULL } }, 2, 1 },
+		{ "K2: saved row below, another height alone", 3, 4, 10, "\033[3;1H\0337\033[H",
+		  { { 13, 1, "" }, { 13, 6, NULL } }, 2, 2 },
+		{ "K2: a start kept below the screen", 4, 3, 10,
+		  "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\033[3;1H\033[K\033[2;1H",
+		  { { 4, 6, "\033[2;1H" }, { 4, 2, "" }, { 4, 4, NULL } }, 3, 3 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = vt_new(cases[i].cols, cases[i].rows, cases[i].hist, &cb);
+		w(vt, cases[i].bytes);
+		struct chains ch;
+		chains_start(&ch);
+		int res = -1;
+		char why[256] = "";
+		for (int s = 0; s < cases[i].nstep && res == -1; s++) {
+			res = against_model(vt, cases[i].step[s].W, cases[i].step[s].R, &ch, why,
+					    sizeof why);
+			if (cases[i].step[s].between)
+				chains_write(vt, cases[i].step[s].between, &ch);
+		}
+		checks++;
+		if (res != cases[i].want) {
+			failures++;
+			fprintf(stderr, "test_reflow: directed \"%s\": %s, expected %s%s\n", cases[i].name,
+				res == -1 ? "as the rules" : res == NBUGS ? "new" : bug_name[res],
+				cases[i].want == -1 ? "the rules" : bug_name[cases[i].want],
+				res == -1 ? "" : why);
+		}
+		vt_free(vt);
 	}
-	if (!strncmp(d, "history:", 8))
-		return "the rows in the history";
-	if (!strncmp(d, "history row", 11))
-		return "a row of the history";
-	if (!strncmp(d, "screen row", 10))
-		return "a row of the screen";
-	if (!strncmp(d, "cursor", 6))
-		return "the cursor";
-	if (!strncmp(d, "saved", 5))
-		return "the saved cursor";
-	if (!strncmp(d, "the place", 9))
-		return "the place behind the alternate screen";
-	return "other";
 }
 
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
 		setlocale(LC_CTYPE, "");
+	{ /* without UTF-8 every rule for wide glyphs passed untested */
+		static const struct vt_callbacks cb = { .write = nop_write };
+		struct vt *vt = vt_new(4, 1, 0, &cb);
+		w(vt, "\xe6\xbc\xa2");
+		CHECK(vt->pri[0]->c[0].attr & ATTR_WIDE);
+		vt_free(vt);
+	}
 	const char *env = getenv("MODEL_SEEDS"), *sh = getenv("MODEL_SHOW");
-	long rounds = env ? atol(env) : 20000, showr = sh ? atol(sh) : -1, bad = 0, known = 0;
-	char why[256];
-	struct { const char *kind; long n, first; char example[256]; int W, R; } kinds[8];
-	int nk = 0;
+	long rounds = env ? atol(env) : 20000, showr = sh ? atol(sh) : -1, bad = 0, known[NBUGS] = { 0 };
+	long first_known[NBUGS], first_bad = -1;
+	char why[256], ex_known[NBUGS][256], ex_bad[256] = "";
 	for (long round = 0; round < rounds; round++) {
 		rnd_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL;
 		int W, R;
 		struct vt *vt = random_state(&W, &R);
-		struct kept ks, kk, os, ok;
-		const struct kept *in_s = NULL, *in_k = NULL;
-		int steps = 1 + (int)(rnd() % 4), res = 0;
-		for (int step = 0; step < steps && !res; step++) {
+		struct chains ch;
+		chains_start(&ch);
+		int steps = 1 + (int)(rnd() % 4), res = -1;
+		for (int step = 0; step < steps && res == -1; step++) {
 			if (step) {
-				W = 1 + (int)(rnd() % 16);
-				R = 1 + (int)(rnd() % 8);
+				/* the same width or height now and then: K5, A4 */
+				if (rnd() % 3)
+					W = 1 + (int)(rnd() % 16);
+				if (rnd() % 3)
+					R = 1 + (int)(rnd() % 8);
 			}
+			if (rnd() % 4 == 0) /* scrolled back: a resize resets the view */
+				vt_scroll_view(vt, 1 + (int)(rnd() % 4));
 			if (round == showr)
 				show(vt, "before");
-			res = against_model(vt, W, R, in_s, in_k, &os, &ok, why, sizeof why);
+			res = against_model(vt, W, R, &ch, why, sizeof why);
 			if (round == showr) {
 				show(vt, "after");
+				/* vt.c's own places only to see where model and code part */
 				fprintf(stderr, "  kept, model: cur %d view %d cx %d sx %d sy %d top %d tx %d rows %d full %d end %d\n"
 					"  kept, vt.c:  cur %d view %d cx %d sx %d sy %lld top %lld tx %d rows %d full %d end %d\n",
-					os.cur, os.view, os.cx, os.sx, os.sy, os.top, os.tx, os.rows, os.full, os.end,
-					vt->keep_cur, vt->keep_view, vt->kept_cx, vt->kept_sx, (long long)vt->kept_sy,
-					(long long)vt->kept_top, vt->kept_tx, vt->kept_rows, vt->kept_full, vt->kept_end);
-				if (res)
+					ch.k[0].cur, ch.k[0].view, ch.k[0].cx, ch.k[0].sx, ch.k[0].sy, ch.k[0].top,
+					ch.k[0].tx, ch.k[0].rows, ch.k[0].full, ch.k[0].end, vt->keep_cur,
+					vt->keep_view, vt->kept_cx, vt->kept_sx, (long long)vt->kept_sy,
+					(long long)vt->kept_top, vt->kept_tx, vt->kept_rows, vt->kept_full,
+					vt->kept_end);
+				if (res != -1)
 					fprintf(stderr, "  step %d: %s\n", step, why);
 			}
-			ks = os;
-			kk = ok;
-			in_s = &ks;
-			in_k = &kk;
-			if (!res && step + 1 < steps) {
+			if (res == -1 && step + 1 < steps) {
 				const char *b = between[rnd() % (sizeof between / sizeof *between)];
+				chains_write(vt, b, &ch);
 				if (round == showr)
-					fprintf(stderr, "  written: \"%s\"\n", b[0] == 033 ? "ESC..." : b);
-				if (!write_between(vt, b, &ks, &kk))
-					break;
+					fprintf(stderr, "  written %zu bytes%s: the cursors' places %s, the start %s\n",
+						strlen(b), b[0] == 033 && b[1] == 'c' ? " (RIS)" : "",
+						ch.k[0].cur ? "hold" : "end", ch.k[0].view ? "holds" : "ends");
 			}
 		}
 		checks++;
-		if (res) {
-			const char *k = res == 1 ? kind(why, W) : "new";
-			int i = 0;
-			while (i < nk && strcmp(kinds[i].kind, k))
-				i++;
-			if (i == nk && nk < 8) {
-				kinds[nk].kind = k;
-				kinds[nk].n = 0;
-				kinds[nk].first = round;
-				kinds[nk].W = W;
-				kinds[nk].R = R;
-				snprintf(kinds[nk].example, sizeof kinds[nk].example, "%s", why);
-				nk++;
+		if (res == NBUGS) {
+			if (first_bad < 0) {
+				first_bad = round;
+				snprintf(ex_bad, sizeof ex_bad, "%s", why);
 			}
-			if (i < nk)
-				kinds[i].n++;
-			if (res == 2)
-				bad++;
-			else
-				known++;
+			bad++;
+		} else if (res >= 0) {
+			if (!known[res]++) {
+				first_known[res] = round;
+				snprintf(ex_known[res], sizeof ex_known[res], "%s", why);
+			}
 		}
 		vt_free(vt);
 	}
+	long nknown = 0;
+	for (int b = 0; b < NBUGS; b++)
+		nknown += known[b];
 	if (bad) {
 		failures++;
-		fprintf(stderr, "test_reflow: %ld of %ld rounds differ from the model\n", bad, rounds);
+		fprintf(stderr, "test_reflow: %ld of %ld rounds differ from the model, first round %ld: %s\n",
+			bad, rounds, first_bad, ex_bad);
 	}
-	if (bad || known) {
-		fprintf(stderr, "test_reflow: %ld rounds differ as BUGS.md says%s\n", known,
-			bad ? ", and these are new:" : ":");
-		for (int i = 0; i < nk; i++)
-			fprintf(stderr, "  %ld: %s, first round %ld (to %dx%d): %s\n", kinds[i].n,
-				kinds[i].kind, kinds[i].first, kinds[i].W, kinds[i].R, kinds[i].example);
+	if (nknown) {
+		fprintf(stderr, "test_reflow: %ld rounds differ as BUGS.md says:\n", nknown);
+		for (int b = 0; b < NBUGS; b++)
+			if (known[b])
+				fprintf(stderr, "  %ld: %s, first round %ld: %s\n", known[b], bug_name[b],
+					first_known[b], ex_known[b]);
 	}
+	directed();
 	printf("test_reflow: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

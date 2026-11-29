@@ -15,12 +15,6 @@ with the cursor in the last of them and a wrap pending. By docs/RESIZE.md L6 the
 go with the character: the rows `a` and an empty one, the cursor in column 0 and no wrap
 pending.
 
-A row of a line that goes into the history before the line's last row keeps its own
-tail there, and the gap cell a wide character left. `\e[41m\e[2K\e[mabcde漢\r\n` at
-6x2 leaves a red tail and a red gap cell on the row in the history. By docs/RESIZE.md H1
-such a row has the line's tail; only the next change of width gives it that. Either
-`push_hist()` does, or H1 says what the code does.
-
 Another height alone takes a saved cursor back to the row the last resize kept, also
 when that row went below the screen or beyond the history's limit: by docs/RESIZE.md K2
 it has no row left, and the place the state shows stands for it, as another width has
@@ -32,11 +26,15 @@ for the cursor and the start's row went, is the oldest row of the history at ano
 width, and goes on as kept at the same width; by docs/RESIZE.md K2 it went with the rows
 cut there, and the start the state shows stands for it. Found by test_reflow.
 
-A saved cursor whose row a shorter window cuts off is moved onto the screen with its
-wrap pending, where the width stays: by docs/RESIZE.md C5 it has none then.
+Another height alone takes the cursors' columns and wraps as the state has them. By
+docs/RESIZE.md K5 it reads the columns the last resize kept, by C3, and by C5 a saved
+cursor moved onto the screen has no wrap pending. Three examples, found by test_reflow:
 `\e[4;1Habcd\e7\e[H` at 4x5, resized to 4x2, saves 3,3 with a wrap pending and gives
-3,1 still pending; an `x` after DECRC goes to a new row and scrolls the screen instead
-of into the last column. Found by test_reflow.
+3,1 still pending, and an `x` after DECRC goes to a new row and scrolls the screen
+instead of into the last column; `abcd\e7\r\n\nx` at 4x3, resized to 4x1, keeps the
+wrap of a saved cursor whose row went into the history; and
+`abcde\e7\r\e[41m\e[2K\e[m\e[?7l\e[?47h` at 5x1, resized to 5x5 and then 5x2, keeps
+4,0 pending behind a row that is no longer full.
 
 With a command line typed and not yet entered that takes a row more in the narrower
 window, the shell writes it again in the last row and the screen scrolls; wider again,
