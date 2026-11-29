@@ -45,9 +45,10 @@ window cut the alternate screen (RESIZE.md X1, D6), and the rows cut stay empty 
 `M-x redraw-display` (or `C-l`, which redraws too). Seen with Emacs 31.1 (`-nw -Q`) in
 mwt under sway, and with Emacs 29.3 on the VT core: at 80x24, a window of 10x2, 4x2,
 3x2, 2x10 or 1x1 and back leaves 15 to 23 of 24 rows empty; 8x4, 10x3 and larger do
-not. xterm and foot cut the alternate screen as well. Not reported upstream, as far
-as a search found; bug #28346 (https://debbugs.gnu.org/28346) is a hang below a set
-margin, a different case.
+not. xterm and foot cut the alternate screen as well. Not reported upstream as such.
+Its cause, a tty smaller than Emacs's frame, is discussed in bug #73022
+(https://debbugs.gnu.org/73022), a crash after `C-x 2` and a smaller terminal, open;
+bug #28346 (https://debbugs.gnu.org/28346) is a hang below a set margin.
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
