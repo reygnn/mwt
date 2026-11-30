@@ -489,7 +489,7 @@ their numbers.
 | D8 | Which tail has a line of several rows? | Its last row's, the one that shows. |
 | D9 | Does writing the last cell before a join end the line? | Yes (J3a). |
 | D10 | Top or bottom? | V1 to V5. |
-| D12 | A change of the height alone: by 2.6 too? | Yes. A taller window after Ctrl-L shows the rows from before it above the cleared screen again, until it is as tall as it was; as on `main`. |
+| D12 | A change of the height alone: by 2.6 too? | Yes. A taller window after Ctrl-L shows the rows from before it above the cleared screen again, until it is as tall as it was; as at `ee28db4`, before the work of 2026-11-27. |
 | D13 | Rows that move: clear the joins between rows that are no longer neighbours? | Yes (J5). |
 | D14 | The history's limit in rows of the current width? | Yes (H3). |
 | D15 | A wide glyph at one column: left out, or a placeholder? | Left out (L6). |
@@ -577,7 +577,9 @@ review of 2026-11-29 use.
   differences; only numbers of one run compare. Where the code lies counts as
   well: the same source with its code moved by 16 to 48 bytes is 1 to 2 %
   faster or slower, CJK text on the branch up to 10 %. So each build is
-  measured at four such offsets and their mean compared.
+  measured at four such offsets and their mean compared. `main` and "the
+  branch" are as they were then: `main` at `ee28db4`, before the work of
+  2026-11-27, the branch that work, which is on `main` now.
   - ASCII text was 3 to 4 % slower than on `main` since the commit before
     step 1, which gave a row a third field before its cells. With 12 bytes
     before them, every fourth cell's 8-byte store in `fill_row()` and `put()`
