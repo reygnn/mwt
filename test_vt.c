@@ -1310,6 +1310,16 @@ static void test_rules_text(void)
 	CHECK(len == 2 && h[0].cp == 'a' && h[1].cp == 'b' && !vt_abs_wraps(vt, vt_abs_first(vt)));
 	vt_free(vt);
 
+	/* E3 and the print row of 2.10: a print in insert mode never sets the
+	 * tail, also where the shift reaches the last column; ICH does there */
+	vt = mk(3, 1, 0);
+	w(vt, "ab\033[41m\033[4h\033[1;1Hx");
+	CHECK(vt->pri[0]->c[0].cp == 'x' && vt->pri[0]->c[2].cp == 'b');
+	CHECK(vt->pri[0]->tail == COL_DEFAULT_BG);
+	w(vt, "\033[4l\033[1;3H\033[@");
+	CHECK(vt->pri[0]->tail == 1 && vt->pri[0]->c[2].bg == 1);
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {

@@ -103,8 +103,10 @@ the other attributes do not count.
   is. Its blanks are cells like any other: content up to the last cell of the
   row that is written or differs from a tail blank (1.1), nothing behind that.
 - **E3.** `ICH` and insert mode shift cells to the right; those pushed past
-  the last column are lost. The tail stays, but for E1. A wide glyph the
-  shift cuts at the last column is erased.
+  the last column are lost. A wide glyph the shift cuts at the last column is
+  erased: one cell mended, as by E5. The tail stays, but for the blanks `ICH`
+  puts in where they reach the last column (E1). A print in insert mode puts
+  in written cells (W1), which leave the tail alone (W2).
 - **E4.** `DCH` removes cells and shifts the rest left; E1 applies to the
   blanks at the end.
 - **E5.** Half a wide glyph that is written over or erased takes the other
@@ -368,7 +370,7 @@ state then says more than the screen and the history show (I7).
 
 | Operation | Rules |
 |---|---|
-| print, `REP` | W1 to W4, E5, J1, J2, J3a, J3b, J9; in insert mode E3, E1, J4; a wrap at the bottom of the region as `LF` |
+| print, `REP` | W1 to W4, E5, J1, J2, J3a, J3b, J9; in insert mode E3, J4, never E1; a wrap at the bottom of the region as `LF` |
 | `CR` `BS` `HT` `CHT` `CBT`, cursor movement, `DECOM` | cursor only |
 | `LF` `VT` `FF` `IND` `NEL` | cursor; at the bottom of the region E1, J5, H1 |
 | `RI` | cursor; at the top of the region E1, J5 |
