@@ -105,8 +105,10 @@ go into the history from the top, as far as the cursor's row stays, and only wha
 below the screen then is cut off. A taller one takes the newest lines of the history
 back onto the screen, as xterm does, also above a screen that was erased while its
 history stayed; shorter and taller again, it is the screen it was. Behind the alternate
-screen the main one gives and takes lines the same way; xterm leaves it as it is there,
-and a shorter window loses its last lines.
+screen the main one gives and takes lines the same way; xterm leaves it as it is there.
+A shorter window there lost the first lines in xterm 390, not the last: six lines, 1049h,
+three rows, 1049l with the cursor in the last row shows the last three (one case, not
+xterm 407; Review 2026-11-29, scenario M3).
 
 A cursor a program saved (DECSC, `CSI s`, `?1048`, `?1049`) goes with the text of its
 row in a resize, to the nearest row where that is no longer on the screen, and back to
