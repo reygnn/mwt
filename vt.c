@@ -120,7 +120,8 @@ static void touch(struct row *l, int end)
 /* Cells [from, to) of the row are written or erased. With the last one before
  * the wrap among them the line ends in this row, as for a program that fills the
  * last column and then moves the cursor: only put() running into the end of the
- * row makes a line go on, and shift_right() keeps one that did. */
+ * row makes a line go on, and shift_right() keeps one that did (RESIZE.md
+ * J3a). */
 static void unwrap(struct row *l, int from, int to)
 {
 	if (from < l->wrap && l->wrap <= to)
@@ -149,7 +150,8 @@ static void set_cell(struct row *l, int x, struct cell c)
 /* fill() for a screen row of cols: a default blank is only written where the
  * row was written, the rest is blank already. An erase that takes in the last
  * column says what the row's end is erased in (row.tail, RESIZE.md E1): EL and
- * ED, ECH and the blanks of ICH that reach it, those DCH brings in, a new row. */
+ * ED, ECH and the blanks of ICH that reach it, those DCH brings in, a new row.
+ * One that does not leaves the tail, its blanks are cells like any (E2). */
 static void fill_row(struct row *l, int from, int to, struct cell b, int cols)
 {
 	unwrap(l, from, to);
@@ -279,7 +281,8 @@ static void split_wide(struct vt *vt, struct row *l, int x)
  * along, to the end of the row at most. Not when the cells put in reach the
  * last one before the wrap: the caller writes them, and that ends the line as
  * any write there does (unwrap); nor when x is the right half of a wide glyph
- * that was the last one. Half a wide glyph left in the last column goes. */
+ * that was the last one (RESIZE.md J4). Half a wide glyph left in the last
+ * column goes, one cell mended: the tail stays (E3). */
 static void shift_right(struct vt *vt, struct row *l, int x, int n)
 {
 	split_wide(vt, l, x);
@@ -316,7 +319,8 @@ static void clear_line(struct vt *vt, int y, int x0, int x1)
  * screen, which was erased: a selection or a URL over the two would join text
  * that is not one line any more. For the screen cleared (ED from its start,
  * RIS), not for a line erased, which readline does to the line it redraws.
- * And for a first row that is a new one, with the rows moved down (J5). */
+ * And for a first row that is a new one, with the rows moved down (J5). That
+ * is RESIZE.md J7, with ED 0 from the first cell, ED 1, ED 2 and RIS. */
 static void hist_unwrap(struct vt *vt)
 {
 	if ((vt->mode & MODE_ALTSCREEN) || vt->hist_count == 0)
@@ -413,6 +417,8 @@ static bool hist_room_for(struct vt *vt, int slot, int len)
 	return true;
 }
 
+/* The row goes into the history as it is, its join and tail too (RESIZE.md
+ * H1); at the limit the oldest row goes (H3), and the numbers count on (H5). */
 static void push_hist(struct vt *vt, const struct row *row)
 {
 	if (vt->hist_cap <= 0)
@@ -983,7 +989,10 @@ static uint32_t line_tail(const struct vt *vt, int g)
  * Nothing is laid out for a cursor behind its line's content (RESIZE.md C4):
  * it is as far behind the end as it was where the row has room, and in the
  * last column where it has not. The blank a prompt ends in is content, and
- * needs no rule. */
+ * needs no rule.
+ *
+ * The old joins are read here and none is kept: a resize sets them by L2 and
+ * L3 alone, without autowrap too (J8). */
 static const struct cell *old_row(const struct vt *vt, int g, int *n, bool *more)
 {
 	int len, wrap;
@@ -1109,6 +1118,11 @@ static void reflow_mark_cut(struct reflow *rf, int g, int lo, int hi, int far, b
 	}
 }
 
+/* Every line of the history and the main screen laid out at rf->cols
+ * (RESIZE.md 2.4): its cells left to right, a wide glyph in one row (L1), a
+ * line without content in one row (L4). The rows land in the history and on
+ * the screen from rf->top; those below it are lost (V6). The cells stay what
+ * they were, in the history too: only the layout is another (H2). */
 static void reflow_walk(struct reflow *rf)
 {
 	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
@@ -1308,7 +1322,8 @@ static bool reflow(const struct vt *vt, int cols, int rows, struct reflow *rf, s
 	/* V1 to V4. A screen that was full has the end of its text in the last
 	 * row: that is all V2 to V4 leave of where it started and how tall it
 	 * was. One that was not starts where it did, a window taller than it
-	 * was taking that many rows back, and its end stays on the screen. */
+	 * was taking that many rows back, and its end stays on the screen. Rows
+	 * of the history come back to the screen so (H6). */
 	int64_t end = m[3].row;
 	int64_t top = v->full ? end - (rows - 1) : m[2].row - MAX(0, rows - v->rows);
 	top = MAX(top, 0);
@@ -1316,7 +1331,7 @@ static bool reflow(const struct vt *vt, int cols, int rows, struct reflow *rf, s
 		top = end - (rows - 1);
 	top = MIN(top, m[0].row);
 	rf->top = top;
-	rf->hist_n = (int)MIN(top, vt->hist_cap);
+	rf->hist_n = (int)MIN(top, vt->hist_cap); /* the limit, in rows at cols (H3) */
 	rf->scr = alloc_screen(cols, rows);
 	rf->buf = malloc((size_t)cols * sizeof *rf->buf);
 	if (vt->hist_cap) {
@@ -1469,7 +1484,8 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	bool pend[2] = { false, false }, sclamped = false;
 	if (anew) {
 		/* the new history in the old one's place; the lines count on from
-		 * where they did, past those that fell off its far end */
+		 * where they did, past those that fell off its far end (RESIZE.md
+		 * H5) */
 		int64_t first = vt_abs_first(vt);
 		for (int i = 0; i < vt->hist_cap; i++)
 			free(vt->hist[i]);
@@ -1513,7 +1529,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 			push_hist(vt, vt->pri[i]);
 		/* the lines taken back, the oldest in the top row: wrap and all, and
 		 * with no memory needed, so nothing here can fail; then out of the
-		 * history */
+		 * history, onto the screen again (RESIZE.md H6) */
 		for (int i = 0; i < pull; i++) {
 			int slot = hist_slot(vt, pull - 1 - i);
 			struct row *l = npri[i];
@@ -1526,7 +1542,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		if (pull) {
 			vt->hist_head = hist_slot(vt, pull - 1);
 			vt->hist_count -= pull;
-			vt->scrolled -= pull; /* the lines count from the same place still */
+			vt->scrolled -= pull; /* the lines count from the same place still (H5) */
 		}
 		*py -= (int)t;
 		if (kept) {
@@ -1627,7 +1643,9 @@ static bool put(struct vt *vt, uint32_t cp)
 		gfx = ATTR_DECGFX;
 	}
 	int w = charwidth(cp);
-	if (w == 0) /* combining characters are dropped */
+	/* combining characters are dropped, and one wider than the screen
+	 * (RESIZE.md W4) */
+	if (w == 0)
 		return !format_char(cp);
 	if (w > vt->cols)
 		return false;
@@ -1636,7 +1654,8 @@ static bool put(struct vt *vt, uint32_t cp)
 	if (wrap && (c->wrapnext || c->x + w > vt->cols)) {
 		/* A wide glyph that did not fit leaves the last cell out of the line
 		 * where that is blank: no text, so a copy, a URL and a reflow pass
-		 * over it. With anything else there the cell is the line's. */
+		 * over it. With anything else there the cell is the line's (RESIZE.md
+		 * J2). */
 		struct row *l = vt->line[c->y];
 		bool gap = !c->wrapnext && is_tail_blank(l->c[vt->cols - 1], l->tail);
 		/* Not where the cursor stays in its row, the last of the screen
@@ -1652,7 +1671,7 @@ static bool put(struct vt *vt, uint32_t cp)
 		c->x = 0;
 		index_down(vt, true);
 	} else if (c->x + w > vt->cols) {
-		c->x = vt->cols - w;
+		c->x = vt->cols - w; /* no autowrap: over the last cells (W3) */
 	}
 	c->wrapnext = false;
 
@@ -1661,6 +1680,8 @@ static bool put(struct vt *vt, uint32_t cp)
 		shift_right(vt, row, c->x, w);
 	else
 		fix_wide(vt, row, c->x, c->x + w - 1);
+	/* written, with the cursor's colours and attributes; the tail stays
+	 * (RESIZE.md W1, W2) */
 	struct cell *l = row->c;
 	uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx | ATTR_TEXT;
 	l[c->x] = c->tmpl;
@@ -1681,7 +1702,7 @@ static bool put(struct vt *vt, uint32_t cp)
 }
 
 /* REP: n copies of cp, a character w cells wide, a row at a time, as n calls of
- * put() would leave them; in insert mode each row moves once rather than n
+ * put() would leave them, each written (RESIZE.md W1); in insert mode each row moves once rather than n
  * times. Without autowrap the cursor stops at the edge, and what comes after
  * writes the same cell again: nothing more to do. */
 static void rep_row(struct vt *vt, uint32_t cp, int w, int n)
@@ -2153,7 +2174,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 	case 'J': /* ED */
 		switch (arg(vt, 0, 0)) {
 		/* as xterm: erasing the screen drops a pending wrap, ED 3 does not */
-		case 0:
+		case 0: /* from the first cell the history's line ends (RESIZE.md J7) */
 			if (c->y == 0 && c->x == 0)
 				hist_unwrap(vt);
 			clear_line(vt, c->y, c->x, vt->cols - 1);
@@ -2174,7 +2195,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 				clear_line(vt, r, 0, vt->cols - 1);
 			c->wrapnext = false;
 			break;
-		case 3:
+		case 3: /* from either screen (RESIZE.md H4) */
 			vt->hist_count = 0;
 			vt->view = 0;
 			vt_mark_all(vt);
@@ -2209,11 +2230,11 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		/* cells before the wrap go and blanks come in at the end: the line no
 		 * longer goes on, also where a window grown wider left the wrap in
 		 * the middle of the row, on the alternate screen; moved left it would
-		 * look like one of those */
+		 * look like one of those (RESIZE.md J3d) */
 		if (c->x < l->wrap)
 			l->wrap = 0;
 		memmove(&l->c[c->x], &l->c[c->x + n], (size_t)(vt->cols - c->x - n) * sizeof *l->c);
-		fill_row(l, vt->cols - n, vt->cols, blank(vt), vt->cols);
+		fill_row(l, vt->cols - n, vt->cols, blank(vt), vt->cols); /* E4, E1 */
 		row_changed(vt, c->y);
 		mark_row(vt, c->y);
 		c->wrapnext = false;
@@ -2592,7 +2613,7 @@ static size_t put_ascii(struct vt *vt, const unsigned char *s, size_t n)
 	int x0 = c->x, x1 = c->x + (int)k - 1;
 	fix_wide(vt, row, x0, x1);
 	struct cell *l = row->c;
-	struct cell tm = c->tmpl;
+	struct cell tm = c->tmpl; /* written, as by put() (RESIZE.md W1) */
 	tm.attr = (tm.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | ATTR_TEXT;
 	if (gfx) {
 		uint16_t attr = tm.attr;
@@ -2657,7 +2678,7 @@ static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 	int x0 = c->x, x1 = x - 1;
 	fix_wide(vt, row, x0, x1);
 	struct cell *l = row->c;
-	struct cell tm = c->tmpl;
+	struct cell tm = c->tmpl; /* written, as by put() (RESIZE.md W1) */
 	uint16_t base = (tm.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | ATTR_TEXT;
 	x = x0;
 	for (int j = 0; j < k; j++) {
