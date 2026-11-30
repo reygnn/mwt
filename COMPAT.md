@@ -206,7 +206,7 @@ are left out is in CAVEATS.md.
 
 | Sequence | Name | mwt | Note |
 |---|---|:-:|---|
-| `OSC 0`, `OSC 2` | window title | ✅ | ended by BEL or ST |
+| `OSC 0`, `OSC 2` | window title | ✅ | ended by BEL or ST; `mwt.info` has it as the status line (`hs`, `tsl`, `fsl`, `dsl`), as foot, so vim sets it under `TERM=mwt` |
 | `OSC 1` | icon title | ❌ | |
 | `OSC 4`, `OSC 10`, `OSC 11`, `OSC 12` | palette, foreground, background, cursor color | 🟡 | queries are answered with the configured colors; setting is ignored |
 | `OSC 104`, `OSC 110` to `119` | reset colors | ❌ | |

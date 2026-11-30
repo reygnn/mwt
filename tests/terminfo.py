@@ -77,6 +77,7 @@ class Screen:
         p = subprocess.run([VTDUMP, str(cols), str(rows)], input=data, capture_output=True, check=True)
         self.__dict__.update(json.loads(p.stdout))
         self.reply = bytes.fromhex(self.reply)
+        self.title = bytes.fromhex(self.title)
 
     def row(self, r):
         wdummy = self.attrbits["wdummy"]
@@ -458,6 +459,15 @@ def check_xr():
     eq(Screen(S("XR")).reply, b"\033P>|mwt(%s)\033\\" % version.encode())
 
 
+def check_title():
+    # hs: the status line is the window title, set by tsl and fsl, cleared by dsl
+    s = Screen(S("tsl") + b"w\xc3\xa4rld" + S("fsl") + b"x")
+    eq((s.titles, s.title, s.row(0)), (1, "w\u00e4rld".encode(), "x"))
+    s = Screen(S("tsl") + b"a" + S("fsl") + S("dsl"))
+    eq((s.titles, s.title, s.row(0)), (2, b"", ""))
+    yes(CAPS["hs"], "hs is not set")
+
+
 CHECKS = {
     "am": check_am, "bce": check_bce, "mir": check_mir, "msgr": check_msgr, "npc": check_npc,
     "xenl": check_xenl, "Tc": check_rgb("setrgbf", 1),
@@ -497,6 +507,7 @@ CHECKS = {
     "BE": mode_set("BE", "bracketed"), "BD": mode_set("BD", "bracketed", off=True),
     "E3": check_e3, "Se": check_ss, "Ss": check_ss, "XM": check_xm_mode,
     "fe": mode_set("fe", "focus"), "fd": mode_set("fd", "focus", off=True), "RV": check_rv, "XR": check_xr,
+    "hs": check_title, "tsl": check_title, "fsl": check_title, "dsl": check_title,
 }
 
 # What mwt sends rather than what it takes, see tests/keys.py. PE and PS are the

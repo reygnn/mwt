@@ -10,6 +10,8 @@
 static char reply[4096];
 static size_t nreply;
 static int bells;
+static char title[1024];
+static int titles; /* how often a title was set */
 
 static void on_write(void *ud, const char *b, size_t n)
 {
@@ -24,12 +26,19 @@ static void on_bell(void *ud)
 	bells++;
 }
 
+static void on_title(void *ud, const char *t)
+{
+	(void)ud;
+	snprintf(title, sizeof title, "%s", t);
+	titles++;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 3)
 		return 2;
 	setlocale(LC_CTYPE, "C.UTF-8");
-	struct vt_callbacks cb = { .write = on_write, .bell = on_bell };
+	struct vt_callbacks cb = { .write = on_write, .bell = on_bell, .title = on_title };
 	struct vt *vt = vt_new(atoi(argv[1]), atoi(argv[2]), 100, &cb);
 	if (!vt)
 		return 1;
@@ -62,7 +71,10 @@ int main(int argc, char **argv)
 	/* origin mode is the cursor's, not a mode bit */
 	if (vt->c.origin)
 		printf("%s\"origin\"", sep);
-	printf("],\"reply\":\"");
+	printf("],\"titles\":%d,\"title\":\"", titles);
+	for (const char *p = title; *p; p++)
+		printf("%02x", (unsigned char)*p);
+	printf("\",\"reply\":\"");
 	for (size_t i = 0; i < nreply; i++)
 		printf("%02x", (unsigned char)reply[i]);
 	printf("\",\"attrbits\":{\"bold\":%d,\"dim\":%d,\"italic\":%d,\"underline\":%d,"

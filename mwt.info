@@ -3,7 +3,7 @@
 # Shift+Insert pastes the primary selection.
 # install with: tic -x mwt.info
 mwt|mwt minimal wayland terminal,
-	am, bce, mir, msgr, npc, xenl,
+	am, bce, hs, mir, msgr, npc, xenl,
 	colors#256, cols#80, it#8, lines#24, pairs#0x10000,
 	acsc=``aaffggiijjkkllmmnnooppqqrrssttuuvvwwxxyyzz{{||}}~~,
 	bel=^G, bold=\E[1m, cbt=\E[Z, civis=\E[?25l,
@@ -26,6 +26,7 @@ mwt|mwt minimal wayland terminal,
 	kf4=\EOS, kf5=\E[15~, kf6=\E[17~, kf7=\E[18~, kf8=\E[19~,
 	kf9=\E[20~, khome=\EOH, kich1=\E[2~, kind=\E[1;2B,
 	kmous=\E[<, knp=\E[6~, kpp=\E[5~, kri=\E[1;2A,
+	dsl=\E]2;\E\\, fsl=\E\\, tsl=\E]2;,
 	op=\E[39;49m, rc=\E8, rev=\E[7m, ri=\EM, rin=\E[%p1%dT,
 	ritm=\E[23m, rmacs=\E(B, rmam=\E[?7l, rmcup=\E[?1049l,
 	rmir=\E[4l, rmkx=\E[?1l\E>, rmso=\E[27m, rmul=\E[24m, rs1=\Ec,
