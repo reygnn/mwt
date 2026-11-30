@@ -507,7 +507,9 @@ their numbers.
 
 ## 5. Results
 
-Measured on the VT core, without a pty, unless it says otherwise.
+Measured on the VT core, without a pty, unless it says otherwise. There is no
+M8: this file never had one, and M9 keeps its number, which commits and the
+review of 2026-11-29 use.
 
 - **M1. Plain output.** Random plain streams written at one size and resized
   to another, against the same stream written at the other size (widths 2 to
