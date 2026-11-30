@@ -139,7 +139,7 @@ enum {
 static const char *const kind_name[NK] = {
 	"the cursor's wrap", "the cursor", "the saved cursor's wrap", "the saved cursor",
 	"the place behind the alternate screen", "where the screen starts", "a join",
-	"the tail of a row that goes on, or its gap cell (L5, D22: no rule brings it back)",
+	"the tail of a row that goes on, or its gap cell (K6, L5, D22)",
 	"a tail", "a cell",
 };
 

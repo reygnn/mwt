@@ -1273,6 +1273,18 @@ static void test_rules_text(void)
 	CHECK(vt->c.x == 24);
 	vt_free(vt);
 
+	/* K6 and A1: a row before the last of its line keeps its own tail and gap
+	 * cell at its width; another width and back gives it the line's (L5,
+	 * D22), with nothing cut and nothing written */
+	vt = mk(6, 3, 0);
+	w(vt, "\033[41m\033[K\033[mabcde\xe6\xbc\xa2x");
+	CHECK(vt->pri[0]->wrap == 5 && vt->pri[0]->tail == 1 && vt->pri[0]->c[5].bg == 1);
+	CHECK(vt->pri[1]->tail == COL_DEFAULT_BG);
+	CHECK(vt_resize(vt, 7, 3) && vt->pri[0]->wrap == 7);
+	CHECK(vt_resize(vt, 6, 3) && vt->pri[0]->wrap == 5);
+	CHECK(vt->pri[0]->tail == COL_DEFAULT_BG && vt->pri[0]->c[5].bg == COL_DEFAULT_BG);
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {

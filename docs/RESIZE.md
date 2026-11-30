@@ -352,9 +352,12 @@ kept.
   rows beyond the history's limit, rows below the screen, wide glyphs at one
   column. Nor a wrap that was pending where the row's text does not reach the
   last column, or while autowrap is off on the main screen: C3 gives no such
-  place.
+  place. Nor, with nothing cut, the tail of a row before the last of its line
+  and its gap cell: another width gives every row the line's tail (L5, D22),
+  and the same width again keeps that.
 
-With them A1 holds for a way on which nothing was cut and nothing written.
+With them A1 holds for a way on which nothing was cut and nothing written,
+but for the tails of K6.
 Where the start of the screen holds past a write (K4), A1 is not asked: the
 state then says more than the screen and the history show (I7).
 
@@ -418,9 +421,9 @@ their numbers.
 - **A1. No trace of the way.** For any state and any sizes `s1 .. sn` with
   nothing written in between: resizing through `s1 .. sn` gives the same state
   as resizing to `sn` alone; with `sn` the size at the start, the state at the
-  start. For plain output, through any sizes of two columns or more with a
-  history that holds every row, as a test; for everything else as a count
-  (M3), which K6 keeps above none.
+  start, but for the tails of rows that go on (K6). For plain output, through
+  any sizes of two columns or more with a history that holds every row, as a
+  test; for everything else as a count (M3), which K6 keeps above none.
 - **A2. Plain output.** For a stream of printable characters of width 1 and 2,
   `SGR` without a background colour, and `CR LF` pairs, written to a terminal
   just reset, with autowrap on: writing it at `(W0, R0)` and resizing to
