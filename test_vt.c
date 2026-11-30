@@ -1417,6 +1417,29 @@ static void test_rules_text(void)
 	CHECK(vt_resize(vt, 6, 3) && vt->pri[0]->wrap == 0 && vt->pri[0]->c[5].cp == 'f');
 	vt_free(vt);
 
+	/* J7: ED 1, ED 0 from the first cell and RIS end the history's newest
+	 * line; ED 0 from another cell of the first row does not */
+	static const struct { const char *in; int wraps; } j7[] = {
+		{ "abcde\n\033[1J", 0 },
+		{ "abcde\n\033[H\033[J", 0 },
+		{ "abcde\n\033c", 0 },
+		{ "abcde\n\033[1;2H\033[J", 4 },
+	};
+	for (size_t i = 0; i < sizeof j7 / sizeof *j7; i++) {
+		vt = mk(4, 2, 10);
+		w(vt, j7[i].in);
+		CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == j7[i].wraps);
+		vt_free(vt);
+	}
+
+	/* 2.10: IL and DL take the cursor to column 0 */
+	for (int dl = 0; dl < 2; dl++) {
+		vt = mk(4, 3, 10);
+		w(vt, dl ? "ab\033[M" : "ab\033[L");
+		CHECK(vt->c.x == 0);
+		vt_free(vt);
+	}
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
