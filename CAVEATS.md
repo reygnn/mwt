@@ -270,8 +270,8 @@ esctest wants xterm's 41 and 314 or more, and programs like vim would take mwt f
 Combining characters are discarded, see Character widths. Setting colors through OSC is
 ignored; queries are answered.
 
-REP past a screenful and a row leaves the screen as all the copies would, but puts fewer
-lines in the history: 8 bytes could ask for 65535 rows of work. DECSTR resets all of
+REP past two screenfuls and a row leaves the screen as all the copies would, but puts
+fewer lines in the history: 8 bytes could ask for 65535 rows of work. DECSTR resets all of
 SGR, as DEC has it; xterm keeps faint, crossed out and double underline. A tab back
 (CBT) at the end of a full line moves the cursor and the next character is written
 there; in xterm 407 it goes to the next line all the same, as after a tab forward, which

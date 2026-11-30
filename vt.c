@@ -2249,15 +2249,19 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 	case 'Z': tab(vt, -n); break;
 	case 'b': /* REP */
 	{
-		/* Past a screenful and a row more, more only adds the same lines to
-		 * the history: the count is cut to that, keeping what it leaves in
-		 * the last row, so 8 bytes cannot ask for 65535 rows of work. */
+		/* Once every row of the region is one the run made new, more only
+		 * adds the same lines to the history: the count is cut to two
+		 * screenfuls and a row of copies, which makes them so from any row
+		 * the cursor starts in, keeping what it leaves in the last row. So
+		 * 8 bytes cannot ask for 65535 rows of work. One screenful was too
+		 * few: from a lower row an old row and its tail stayed (RESIZE.md
+		 * W1). */
 		/* what has no width to wcwidth() is printed once but not repeated, as
 		 * xterm; DEC graphics are all one cell, as what they stand for */
 		int w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);
 		if (w < 1 || w > vt->cols)
 			break;
-		int per_row = vt->cols / w, limit = vt->cols * vt->rows + per_row;
+		int per_row = vt->cols / w, limit = per_row * (2 * vt->rows + 1);
 		if (n > limit)
 			n = limit + (n - limit) % per_row;
 		rep_row(vt, rep_cp, w, n);

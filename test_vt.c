@@ -861,7 +861,7 @@ static void test_rep(void)
 		const char *c = chars[k];
 		w(a, c), w(b, c);
 		int n = (int)(fuzz_rand() % (unsigned)(3 * cols * rows + 3));
-		int limit = cols * rows + cols / widths[k]; /* past it REP cuts the count */
+		int limit = cols / widths[k] * (2 * rows + 1); /* past it REP cuts the count */
 		memset(a->dirty, 0, (size_t)rows);
 		memset(b->dirty, 0, (size_t)rows);
 		snprintf(s, sizeof s, "\033[%db", n);
@@ -869,12 +869,12 @@ static void test_rep(void)
 		for (int i = 0; i < (n < 1 ? 1 : n); i++)
 			w(b, c);
 		bool same = fuzz_cursor(&a->c, &b->c) && a->hist_count <= b->hist_count;
-		/* A count that is cut scrolls fewer rows in: what the row's end was
-		 * erased in is then another, under the same cells. */
+		/* a count that is cut scrolls fewer rows in, but enough that the
+		 * screen is the same, tails too (RESIZE.md W1) */
 		for (int y = 0; y < rows; y++)
 			same &= fuzz_cells(a->line[y]->c, b->line[y]->c, cols) &&
 				a->line[y]->wrap == b->line[y]->wrap &&
-				(n > limit || a->line[y]->tail == b->line[y]->tail) &&
+				a->line[y]->tail == b->line[y]->tail &&
 				a->line[y]->used == b->line[y]->used && a->dirty[y] >= b->dirty[y];
 		if (n <= limit) { /* the history too, line by line */
 			same &= a->hist_count == b->hist_count;
@@ -1190,6 +1190,58 @@ static void test_shift(void)
 
 /* What the review of RESIZE.md's text on 2026-11-29 made explicit: each as the
  * code did it already, held here so the text and the code stay one. */
+/* REP cut short leaves the screen as every copy would: cells, joins, tails
+ * and the cursor, from any row and column, in a region, in colours, with wide
+ * glyphs and insert mode; only the history has fewer rows (RESIZE.md W1). The
+ * cut once stopped at one screenful: 2x4, yy CR LF, red, a and REP 15 left
+ * the first row with its old tail. */
+static void test_rep_cut(void)
+{
+	static const char *const chars[] = { "a", "\xe6\xbc\xa2", "q" };
+	unsigned seed = 7;
+	int bad = 0;
+	for (int round = 0; round < 4000; round++) {
+		seed = seed * 1103515245u + 12345u;
+		int cols = 1 + (int)(seed >> 8) % 7, rows = 1 + (int)(seed >> 12) % 5;
+		int y0 = (int)(seed >> 16) % rows, x0 = (int)(seed >> 19) % cols;
+		int ch = (int)(seed >> 22) % 3, n = 1 + (int)(seed >> 24) % 120;
+		bool region = (seed >> 30) & 1, irm = (seed >> 31) & 1;
+		char pre[256];
+		int top = region && rows > 2 ? 2 : 1, bot = region && rows > 2 ? rows - 1 : rows;
+		snprintf(pre, sizeof pre, "x\033[41m\033[K\r\nyy\033[44m\033[%d;%dr\033[%d;%dH%s\033[4%dm%s",
+			 top, bot, y0 + 1, x0 + 1, irm ? "\033[4h" : "", 1 + round % 6,
+			 ch == 2 ? "\033(0" : "");
+		struct vt *a = mk(cols, rows, 0), *b = mk(cols, rows, 0);
+		w(a, pre);
+		w(b, pre);
+		char rep[32];
+		snprintf(rep, sizeof rep, "%s\033[%db", chars[ch], n);
+		w(a, rep);
+		for (int i = 0; i <= n; i++)
+			w(b, chars[ch]);
+		bool same = a->c.x == b->c.x && a->c.y == b->c.y && a->c.wrapnext == b->c.wrapnext;
+		for (int r = 0; r < rows; r++) {
+			const struct row *ra = a->pri[r], *rb = b->pri[r];
+			same = same && ra->wrap == rb->wrap && ra->tail == rb->tail;
+			for (int x = 0; x < cols; x++)
+				same = same && ra->c[x].cp == rb->c[x].cp && ra->c[x].fg == rb->c[x].fg &&
+				       ra->c[x].bg == rb->c[x].bg && ra->c[x].attr == rb->c[x].attr;
+		}
+		if (!same && bad++ < 5)
+			printf("rep cut: %dx%d at %d,%d, %s REP %d%s%s\n", cols, rows, y0, x0,
+			       ch == 1 ? "wide" : ch ? "gfx" : "a", n, region ? ", region" : "",
+			       irm ? ", insert" : "");
+		vt_free(a);
+		vt_free(b);
+	}
+	CHECK(bad == 0);
+	/* the review's case */
+	struct vt *a = mk(2, 4, 0);
+	w(a, "yy\r\n\033[41ma\033[15b");
+	CHECK(a->pri[0]->tail == 1);
+	vt_free(a);
+}
+
 static void test_rules_text(void)
 {
 	/* A4: a resize to the size it has resets nothing, and keeps e0 */
@@ -1376,16 +1428,17 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* W1: REP past a screenful and a row is cut to that; the screen is the
-	 * same as with every copy, the history has fewer rows */
+	/* W1: REP past two screenfuls and a row is cut to that; the screen is
+	 * the same as with every copy, the history has fewer rows */
 	vt = mk(4, 2, 5000);
 	w(vt, "a\033[12b");
 	CHECK(vt->hist_count == 2);
 	vt_free(vt);
 	vt = mk(4, 2, 5000);
 	w(vt, "a\033[1000b");
-	/* 1001 characters: a full row and one in the last, as written one by one */
-	CHECK(vt->hist_count == 2 && vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
+	/* 1001 characters: a full row and one in the last, as written one by
+	 * one; 21 written, in 6 rows */
+	CHECK(vt->hist_count == 4 && vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
 	CHECK(vt->pri[0]->c[3].cp == 'a' && vt->pri[1]->c[0].cp == 'a' && vt->pri[1]->c[1].cp == ' ');
 	vt_free(vt);
 
@@ -1855,12 +1908,12 @@ static void test_charset_and_misc(void)
 	CHECK(vt->pri[2]->c[0].cp == 0x800 && vt->pri[2]->c[1].cp == 0x10000);
 	vt_free(vt);
 
-	/* REP writes about a screenful, so a few bytes cannot ask for 65535
-	 * cells, but leaves the last row as all 65536 x would: 6 on 10x3; two
+	/* REP writes about two screenfuls, so a few bytes cannot ask for 65535
+	 * cells, but leaves the last row as all 65536 x would: 6 on 10x3; five
 	 * lines go into the history instead of about 6550 */
 	vt = mk(10, 3, 100);
 	w(vt, "x\033[65535b");
-	CHECK(vt->hist_count == 2);
+	CHECK(vt->hist_count == 5);
 	CHECK_STR(row(vt, 1), "xxxxxxxxxx");
 	CHECK_STR(row(vt, 2), "xxxxxx");
 	vt_free(vt);
@@ -5490,6 +5543,7 @@ int main(void)
 	test_shift();
 	test_hist_unjoined();
 	test_rules_text();
+	test_rep_cut();
 	printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

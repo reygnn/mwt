@@ -80,8 +80,10 @@ They hold after every operation and after every resize.
 
 - **W1.** A printed character makes its cell, or its two cells, written, with
   the cursor's colours and attributes. So does each repetition of `REP`. Its
-  count is cut to a screenful and a row: the screen ends as with all the
-  copies, the history gets fewer rows (H1; CAVEATS).
+  count is cut to two screenfuls and a row of copies, which makes every row
+  of the region new from any row the cursor starts in: the screen ends as
+  with all the copies, cells, joins, tails and the cursor, and the history
+  gets fewer rows (H1; CAVEATS).
 - **W2.** Printing does not change the tail of the row, also not in the last
   column: a wider terminal would show the tail's colour right of it.
 - **W3.** Without autowrap, a character that does not fit is printed into the
