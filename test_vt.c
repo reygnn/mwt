@@ -1355,6 +1355,26 @@ static void test_rules_text(void)
 	      vt->alt[0]->c[0].bg == 4);
 	vt_free(vt);
 
+	/* X1: behind the main screen the alternate screen's saved cursor keeps
+	 * its rows, the first row without one; while it is shown its cursor */
+	static const struct { const char *in; bool shown; char first; } x1[] = {
+		{ "\033[1;1H\033[?47l", false, '1' },
+		{ "\033[6;1H\033[?47l", false, '1' },
+		{ "\033[5;1H\0337\033[1;1H\033[?47l", false, '3' },
+		{ "\033[1;1H\0337\033[6;1H", true, '4' },
+		{ "\033[1;1H\0337\033[6;1H\033[?47l", false, '1' },
+	};
+	for (size_t i = 0; i < sizeof x1 / sizeof *x1; i++) {
+		vt = mk(10, 6, 10);
+		w(vt, "\033[?47hA1\r\nA2\r\nA3\r\nA4\r\nA5\r\nA6");
+		w(vt, x1[i].in);
+		CHECK(vt_resize(vt, 10, 3));
+		CHECK(!!(vt->mode & MODE_ALTSCREEN) == x1[i].shown);
+		for (int r = 0; r < 3; r++)
+			CHECK(vt->alt[r]->c[0].cp == 'A' && vt->alt[r]->c[1].cp == x1[i].first + r);
+		vt_free(vt);
+	}
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {

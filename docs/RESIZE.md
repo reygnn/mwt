@@ -293,7 +293,10 @@ In this order:
   J3b); a wide glyph cut in half is erased, a join behind the cut is cleared.
   A shorter one loses rows at the bottom, and at the top only as many as
   its cursor's row needs to stay on it; a taller one gets new rows at the
-  bottom. The join of the row that is then the last is cleared. I8 and J9 are not for
+  bottom. While it is shown that is the cursor. Behind the main screen it
+  has none, 47 and 1047 leave the cursor to the main screen: its saved
+  cursor (`DECSC` there) stands for it, the first row if none was saved. So
+  the same two screens can keep other rows by which one is shown. The join of the row that is then the last is cleared. I8 and J9 are not for
   this screen: a wider window leaves its joins where they were. Its cursor
   and its saved cursor move with its rows, onto the screen, and keep a wrap
   pending only at the same width. Nothing of it is kept for another size
