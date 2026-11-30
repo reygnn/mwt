@@ -1619,6 +1619,10 @@ static void test_replies(void)
 	w(vt, "\033[?3h\033[?3$p\033[?5$p\033[?12$p\033[?45$p\033[?69$p\033[?1005$p");
 	CHECK_STR(replybuf, "\033[?3;4$y\033[?5;4$y\033[?12;4$y\033[?45;4$y"
 			    "\033[?69;4$y\033[?1005;4$y");
+	/* the VT102's printer modes, DECPFF and DECPEX (COMPAT.md) */
+	replybuf[0] = 0;
+	w(vt, "\033[?18h\033[?19h\033[?18$p\033[?19$p");
+	CHECK_STR(replybuf, "\033[?18;4$y\033[?19;4$y");
 	replybuf[0] = 0;
 	w(vt, "\033[2$p\033[19$p\033[12$p\033[21$p");
 	CHECK_STR(replybuf, "\033[2;4$y\033[19;4$y\033[12;0$y\033[21;0$y");

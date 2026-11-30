@@ -17,8 +17,8 @@ are left out is in CAVEATS.md.
 | VT100 modes | 3 | 0 | 7 |
 | VT100 keyboard | 3 | 2 | 2 |
 | VT52 mode | 0 | 0 | 1 |
-| VT102 additions | 4 | 0 | 1 |
-| **VT100 and VT102 together** | **42** | **6** | **20** |
+| VT102 additions | 4 | 0 | 5 |
+| **VT100 and VT102 together** | **42** | **6** | **24** |
 | Beyond the VT100 | 34 | 13 | 13 |
 
 
@@ -121,6 +121,10 @@ are left out is in CAVEATS.md.
 | `CSI Pn M` | DL, delete lines | ✅ | only inside the scroll margins |
 | `CSI 4 h` | IRM, insert mode | ✅ | |
 | `CSI Ps i`, `CSI ? Ps i` | MC, media copy | ❌ | no printer |
+| `CSI 2 h` | KAM, keyboard locked | ❌ | the keyboard is never locked; DECRQM answers 4 |
+| `CSI 12 l` | SRM, local echo | ❌ | never echoes locally, as SRM set; DECRQM answers 0, terminals differ on what reset means |
+| `CSI ? 18 h` | DECPFF, form feed after a print | ❌ | no printer; DECRQM answers 4 |
+| `CSI ? 19 h` | DECPEX, print the whole screen | ❌ | no printer; DECRQM answers 4 |
 
 
 ## Beyond the VT100
