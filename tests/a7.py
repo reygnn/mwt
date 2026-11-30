@@ -42,15 +42,20 @@ def names(text):
     return found
 
 
-code = names(comments(read('vt.c')) + comments(read('vt.h')))
-test = names(read('test_vt.c') + read('test_reflow.c'))
-bad = 0
-for r in rules():
-    keys = {r, r[:2]} if r.startswith('J3') else {r}
-    for where, seen in (('vt.c or vt.h', code), ('test_vt.c or test_reflow.c', test)):
-        if not keys & seen:
-            print('a7: %s is not named in %s' % (r, where))
-            bad += 1
-if bad:
-    sys.exit(1)
-print('a7: every rule of RESIZE.md is named in vt.c and in a test')
+def main():
+    code = names(comments(read('vt.c')) + comments(read('vt.h')))
+    test = names(read('test_vt.c') + read('test_reflow.c'))
+    bad = 0
+    for r in rules():
+        keys = {r, r[:2]} if r.startswith('J3') else {r}
+        for where, seen in (('vt.c or vt.h', code), ('test_vt.c or test_reflow.c', test)):
+            if not keys & seen:
+                print('a7: %s is not named in %s' % (r, where))
+                bad += 1
+    if bad:
+        sys.exit(1)
+    print('a7: every rule of RESIZE.md is named in vt.c and in a test')
+
+
+if __name__ == '__main__':
+    main()

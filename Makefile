@@ -197,6 +197,12 @@ fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
 fuzz:
 	FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
 
+# RESIZE.md A7, that a test fails with a rule broken: each change of
+# tests/mutants.json to vt.c, built as make check builds them, must fail
+# test_vt, test_reflow or fuzz_regress; MUTANTS_JOBS at once (nproc / 2).
+mutants: $(VERSION_H)
+	tests/mutants.py
+
 # Each capability of mwt.info against the VT core. Needs python3 and ncurses.
 vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtdump.c vt.c
@@ -296,4 +302,4 @@ clean:
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean

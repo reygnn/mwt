@@ -106,8 +106,9 @@ sind gemacht.
 * test/sel-property: eine Selektion kopiert denselben Text, solange niemand
   ihre Zellen überschreibt, über zufällige Ströme gegen VT-Kern und sel.c,
   in make check. test_renumber_chain in test_sel ist der feste Anfang.
-* test/mutants: make mutants für die headless Module, statt der Mutanten
-  von Hand.
+* make mutants auch für die anderen headless Module (input.c, paste.c,
+  sel.c, link.c, shell.c, util.c, rc.c, box.c); bisher nur vt.c gegen die
+  Regeln von RESIZE.md.
 * Der Reflow gegen andere Terminals, als Bericht wie make width und make
   terms: dieselben Bytes an xterm, st, foot, Alacritty und kitty (die Images
   xterm-probe, st-probe, mwt-terms), Resize, den Schirm zurücklesen, und

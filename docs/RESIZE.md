@@ -459,8 +459,8 @@ their numbers.
 - **A7. Every rule has a test.** Each rule is named in a comment at the code
   that implements it and in a check in `test_vt.c`, or a directed case of
   `test_reflow.c`, that fails with the rule broken. `make check` checks the names
-  (`tests/a7.py`); that the check fails with the rule broken, only a mutant
-  shows.
+  (`tests/a7.py`); that the check fails with the rule broken, `make mutants`
+  (`tests/mutants.json`, a change to `vt.c` for each rule at least).
 - **A10. The recordings.** `replay.sums` changes only where a rule says so,
   and each change says which sums and by which rule; none is regenerated
   wholesale (M5).

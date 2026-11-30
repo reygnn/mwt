@@ -1,0 +1,472 @@
+[
+ {
+  "name": "W1 printing does not mark the cell written (put)",
+  "old": "uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx | ATTR_TEXT;",
+  "new": "uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx;"
+ },
+ {
+  "name": "W1 REP's copies are not written cells",
+  "old": "l->c[x + i] = cell[i % w == 0 ? 0 : 1];",
+  "new": "l->c[x + i] = cell[i % w == 0 ? 0 : 1], l->c[x + i].attr &= ~ATTR_TEXT;"
+ },
+ {
+  "name": "W2 a character in the last column sets the tail",
+  "old": "\twrote(row, c->x, c->x + w);\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\tvt->lastcp = orig;",
+  "new": "\twrote(row, c->x, c->x + w);\n\tif (c->x + w == vt->cols && c->tmpl.bg != COL_DEFAULT_BG) { row->tail = c->tmpl.bg; }\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\tvt->lastcp = orig;"
+ },
+ {
+  "name": "W3 without autowrap a wide glyph that does not fit is dropped",
+  "old": "\t} else if (c->x + w > vt->cols) {\n\t\tc->x = vt->cols - w; /* no autowrap: over the last cells (W3) */\n\t}",
+  "new": "\t} else if (c->x + w > vt->cols) {\n\t\tif (w == 2) return false;\n\t\tc->x = vt->cols - w; /* no autowrap: over the last cells (W3) */\n\t}"
+ },
+ {
+  "name": "W4 a glyph wider than the screen is printed as one cell",
+  "old": "\tif (w > vt->cols)\n\t\treturn false;\n\n\tbool wrap",
+  "new": "\tif (w > vt->cols)\n\t\tw = 1;\n\n\tbool wrap"
+ },
+ {
+  "name": "E3 a wide glyph the shift cuts at the last column is kept",
+  "old": "\tif (l->c[vt->cols - 1].attr & ATTR_WIDE)\n\t\tset_cell(l, vt->cols - 1, blank(vt));\n\tl->wrap = x < wrap",
+  "new": "\tl->wrap = x < wrap"
+ },
+ {
+  "name": "E4/J3d DCH before a join keeps it",
+  "old": "\t\tif (c->x < l->wrap)\n\t\t\tl->wrap = 0;\n\t\tmemmove(&l->c[c->x], &l->c[c->x + n]",
+  "new": "\t\tmemmove(&l->c[c->x], &l->c[c->x + n]"
+ },
+ {
+  "name": "E5 the other half of a glyph written over stays",
+  "old": "\tif (x1 + 1 < vt->cols && (l->c[x1].attr & ATTR_WIDE))\n\t\tset_cell(l, x1 + 1, blank(vt));",
+  "new": ""
+ },
+ {
+  "name": "J1 a join also where the cursor stays in its row",
+  "old": "\t\tif (c->y == vt->bot || c->y < vt->rows - 1) {\n\t\t\tl->wrap = gap",
+  "new": "\t\tif (1) {\n\t\t\tl->wrap = gap"
+ },
+ {
+  "name": "J1 no join when a character wraps",
+  "old": "\t\t\tl->wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tl->wrap = gap ? vt->cols - 1 : 0;"
+ },
+ {
+  "name": "J2 the join is cols also where the last cell is not content",
+  "old": "\t\t\tl->wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tl->wrap = vt->cols;"
+ },
+ {
+  "name": "J3a writing the last cell before a join keeps it",
+  "old": "static void wrote(struct row *l, int from, int to)\n{\n\tunwrap(l, from, to);",
+  "new": "static void wrote(struct row *l, int from, int to)\n{\n\t(void)from;"
+ },
+ {
+  "name": "J3b a gap cell that is no tail blank keeps the join",
+  "old": "\tfor (int k = l->wrap; l->wrap && k < l->used; k++)\n\t\tif (!is_tail_blank(l->c[k], l->tail))\n\t\t\tl->wrap = 0;\n\tif (vt->mode & MODE_ALTSCREEN)",
+  "new": "\tif (vt->mode & MODE_ALTSCREEN)"
+ },
+ {
+  "name": "J3c EL behind a join keeps it",
+  "old": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "J4 ICH before the join does not move it",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = wrap;"
+ },
+ {
+  "name": "J5 the row above a region that scrolls up keeps its join",
+  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\tbool hist = orig == 0",
+  "new": "\tbool hist = orig == 0"
+ },
+ {
+  "name": "J5 the last row that moves up keeps its join",
+  "old": "\tif (!goes_on)\n\t\tvt->line[vt->bot]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "J5 scrolling down: the row above keeps its join",
+  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\telse\n\t\thist_unwrap(vt);",
+  "new": "\tif (orig == 0)\n\t\thist_unwrap(vt);"
+ },
+ {
+  "name": "J5 scrolling down: the history's newest keeps its join",
+  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\telse\n\t\thist_unwrap(vt);",
+  "new": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;"
+ },
+ {
+  "name": "J5 scrolling down: the last row that stays keeps its join",
+  "old": "\tif (n <= vt->bot - orig)\n\t\tvt->line[vt->bot - n]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "J6 erasing a row clears the join into it",
+  "old": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;\n\trow_changed(vt, y);",
+  "new": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;\n\tif (x0 == 0 && x1 == vt->cols - 1 && y > 0) vt->line[y - 1]->wrap = 0;\n\trow_changed(vt, y);"
+ },
+ {
+  "name": "J7 ED 2 leaves the history's newest line going on",
+  "old": "\t\tcase 2:\n\t\t\thist_unwrap(vt);\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
+  "new": "\t\tcase 2:\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
+ },
+ {
+  "name": "J7 ED 1 leaves the history's newest line going on",
+  "old": "\t\tcase 1:\n\t\t\thist_unwrap(vt);\n",
+  "new": "\t\tcase 1:\n"
+ },
+ {
+  "name": "J7 ED 0 from the first cell leaves it going on",
+  "old": "\t\t\tif (c->y == 0 && c->x == 0)\n\t\t\t\thist_unwrap(vt);\n",
+  "new": ""
+ },
+ {
+  "name": "J7 RIS leaves it going on",
+  "old": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);\n",
+  "new": "\tset_altscreen(vt, false, false);\n"
+ },
+ {
+  "name": "J8 a resize does not join rows while autowrap is off",
+  "old": "\t*more = wrap && g + 1 < vt->hist_count + vt->rows;",
+  "new": "\t*more = wrap && g + 1 < vt->hist_count + vt->rows && (vt->mode & MODE_AUTOWRAP);"
+ },
+ {
+  "name": "J9 a short join stays when the next row gets content",
+  "old": "\t\tif (y)\n\t\t\t*join = 0;\n\t\telse\n\t\t\thist_unwrap(vt);",
+  "new": "\t\t;"
+ },
+ {
+  "name": "J9 a join set on an empty row does not count as content",
+  "old": "\t\t\ttouch(l, l->wrap);\n\t\t\t/* the cells before a join are content, blanks too: a row\n\t\t\t * that had none has some now (J9) */\n\t\t\trow_changed(vt, c->y);",
+  "new": "\t\t\ttouch(l, l->wrap);"
+ },
+ {
+  "name": "L3 a line that ends empty loses its empty row",
+  "old": "\t\tif (joined && !more && !n && rf->x && !rf->cut_on)\n\t\t\treflow_row_done(rf, rf->x, tail);",
+  "new": ""
+ },
+ {
+  "name": "L6 wide glyphs at one column are placed as blanks",
+  "old": "\t\t\tif (w > cols) {\n\t\t\t\tif (marked && i + w < n)",
+  "new": "\t\t\tif (0) {\n\t\t\t\tif (marked && i + w < n)"
+ },
+ {
+  "name": "C3 no wrap pending behind a row the text fills",
+  "old": "\t\tm->pend = col == rf->cols;",
+  "new": "\t\tm->pend = false;"
+ },
+ {
+  "name": "C4 a cursor behind its line's content gets no column back (far)",
+  "old": "\t\tm->far = col + (m->x - lo);\n\t\tm->col = MIN(m->far, rf->cols - 1);\n\t\tm->pend",
+  "new": "\t\tm->far = MIN(col + (m->x - lo), rf->cols - 1);\n\t\tm->col = MIN(m->far, rf->cols - 1);\n\t\tm->pend"
+ },
+ {
+  "name": "C5 a saved cursor off the screen keeps its wrap",
+  "old": "\t\t\tpend[1] = m[1].pend && sy == vt->saved_pri.y;",
+  "new": "\t\t\tpend[1] = m[1].pend;"
+ },
+ {
+  "name": "C5 a saved cursor that was never set is mapped",
+  "old": "\t\tsy = m[1].row - rf.top;\n\t\tif (vt->pri_saved) {",
+  "new": "\t\tsy = m[1].row - rf.top;\n\t\tif (1) {"
+ },
+ {
+  "name": "V2 a full screen keeps its start",
+  "old": "\tint64_t top = v->full ? end - (rows - 1) : m[2].row - MAX(0, rows - v->rows);",
+  "new": "\tint64_t top = m[2].row - MAX(0, rows - v->rows);"
+ },
+ {
+  "name": "V3 a taller window takes no rows back (another width)",
+  "old": "\tint64_t top = v->full ? end - (rows - 1) : m[2].row - MAX(0, rows - v->rows);",
+  "new": "\tint64_t top = v->full ? end - (rows - 1) : m[2].row;"
+ },
+ {
+  "name": "V3 a taller window takes no rows back (height alone)",
+  "old": "\t\tt = v.full ? v.end - (rows - 1) : v.top - MAX(0, rows - v.rows);",
+  "new": "\t\tt = v.full ? v.end - (rows - 1) : v.top;"
+ },
+ {
+  "name": "V4 the end need not be on the screen",
+  "old": "\tif (end - top > rows - 1)\n\t\ttop = end - (rows - 1);\n\ttop = MIN(top, m[0].row);",
+  "new": "\ttop = MIN(top, m[0].row);"
+ },
+ {
+  "name": "V5 the end wins over the cursor",
+  "old": "\ttop = MIN(top, m[0].row);\n\trf->top = top;",
+  "new": "\trf->top = top;"
+ },
+ {
+  "name": "H1 a row goes into the history without its tail",
+  "old": "\tvt->hist_tail[slot] = dst ? row->tail : COL_DEFAULT_BG;",
+  "new": "\tvt->hist_tail[slot] = COL_DEFAULT_BG;"
+ },
+ {
+  "name": "H1 DL in the first row does not feed the history",
+  "old": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);",
+  "new": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN) && goes_on == goes_on && vt->c.y == vt->bot;"
+ },
+ {
+  "name": "H3 the limit is not applied to the rows of the new width",
+  "old": "\trf->hist_n = (int)MIN(top, vt->hist_cap);",
+  "new": "\trf->hist_n = (int)MIN(top, vt->hist_cap > 1 ? vt->hist_cap - 1 : vt->hist_cap);"
+ },
+ {
+  "name": "H4 ED 3 leaves the history",
+  "old": "\t\tcase 3: /* from either screen (RESIZE.md H4) */\n\t\t\tvt->hist_count = 0;",
+  "new": "\t\tcase 3: /* from either screen (RESIZE.md H4) */"
+ },
+ {
+  "name": "H5 a resize renumbers from the rows it kept",
+  "old": "\t\t\tvt->scrolled = (uint64_t)(first + rf.top);",
+  "new": "\t\t\tvt->scrolled = (uint64_t)(first + rf.hist_n);"
+ },
+ {
+  "name": "X1 the alternate screen keeps a join behind the cut",
+  "old": "\t\ts[r]->wrap = o->wrap <= cols ? o->wrap : 0;",
+  "new": "\t\ts[r]->wrap = MIN(o->wrap, cols);"
+ },
+ {
+  "name": "X2 S7 loses its wrap without autowrap",
+  "old": "\t\tif ((vt->mode & MODE_AUTOWRAP) || alt)\n\t\t\tvt->saved_pri.wrapnext = pend[1];",
+  "new": "\t\tif (vt->mode & MODE_AUTOWRAP)\n\t\t\tvt->saved_pri.wrapnext = pend[1];"
+ },
+ {
+  "name": "K3 a write does not end the cursors' places",
+  "old": "\tif (len && !(vt->mode & MODE_ALTSCREEN))\n\t\tvt->keep_cur = false;",
+  "new": ""
+ },
+ {
+  "name": "K3 a write on the alternate screen ends them",
+  "old": "\tif (len && !(vt->mode & MODE_ALTSCREEN))\n\t\tvt->keep_cur = false;",
+  "new": "\tif (len)\n\t\tvt->keep_cur = false;"
+ },
+ {
+  "name": "K4 scrolling does not end the screen's start",
+  "old": "\tif (!(vt->mode & MODE_ALTSCREEN))\n\t\tvt->keep_view = false;\n\tif (!goes_on)",
+  "new": "\tif (!goes_on)"
+ },
+ {
+  "name": "K4 the start holds though e0 is another row",
+  "old": "\tif (vt->keep_view && v.end == vt->kept_end && vt->kept_top < vt->rows) {",
+  "new": "\tif (vt->keep_view && vt->kept_top < vt->rows) {"
+ },
+ {
+  "name": "K2 a start kept below the screen still holds",
+  "old": "\tif (vt->keep_view && v.end == vt->kept_end && vt->kept_top < vt->rows) {",
+  "new": "\tif (vt->keep_view && v.end == vt->kept_end) {"
+ },
+ {
+  "name": "A4 a resize to the same size resets the view",
+  "old": "\tif (cols == vt->cols && rows == vt->rows)\n\t\treturn true;",
+  "new": "\tif (cols == vt->cols && rows == vt->rows) {\n\t\tvt->view = 0;\n\t\treturn true;\n\t}"
+ },
+ {
+  "name": "E1 ECH to the last column does not set the tail",
+  "old": "case 'X':\n\t\tclear_line(vt, c->y, c->x, c->x + n - 1);",
+  "new": "case 'X':\n\t\t{ uint32_t keep = l->tail; clear_line(vt, c->y, c->x, c->x + n - 1); if (l->tail != keep && keep == COL_DEFAULT_BG && 0) {} l->tail = (c->x + n >= vt->cols && vt->c.tmpl.bg == COL_DEFAULT_BG) ? keep : l->tail; }"
+ },
+ {
+  "name": "E1 DCH's blanks do not set the tail",
+  "old": "fill_row(l, vt->cols - n, vt->cols, blank(vt), vt->cols); /* E4, E1 */\n\t\trow_changed(vt, c->y);",
+  "new": "fill_row(l, vt->cols - n, vt->cols, blank(vt), vt->cols + 1); /* E4, E1 */\n\t\trow_changed(vt, c->y);"
+ },
+ {
+  "name": "E1 ICH's blanks at the last column do not set the tail",
+  "old": "fill_row(l, c->x, c->x + n, blank(vt), vt->cols);\n\t\trow_changed(vt, c->y);",
+  "new": "fill_row(l, c->x, c->x + n, blank(vt), vt->cols + 1);\n\t\trow_changed(vt, c->y);"
+ },
+ {
+  "name": "E1 a new row from scrolling up does not take the cursor's background as its tail",
+  "old": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
+  "new": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
+ },
+ {
+  "name": "E1 a new row from scrolling down does not take it",
+  "old": "\tfor (int r = orig; r < orig + n; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
+  "new": "\tfor (int r = orig; r < orig + n; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
+ },
+ {
+  "name": "E2 an erase up to the last column but one sets the tail too",
+  "old": "\tunwrap(l, from, to);\n\tif (to == cols)\n\t\tl->tail = b.bg;",
+  "new": "\tunwrap(l, from, to);\n\tif (to >= cols - 1 && cols > 1)\n\t\tl->tail = b.bg;"
+ },
+ {
+  "name": "E5 mending half a glyph in the last column sets the tail",
+  "old": "\tif (x1 + 1 < vt->cols && (l->c[x1].attr & ATTR_WIDE))\n\t\tset_cell(l, x1 + 1, blank(vt));",
+  "new": "\tif (x1 + 1 < vt->cols && (l->c[x1].attr & ATTR_WIDE)) {\n\t\tset_cell(l, x1 + 1, blank(vt));\n\t\tif (x1 + 2 == vt->cols) { l->tail = blank(vt).bg; if (l->tail != COL_DEFAULT_BG) l->used = vt->cols; }\n\t}"
+ },
+ {
+  "name": "L5 a row of a line that goes on gets the default tail, not the line's",
+  "old": "\t\t\tif (rf->x + w > cols)\n\t\t\t\treflow_row_done(rf, rf->x, tail);",
+  "new": "\t\t\tif (rf->x + w > cols)\n\t\t\t\treflow_row_done(rf, rf->x, COL_DEFAULT_BG);"
+ },
+ {
+  "name": "J3a an erase of the last cell before a join keeps it",
+  "old": "static void fill_row(struct row *l, int from, int to, struct cell b, int cols)\n{\n\tunwrap(l, from, to);",
+  "new": "static void fill_row(struct row *l, int from, int to, struct cell b, int cols)\n{"
+ },
+ {
+  "name": "J4 the join moves past the last column",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = x < wrap ? wrap + n : wrap;"
+ },
+ {
+  "name": "J4 a cut wide glyph ends the line (J3a applied to it)",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = x < l->wrap ? MIN(l->wrap + n, vt->cols) : l->wrap;"
+ },
+ {
+  "name": "J5 the row a print has just wrapped loses its join at the bottom of the region",
+  "old": "\tif (!goes_on)\n\t\tvt->line[vt->bot]->wrap = 0;",
+  "new": "\tvt->line[vt->bot]->wrap = 0;"
+ },
+ {
+  "name": "I3 the last row of the screen keeps a join after a reflow",
+  "old": "\t\trf->scr[rows - 1]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "C1 a place pending in a row that goes on stays in that row",
+  "old": "\t\tif (more)\n\t\t\treflow_mark_on(rf, g, n, INT_MAX, g + 1, 0);",
+  "new": ""
+ },
+ {
+  "name": "K5 another height alone does not read the columns kept",
+  "old": "\t\tif (kept) {\n\t\t\tkept_place(vt, vt->hist_count + *py, cx, pw, &cdg, &ccol, &cpend, &cfar);\n\t\t\t*py += cdg;\n\t\t}",
+  "new": ""
+ },
+ {
+  "name": "K1 the height kept is this resize's, not the first one's",
+  "old": "\tvt->kept_rows = v.rows;",
+  "new": "\tvt->kept_rows = vt->rows;"
+ },
+ {
+  "name": "K2 a saved cursor's row beyond the history still counts",
+  "old": "\tif (sy < -vt->hist_count || sy >= vt->rows) {",
+  "new": "\tif (sy >= vt->rows) {"
+ },
+ {
+  "name": "X1 a wide glyph cut in half on the alternate screen stays",
+  "old": "\t\tif (cols < vt->cols && (s[r]->c[cols - 1].attr & ATTR_WIDE))\n\t\t\ts[r]->c[cols - 1] = b;",
+  "new": ""
+ },
+ {
+  "name": "X1 a wider alternate screen keeps the row's tail",
+  "old": "\t\ts[r]->tail = cols > vt->cols ? COL_DEFAULT_BG : o->tail;",
+  "new": "\t\ts[r]->tail = o->tail;"
+ },
+ {
+  "name": "X1 the alternate screen's last row keeps its join when rows are cut",
+  "old": "\tif (rows + shift < vt->rows)\n\t\ts[rows - 1]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "H5 rows taken back from the history do not count back",
+  "old": "\t\t\tvt->scrolled -= pull; /* the lines count from the same place still (H5) */\n",
+  "new": ""
+ },
+ {
+  "name": "S6 DECSTR leaves the saved cursor a saved one",
+  "old": "\tif (saved == &vt->saved_pri)\n\t\tvt->pri_saved = false;",
+  "new": ""
+ },
+ {
+  "name": "S6 RIS leaves the saved cursor a saved one",
+  "old": "\tvt->saved_pri = vt->saved_alt = vt->c;\n\tvt->pri_saved = false;",
+  "new": "\tvt->saved_pri = vt->saved_alt = vt->c;"
+ },
+ {
+  "name": "2.10 a resize resets DECOM",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->c.origin = false;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n"
+ },
+ {
+  "name": "2.10 a resize keeps the scroll region",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = MIN(vt->top, rows - 1);\n\tvt->bot = MIN(vt->bot, rows - 1);\n\tif (vt->top >= vt->bot) { vt->top = 0; vt->bot = rows - 1; }\n"
+ },
+ {
+  "name": "2.10 a resize keeps the view",
+  "old": "\tvt->kept_end = screen_end(vt, *py);\n\tvt->view = 0;",
+  "new": "\tvt->kept_end = screen_end(vt, *py);\n\tvt->view = MIN(vt->view, vt->hist_count);"
+ },
+ {
+  "name": "2.10 DL leaves the cursor in its column",
+  "old": "\t\t\tscroll_up(vt, c->y, n, false);\n\t\t\tc->x = 0;\n",
+  "new": "\t\t\tscroll_up(vt, c->y, n, false);\n"
+ },
+ {
+  "name": "2.10 EL keeps a pending wrap",
+  "old": "\t\tc->wrapnext = false; /* as xterm: nothing left to wrap onto */",
+  "new": ""
+ },
+ {
+  "name": "J7 ED 0 ends the history's line from any cell of the first row",
+  "old": "\t\t\tif (c->y == 0 && c->x == 0)\n\t\t\t\thist_unwrap(vt);",
+  "new": "\t\t\tif (c->y == 0)\n\t\t\t\thist_unwrap(vt);"
+ },
+ {
+  "name": "H1 a row that scrolls off the alternate screen feeds the history",
+  "old": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);",
+  "new": "\tbool hist = orig == 0;"
+ },
+ {
+  "name": "2.10 a resize resets the tab stops",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\treset_tabs(vt);\n\tvt->top = 0;\n"
+ },
+ {
+  "name": "S6 DECSTR's saved cursor keeps the cursor's pending wrap",
+  "old": "\tsaved->x = saved->y = 0;\n\tsaved->wrapnext = false;\n",
+  "new": "\tsaved->x = saved->y = 0;\n"
+ },
+ {
+  "name": "L1 a wide glyph is laid out as two blanks",
+  "old": "\t\t\tstruct cell c = l[i];\n\t\t\tint w = (c.attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY) ? 2 : 1;",
+  "new": "\t\t\tstruct cell c = l[i];\n\t\t\tint w = (c.attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY) ? 1 : 1;"
+ },
+ {
+  "name": "L2 the join is the width also where a wide glyph did not fit",
+  "old": "\t\t\tif (rf->x + w > cols)\n\t\t\t\treflow_row_done(rf, rf->x, tail);",
+  "new": "\t\t\tif (rf->x + w > cols)\n\t\t\t\treflow_row_done(rf, cols, tail);"
+ },
+ {
+  "name": "L4 a line with nothing placed takes two rows",
+  "old": "\t\treflow_row_done(rf, 0, tail);\n\t}\n}",
+  "new": "\t\tif (!rf->x)\n\t\t\treflow_row_done(rf, 0, tail);\n\t\treflow_row_done(rf, 0, tail);\n\t}\n}"
+ },
+ {
+  "name": "C2 a place on a wide glyph at one column goes to the line's end",
+  "old": "\t\t\t\tif (marked && i + w < n)\n\t\t\t\t\treflow_mark_on(rf, g, i, i + w, g, i + w);",
+  "new": "\t\t\t\tif (marked && i + w < n)\n\t\t\t\t\treflow_mark_on(rf, g, i, i + w, g, n);"
+ },
+ {
+  "name": "V1 the screen starts a row further on (another width)",
+  "old": "\tint64_t top = v->full ? end - (rows - 1) : m[2].row - MAX(0, rows - v->rows);",
+  "new": "\tint64_t top = v->full ? end - (rows - 1) : m[2].row + 1 - MAX(0, rows - v->rows);"
+ },
+ {
+  "name": "V1 the screen starts a row further on (height alone)",
+  "old": "\t\tt = v.full ? v.end - (rows - 1) : v.top - MAX(0, rows - v.rows);",
+  "new": "\t\tt = v.full ? v.end - (rows - 1) : v.top + 1 - MAX(0, rows - v.rows);"
+ },
+ {
+  "name": "V6 new rows below the text take the last row's tail",
+  "old": "\t/* the row a last row went on into was cut off:",
+  "new": "\tfor (int r = MAX(0, vt->rows - shift); r < rows; r++)\n\t\ts[r]->tail = old[vt->rows - 1]->tail;\n\t/* the row a last row went on into was cut off:"
+ },
+ {
+  "name": "H2 a line of the history loses its last cell",
+  "old": "\t\t\t\trf->hist_len[k] = rf->x;",
+  "new": "\t\t\t\trf->hist_len[k] = rf->x ? rf->x - 1 : 0;"
+ },
+ {
+  "name": "H6 the rows taken back come in the wrong order",
+  "old": "\t\t\tint slot = hist_slot(vt, pull - 1 - i);",
+  "new": "\t\t\tint slot = hist_slot(vt, i);"
+ },
+ {
+  "name": "K6 a kept place past the last column brings a wrap back the text does not reach",
+  "old": "\t*pend = pw && content_len(l, len, tail) == vt->cols;",
+  "new": "\t*pend = pw;"
+ }
+]
