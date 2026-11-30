@@ -44,6 +44,12 @@ opts=(-q -s tests/replay.sums)
 if [ $# -gt 0 ]; then
 	exec ./test_replay "${opts[@]}" "$@"
 fi
+# The report itself: the 5 of a 256-colour SGR is no blink, 1;5 and 6 are.
+sgr=$(mktemp) || exit 2
+printf '\033[38;5;5mA\033[48;5;6;1mB\033[38:5:5mC\033[38;2;5;5;5mD\033[58:2::5:5:5mE\033[1;5mF\033[6mG' >"$sgr"
+got=$(./test_replay -r "$sgr" | grep -o 'blink=[0-9]*')
+rm -f "$sgr"
+[ "$got" = blink=2 ] || { echo "replay: the report counts ${got:-no blink} for blink=2"; exit 1; }
 fetch || exit 2
 # Everything except the descriptions, the fetch lists and the README notes.
 mapfile -d '' files < <(find "$VT_DIR/videos" -type f \

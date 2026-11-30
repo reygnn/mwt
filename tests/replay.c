@@ -570,18 +570,25 @@ static void report(const char *name, const char *buf, size_t len)
 			char priv = 0;
 			if (j < len && s[j] >= 0x3c && s[j] <= 0x3f)
 				priv = s[j++];
+			/* sub[k]: params[k] came after a colon, a part of the one before */
 			int params[16], np = 0, v = -1;
+			bool sub[17] = { false }, colon = false;
 			while (j < len && ((s[j] >= '0' && s[j] <= '9') || s[j] == ';' || s[j] == ':')) {
 				if (s[j] == ';' || s[j] == ':') {
-					if (np < 16)
+					if (np < 16) {
+						sub[np] = colon;
 						params[np++] = v < 0 ? 0 : v;
+					}
+					colon = s[j] == ':';
 					v = -1;
 				} else if (v < 100000) /* capped as in vt.c; only small values matter */
 					v = (v < 0 ? 0 : v * 10) + (s[j] - '0');
 				j++;
 			}
-			if (np < 16)
+			if (np < 16) {
+				sub[np] = colon;
 				params[np++] = v < 0 ? 0 : v;
+			}
 			if (j >= len || (s[j] >= 0x20 && s[j] < 0x30))
 				continue; /* intermediates: nothing reported */
 			unsigned char fin = s[j];
@@ -590,9 +597,17 @@ static void report(const char *name, const char *buf, size_t len)
 					if (params[k] == 3) cnt[R_DECCOLM]++;
 					if (params[k] == 5 && fin == 'h') cnt[R_DECSCNM]++;
 					if (params[k] == 2 && fin == 'l') cnt[R_VT52]++;
-				} else if (!priv && fin == 'm' && (params[k] == 5 || params[k] == 6))
-					cnt[R_BLINK]++;
-				else if (!priv && fin == 'h' && params[k] == 20)
+				} else if (!priv && fin == 'm') {
+					/* the 5 of 38;5;n and the values of 38;2;r;g;b,
+					 * 48 and 58 likewise, are colours, not blink */
+					int p = params[k];
+					if (sub[k])
+						continue;
+					if ((p == 38 || p == 48 || p == 58) && k + 1 < np && !sub[k + 1])
+						k += params[k + 1] == 5 ? 2 : params[k + 1] == 2 ? 4 : 1;
+					else if (p == 5 || p == 6)
+						cnt[R_BLINK]++;
+				} else if (!priv && fin == 'h' && params[k] == 20)
 					cnt[R_LNM]++;
 			}
 			if (!priv && fin == 'x')
