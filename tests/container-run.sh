@@ -72,6 +72,9 @@ echo "=== pixel, each frame against a full redraw ==="
 build "-O2 -g -DMWT_CHECK_REDRAW" ""
 tests/headless.sh tests/pixel.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
 [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+echo "=== random scenes, each frame against a full redraw ==="
+REDRAW_SECONDS=${REDRAW_SECONDS:-120} tests/headless.sh tests/redraw.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback|  )'
+[ "${PIPESTATUS[0]}" = 0 ] || fail=1
 # A report: much of what esctest covers mwt leaves out. Fails only if it did not
 # run. Like the replay, it needs `tests/esctest.sh --fetch` on the host first.
 echo "=== esctest (report only) ==="
