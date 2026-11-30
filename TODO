@@ -47,7 +47,7 @@ Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
   Keine falschen Pixel, nur Arbeit. Gelesen, nicht gemessen; aus der Review
   vom 2026-11-28, Punkt 8.
 
-Resize, aus der Review vom 2026-11-29 (Review-2026-11-29.md, Abschnitt 5):
+Resize, aus der Review vom 2026-11-29 (docs/history/Review-2026-11-29.md, Abschnitt 5):
 
 * Ein kürzeres Fenster schneidet die Zeilen unter dem Schirm ab, wenn der
   Cursor weiter oben steht (V5, V6): im Szenario F zwei von sechs. foot und
