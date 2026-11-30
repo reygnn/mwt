@@ -1371,7 +1371,7 @@ static void test_rules_text(void)
 		CHECK(vt_resize(vt, 10, 3));
 		CHECK(!!(vt->mode & MODE_ALTSCREEN) == x1[i].shown);
 		for (int r = 0; r < 3; r++)
-			CHECK(vt->alt[r]->c[0].cp == 'A' && vt->alt[r]->c[1].cp == x1[i].first + r);
+			CHECK(vt->alt[r]->c[0].cp == 'A' && vt->alt[r]->c[1].cp == (uint32_t)(x1[i].first + r));
 		vt_free(vt);
 	}
 
