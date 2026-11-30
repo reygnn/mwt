@@ -532,7 +532,9 @@ Measured on the VT core, without a pty, unless it says otherwise.
   - With the places (step 8): 633, and 875 with 5000 rows. Left: a cursor
     waiting to wrap (326, mostly the saved one), the cell a wide glyph did not
     fit in (27), no autowrap (5), the history at its limit (103), right after
-    a change of the height (84) or of the width (27), other (62).
+    a change of the height (84) or of the width (27), other (62). These add
+    up to 634: one of them was noted one too high, and the log that had them
+    is gone (REFLOW.md, 36fe802).
   - Plain output: none of 26450 cases a seed.
   - The checks of one resize from the kept places: none of 100000 cases
     fails, on seeds 1, 7, 3 and 11.
