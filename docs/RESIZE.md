@@ -106,7 +106,9 @@ the other attributes do not count.
   the last column are lost. A wide glyph the shift cuts at the last column is
   erased: one cell mended, as by E5. The tail stays, but for the blanks `ICH`
   puts in where they reach the last column (E1). A print in insert mode puts
-  in written cells (W1), which leave the tail alone (W2).
+  in written cells (W1), which leave the tail alone (W2). With the cursor on
+  the right half of a wide glyph, the shift would split it: both halves are
+  erased first, in `B`, as by E5. On its left half the glyph moves whole.
 - **E4.** `DCH` removes cells and shifts the rest left; E1 applies to the
   blanks at the end.
 - **E5.** Half a wide glyph that is written over or erased takes the other

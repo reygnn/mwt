@@ -1320,6 +1320,25 @@ static void test_rules_text(void)
 	CHECK(vt->pri[0]->tail == 1 && vt->pri[0]->c[2].bg == 1);
 	vt_free(vt);
 
+	/* E3: ICH and insert mode on the right half of a wide glyph erase both
+	 * halves in the cursor's background first; on the left half it moves */
+	for (int irm = 0; irm < 2; irm++) {
+		vt = mk(8, 1, 0);
+		w(vt, "a\xe6\xbc\xa2" "b\033[41m\033[3G");
+		w(vt, irm ? "\033[4hx" : "\033[@");
+		const struct cell *r = vt->pri[0]->c;
+		CHECK(r[0].cp == 'a' && r[1].cp == ' ' && r[1].bg == 1 && !(r[1].attr & ATTR_WIDE));
+		CHECK(r[2].cp == (irm ? 'x' : ' ') && r[2].bg == 1);
+		CHECK(r[3].cp == ' ' && r[3].bg == 1 && !(r[3].attr & ATTR_WDUMMY) && r[4].cp == 'b');
+		CHECK(vt->pri[0]->tail == COL_DEFAULT_BG);
+		vt_free(vt);
+	}
+	vt = mk(8, 1, 0);
+	w(vt, "a\xe6\xbc\xa2" "b\033[2G\033[@");
+	CHECK(vt->pri[0]->c[2].cp == 0x6f22 && (vt->pri[0]->c[3].attr & ATTR_WDUMMY) &&
+	      vt->pri[0]->c[4].cp == 'b');
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
