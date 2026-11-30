@@ -1440,6 +1440,21 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
+	/* D12: a window taller than the screen Ctrl-L cleared shows as many rows
+	 * of the history above it as it is taller, all it has at most; at that
+	 * height again, also by way of a shorter one, the cleared screen alone */
+	vt = mk(20, 6, 100);
+	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\033[H\033[2J$ ");
+	CHECK(vt->hist_count == 4 && vt->pri[0]->c[0].cp == '$');
+	CHECK(vt_resize(vt, 20, 9) && vt->hist_count == 1 && vt->pri[3]->c[0].cp == '$');
+	CHECK(vt->pri[0]->c[0].cp == '2' && vt->pri[2]->c[0].cp == '4');
+	CHECK(vt_resize(vt, 20, 6) && vt->hist_count == 4 && vt->pri[0]->c[0].cp == '$');
+	CHECK(vt_resize(vt, 20, 4) && vt_resize(vt, 20, 6));
+	CHECK(vt->hist_count == 4 && vt->pri[0]->c[0].cp == '$');
+	CHECK(vt_resize(vt, 20, 12) && vt->hist_count == 0 && vt->pri[4]->c[0].cp == '$');
+	CHECK(vt->pri[0]->c[0].cp == '1');
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
