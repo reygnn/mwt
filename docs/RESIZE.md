@@ -98,7 +98,9 @@ the other attributes do not count.
   they erase to its end, for `ED 1` in the rows above the cursor, for `ECH`,
   `EL 1` and the blanks `ICH` puts in where they reach the last column, for
   the blanks `DCH` brings in at the end of the row, and for every row made
-  new: by scrolling, `IL`, `DL`, `SU`, `SD`, `RI`, `RIS`.
+  new: by scrolling, `IL`, `DL`, `SU`, `SD`, `RI`, `RIS`. So for every row
+  of the alternate screen that 1049 erases on entering it and 1047 on
+  leaving it, in `B` as any erase; 47 erases nothing.
 - **E2.** An erase that does not include the last column leaves the tail as it
   is. Its blanks are cells like any other: content up to the last cell of the
   row that is written or differs from a tail blank (1.1), nothing behind that.
@@ -385,7 +387,7 @@ state then says more than the screen and the history show (I7).
 | `IL` `DL` `SU` `SD` | E1, J5, K4; `SU` and `DL` from the first row H1; `IL` and `DL` the cursor to column 0 |
 | `DECSTBM` | the cursor home; a resize resets the region, and keeps `DECOM` |
 | `DECSC` `DECRC` `SCOSC` `SCORC`, 1048 | S6, cursor; without a saved one, `DECRC` goes home |
-| 47, 1047, 1049 | X1, X2; leaving ends the cursors' places (K3) |
+| 47, 1047, 1049 | X1, X2; 1049 entering and 1047 leaving E1 on the alternate screen; leaving ends the cursors' places (K3) |
 | `DECAWM` | W3, J1, J2 and C3 read it; not for S7 and the saved cursor behind the alternate screen (X2) |
 | `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), J7, cursor home, no saved cursors, no S7, modes, tab stops, region; ends K3 and K4; not the history |
 | `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S6); xterm keeps the cursor's pending wrap in it (CAVEATS) |

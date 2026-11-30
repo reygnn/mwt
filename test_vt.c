@@ -1339,6 +1339,22 @@ static void test_rules_text(void)
 	      vt->pri[0]->c[4].cp == 'b');
 	vt_free(vt);
 
+	/* E1: 1049 erases the alternate screen on entering, 1047 on leaving, in
+	 * the cursor's background, and that sets the tails; 47 erases nothing */
+	vt = mk(6, 2, 0);
+	w(vt, "\033[41m\033[?1049h");
+	CHECK(vt->alt[0]->tail == 1 && vt->alt[1]->tail == 1 && vt->alt[1]->c[5].bg == 1);
+	vt_free(vt);
+	vt = mk(6, 2, 0);
+	w(vt, "\033[41m\033[?47h");
+	CHECK(vt->alt[0]->tail == COL_DEFAULT_BG && vt->alt[0]->c[0].bg == COL_DEFAULT_BG);
+	vt_free(vt);
+	vt = mk(6, 2, 0);
+	w(vt, "\033[?1047habc\033[44m\033[?1047l");
+	CHECK(vt->alt[0]->tail == 4 && vt->alt[1]->tail == 4 && vt->alt[0]->c[0].cp == ' ' &&
+	      vt->alt[0]->c[0].bg == 4);
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
