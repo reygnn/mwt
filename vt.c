@@ -1240,9 +1240,10 @@ static void reflow_free(const struct vt *vt, struct reflow *rf)
 	rf->buf = NULL;
 }
 
-/* What 4.6 reads of the screen a resize comes from: the row it started in,
- * counted from the first row now, and the cell of that row; its height;
- * whether its text reached the last row; and the row the text ends in now. */
+/* What RESIZE.md 2.6 reads of the screen a resize comes from: the row it
+ * started in, counted from the first row now, and the cell of that row; its
+ * height; whether its text reached the last row; and the row the text ends in
+ * now. */
 struct view {
 	int64_t top;
 	int tx, rows;
