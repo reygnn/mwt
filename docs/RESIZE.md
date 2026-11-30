@@ -491,7 +491,7 @@ their numbers.
 | D8 | Which tail has a line of several rows? | Its last row's, the one that shows. |
 | D9 | Does writing the last cell before a join end the line? | Yes (J3a). |
 | D10 | Top or bottom? | V1 to V5. |
-| D12 | A change of the height alone: by 2.6 too? | Yes. A window taller than the screen Ctrl-L cleared shows as many rows of the history above it as it is taller (V3), up to all the history has; at that screen's height again it is the cleared screen alone, also by way of a shorter window (K5). 20x6 with ten lines, then `ESC[H ESC[2J`: 9 rows show 3 rows of the history, 12 rows the 4 it has, 4 and 6 rows again the cleared screen alone. As at `ee28db4`, before the work of 2026-11-27. |
+| D12 | A change of the height alone: by 2.6 too? | Yes. A window taller than the screen Ctrl-L cleared shows as many rows of the history above it as it is taller (V3), up to all the history has; at that screen's height again it is the cleared screen alone, also by way of a shorter window (K5). 20x6 with ten lines, then `ESC[H ESC[2J`: 9 rows show 3 rows of the history, 12 rows the 4 it has, 4 and 6 rows again the cleared screen alone. The taller window is as at `ee28db4`, before the work of 2026-11-27; the way back is not: there the rows stayed on the screen, at 6 rows again the cursor in row 3 under three rows of the history. |
 | D13 | Rows that move: clear the joins between rows that are no longer neighbours? | Yes (J5). |
 | D14 | The history's limit in rows of the current width? | Yes (H3). |
 | D15 | A wide glyph at one column: left out, or a placeholder? | Left out (L6). |
