@@ -597,7 +597,7 @@ review of 2026-11-29 use.
   - Before the two, in instructions (cachegrind, 6 MB), the branch added less
     than it lost in time: CJK 750.7 million for 726.0 on `main` (3.4 %),
     ASCII 0.5 and 1.4 %.
-- **M9. The model** (A11), 2026-11-29. Its first runs found five places
+- **M9. The model** (A11), 2026-11-29. Its first runs found four places
   where `vt.c` and the rules parted, besides H1 and L6 as BUGS.md had them:
   C5's wrap and K5's columns at another height alone, the saved cursor's row
   and the start kept below the screen (D24, D25), and three gaps in the text
