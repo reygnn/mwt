@@ -43,12 +43,30 @@ Emacs in a terminal ignores a size below its minimum and then, back at the size 
 draws nothing: it never took the small one, so to Emacs nothing changed. A smaller
 window cut the alternate screen (RESIZE.md X1, D6), and the rows cut stay empty until
 `M-x redraw-display` (or `C-l`, which redraws too). Seen with Emacs 31.1 (`-nw -Q`) in
-mwt under sway, and with Emacs 29.3 on the VT core: at 80x24, a window of 10x2, 4x2,
-3x2, 2x10 or 1x1 and back leaves 15 to 23 of 24 rows empty; 8x4, 10x3 and larger do
-not. xterm and foot cut the alternate screen as well. Not reported upstream as such.
+mwt under sway and on the VT core, and with Emacs 29.3 on the VT core: at 80x24, a
+window of 10x2, 5x3, 4x2, 3x2, 2x10 or 1x1 and back leaves 15 to 23 of 24 rows empty;
+8x4, 10x3 and larger do not. xterm and foot cut the alternate screen as well. Not
+reported upstream as such.
 Its cause, a tty smaller than Emacs's frame, is discussed in bug #73022
 (https://debbugs.gnu.org/73022), a crash after `C-x 2` and a smaller terminal, open;
 bug #28346 (https://debbugs.gnu.org/28346) is a hang below a set margin.
+
+vim does not turn on focus reports under `TERM=mwt`. It takes `BE`, `BD`, `PS`, `PE`,
+`RV`, `tsl` and `fsl` from the terminfo entry, but not `fe` and `fd`, which mwt.info
+has as ncurses names them, nor `FE` and `FD`, which vim's
+`:help xterm-terminfo-entries` lists. Under `TERM=xterm-256color` it sets them from
+its own xterm entry. Seen with vim 9.2 (patches 1 to 1178) on the VT core. Not found
+reported upstream. The remedy, in the vimrc:
+
+    let &t_fe = "\e[?1004h"
+    let &t_fd = "\e[?1004l"
+
+less with `-R` loses the colour of a line that wraps when it scrolls back: `b`, `u`
+or `g` draw the rows of the line above the screen from the top with `ESC [ H ESC M`,
+and those after the line's first row without its SGR, only with the reset behind
+them. `r` draws them in colour. The bytes are the same in every terminal. Seen with
+less 710 on the VT core, without any resize, at 60x20, 80x24 and 100x30; less 590
+did not. Not found reported upstream.
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
