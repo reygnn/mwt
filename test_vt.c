@@ -190,7 +190,7 @@ static void test_scroll_history(void)
 	CHECK_STR(row(vt, 0), "four");
 	CHECK_STR(row(vt, 1), "six");
 	CHECK_STR(row(vt, 2), "X");
-	/* ED 3 clears history */
+	/* ED 3 clears history (RESIZE.md H4) */
 	w(vt, "\033[3J");
 	CHECK(vt->hist_count == 0);
 	vt_free(vt);
@@ -797,7 +797,8 @@ static void test_rep(void)
 	w(vt, "\033[2b");
 	CHECK_STR(row(vt, 0), "xxx");
 	vt_free(vt);
-	/* a wide one on a grid now too narrow for it: not printed, nor repeated */
+	/* a wide one on a grid now too narrow for it: not printed, nor repeated
+	 * (RESIZE.md W4) */
 	vt = mk(2, 3, 0);
 	w(vt, "\xe7\x95\x8c");
 	CHECK(vt_resize(vt, 1, 3));
@@ -1398,6 +1399,24 @@ static void test_rules_text(void)
 	CHECK(vt_resize(vt, 10, 100000) && vt->rows == VT_MAX_ROWS);
 	vt_free(vt);
 
+	/* J3a: the last cell before the join, written or erased, ends the line
+	 * in this row; a cell before it does not */
+	for (int k = 0; k < 3; k++) {
+		vt = mk(4, 3, 0);
+		w(vt, "abcde");
+		CHECK(vt->pri[0]->wrap == 4);
+		w(vt, k == 0 ? "\033[1;4Hx" : k == 1 ? "\033[1;4H\033[X" : "\033[1;3Hx");
+		CHECK(vt->pri[0]->wrap == (k == 2 ? 4 : 0));
+		vt_free(vt);
+	}
+
+	/* J8: a resize sets joins by L2 and L3 without autowrap too */
+	vt = mk(4, 3, 0);
+	w(vt, "abcdef\033[?7l");
+	CHECK(vt_resize(vt, 3, 3) && vt->pri[0]->wrap == 3 && vt->pri[1]->wrap == 0);
+	CHECK(vt_resize(vt, 6, 3) && vt->pri[0]->wrap == 0 && vt->pri[0]->c[5].cp == 'f');
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
@@ -1970,7 +1989,8 @@ static void test_resize(void)
 }
 
 /* A taller window takes the newest history lines back onto the main screen, as
- * xterm does, so what a shorter one pushed off returns with it. */
+ * xterm does, so what a shorter one pushed off returns with it (RESIZE.md
+ * H6). */
 static void test_resize_back(void)
 {
 	/* no more than the rows it grew by, and the history goes on after them: a
@@ -3797,7 +3817,7 @@ static void test_wrap_row(void)
 
 	/* The cell a wide glyph did not fit in is not the line's, which goes on
 	 * after the nine before it, in the history too; put in before it, it moves
-	 * along as the wrap does. That is so for a cell that is no text: a blank of
+	 * along as the wrap does (J4). That is so for a cell that is no text: a blank of
 	 * what the row's end was erased in, in a colour too (RESIZE.md J2). With
 	 * text there, a blank that shows before that colour as well, the cell is
 	 * the line's as before. */
@@ -3873,10 +3893,10 @@ static void test_wrap_row(void)
 	}
 
 	/* A wider window on the alternate screen, which is not laid out anew: the
-	 * line still ends after 10 cells, 12 with two put in before them; blanks
-	 * put in after them change nothing, text there ends it, for good (J3b:
-	 * erased again, the line does not go on again), and a window narrower
-	 * than the line cuts it */
+	 * line still ends after 10 cells, 12 with two put in before them (J4);
+	 * DCH before them ends it (J3d); blanks put in after them change
+	 * nothing, text there ends it, for good (J3b: erased again, the line does
+	 * not go on again), and a window narrower than the line cuts it */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47habcdefghijKLM");
 	CHECK(vt_resize(vt, 20, 4) && vt_abs_wraps(vt, 0) == 10);
