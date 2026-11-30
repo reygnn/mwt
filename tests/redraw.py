@@ -5,12 +5,14 @@ mixes output (regions, scrolling, the alternate screen, URLs, wide characters),
 resizes and zoom with a selection made and ended, the pointer over a URL and the
 view scrolled back, with pauses so that frames fall between them. After each step
 the scene's stderr is read; a report fails with the seed, the step and the steps
-before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (1).
+before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (1),
+REDRAW_ONLY=marked or link runs that step alone.
 Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
 import os
 import random
 import re
 import sys
+import threading
 import time
 
 import mwtlib
@@ -19,6 +21,7 @@ from mwtlib import PAD, Mouse, Window, check, combo, finish, rect, settle, swaym
 REPORT = re.compile(r"AddressSanitizer|runtime error|redraw check failed")
 URLS = [b"https://example.org/a", b"http://localhost:8080/x?y=1", b"https://de.wikipedia.org/wiki/Terminal"]
 SIZES = [(80, 24), (40, 12), (100, 30), (20, 6)]
+ONLY = os.environ.get("REDRAW_ONLY")  # "marked" or "link": that step alone, to look into one case
 
 
 def piece(r):
@@ -73,7 +76,7 @@ class Scene:
 
     def step(self):
         r = self.r
-        k = r.randrange(115)
+        k = r.randrange(122) if not ONLY else {"marked": 100, "link": 115}[ONLY]
         if k < 45:
             out = b"".join(piece(r) for _ in range(r.randrange(1, 25)))
             self.win.feed(out)
@@ -135,8 +138,10 @@ class Scene:
         elif k < 100:
             self.win.feed(b"\033[?1049h" if r.random() < 0.5 else b"\033[?1049l\033[r")
             what = "the alternate screen in or out"
-        else:
+        elif k < 115:
             what = self.marked_scroll()
+        else:
+            what = self.link_while_scrolling()
         self.done.append(what)
         time.sleep(r.choice([0, 0, 0.01, 0.03, 0.1]))
 
@@ -180,6 +185,41 @@ class Scene:
         if r.random() < 0.5:
             self.win.feed(b"\033[r\033[?1049l")
         return f"rows move with a {how} at row {row}, region from {top}{', alternate screen' if setup else ''}"
+
+    def link_while_scrolling(self):
+        """Ctrl comes while rows scroll without the history, with the same link
+        under the pointer after each move: every row the same line. The link
+        comes on between two frames (kb_modifiers), and draw()'s link_hover()
+        sees the same link again and marks nothing, so draw_shift() must draw
+        the block anew for t.link_on alone, no frame having shown the link."""
+        r, rows = self.r, self.rows
+        line = b"zeile " + URLS[0]
+        self.win.feed(b"\033[?1049h" + b"".join(b"\033[%d;1H%s" % (y, line) for y in range(1, rows + 1)))
+        px, py = self.point(col=8, row=r.randrange(rows))
+        stop = threading.Event()
+
+        def writer():
+            while not stop.is_set():
+                self.win.feed(b"\033[%d;1H\n%s" % (rows, line))
+                time.sleep(0.004)
+
+        th = threading.Thread(target=writer)
+        th.start()
+        time.sleep(0.05)
+        for _ in range(r.randrange(2, 6)):
+            # sway hides the pointer after 100 ms without motion (hide_cursor),
+            # and the window gets a leave: it moves by a pixel to stay
+            self.mouse.send("move", px + 1, py)
+            self.mouse.send("hold", "ctrl")
+            for i in range(3):
+                time.sleep(0.04)
+                self.mouse.send("move", px + i % 2, py)
+            self.mouse.send("release", "ctrl")
+            time.sleep(0.1)
+        stop.set()
+        th.join()
+        self.win.feed(b"\033[?1049l")
+        return "Ctrl while every row is the same link and rows scroll"
 
     def close(self):
         self.win.feed(b"\033[?1049l\033[r")
