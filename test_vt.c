@@ -1375,6 +1375,29 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
+	/* W1: REP past a screenful and a row is cut to that; the screen is the
+	 * same as with every copy, the history has fewer rows */
+	vt = mk(4, 2, 5000);
+	w(vt, "a\033[12b");
+	CHECK(vt->hist_count == 2);
+	vt_free(vt);
+	vt = mk(4, 2, 5000);
+	w(vt, "a\033[1000b");
+	/* 1001 characters: a full row and one in the last, as written one by one */
+	CHECK(vt->hist_count == 2 && vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
+	CHECK(vt->pri[0]->c[3].cp == 'a' && vt->pri[1]->c[0].cp == 'a' && vt->pri[1]->c[1].cp == ' ');
+	vt_free(vt);
+
+	/* A4: the size is clamped first; at the most columns a resize to more is
+	 * one to the size it has, and keeps the region */
+	vt = mk(10, 4, 0);
+	CHECK(vt_resize(vt, 100000, 3) && vt->cols == VT_MAX_COLS && vt->rows == 3);
+	w(vt, "\033[2;3r");
+	CHECK(vt_resize(vt, 5000, 3) && vt->top == 1 && vt->bot == 2);
+	CHECK(vt_resize(vt, 0, 0) && vt->cols == 1 && vt->rows == 1);
+	CHECK(vt_resize(vt, 10, 100000) && vt->rows == VT_MAX_ROWS);
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {

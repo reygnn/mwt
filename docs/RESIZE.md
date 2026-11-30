@@ -79,7 +79,9 @@ They hold after every operation and after every resize.
 ### 2.1 Writing
 
 - **W1.** A printed character makes its cell, or its two cells, written, with
-  the cursor's colours and attributes. So does each repetition of `REP`.
+  the cursor's colours and attributes. So does each repetition of `REP`. Its
+  count is cut to a screenful and a row: the screen ends as with all the
+  copies, the history gets fewer rows (H1; CAVEATS).
 - **W2.** Printing does not change the tail of the row, also not in the last
   column: a wider terminal would show the tail's colour right of it.
 - **W3.** Without autowrap, a character that does not fit is printed into the
@@ -396,7 +398,7 @@ state then says more than the screen and the history show (I7).
 | `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S6); xterm keeps the cursor's pending wrap in it (CAVEATS) |
 | `HTS` `TBC` | nothing here; a resize leaves the tab stops alone, as xterm: they are kept for 4096 columns, a narrower window and back loses none, a wider one gets no new ones, and `TBC 3` clears those beyond the screen too |
 | `vt_scroll_view()` | nothing here; a resize resets the view |
-| `vt_resize()` | L, C, V, H2, H3, H5, H6, X1, K1 to K6; to the size it has none of them, and nothing is reset (A4) |
+| `vt_resize()` | the size clamped (A4); L, C, V, H2, H3, H5, H6, X1, K1 to K6; to the size it has none of them, and nothing is reset (A4) |
 
 A pending wrap (S5), which C1 reads as the column behind the last one, is
 dropped by `CR`, `BS`, `CBT`, `LF`, `VT`, `FF`, `IND`, `NEL`, `RI`, every
@@ -442,7 +444,9 @@ their numbers.
   `(W1, R1)` gives the same state as writing it at `(W1, R1)`. Provided the
   history reached its limit in neither, and `W0 >= 2` if the stream has wide
   characters (W4 drops them at one column).
-- **A4. The same size.** A resize to the current size does nothing: no
+- **A4. The same size.** A size is clamped first, to 1 to 4096 columns and 1
+  to 2048 rows (`VT_MAX_COLS`, `VT_MAX_ROWS`). A resize to the current size,
+  clamped, does nothing: no
   region or view is reset, the places of K1 and `e0` stay, and mwt
   sends no `SIGWINCH`. A compositor sends such a configure often (focus,
   tiling).
