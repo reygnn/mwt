@@ -483,7 +483,7 @@ their numbers.
 | D14 | The history's limit in rows of the current width? | Yes (H3). |
 | D15 | A wide glyph at one column: left out, or a placeholder? | Left out (L6). |
 | D16 | A saved cursor whose row is off the screen: moved onto it? | Yes (C5). |
-| D17 | While a window is dragged: tell the program each size, or only the last? | Each size: every configure mwt acknowledges with another grid is one resize and one `TIOCSWINSZ`, as xterm and foot. So what a program writes between two sizes (K3) depends on how fast it answers, and the end of a drag is not set by the sizes alone; a size on the way that cuts (a shorter window, V5 and V6, or one column) loses that for good (K6). |
+| D17 | While a window is dragged: tell the program each size, or only the last? | Each size: every configure mwt acknowledges with another grid is one resize and one `TIOCSWINSZ`, as xterm. foot holds the size back while a window is dragged, until it has rested `resize-delay-ms` (100 by default) or the drag ends, and newer versions the reflow with it (foot.ini(5)); TODO has that for mwt. So what a program writes between two sizes (K3) depends on how fast it answers, and the end of a drag is not set by the sizes alone; a size on the way that cuts (a shorter window, V5 and V6, or one column) loses that for good (K6). |
 | D18 | Prompts marked by the shell (OSC 133): treat them apart? | No. |
 | D19 | Keep the content a resize cut (an origin), and the history as lines? | Not built. The places of 2.9 instead: a tenth of the code, an eighth of the cases left (M3). |
 | D20 | A saved cursor that was never set: recorded as none? | Yes (S6, C5). |
