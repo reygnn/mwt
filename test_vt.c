@@ -1297,6 +1297,19 @@ static void test_rules_text(void)
 	CHECK(renum_calls == 1 && renum_rows == 1 && renum_from == (int64_t)s0 + 3);
 	vt_free(vt);
 
+	/* H2: at one column L6 takes the wide glyphs out of the history's lines
+	 * too, and they do not come back */
+	vt = mk(6, 2, 10);
+	w(vt, "a\xe6\xbc\xa2" "b\r\n\r\n\r\n");
+	CHECK(vt->hist_count == 2);
+	int len;
+	const struct cell *h = vt_abs_line(vt, vt_abs_first(vt), &len);
+	CHECK(len == 4 && h[0].cp == 'a' && h[1].cp == 0x6f22 && h[3].cp == 'b');
+	CHECK(vt_resize(vt, 1, 2) && vt_resize(vt, 6, 2));
+	h = vt_abs_line(vt, vt_abs_first(vt), &len);
+	CHECK(len == 2 && h[0].cp == 'a' && h[1].cp == 'b' && !vt_abs_wraps(vt, vt_abs_first(vt)));
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {

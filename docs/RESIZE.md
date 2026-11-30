@@ -262,7 +262,8 @@ In this order:
   memory, the row goes in without content and without a join. By I8 the row counts
   in the history as it did on the screen, with its own tail and its gap cell;
   only another width gives every row of the line the line's tail (L5).
-- **H2.** A resize changes no line of the history but by H3. Only its layout
+- **H2.** A resize changes no line of the history but by H3, and at one
+  column by L6: its wide glyphs are gone (K6). Only its layout
   is another.
 - **H3.** The limit counts rows at the current width. Rows beyond it are
   removed: the oldest line loses its first rows, and lacks its beginning from
