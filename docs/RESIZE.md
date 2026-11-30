@@ -272,8 +272,10 @@ In this order:
 - **H5.** Rows have numbers that count on from the oldest row of the history
   (`vt_abs_first()`). A resize keeps the number of the oldest row; the others
   follow from the rows at the new width, and the rows H3 removes take theirs
-  with them. H1 does not give a row that stays another number. Without a
-  history the numbers do not count on.
+  with them. H1 gives the rows it moves up no other number: they count on
+  with their text. A row below a region that starts in the first row stays
+  where it is and counts as many more as H1 took from the region
+  (`vt_callbacks.renumber`). Without a history the numbers do not count on.
 - **H6.** A taller window, or a layout with fewer rows, shows rows of the
   history on the screen again (V2, V3).
 

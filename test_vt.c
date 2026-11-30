@@ -1285,6 +1285,18 @@ static void test_rules_text(void)
 	CHECK(vt->pri[0]->tail == COL_DEFAULT_BG && vt->pri[0]->c[5].bg == COL_DEFAULT_BG);
 	vt_free(vt);
 
+	/* H5: a row below a region that starts in the first row stays on the
+	 * screen and counts one more for each row H1 takes from the region; the
+	 * callback counts from the first row below it, row 3 as counted before */
+	vt = mk(10, 5, 10);
+	w(vt, "\033[5;1HZ\033[1;3r\033[3;1Ha");
+	uint64_t s0 = vt->scrolled;
+	CHECK(vt->pri[4]->c[0].cp == 'Z');
+	w(vt, "\n");
+	CHECK(vt->pri[4]->c[0].cp == 'Z' && vt->hist_count == 1 && vt->scrolled == s0 + 1);
+	CHECK(renum_calls == 1 && renum_rows == 1 && renum_from == (int64_t)s0 + 3);
+	vt_free(vt);
+
 	/* D7: erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
