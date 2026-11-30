@@ -481,7 +481,7 @@ static void check_file(const char *buf, size_t len)
 			if (!d && runs[0].bells != runs[how].bells)
 				d = "bells";
 			if (d) {
-				char what[64];
+				char what[96];
 				snprintf(what, sizeof what, "%s differs from whole", d);
 				fail(how_name[how], what, len);
 			}
