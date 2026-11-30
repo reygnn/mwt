@@ -13,7 +13,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, and mwt's command line (`tests/args.sh`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7, each rule named at the code and in a test (`tests/a7.py`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |

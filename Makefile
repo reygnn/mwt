@@ -117,7 +117,8 @@ test_reflow: test_reflow.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -O1 -o $@ test_reflow.c vt.c
 
 # The unit tests (test_vt, test_rc, test_input, test_paste, test_sel,
-# test_link, test_shell, test_util, test_box, test_reflow), mwt's command line without a compositor (tests/args.sh), then
+# test_link, test_shell, test_util, test_box, test_reflow), mwt's command line without a compositor (tests/args.sh),
+# each rule of docs/RESIZE.md named at the code and in a test (tests/a7.py), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c;
 # no clang needed.
 check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress mwt
@@ -132,6 +133,7 @@ check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_
 	./test_box
 	./test_reflow
 	tests/args.sh
+	tests/a7.py
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@rm -f fuzz_regress.log
 
