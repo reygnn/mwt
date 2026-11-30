@@ -23,6 +23,10 @@ Without installing, `tic -x mwt.info` puts the entry in `~/.terminfo`. If the en
 missing, mwt sets `TERM=xterm-256color` and prints a warning. On ssh hosts without it,
 use `TERM=xterm-256color ssh host` or `infocmp -x mwt | ssh host tic -x -`.
 
+Emacs turns on bracketed paste only for terminals it takes for xterm. Under
+`TERM=mwt`, `(add-to-list 'term-file-aliases '("mwt" . "xterm"))` in `early-init.el`
+makes it one.
+
 
 ## Usage
 

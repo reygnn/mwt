@@ -468,5 +468,10 @@
   "name": "K6 a kept place past the last column brings a wrap back the text does not reach",
   "old": "\t*pend = pw && content_len(l, len, tail) == vt->cols;",
   "new": "\t*pend = pw;"
+ },
+ {
+  "name": "W1 REP is cut to one screenful and a row, as before 3fa463d",
+  "old": "\t\tint per_row = vt->cols / w, limit = per_row * (2 * vt->rows + 1);\n",
+  "new": "\t\tint per_row = vt->cols / w, limit = vt->cols * vt->rows + per_row;\n"
  }
 ]
