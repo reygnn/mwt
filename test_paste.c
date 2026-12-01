@@ -97,6 +97,7 @@ static uint32_t decode(const unsigned char *s, int k)
 	return cp;
 }
 
+/* PASTE1 */
 static void test_utf8_seq(void)
 {
 	static const struct { const char *s; size_t n; int k; } cases[] = {
@@ -151,6 +152,7 @@ static void test_utf8_seq(void)
 	CHECK(wrong == 0);
 }
 
+/* PASTE2 */
 static void test_put_utf8(void)
 {
 	/* every code point there is, and back */
@@ -220,6 +222,7 @@ static char *dec(const char *in, size_t n, size_t max, size_t *len, int *r)
 	} \
 } while (0)
 
+/* PASTE5 to PASTE8 */
 static void test_decode(void)
 {
 	DECODE("abc", "abc");
@@ -329,6 +332,7 @@ static void test_decode(void)
 	free(out_); \
 } while (0)
 
+/* PASTE9, PASTE10 */
 static void test_filter(void)
 {
 	FILTER("ab", false, "ab");
@@ -394,6 +398,7 @@ static struct brackets feed(const char *s, size_t n)
 	return b;
 }
 
+/* PASTE11 */
 static void test_brackets(void)
 {
 	CHECK(feed("\033[200~", 6).open);
@@ -466,6 +471,7 @@ static void test_brackets(void)
 	CHECK(bad == 0);
 }
 
+/* PASTE12 */
 static void test_mime(void)
 {
 	/* best first: UTF-8 under its names, then text/plain; not X11's Latin-1 */
@@ -516,6 +522,7 @@ static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it,
 	return r;
 }
 
+/* PASTE3 to PASTE5 */
 static void test_read(void)
 {
 	size_t got;

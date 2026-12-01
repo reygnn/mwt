@@ -10,6 +10,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
 
+/* effective: held, latched and locked alike (INPUT1) */
 static bool mod_active(struct xkb_state *st, const char *name)
 {
 	return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;
@@ -66,7 +67,8 @@ static const struct { int first; const char *row; } letter_rows[] = {
 
 /* Whether a layout of the keymap is Latin: a-z on most of the 26 letter keys
  * (lv(ergonomic) has š on the key of A). Then xkbcommon gives Ctrl on the other
- * keys as that layout has them, and a letter without a Latin place stays. */
+ * keys as that layout has them, and a letter without a Latin place stays.
+ * (INPUT5) */
 static bool latin_layout(struct xkb_keymap *km)
 {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts(km);
@@ -148,7 +150,7 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 			return syms[0];
 	}
 	/* The rest only for a keymap with no Latin layout: on de the key of [ is
-	 * ü, and stays ü. */
+	 * ü, and stays ü. (INPUT5, INPUT6) */
 	if (latin_layout(km))
 		return sym;
 	int key = (int)code - 8;
@@ -159,7 +161,8 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 	}
 	/* The keys whose character on QWERTY, or on JIS for kana, Ctrl makes a
 	 * control of, without and with Shift; ; ' , . make none. Not for AltGr's
-	 * levels, nor where a layout has ASCII there for xkbcommon to take. */
+	 * levels, nor where a layout has ASCII there for xkbcommon to take.
+	 * (INPUT6) */
 	static const struct { int key; xkb_keysym_t sym[2]; } qwerty[] = {
 		{ KEY_GRAVE, { XKB_KEY_grave, XKB_KEY_asciitilde } },
 		{ KEY_LEFTBRACE, { XKB_KEY_bracketleft, XKB_KEY_braceleft } },
@@ -190,7 +193,7 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 
 /* The control Ctrl makes of a Latin letter or of @ [ \ ] ^ _ ` { | } ~ / ?, as
  * xkbcommon does on QWERTY, and DEL for ? as mwt has it (key_bytes); -1 for
- * another. */
+ * another. (INPUT10, INPUT11) */
 static int ctrl_char(xkb_keysym_t latin)
 {
 	if (latin >= XKB_KEY_at && latin <= XKB_KEY_asciitilde)
@@ -240,7 +243,8 @@ static enum key_do shortcut(xkb_keysym_t latin)
 
 /* Shift alone: the scrollback and the primary selection. The alternate screen
  * has no scrollback, these go to the program there; Home and End also go to one
- * that takes the mouse (not by input_mouse_mode: Shift always turns that off). */
+ * that takes the mouse (not by input_mouse_mode: Shift always turns that off).
+ * (INPUT8) */
 static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 {
 	switch (sym) {
@@ -263,7 +267,7 @@ static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 /* With NumLock a keypad key is a digit, and Shift turns it back into its cursor
  * key. That Shift does not paste or scroll, as xterm, whose Shift+Insert and
  * Shift+PgUp are the keys of their own; the key still goes out with Shift. xkb
- * counts Shift as used without NumLock too, where it changes nothing. */
+ * counts Shift as used without NumLock too, where it changes nothing. (INPUT9) */
 static bool keypad_shift(struct xkb_state *st, xkb_keycode_t code, xkb_keysym_t sym)
 {
 	struct xkb_keymap *km = xkb_state_get_keymap(st);
@@ -284,7 +288,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	unsigned kmods = mods;
 
 	/* by the key's base letter, but not for a cursor or editing key: Neo's
-	 * layer 4 has Down on the a key and Delete on the c key */
+	 * layer 4 has Down on the a key and Delete on the c key (INPUT7) */
 	if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {
 		out->act = shortcut(input_ctrl_latin(xkb_state_get_keymap(st), code,
 						     base_sym(st, code)));
@@ -299,7 +303,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 
 	enum vt_key key = input_vt_key(sym);
 	/* Shift+F1 to F12, as kf13 to kf24 of xterm's terminfo and of mwt.info;
-	 * xterm itself sends CSI 25 ~ and on for them */
+	 * xterm itself sends CSI 25 ~ and on for them (INPUT4) */
 	if (sym >= XKB_KEY_F13 && sym <= XKB_KEY_F24) {
 		key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));
 		kmods |= VT_MOD_SHIFT;
@@ -322,6 +326,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	char buf[64];
 	int n = 0;
 	bool fed = false;
+	/* INPUT12: only plain keys, so Ctrl+C is never swallowed */
 	if (compose && !ctrl && !alt) {
 		fed = true;
 		xkb_compose_state_feed(compose, sym);
@@ -347,7 +352,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	if (n <= 0 || n >= (int)sizeof buf)
 		return fed;
 	/* Ctrl+? is DEL, as xterm; by what xkb made of the key, so also where its
-	 * Ctrl fallback takes ? from a Latin layout beside the active one */
+	 * Ctrl fallback takes ? from a Latin layout beside the active one (INPUT11) */
 	if (ctrl && n == 1 && buf[0] == '?')
 		buf[0] = 0x7f;
 	send(out, alt, buf, (size_t)n);
@@ -355,11 +360,11 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 }
 
 /* Without the reset that dead key would still change a letter typed much later,
- * and would swallow a Ctrl+C. */
+ * and would swallow a Ctrl+C. (INPUT13) */
 void input_key(struct xkb_state *st, struct xkb_compose_state *compose,
 	       const struct vt *vt, xkb_keycode_t code, struct key_out *out)
 {
-	out->act = DO_NONE;
+	out->act = DO_NONE; /* INPUT15: nothing of the press before */
 	out->n = 0;
 	if (!key_bytes(st, compose, vt, code, out) && compose)
 		xkb_compose_state_reset(compose);

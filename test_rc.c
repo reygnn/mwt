@@ -38,6 +38,7 @@ static struct rc_colors run(const char *text, const char *app_id, char *err, siz
 	return c;
 }
 
+/* RC1 */
 static void test_color(void)
 {
 	uint32_t v = 1;
@@ -66,6 +67,7 @@ static void test_color(void)
 	CHECK(rc_color("rgb:800/800/800", &v) && v == 0x808080);
 }
 
+/* RC2 to RC6 */
 static void test_read(void)
 {
 	char err[1024];
@@ -74,14 +76,14 @@ static void test_read(void)
 	c = run("", "mwt", err, sizeof(err));
 	CHECK(!memcmp(&c, &defaults, sizeof(c)) && !*err);
 
-	/* the IRIS Indigo colors; the cursor follows the text */
+	/* the IRIS Indigo colors; the cursor follows the text (RC2, RC6) */
 	c = run("! winterm\n"
 		"Mwt*foreground:   #e5e5e5\n"
 		"  Mwt*background :#000040  \n", "mwt", err, sizeof(err));
 	CHECK(c.fg == 0xe5e5e5 && c.bg == 0x000040 && c.cursor == 0xe5e5e5);
 	CHECK(c.sel_fg == defaults.sel_fg && c.sel_bg == defaults.sel_bg && !*err);
 
-	/* a cursorColor stays, wherever it is */
+	/* a cursorColor stays, wherever it is (RC6) */
 	c = run("Mwt*cursorColor: #ff0000\nMwt*foreground: #000040\n", "mwt", err, sizeof(err));
 	CHECK(c.fg == 0x000040 && c.cursor == 0xff0000);
 	/* no foreground: the cursor of config.h */
@@ -100,7 +102,8 @@ static void test_read(void)
 		err, sizeof(err));
 	CHECK(c.fg == 0x000040 && c.cursor == 0xff0000);
 
-	/* the app_id wins over the global line, before or after it, ignoring case */
+	/* the app_id wins over the global line, before or after it, ignoring case
+	 * (RC2, RC4) */
 	const char *two = "Mwt*indigo*background: #dcdcdc\n"
 			  "Mwt*background: #e5e5e5\n"
 			  "mwt.Indigo.selectionBackground: #8080c0\n"
@@ -112,14 +115,14 @@ static void test_read(void)
 	c = run(two, NULL, err, sizeof(err));
 	CHECK(c.bg == 0xe5e5e5);
 
-	/* later lines win; an app_id with dots */
+	/* later lines win; an app_id with dots (RC4) */
 	c = run("Mwt*background: #111111\nMwt*background: #222222\n"
 		"Mwt*org.x.Term*background: #333333\n", "org.x.term", err, sizeof(err));
 	CHECK(c.bg == 0x333333);
 	c = run("Mwt*background: #111111\nMwt*background: #222222\n", "mwt", err, sizeof(err));
 	CHECK(c.bg == 0x222222);
 
-	/* bad lines are named and skipped, the good ones still count */
+	/* bad lines are named and skipped, the good ones still count (RC5) */
 	c = run("Mwt*foreground #000040\n"
 		"Xterm*background: #000000\n"
 		"Mwt*: #000000\n"
@@ -139,7 +142,7 @@ static void test_read(void)
 	c = run("Mwt*other*fontList: Sans\n", "mwt", err, sizeof(err));
 	CHECK(!*err);
 
-	/* the palette, by the names xterm has; the rest stays */
+	/* the palette, by the names xterm has; the rest stays (RC3) */
 	c = run("Mwt*color0: #2e3750\n"
 		"Mwt*Color4: #88bbe0\n"
 		"Mwt*color15: rgb:e6/e8/ec\n"
@@ -195,7 +198,8 @@ static bool near(double a, double b)
 	return a > b - 0.005 && a < b + 0.005;
 }
 
-/* paper from docs/mwtrc, where htop writes color0 on color2, color4 and color6 */
+/* paper from docs/mwtrc, where htop writes color0 on color2, color4 and color6
+ * (RC7, RC8) */
 static void test_contrast(void)
 {
 	CHECK(near(rc_contrast(0x000000, 0xffffff), 21));
@@ -231,6 +235,7 @@ static void test_contrast(void)
 	CHECK(rc_readable(0xbec1c8, 0x88bbe0, &indigo3) == 0x111c40);
 }
 
+/* RC9 */
 static void test_cursor(void)
 {
 	struct rc_colors def = { .fg = 0xdcdccc, .bg = 0x1e1e1e, .cursor = 0xdcdccc };
@@ -261,6 +266,7 @@ static void test_cursor(void)
 	CHECK(rc_cursor(0x2a5e1e, 0x38322b, 0x2a5e1e, &paper) == 0x38322b);
 }
 
+/* RC10 */
 static void test_path(void)
 {
 	char buf[64];
@@ -282,6 +288,7 @@ static void test_path(void)
 	CHECK(!rc_path(buf, sizeof(buf)));
 }
 
+/* urlLauncher (RC3 to RC5) */
 static void test_launcher(void)
 {
 	char err[1024], longer[400];

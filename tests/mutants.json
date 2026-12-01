@@ -855,7 +855,7 @@
  {
   "file": "input.c",
   "name": "INPUT15 input_key a stale act is kept",
-  "old": "\tout->act = DO_NONE;\n\tout->n = 0;\n\tif",
+  "old": "\tout->act = DO_NONE; /* INPUT15: nothing of the press before */\n\tout->n = 0;\n\tif",
   "new": "\tout->n = 0;\n\tif"
  },
  {
@@ -1341,19 +1341,19 @@
  {
   "file": "shell.c",
   "name": "SHELL1 out_flush drops what waits on EAGAIN",
-  "old": "if (errno != EAGAIN)\n\t\t\t\tout_empty(o);",
+  "old": "if (errno != EAGAIN) /* the program is gone (SHELL2) */\n\t\t\t\tout_empty(o);",
   "new": "out_empty(o);"
  },
  {
   "file": "shell.c",
   "name": "SHELL2 out_flush keeps what waits on an error",
-  "old": "if (errno != EAGAIN)\n\t\t\t\tout_empty(o);",
+  "old": "if (errno != EAGAIN) /* the program is gone (SHELL2) */\n\t\t\t\tout_empty(o);",
   "new": ";"
  },
  {
   "file": "shell.c",
   "name": "SHELL6 out_flush gives up on EINTR",
-  "old": "if (errno == EINTR)\n\t\t\t\tcontinue;\n\t\t\tif (errno != EAGAIN)",
+  "old": "if (errno == EINTR) /* SHELL6 */\n\t\t\t\tcontinue;\n\t\t\tif (errno != EAGAIN) /* the program is gone (SHELL2) */",
   "new": "if (errno != EAGAIN)"
  },
  {
@@ -1395,7 +1395,7 @@
  {
   "file": "shell.c",
   "name": "SHELL3 out_write true when out of memory",
-  "old": "if (!p)\n\t\t\t\treturn false;",
+  "old": "if (!p) /* s dropped, what waits kept (SHELL3) */\n\t\t\t\treturn false;",
   "new": "if (!p)\n\t\t\t\treturn true;"
  },
  {
@@ -1671,19 +1671,19 @@
  {
   "file": "shell.c",
   "name": "SHELL11 shell_read gone at EAGAIN",
-  "old": "if (n < 0 && errno == EAGAIN)\n\t\t\tbreak;",
+  "old": "if (n < 0 && errno == EAGAIN) /* not now (SHELL11) */\n\t\t\tbreak;",
   "new": ""
  },
  {
   "file": "shell.c",
   "name": "SHELL11 shell_read not gone at EOF",
-  "old": "*gone = true; /* EOF or EIO */",
+  "old": "*gone = true; /* EOF or EIO (SHELL11) */",
   "new": ";"
  },
  {
   "file": "shell.c",
   "name": "SHELL9 shell_read ignores stop_fd",
-  "old": "if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0)\n\t\t\t\tbreak;",
+  "old": "if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */\n\t\t\t\tbreak;",
   "new": ""
  },
  {
@@ -1701,7 +1701,7 @@
  {
   "file": "shell.c",
   "name": "SHELL6 shell_read gone at EINTR",
-  "old": "if (n < 0 && errno == EINTR)\n\t\t\tcontinue;\n\t\tif (n < 0 && errno == EAGAIN)",
+  "old": "if (n < 0 && errno == EINTR) /* SHELL6 */\n\t\t\tcontinue;\n\t\tif (n < 0 && errno == EAGAIN) /* not now (SHELL11) */",
   "new": "if (n < 0 && errno == EAGAIN)"
  },
  {
@@ -1779,7 +1779,7 @@
  {
   "file": "shell.c",
   "name": "SHELL21 opener_spawn keeps ignored signals",
-  "old": "for (int sig = 1; sig < NSIG; sig++)\n\t\t\tsignal(sig, SIG_DFL);\n\t\tsigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout",
+  "old": "for (int sig = 1; sig < NSIG; sig++) /* SHELL21 */\n\t\t\tsignal(sig, SIG_DFL);\n\t\tsigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout",
   "new": "sigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout"
  },
  {
@@ -3159,7 +3159,7 @@
  {
   "file": "sel.c",
   "name": "SEL6 sel_text copies an inactive selection",
-  "old": "if (!s->active)\n\t\treturn NULL;",
+  "old": "if (!s->active) /* SEL6 */\n\t\treturn NULL;",
   "new": ""
  },
  {
@@ -3885,7 +3885,7 @@
  {
   "file": "shell.c",
   "name": "SHELL23 opener_spawn leaves the child between unreaped",
-  "old": "\twhile ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR)\n\t\t;",
+  "old": "\twhile ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) /* SHELL6, SHELL23 */\n\t\t;",
   "new": "\tr = 0;\n\tst = 0;"
  },
  {
@@ -3897,5 +3897,23 @@
   "name": "VT2 a character without width takes a cell",
   "old": "\treturn w < 0 ? 1 : w;",
   "new": "\treturn w <= 0 ? 1 : w;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods locked mods do not count",
+  "old": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;",
+  "new": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_DEPRESSED | XKB_STATE_MODS_LATCHED) > 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT15 input_key a stale count is kept",
+  "old": "\tout->n = 0;\n\tif (!key_bytes",
+  "new": "\tif (!key_bytes"
+ },
+ {
+  "file": "link.c",
+  "name": "LINK2 url_char the spaces from U+2000 are URL characters",
+  "old": "if ((cp >= 0x2000 && cp <= 0x200b) || cp == 0x27e8",
+  "new": "if (cp == 0x27e8"
  }
 ]

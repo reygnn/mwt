@@ -14,7 +14,7 @@ struct rc_colors {
 	char launcher[256];                      /* urlLauncher */
 };
 
-/* #rgb, #rrggbb or rgb:r/g/b with 1 to 4 hex digits per channel. */
+/* #rgb, #rrggbb or rgb:r/g/b with 1 to 4 hex digits per channel (RC1). */
 bool rc_color(const char *s, uint32_t *out);
 
 /* Reads Motif-style resource lines from f and changes what they name in c,
@@ -22,27 +22,27 @@ bool rc_color(const char *s, uint32_t *out);
  * over a global one ("Mwt*foreground"), later lines over earlier ones. The
  * cursor takes the color of a foreground line unless a cursorColor line is
  * there; without either it keeps config.h's color_cursor. Bad lines
- * are skipped with a message on stderr naming path and line. */
+ * are skipped with a message on stderr naming path and line (RC2 to RC6). */
 void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c);
 
-/* WCAG contrast ratio of two 0xrrggbb colors, 1 to 21. */
+/* WCAG contrast ratio of two 0xrrggbb colors, 1 to 21 (RC7). */
 double rc_contrast(uint32_t a, uint32_t b);
 
 /* The color to draw text of color fg in on bg: fg itself, or, if its contrast
  * is below c->min_contrast, the theme's foreground or background, whichever
  * stands out more, and only if that is better than fg. fg == bg is left
- * alone: that hides text on purpose. */
+ * alone: that hides text on purpose (RC8). */
 uint32_t rc_readable(uint32_t fg, uint32_t bg, const struct rc_colors *c);
 
 /* The cursor's color on a cell drawn fg on bg: cursor, or where it hardly
  * stands out from bg, as on a reverse cell with the cursor in the foreground
  * color, fg: the cell reversed, as xterm draws it. "Hardly" is a contrast
  * below 1.5. If fg does not stand out either, whichever of cursor, fg and the
- * theme's foreground and background stands out most. */
+ * theme's foreground and background stands out most (RC9). */
 uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_colors *c);
 
 /* $XDG_CONFIG_HOME/mwt/mwtrc or ~/.config/mwt/mwtrc, into buf; false if
- * neither variable is set or the path does not fit. */
+ * neither variable is set or the path does not fit (RC10). */
 bool rc_path(char *buf, size_t size);
 
 #endif

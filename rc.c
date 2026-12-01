@@ -29,6 +29,7 @@
 enum { FG, BG, CURSOR, SEL_FG, SEL_BG, COLOR0, MIN_CONTRAST = COLOR0 + 16, URL_LAUNCHER,
 	N_RES };
 
+/* the resources (RC3) */
 static const char *const names[N_RES] = {
 	"foreground", "background", "cursorColor", "selectionForeground",
 	"selectionBackground",
@@ -55,7 +56,8 @@ static bool hex_digits(const char *s, size_t n)
 	return true;
 }
 
-/* n hex digits as one 8-bit channel, scaled as XParseColor does for rgb:. */
+/* n hex digits as one 8-bit channel, scaled as XParseColor does for rgb:,
+ * rounded (RC1). */
 static uint32_t channel(const char *s, size_t n)
 {
 	char tmp[5] = { 0 };
@@ -73,7 +75,7 @@ bool rc_color(const char *s, uint32_t *out)
 		       channel(s + 1 + 2 * n, n);
 		return true;
 	}
-	if (strncasecmp(s, "rgb:", 4))
+	if (strncasecmp(s, "rgb:", 4)) /* in any case (RC1) */
 		return false;
 	s += 4;
 	uint32_t v = 0;
@@ -101,17 +103,18 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 	while (getline(&line, &cap, f) != -1) {
 		no++;
 		char *s = trim(line);
-		if (!*s || *s == '!')
+		if (!*s || *s == '!') /* RC2 */
 			continue;
 		char *colon = strchr(s, ':');
 		if (!colon) {
+			/* a bad line changes nothing (RC5) */
 			fprintf(stderr, "mwt: %s:%d: expected resource: value\n", path, no);
 			continue;
 		}
 		*colon = '\0';
 		char *key = trim(s), *value = trim(colon + 1);
 		/* "Mwt*name*resource": '.' and '*' both separate, and the app_id
-		 * between them may have dots of its own. */
+		 * between them may have dots of its own (RC2). */
 		size_t prefix = strcspn(key, "*.");
 		char *res = key + strlen(key);
 		while (res > key && res[-1] != '*' && res[-1] != '.')
@@ -126,7 +129,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 			char *name = key + prefix + 1;
 			res[-1] = '\0';
 			if (!app_id || strcasecmp(name, app_id))
-				continue; /* for another window */
+				continue; /* for another window (RC4) */
 			lvl = 1;
 		}
 		int r = 0;
@@ -162,6 +165,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 	}
 	free(line);
 
+	/* the app_id's lines over the global ones, as read in order (RC4) */
 	bool cursor_set = false;
 	uint32_t *out[N_RES] = { &c->fg, &c->bg, &c->cursor, &c->sel_fg, &c->sel_bg };
 	for (int i = 0; i < 16; i++)
@@ -179,6 +183,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 		if (r == CURSOR)
 			cursor_set = set[0][r] || set[1][r];
 	}
+	/* RC6 */
 	if (!cursor_set && (set[0][FG] || set[1][FG]))
 		c->cursor = c->fg;
 }
@@ -205,12 +210,14 @@ static double luminance(uint32_t c)
 	       0.0722 * lin(c & 0xff);
 }
 
+/* either way round (RC7) */
 double rc_contrast(uint32_t a, uint32_t b)
 {
 	double la = luminance(a), lb = luminance(b);
 	return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
 }
 
+/* RC8 */
 uint32_t rc_readable(uint32_t fg, uint32_t bg, const struct rc_colors *c)
 {
 	if (c->min_contrast <= 1 || fg == bg)
@@ -223,7 +230,7 @@ uint32_t rc_readable(uint32_t fg, uint32_t bg, const struct rc_colors *c)
 	return fmax(with_fg, with_bg) > have ? best : fg;
 }
 
-/* Below this two colors read as one: white on #e5e5e5 is 1.27. */
+/* Below this two colors read as one: white on #e5e5e5 is 1.27 (RC9). */
 #define CURSOR_MIN_CONTRAST 1.5
 
 uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_colors *c)
@@ -243,6 +250,7 @@ uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_co
 	return best;
 }
 
+/* RC10 */
 bool rc_path(char *buf, size_t size)
 {
 	const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");

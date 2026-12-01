@@ -80,6 +80,7 @@ static void check_at(int ln, const struct vt *vt, int r, int col, const char *wa
 	fprintf(stderr, "%s:%d: FAIL: link at %d,%d\n", __FILE__, __LINE__, r, col); } \
 	} while (0)
 
+/* LINK1, LINK5 */
 static void test_schemes(void)
 {
 	struct vt *vt = mk(80, 6, 10);
@@ -113,13 +114,13 @@ static void test_schemes(void)
 	AT(vt, 3, 0, NULL);   /* "url:" is not part of it */
 	AT(vt, 3, 6, "https://a.b/c");
 	AT(vt, 3, 25, "http://d.e");
-	/* another scheme in its query is part of it, wherever the pointer is */
+	/* LINK5: another scheme in its query is part of it, wherever the pointer is */
 	w(vt, "http://a.b/?u=https://c.d/e x\r\n");
 	AT(vt, 4, 2, "http://a.b/?u=https://c.d/e");
 	AT(vt, 4, 20, "http://a.b/?u=https://c.d/e");
 	vt_free(vt);
 
-	/* CJK letters among the punctuation do not end it: 々, 〇, a fullwidth 1 */
+	/* LINK2: CJK letters among the punctuation do not end it: 々, 〇, a fullwidth 1 */
 	vt = mk(80, 2, 10);
 	w(vt, "https://ja.wikipedia.org/wiki/\xe4\xbd\x90\xe3\x80\x85\xe6\x9c\xa8 "
 	      "http://z.cn/\xe3\x80\x87\xef\xbc\x91");
@@ -128,6 +129,7 @@ static void test_schemes(void)
 	vt_free(vt);
 }
 
+/* LINK2, LINK3, LINK5 to LINK7 */
 static void test_ends(void)
 {
 	struct vt *vt = mk(80, 12, 10);
@@ -136,13 +138,13 @@ static void test_ends(void)
 	AT(vt, 0, 17, NULL);  /* the ) that closed what was before it */
 	AT(vt, 0, 25, "http://a.b/d");
 	AT(vt, 0, 40, "http://a.b/e");
-	/* brackets it opened itself stay */
+	/* LINK3: brackets it opened itself stay */
 	w(vt, "http://w.org/wiki/Foo_(bar) [http://x.y/[1]] <http://l.m> \"http://q.r\"\r\n");
 	AT(vt, 1, 3, "http://w.org/wiki/Foo_(bar)");
 	AT(vt, 1, 30, "http://x.y/[1]");
 	AT(vt, 1, 48, "http://l.m");
 	AT(vt, 1, 62, "http://q.r");
-	/* ends at the characters that end it */
+	/* LINK2: ends at the characters that end it */
 	w(vt, "http://a.b/c|d http://a.b/e`f http://a.b/g^h http://a.b/i{j http://a.b/k\\l\r\n");
 	AT(vt, 2, 0, "http://a.b/c");
 	AT(vt, 2, 13, NULL);
@@ -150,7 +152,7 @@ static void test_ends(void)
 	AT(vt, 2, 30, "http://a.b/g");
 	AT(vt, 2, 45, "http://a.b/i");
 	AT(vt, 2, 60, "http://a.b/k");
-	/* sentence marks at its end go, in the middle they stay */
+	/* LINK3: sentence marks at its end go, in the middle they stay */
 	w(vt, "http://a.b/x.y;z?q=1:2... http://a.b/'quoted'\r\n");
 	AT(vt, 3, 0, "http://a.b/x.y;z?q=1:2");
 	AT(vt, 3, 23, NULL);
@@ -163,7 +165,7 @@ static void test_ends(void)
 	/* letters of other scripts and wide characters are in it */
 	w(vt, "http://b\xc3\xbc" "cher.de/\xe6\x97\xa5\xe6\x9c\xac x\r\n");
 	AT(vt, 5, 3, "http://b\xc3\xbc" "cher.de/\xe6\x97\xa5\xe6\x9c\xac");
-	/* on the right half of the last wide character */
+	/* LINK5: on the right half of the last wide character */
 	AT(vt, 5, 20, "http://b\xc3\xbc" "cher.de/\xe6\x97\xa5\xe6\x9c\xac");
 	CELLS(vt, 5, 0, 5, 0, 5, 19);
 	AT(vt, 5, 21, NULL);
@@ -172,7 +174,7 @@ static void test_ends(void)
 	AT(vt, 6, 14, "http://x.y/\xe6\x97\xa5\xe6\x9c\xac/z");
 	AT(vt, 6, 15, "http://x.y/\xe6\x97\xa5\xe6\x9c\xac/z");
 	AT(vt, 6, 1, NULL);
-	/* hidden text ends it: what is seen is what opens */
+	/* LINK6: hidden text ends it: what is seen is what opens */
 	w(vt, "\033[10;1Hhttp://good.com\033[8m.evil.net\033[28m x\r\n");
 	AT(vt, 9, 3, "http://good.com");
 	AT(vt, 9, 17, NULL);
@@ -207,8 +209,17 @@ static void test_ends(void)
 	AT(vt, 0, 5, "http://a.jp");
 	AT(vt, 0, 20, "http://m.th");
 	vt_free(vt);
+
+	/* LINK2: the spaces of U+2000 on, an en space and a hair space;
+	 * U+200B has no width and is in no cell (VT2) */
+	vt = mk(80, 4, 0);
+	w(vt, "http://a.b\xe2\x80\x82x http://c.d\xe2\x80\x8ay");
+	AT(vt, 0, 3, "http://a.b");
+	AT(vt, 0, 16, "http://c.d");
+	vt_free(vt);
 }
 
+/* LINK4 */
 static void test_wrap(void)
 {
 	/* a URL over three lines that wrap, from the middle of the first */
@@ -327,7 +338,7 @@ static void test_wrap(void)
 	vt_free(vt);
 }
 
-/* A URL longer than LINK_SPAN either way is cut there, and never read past. */
+/* A URL longer than LINK_SPAN either way is cut there, and never read past (LINK4). */
 static void test_long(void)
 {
 	/* a scheme right where LINK_SPAN cuts the line before: it may be in the
@@ -372,7 +383,7 @@ static void test_long(void)
 	vt_free(vt);
 }
 
-/* Thousands of brackets it did not open, trimmed in one pass. */
+/* Thousands of brackets it did not open, trimmed in one pass (LINK3). */
 static void test_brackets(void)
 {
 	struct vt *vt = mk(200, 60, 10);
@@ -388,7 +399,7 @@ static void test_brackets(void)
 }
 
 /* Cut by LINK_SPAN before it: the run's start is not seen, so neither a scheme
- * in its query nor its own counts. */
+ * in its query nor its own counts (LINK4). */
 static void test_cut(void)
 {
 	struct vt *vt = mk(100, 4, 200);
@@ -417,6 +428,7 @@ static void test_cut(void)
 	vt_free(vt);
 }
 
+/* LINK8 */
 static void test_same(void)
 {
 	struct link a = { 1, 2, 3, 4 }, b = a;
@@ -434,7 +446,7 @@ static void test_same(void)
 	CHECK(!link_same(&a, &b));
 }
 
-/* Each allocation fails once in turn: no URL then, nothing leaks, ASan sees. */
+/* Each allocation fails once in turn: no URL then, nothing leaks, ASan sees (LINK7). */
 static void test_nomem(void)
 {
 	struct vt *vt = mk(20, 4, 10);
@@ -457,6 +469,7 @@ static void test_nomem(void)
 	vt_free(vt);
 }
 
+/* LINK9 */
 static void test_argv(void)
 {
 	char buf[64], *argv[8], junk[] = "junk";

@@ -48,7 +48,7 @@ static void fill(const struct canvas *c, int x0, int y0, int x1, int y1, uint8_t
 }
 
 /* where a stroke t wide starts to sit in the middle of n: the same rule for
- * every weight, so a heavy stroke covers a light one */
+ * every weight, so a heavy stroke covers a light one (BOX5) */
 static int mid(int n, int t)
 {
 	return (n - t) / 2;
@@ -77,7 +77,7 @@ static void horizontal(const struct canvas *c, const struct lines *s, int dir)
 		int t = s->t[w], y = mid(c->h, t);
 		int x0, x1;
 		/* through a straight double line only on to the other side; to a
-		 * corner of one, its far stroke */
+		 * corner of one, its far stroke (BOX6) */
 		if (dir < 0) {
 			x0 = 0;
 			x1 = vdouble ? (vstraight && !other ? vb + td : vb + 3 * td) :
@@ -97,7 +97,7 @@ static void horizontal(const struct canvas *c, const struct lines *s, int dir)
 		int x0, x1;
 		/* a stroke facing a double arm turns into its near stroke, one
 		 * facing none goes on to the far one: the outer and inner lines of
-		 * a corner */
+		 * a corner (BOX6) */
 		if (dir < 0) {
 			x0 = 0;
 			x1 = vdouble ? (faced ? vb + td : vb + 3 * td) : vw ? v1 : c->w;
@@ -109,7 +109,8 @@ static void horizontal(const struct canvas *c, const struct lines *s, int dir)
 	}
 }
 
-/* The same for up (dir -1) and down (dir 1), against what runs horizontally. */
+/* The same for up (dir -1) and down (dir 1), against what runs horizontally:
+ * the arms of BOX5 and BOX6. */
 static void vertical(const struct canvas *c, const struct lines *s, int dir)
 {
 	int w = dir < 0 ? s->u : s->d, other = dir < 0 ? s->d : s->u;
@@ -153,7 +154,7 @@ static void vertical(const struct canvas *c, const struct lines *s, int dir)
 }
 
 /* n dashes across (or down) the cell, a gap split over both ends of each, so
- * that a row of them keeps its rhythm from cell to cell */
+ * that a row of them keeps its rhythm from cell to cell (BOX7) */
 static void dashes(const struct canvas *c, int n, int t, bool down)
 {
 	int len = down ? c->h : c->w;
@@ -187,7 +188,8 @@ static double seg(double px, double py, double ax, double ay, double bx, double 
 
 /* A rounded corner with its arms toward dx and dy (1 right or down, -1 left or
  * up): the centre lines of the straight ones, joined by a quarter circle as
- * large as the cell allows on every side, so it leaves the cell where they do. */
+ * large as the cell allows on every side, so it leaves the cell where they do
+ * (BOX8). */
 static void arc(const struct canvas *c, int t, int dx, int dy)
 {
 	double cx = mid(c->w, t) + t / 2.0, cy = mid(c->h, t) + t / 2.0;
@@ -206,7 +208,7 @@ static void arc(const struct canvas *c, int t, int dx, int dy)
 		}
 }
 
-/* ╱ (rise 1), ╲ (rise -1), from corner to corner */
+/* ╱ (rise 1), ╲ (rise -1), from corner to corner (BOX8) */
 static void diagonal(const struct canvas *c, int t, int rise)
 {
 	double w = c->w, h = c->h, l = hypot(w, h);
@@ -220,7 +222,7 @@ static void diagonal(const struct canvas *c, int t, int rise)
 		}
 }
 
-/* the eighth k of n, rounded alike for every block, so that complements tile */
+/* the eighth k of n, rounded alike for every block, so that complements tile (BOX9) */
 static int eighth(int n, int k)
 {
 	return (n * k + 4) / 8;
@@ -246,7 +248,7 @@ static void block(const struct canvas *c, uint32_t cp)
 	} else if (k == 0x90) {
 		fill(c, xm, 0, w, h, 255); /* right half */
 	} else if (k >= 0x91 && k <= 0x93) {
-		/* shades: an even cover of a quarter, a half, three quarters */
+		/* shades: an even cover of a quarter, a half, three quarters (BOX9) */
 		static const uint8_t shade[] = { 64, 128, 191 };
 		fill(c, 0, 0, w, h, shade[k - 0x91]);
 	} else if (k == 0x94) {
@@ -268,12 +270,14 @@ static void block(const struct canvas *c, uint32_t cp)
 
 int box_thin(double underline, int cw, int scale)
 {
+	/* BOX1 */
 	int t = (int)lround(underline > 0 ? underline : cw / 10.0);
 	return MAX(t, MAX(scale, 1));
 }
 
 bool box_covers(uint32_t cp)
 {
+	/* BOX2 */
 	return (cp >= 0x2500 && cp <= 0x259f) || (cp >= 0x23ba && cp <= 0x23bd);
 }
 
@@ -286,7 +290,7 @@ void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha)
 {
 	if (w <= 0 || h <= 0)
 		return;
-	memset(alpha, 0, (size_t)w * h);
+	memset(alpha, 0, (size_t)w * h); /* BOX3 */
 	if (!box_covers(cp))
 		return;
 	struct canvas c = { alpha, w, h };
@@ -294,7 +298,8 @@ void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha)
 		block(&c, cp);
 		return;
 	}
-	/* no stroke wider than the cell, and a double band of three that fits */
+	/* no stroke wider than the cell, and a double band of three that fits
+	 * (BOX4, BOX6) */
 	int small = MIN(w, h);
 	thin = MAX(1, MIN(thin, small / 2));
 	int heavy = MIN(2 * thin, small);
@@ -302,7 +307,8 @@ void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha)
 	int td = MAX(1, MIN(thin, small / 3));
 	switch (cp) {
 	case 0x23ba: case 0x23bb: case 0x23bc: case 0x23bd: {
-		/* the VT100's scan lines 1, 3, 7 and 9 of nine; 5 is ─, in the middle */
+		/* the VT100's scan lines 1, 3, 7 and 9 of nine; 5 is ─, in the middle
+		 * (BOX10) */
 		static const int scan[] = { 1, 3, 7, 9 };
 		int y = (h - light) * (scan[cp - 0x23ba] - 1) / 8;
 		fill(&c, 0, y, w, y + light, 255);

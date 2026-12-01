@@ -11,7 +11,7 @@
 #include "vt.h"
 
 /* Cells of a logical line looked at on either side of the pointer: a URL longer
- * than that is cut there. */
+ * than that is cut there (LINK4). */
 #define LINK_SPAN 4096
 
 /* A URL's first and last cell, absolute lines (vt_abs_line) as struct sel's, so
@@ -27,16 +27,16 @@ struct link {
  * or one of <>"`{}|\^; punctuation at its end and a closing bracket it did not
  * open are not part of it. True when there is one, then in *l and, if url is
  * not NULL, as UTF-8 in *url, which the caller frees. False too when out of
- * memory. */
+ * memory. LINK1 to LINK7. */
 bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **url);
 
-/* Whether two links are the same cells. */
+/* Whether two links are the same cells (LINK8). */
 bool link_same(const struct link *a, const struct link *b);
 
 /* The opener's argv: spec split at blanks into words (no quotes, no shell),
  * then url; into buf, which holds a copy of spec, and argv, max entries with
  * the closing NULL. The count of words, url included, or 0 when spec has none,
- * does not fit in size bytes, or has too many. */
+ * does not fit in size bytes, or has too many (LINK9). */
 int link_argv(const char *spec, const char *url, char *buf, size_t size, char **argv,
 	      int max);
 

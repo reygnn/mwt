@@ -11,14 +11,15 @@ them, with the tests of that module, which must fail:
     box.c
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
-of its 2.10, and its name begins with the rule. A change to another module
-breaks what a function of its header promises; the function is the one its
-text is in.
+of its 2.10, or VT1 or VT2 of docs/RULES.md, and its name begins with the
+rule. A change to another module breaks a rule of docs/RULES.md (CHECK2), and
+its name begins with that rule, or several joined by "/".
 
 Fails for a change that the tests pass, for one whose text is not in its file
 exactly once (the file moved on: write it anew), for one that does not build,
-for a rule of RESIZE.md section 2 that no change breaks, and for a function of
-a module's header that no change is in.
+for a rule of RESIZE.md section 2 or of RULES.md section 2 that no change
+breaks, and for a change to a module whose name begins with no rule of that
+module (CHECK3).
 
     tests/mutants.py              all of them, MUTANTS_JOBS at once (nproc / 2)
     tests/mutants.py J7 "2.10"    only those whose name starts so
@@ -30,7 +31,7 @@ import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys,
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from a7 import rules  # noqa: E402
+from a7 import module_rules, rules  # noqa: E402
 
 REGRESS = sorted(os.path.join(SRC, 'tests/fuzz-regress', f)
                  for f in os.listdir(os.path.join(SRC, 'tests/fuzz-regress')))
@@ -81,57 +82,7 @@ def run(m, src):
 def rule_of(name):
     """The rules a mutant's name begins with: "E4/J3d DCH ..." gives E4 and J3d."""
     head = name.split(' ')[0]
-    return set(head.split('/')) if re.fullmatch(r'[A-Z]\d+[a-z]?(/[A-Z]\d+[a-z]?)*', head) else set()
-
-
-def declared(header):
-    """The functions a header declares: comments, the preprocessor, bodies of
-    structs and enums and typedefs out, then each statement with a call shape."""
-    t = re.sub(r'/\*.*?\*/|//[^\n]*', ' ', header, flags=re.S)
-    t = re.sub(r'^\s*#.*?(?<!\\)$', ' ', t, flags=re.M | re.S)
-    while True:
-        u = re.sub(r'\{[^{}]*\}', ' ', t)
-        if u == t:
-            break
-        t = u
-    out = []
-    for s in t.split(';'):
-        s = s.strip()
-        m = re.match(r'(?:[\w\s\*]+?)\b(\w+)\s*\(', s)
-        if m and not s.startswith(('typedef', 'extern')):
-            out.append(m.group(1))
-    return out
-
-
-def functions(src):
-    """(name, first line, last line) of each function defined at the left edge,
-    its body from a line '{' to a line '}'."""
-    lines = src.split('\n')
-    out = []
-    i = 0
-    while i < len(lines):
-        m = re.match(r'(?:static\s+|inline\s+|__attribute__\(\(.*?\)\)\s*)*[A-Za-z_][\w \t\*]*?\b(\w+)\(',
-                     lines[i])
-        if m and not lines[i].rstrip().endswith(';'):
-            j = i
-            while j < len(lines) and lines[j] != '{' and not lines[j].rstrip().endswith(';'):
-                j += 1
-            if j < len(lines) and lines[j] == '{':
-                k = j
-                while k < len(lines) and lines[k] != '}':
-                    k += 1
-                out.append((m.group(1), i, k))
-                i = k
-        i += 1
-    return out
-
-
-def function_of(src, old):
-    line = src[:src.find(old)].count('\n')
-    for name, a, b in functions(src):
-        if a <= line <= b:
-            return name
-    return None
+    return set(head.split('/')) if re.fullmatch(r'[A-Z]+\d+[a-z]?(/[A-Z]+\d+[a-z]?)*', head) else set()
 
 
 def main():
@@ -158,20 +109,22 @@ def main():
         bad += 1
     if not only and not files:
         listed = set(m.get('file', 'vt.c') for m in M) if os.environ.get('MUTANTS_JSON') else set(TESTS)
-        if 'vt.c' in listed:
-            broken = set().union(*(rule_of(m['name']) for m in M if m.get('file', 'vt.c') == 'vt.c'))
-            for r in rules():
+        mods = module_rules()
+        for f in sorted(listed):
+            broken = set().union(*(rule_of(m['name']) for m in M if m.get('file', 'vt.c') == f))
+            want = [r for r, mod in mods if mod + '.c' == f or (f == 'vt.c' and mod == 'vt')]
+            for r in (rules() if f == 'vt.c' else []) + want:
                 if r not in broken:
                     print('mutants: no change breaks %s' % r)
                     bad += 1
-        for f in sorted(listed - {'vt.c'}):
-            hit = set(function_of(srcs[f], m['old']) for m in M
-                      if m.get('file') == f and srcs[f].count(m['old']) == 1)
-            h = open(os.path.join(SRC, f[:-2] + '.h'), encoding='utf-8').read()
-            for fn in declared(h):
-                if fn not in hit:
-                    print('mutants: no change in %s (%s)' % (fn, f))
-                    bad += 1
+    own = {}
+    for r, mod in module_rules():
+        own.setdefault(mod + '.c', set()).add(r)
+    for m in M:
+        f = m.get('file', 'vt.c')
+        if f != 'vt.c' and not rule_of(m['name']) & own.get(f, set()):
+            print('mutants: %s: %s names no rule of %s (CHECK3)' % (f, m['name'], f[:-2]))
+            bad += 1
 
     todo = []
     for m in M:

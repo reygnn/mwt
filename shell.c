@@ -28,7 +28,7 @@
 void out_empty(struct out *o)
 {
 	o->off = o->len = o->reply_len = 0;
-	if (o->cap > OUT_KEEP) { /* a buffer a large paste grew */
+	if (o->cap > OUT_KEEP) { /* a buffer a large paste grew (SHELL4) */
 		free(o->buf);
 		o->buf = NULL;
 		o->cap = 0;
@@ -36,15 +36,15 @@ void out_empty(struct out *o)
 }
 
 /* The pty takes a few KiB a write. What it took is skipped, not moved: moving
- * the rest after each write copied a 17 MB paste 22 GB over. */
+ * the rest after each write copied a 17 MB paste 22 GB over (SHELL1). */
 void out_flush(struct out *o, int fd)
 {
 	while (o->len) {
 		ssize_t n = write(fd, o->buf + o->off, o->len);
 		if (n < 0) {
-			if (errno == EINTR)
+			if (errno == EINTR) /* SHELL6 */
 				continue;
-			if (errno != EAGAIN)
+			if (errno != EAGAIN) /* the program is gone (SHELL2) */
 				out_empty(o);
 			return;
 		}
@@ -58,11 +58,11 @@ void out_flush(struct out *o, int fd)
 
 bool out_write(struct out *o, int fd, const char *s, size_t n)
 {
-	if (fd < 0 || !n)
+	if (fd < 0 || !n) /* no pty, nothing written (SHELL1) */
 		return true;
 	if (o->off + o->len + n > o->cap) {
 		/* moved to the front only when what waits is no more than what was
-		 * written, so each byte is moved a bounded number of times */
+		 * written, so each byte is moved a bounded number of times (SHELL4) */
 		if (o->off && o->off >= o->len) {
 			memmove(o->buf, o->buf + o->off, o->len);
 			o->off = 0;
@@ -70,7 +70,7 @@ bool out_write(struct out *o, int fd, const char *s, size_t n)
 		if (o->off + o->len + n > o->cap) {
 			size_t cap = MAX(o->cap * 2, o->off + o->len + n + 4096);
 			char *p = realloc(o->buf, cap);
-			if (!p)
+			if (!p) /* s dropped, what waits kept (SHELL3) */
 				return false;
 			o->buf = p;
 			o->cap = cap;
@@ -84,12 +84,12 @@ bool out_write(struct out *o, int fd, const char *s, size_t n)
 
 bool out_reply(struct out *o, int fd, const char *s, size_t n, size_t max)
 {
-	if (o->reply_len > max)
+	if (o->reply_len > max) /* SHELL5 */
 		return true;
 	size_t before = o->len;
 	if (!out_write(o, fd, s, n))
 		return false;
-	if (o->len > before)
+	if (o->len > before) /* only what of it still waits (SHELL5) */
 		o->reply_len += MIN(n, o->len - before);
 	return true;
 }
@@ -97,13 +97,14 @@ bool out_reply(struct out *o, int fd, const char *s, size_t n, size_t max)
 bool shell_signal_char(int fd, unsigned char c)
 {
 	struct termios tm;
+	/* NUL is a character turned off (SHELL7) */
 	return fd >= 0 && c && tcgetattr(fd, &tm) == 0 && (tm.c_lflag & ISIG) &&
 	       (c == tm.c_cc[VINTR] || c == tm.c_cc[VQUIT] || c == tm.c_cc[VSUSP]);
 }
 
 bool shell_signal_drops(const struct out *o, bool pasting, int fd, unsigned char c)
 {
-	return (o->len || pasting) && shell_signal_char(fd, c);
+	return (o->len || pasting) && shell_signal_char(fd, c); /* SHELL8 */
 }
 
 /*
@@ -114,7 +115,7 @@ bool shell_signal_drops(const struct out *o, bool pasting, int fd, unsigned char
  * never sees it, so it needs no closing. What went out but was flushed in the
  * kernel unread cannot be told apart, and gets the closing too: a stray one
  * costs less than one missing, which would leave the program pasting whatever
- * is typed next.
+ * is typed next (SHELL8).
  */
 void out_drop(struct out *o, int fd)
 {
@@ -189,7 +190,7 @@ static void say(int err, const char *what, const char *why)
 	tell(err, what, why);
 }
 
-/* sh's codes for a command that does not start: 127 only for none there */
+/* sh's codes for a command that does not start: 127 only for none there (SHELL15) */
 static int exec_code(int e)
 {
 	return e == ENOENT ? 127 : 126;
@@ -198,7 +199,7 @@ static int exec_code(int e)
 /* $SHELL, the passwd entry's, /bin/sh: the first that starts, each once.
  * SHELL=bash would be run from the directory mwt was started in, if at all.
  * Another than $SHELL becomes $SHELL: what the shell starts from it (vim's :sh,
- * tmux, sudo -s) would fail the same way. */
+ * tmux, sudo -s) would fail the same way (SHELL12). */
 static void exec_shell(int err)
 {
 	const char *env = getenv("SHELL");
@@ -239,11 +240,11 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 	c->status = -1;
 	c->hung = false;
 	*pty = -1;
-	if (openpty(pty, &slave, NULL, NULL, &ws) < 0)
+	if (openpty(pty, &slave, NULL, NULL, &ws) < 0) /* SHELL16 */
 		return false;
 	/* mwt speaks only UTF-8: the line discipline erases characters, not
 	 * bytes. Set before the fork, so the first input already finds it and
-	 * nothing undoes what the shell sets later. */
+	 * nothing undoes what the shell sets later (SHELL14). */
 	struct termios tm;
 	if (tcgetattr(slave, &tm) == 0) {
 		tm.c_iflag |= IUTF8;
@@ -251,7 +252,7 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 	}
 	c->pid = fork();
 	if (c->pid < 0) {
-		int e = errno; /* for the caller's message */
+		int e = errno; /* for the caller's message (SHELL16) */
 		close(slave);
 		close(*pty);
 		*pty = -1;
@@ -266,25 +267,25 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 		int err = fcntl(2, F_DUPFD_CLOEXEC, 3);
 		/* mwt's failure, not the command's. login_tty fails before it
 		 * moves the pty onto 0 to 2: without a copy, 2 is mwt's stderr
-		 * still. */
+		 * still (SHELL15). */
 		if (login_tty(slave) < 0) {
 			tell(err >= 0 ? err : 2, "login_tty", strerror(errno));
 			_exit(125);
 		}
-		setenv("TERM", term, 1);
+		setenv("TERM", term, 1); /* SHELL13 */
 		setenv("COLORTERM", "truecolor", 1);
 		unsetenv("LINES");
 		unsetenv("COLUMNS");
 		/* what mwt ignores or was started ignoring is not for the shell:
 		 * `mwt &` from sh ignores SIGINT and SIGQUIT; nor what the program
-		 * that started mwt had blocked */
+		 * that started mwt had blocked (SHELL13) */
 		for (int sig = 1; sig < NSIG; sig++)
 			signal(sig, SIG_DFL);
 		sigset_t none;
 		sigemptyset(&none);
 		sigprocmask(SIG_SETMASK, &none, NULL);
 		/* nor what mwt was given open: what mwt opens is CLOEXEC, an fd
-		 * its parent left open would reach the shell and all it starts */
+		 * its parent left open would reach the shell and all it starts (SHELL13) */
 		close_from(3, err);
 		if (argv && argv[0]) {
 			execvp(argv[0], argv);
@@ -292,10 +293,10 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
 		} else {
 			exec_shell(err);
 		}
-		_exit(exec_code(errno));
+		_exit(exec_code(errno)); /* SHELL15 */
 	}
 	close(slave);
-	fcntl(*pty, F_SETFL, fcntl(*pty, F_GETFL) | O_NONBLOCK);
+	fcntl(*pty, F_SETFL, fcntl(*pty, F_GETFL) | O_NONBLOCK); /* SHELL14 */
 	fcntl(*pty, F_SETFD, FD_CLOEXEC);
 	c->fd = (int)syscall(SYS_pidfd_open, c->pid, 0);
 	return true;
@@ -307,7 +308,7 @@ bool child_gone(struct child *c)
 		return true;
 	int st;
 	pid_t r = waitpid(c->pid, &st, WNOHANG);
-	if (r == c->pid || (r < 0 && errno == ECHILD)) {
+	if (r == c->pid || (r < 0 && errno == ECHILD)) { /* SHELL17 */
 		if (r == c->pid)
 			c->status = st;
 		c->pid = 0;
@@ -318,7 +319,7 @@ bool child_gone(struct child *c)
 
 int child_exit_code(const struct child *c)
 {
-	if (c->hung || c->status < 0)
+	if (c->hung || c->status < 0) /* SHELL20 */
 		return 0;
 	if (WIFEXITED(c->status))
 		return WEXITSTATUS(c->status);
@@ -338,27 +339,28 @@ size_t shell_read(int fd, const struct shell_turn *turn, bool *gone)
 {
 	size_t total = 0;
 	int64_t end = now_ms() + turn->ms;
+	/* always one read, the one past max taken whole (SHELL9) */
 	while (total < turn->max && (!total || now_ms() < end)) {
 		ssize_t n = read(fd, turn->buf, turn->cap);
 		if (n > 0) {
 			turn->got(turn->ud, turn->buf, (size_t)n);
 			total += (size_t)n;
 			/* After the first read too: the writer may share the CPU, and
-			 * the next read would find nothing yet. An echo waits once. */
+			 * the next read would find nothing yet. An echo waits once (SHELL10). */
 			if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {
 				struct timespec ts = { 0, (long)turn->pause_us * 1000 };
 				nanosleep(&ts, NULL);
 			}
 			struct pollfd p = { turn->stop_fd, POLLIN, 0 };
-			if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0)
+			if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */
 				break;
 			continue;
 		}
-		if (n < 0 && errno == EINTR)
+		if (n < 0 && errno == EINTR) /* SHELL6 */
 			continue;
-		if (n < 0 && errno == EAGAIN)
+		if (n < 0 && errno == EAGAIN) /* not now (SHELL11) */
 			break;
-		*gone = true; /* EOF or EIO */
+		*gone = true; /* EOF or EIO (SHELL11) */
 		break;
 	}
 	return total;
@@ -378,7 +380,7 @@ void child_wait(struct child *c, int ms)
 		if (left <= 0)
 			return;
 		/* Without a pidfd (kernel < 5.3) this polls every WAIT_POLL_MS: a
-		 * close waits for the shell, so more often than the event loop's. */
+		 * close waits for the shell, so more often than the event loop's (SHELL18). */
 		struct pollfd p = { c->fd, POLLIN, 0 };
 		poll(&p, 1, c->fd >= 0 ? (int)left : (int)MIN(left, WAIT_POLL_MS));
 	}
@@ -386,14 +388,14 @@ void child_wait(struct child *c, int ms)
 
 void child_hangup(struct child *c, int *pty, int ms)
 {
-	/* before the pty closes: the kernel's SIGHUP for it is mwt's too */
+	/* before the pty closes: the kernel's SIGHUP for it is mwt's too (SHELL19) */
 	if (!child_gone(c))
 		c->hung = true;
 	if (*pty >= 0) {
 		close(*pty);
 		*pty = -1;
 	}
-	if (child_gone(c)) /* no SIGHUP to a pid that may be reused */
+	if (child_gone(c)) /* no SIGHUP to a pid that may be reused (SHELL17, SHELL19) */
 		return;
 	kill(c->pid, SIGHUP);
 	child_wait(c, ms);
@@ -415,25 +417,25 @@ bool opener_spawn(char *const argv[], const char *token)
 	}
 	if (pid == 0) {
 		close(p[0]);
-		setsid(); /* a hangup of mwt's session is not the browser's */
+		setsid(); /* a hangup of mwt's session is not the browser's (SHELL21) */
 		pid_t g = fork();
-		if (g < 0) /* its errno as the exit status, for mwt's message */
+		if (g < 0) /* its errno as the exit status, for mwt's message (SHELL24) */
 			_exit(errno > 0 && errno < 256 ? errno : EAGAIN);
 		if (g > 0)
-			_exit(0);
+			_exit(0); /* the opener is no child of mwt's (SHELL23) */
 		/* first: the opener's process is there. SIGPIPE is still ignored,
 		 * as in mwt, should mwt have stopped waiting. */
 		int here = OPENER_FORKED;
-		while (write(p[1], &here, sizeof here) < 0 && errno == EINTR)
+		while (write(p[1], &here, sizeof here) < 0 && errno == EINTR) /* SHELL6 */
 			;
-		for (int sig = 1; sig < NSIG; sig++)
+		for (int sig = 1; sig < NSIG; sig++) /* SHELL21 */
 			signal(sig, SIG_DFL);
 		sigset_t none;
 		sigemptyset(&none);
 		sigprocmask(SIG_SETMASK, &none, NULL);
 		/* stdout too: a browser's chatter is not for mwt's output, and a
 		 * pipe on it would wait for the browser to end. stderr stays, for
-		 * what goes wrong. */
+		 * what goes wrong (SHELL21). */
 		int null = open("/dev/null", O_RDWR);
 		if (null >= 0) {
 			dup2(null, 0);
@@ -441,12 +443,12 @@ bool opener_spawn(char *const argv[], const char *token)
 			if (null > 1)
 				close(null);
 		}
-		/* the pipe as 3, still closed by exec, and nothing above it */
+		/* the pipe as 3, still closed by exec, and nothing above it (SHELL21) */
 		if (p[1] != 3 && dup3(p[1], 3, O_CLOEXEC) < 0) {
 			int e = errno;
 			ssize_t w;
 			signal(SIGPIPE, SIG_IGN); /* mwt may have stopped waiting */
-			while ((w = write(p[1], &e, sizeof e)) < 0 && errno == EINTR)
+			while ((w = write(p[1], &e, sizeof e)) < 0 && errno == EINTR) /* SHELL6 */
 				;
 			if (w != sizeof e)
 				fprintf(stderr, "mwt: %s: %s\n", argv[0], strerror(e));
@@ -454,7 +456,7 @@ bool opener_spawn(char *const argv[], const char *token)
 		}
 		close_from(4, -1);
 		/* also as its older name, which GTK 3 reads, as GLib sets both;
-		 * one mwt was started with is not for the link */
+		 * one mwt was started with is not for the link (SHELL22) */
 		if (token) {
 			setenv("XDG_ACTIVATION_TOKEN", token, 1);
 			setenv("DESKTOP_STARTUP_ID", token, 1);
@@ -464,11 +466,11 @@ bool opener_spawn(char *const argv[], const char *token)
 		}
 		execvp(argv[0], argv);
 		/* mwt stopped waiting after OPENER_WAIT_MS: then stderr. A write
-		 * that lands just before mwt closes the pipe unread is lost. */
+		 * that lands just before mwt closes the pipe unread is lost (SHELL24). */
 		int e = errno;
 		ssize_t w;
 		signal(SIGPIPE, SIG_IGN);
-		while ((w = write(3, &e, sizeof e)) < 0 && errno == EINTR)
+		while ((w = write(3, &e, sizeof e)) < 0 && errno == EINTR) /* SHELL6 */
 			;
 		if (w != sizeof e)
 			fprintf(stderr, "mwt: %s: %s\n", argv[0], strerror(e));
@@ -477,17 +479,17 @@ bool opener_spawn(char *const argv[], const char *token)
 	close(p[1]);
 	int st;
 	pid_t r;
-	while ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR)
+	while ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) /* SHELL6, SHELL23 */
 		;
 	if (r == pid && WIFEXITED(st) && WEXITSTATUS(st)) {
 		close(p[0]);
-		errno = WEXITSTATUS(st); /* the second fork failed */
+		errno = WEXITSTATUS(st); /* the second fork failed (SHELL24) */
 		return false;
 	}
 	/* What the grandchild says: OPENER_FORKED as it begins, then the errno
 	 * of what failed, or EOF from a working exec. Each an int, which a pipe
 	 * writes whole. The exec comes at once, so this waits no time; one that
-	 * hangs before it holds mwt up no longer than OPENER_WAIT_MS. */
+	 * hangs before it holds mwt up no longer than OPENER_WAIT_MS (SHELL24). */
 	bool forked = false, eof = false;
 	int err = 0;
 	struct pollfd pf = { p[0], POLLIN, 0 };
@@ -495,13 +497,13 @@ bool opener_spawn(char *const argv[], const char *token)
 		int64_t left = end - now_ms();
 		/* timed out: what came at the last moment still counts */
 		int k = poll(&pf, 1, left > 0 ? (int)left : 0);
-		if (k < 0 && errno == EINTR)
+		if (k < 0 && errno == EINTR) /* SHELL6 */
 			continue;
 		if (k <= 0)
 			break;
 		int v;
 		ssize_t n = read(p[0], &v, sizeof v);
-		if (n < 0 && errno == EINTR)
+		if (n < 0 && errno == EINTR) /* SHELL6 */
 			continue;
 		if (n != sizeof v)
 			eof = true;
@@ -516,7 +518,7 @@ bool opener_spawn(char *const argv[], const char *token)
 		return false;
 	}
 	/* EOF with no word: there never was a grandchild, the child between
-	 * died before its fork (a SIGKILL from outside) */
+	 * died before its fork (a SIGKILL from outside; SHELL24) */
 	if (eof && !forked) {
 		errno = ECHILD;
 		return false;

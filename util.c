@@ -23,7 +23,7 @@ int parse_geometry(const char *s, int max_cols, int max_rows, int *cols, int *ro
 	long r = strtol(r0, &end, 10);
 	if (errno || end == r0 || *end)
 		return GEOM_SYNTAX;
-	if (c < 1 || r < 1 || c > max_cols || r > max_rows)
+	if (c < 1 || r < 1 || c > max_cols || r > max_rows) /* UTIL1 */
 		return GEOM_RANGE;
 	*cols = (int)c;
 	*rows = (int)r;
@@ -32,7 +32,7 @@ int parse_geometry(const char *s, int max_cols, int max_rows, int *cols, int *ro
 
 int menu_next(int hover, int n, int dir, unsigned enabled)
 {
-	/* by dir, not by step: with two items Up is a step of 1 too */
+	/* by dir, not by step: with two items Up is a step of 1 too (UTIL2) */
 	int step = dir > 0 ? 1 : n - 1;
 	int i = hover >= 0 ? hover : dir > 0 ? n - 1 : 0;
 	for (int k = 0; k < n; k++) {
@@ -47,7 +47,7 @@ int pool_rows(int w, int h, int pictures)
 {
 	if (w < 1 || h < 1)
 		return 0;
-	int64_t most = INT32_MAX / ((int64_t)w * 4);
+	int64_t most = INT32_MAX / ((int64_t)w * 4); /* UTIL7 */
 	if (most < h)
 		return 0;
 	return (int)(most < (int64_t)h * pictures ? most : (int64_t)h * pictures);
@@ -55,7 +55,7 @@ int pool_rows(int w, int h, int pictures)
 
 int scroll_start(int off, int px, int h, int pool_h, bool *copy)
 {
-	*copy = off + px > pool_h - h;
+	*copy = off + px > pool_h - h; /* at the pool's end (UTIL8) */
 	return *copy ? 0 : off + px;
 }
 
@@ -64,7 +64,8 @@ bool stdio_fill(void)
 	for (int fd = 0; fd < 3; fd++) {
 		if (fcntl(fd, F_GETFD) >= 0 || errno != EBADF)
 			continue;
-		int n = open("/dev/null", O_RDWR); /* fd itself: those below are open */
+		/* fd itself: those below are open, so nothing else stays open (UTIL10) */
+		int n = open("/dev/null", O_RDWR);
 		if (n < 0)
 			return false;
 		if (n != fd) {
@@ -75,6 +76,7 @@ bool stdio_fill(void)
 	return true;
 }
 
+/* not empty, at most TOKEN_MAX bytes (UTIL11) */
 static const char *token_usable(const char *s)
 {
 	return s && *s && strnlen(s, TOKEN_MAX + 1) <= TOKEN_MAX ? s : NULL;
@@ -93,6 +95,7 @@ char *startup_token(void)
 
 void toast_text(char *buf, size_t size, const char *name, int err)
 {
+	/* the C locale's words (UTIL12) */
 	locale_t c = err == ENOENT ? (locale_t)0 : newlocale(LC_ALL_MASK, "C", (locale_t)0);
 	snprintf(buf, size, "%s: %s", name, err == ENOENT ? "not found" :
 		 c ? strerror_l(err, c) : strerror(err));
@@ -102,7 +105,7 @@ void toast_text(char *buf, size_t size, const char *name, int err)
 
 int toast_fit(uint32_t *cp, int n, int fit)
 {
-	if (n <= fit)
+	if (n <= fit) /* UTIL14 */
 		return n;
 	if (fit < 1)
 		return 0;
@@ -124,7 +127,7 @@ static int utf8_one(const unsigned char *p, uint32_t *cp)
 		}
 		c = c << 6 | (p[i] & 0x3f);
 	}
-	/* overlong, surrogate or past U+10FFFF: not UTF-8 either */
+	/* overlong, surrogate or past U+10FFFF: not UTF-8 either (UTIL13) */
 	if (k == 3 && (c < 0x800 || (c >= 0xd800 && c < 0xe000)))
 		k = 0;
 	if (k == 4 && (c < 0x10000 || c > 0x10ffff))
@@ -143,7 +146,7 @@ int toast_cps(const char *s, uint32_t *cp, int max)
 	int n = 0;
 	for (int i = 0; *p; i++) {
 		p += utf8_one(p, &c);
-		if (i >= total - max) /* the last max: the end says what went wrong */
+		if (i >= total - max) /* the last max: the end says what went wrong (UTIL13) */
 			cp[n++] = c;
 	}
 	return n;
@@ -154,6 +157,7 @@ bool toast_place(int n, int win_w, int win_h, int cw, int ch, int scale,
 {
 	if (cw <= 0 || ch <= 0 || scale <= 0)
 		return false;
+	/* within the margins, rounded up to logical pixels (UTIL15) */
 	int room = (win_w - 2 * TOAST_MARGIN - 2 * TOAST_PAD) * scale / cw;
 	if (n > room)
 		n = room;
@@ -174,12 +178,13 @@ size_t utf8_clip(const char *s, size_t max)
 	if (n <= max)
 		return n;
 	n = max;
-	/* back over continuation bytes to the start of the cut sequence */
+	/* back over continuation bytes to the start of the cut sequence (UTIL9) */
 	while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80)
 		n--;
 	return n;
 }
 
+/* never larger, one cell at least, 0 no bound (UTIL4) */
 void fit_bounds(int *cols, int *rows, int bw, int bh, int scale, int pad, int cw, int ch)
 {
 	if (bw > 0) {
@@ -192,6 +197,7 @@ void fit_bounds(int *cols, int *rows, int bw, int bh, int scale, int pad, int cw
 	}
 }
 
+/* rounded up (UTIL3) */
 void snap_size(int cols, int rows, int cw, int ch, int pad, int scale, int *w, int *h)
 {
 	*w = (int)(((long long)cols * cw + 2 * pad + scale - 1) / scale);
@@ -203,14 +209,15 @@ bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y
 	*y0 = pad + top * ch;
 	*y1 = pad + (bot + 1) * ch;
 	*px = n * ch;
-	return *y1 <= h;
+	return *y1 <= h; /* UTIL5 */
 }
 
 bool move_whole(int rows, int top, int bot, int n)
 {
-	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot);
+	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot); /* UTIL6 */
 }
 
+/* UTIL16 */
 bool utf8_locale(void)
 {
 	setlocale(LC_ALL, "");

@@ -113,7 +113,8 @@ static bool connected(int w, int h)
 }
 
 /* Every line character at every size, light strokes of 1 to 3 pixels: its
- * four edges carry the bands its name says, so that any two that meet join */
+ * four edges carry the bands its name says, so that any two that meet join
+ * (BOX5, bold of BOX4) */
 static void test_edges(void)
 {
 	int bad = 0;
@@ -154,7 +155,7 @@ static void test_edges(void)
 
 /* Where double lines meet, at 9x11 with strokes of 1: the outer and inner lines
  * of corners, a tee's stroke broken where the arm comes in, a single line
- * through a double one or ending at its near stroke. */
+ * through a double one or ending at its near stroke (BOX6). */
 static const struct { unsigned cp; const char *rows[11]; } pictures[] = {
 	{ 0x2554, {
 		"_________",
@@ -331,7 +332,7 @@ static void extent(int w, int h, bool rows, bool edges, int *first, int *last)
 
 /* A half line is the full one from its middle stroke on, so that ╶ and ─ end
  * alike; a missing arm leaves no ink beyond the band of those that cross: ┴
- * has none below its horizontal one. */
+ * has none below its horizontal one (BOX5, BOX3). */
 static void test_halves(void)
 {
 	/* the half, its full line, its side: 0 up, 1 right, 2 down, 3 left */
@@ -391,7 +392,8 @@ static int ink_rows(int w, int h, int col)
 	return n;
 }
 
-/* heavy is twice light, bold makes light heavy and leaves double as it is */
+/* heavy is twice light, bold makes light heavy and leaves double as it is
+ * (BOX4, BOX6) */
 static void test_weights(void)
 {
 	static uint8_t b[MAXW * MAXH];
@@ -437,6 +439,8 @@ static bool tiles(int w, int h, const unsigned *cps, int n)
 	return true;
 }
 
+/* halves, eighths and quadrants tile with their complements, even shades
+ * (BOX9) */
 static void test_blocks(void)
 {
 	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
@@ -493,6 +497,8 @@ static int runs(int w, int h, bool down, int t, int *thick)
 	return n;
 }
 
+/* two, three or four dashes in their weight, the gaps split over both ends
+ * (BOX7) */
 static void test_dashes(void)
 {
 	static const struct { unsigned cp; int n; bool down, heavy; } d[] = {
@@ -535,7 +541,7 @@ static void test_dashes(void)
 }
 
 /* An arc leaves the cell where the straight lines do, at the middle of two
- * edges, and touches no other; a diagonal runs corner to corner. */
+ * edges, and touches no other; a diagonal runs corner to corner (BOX8). */
 static void test_arcs(void)
 {
 	static const struct { unsigned cp; int right, down; } arc[] = {
@@ -575,7 +581,7 @@ static void test_arcs(void)
 }
 
 /* the range, and every character at cells down to one pixel and strokes wider
- * than the cell, under the sanitizers */
+ * than the cell, under the sanitizers (BOX2, BOX3, BOX4) */
 static void test_range(void)
 {
 	CHECK(!box_covers(0x24ff) && box_covers(0x2500) && box_covers(0x259f) && !box_covers(0x25a0));
@@ -600,7 +606,8 @@ static void test_range(void)
 }
 
 /* The DEC scan lines 1, 3, 7 and 9 of nine, one light stroke across the cell
- * each, top to bottom; 5 would be ─. The blocks are what keeps its colors. */
+ * each, top to bottom; 5 would be ─ (BOX10). The blocks are what keeps its
+ * colors (BOX2). */
 static void test_scan(void)
 {
 	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
@@ -634,7 +641,7 @@ static void test_scan(void)
 }
 
 /* the light stroke: the underline's, rounded, a tenth of the cell without one,
- * never thinner than a pixel a scale */
+ * never thinner than a pixel a scale (BOX1) */
 static void test_thin(void)
 {
 	CHECK(box_thin(0.31, 9, 1) == 1 && box_thin(1.6, 9, 1) == 2 && box_thin(2.4, 9, 1) == 2);

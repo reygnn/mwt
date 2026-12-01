@@ -17,6 +17,7 @@ int utf8_seq(const unsigned char *s, size_t n)
 	for (int i = 1; i < k; i++)
 		if ((s[i] & 0xc0) != 0x80)
 			return 0;
+	/* overlongs, surrogates, past U+10FFFF (PASTE1) */
 	if ((s[0] == 0xe0 && s[1] < 0xa0) || (s[0] == 0xed && s[1] >= 0xa0) ||
 	    (s[0] == 0xf0 && s[1] < 0x90) || (s[0] == 0xf4 && s[1] >= 0x90))
 		return 0;
@@ -29,7 +30,7 @@ bool put_utf8(char **buf, size_t *len, size_t *cap, uint32_t cp)
 		size_t ncap = MAX(*cap * 2, 256);
 		char *p = realloc(*buf, ncap);
 		if (!p)
-			return false;
+			return false; /* buf as it was (PASTE2) */
 		*buf = p;
 		*cap = ncap;
 	}
@@ -59,12 +60,13 @@ int paste_decode(const char *in, size_t n, size_t max, char **out, size_t *len)
 			for (int j = 1; j < k; j++)
 				cp = cp << 6 | (p[j] & 0x3f);
 		}
-		i += k ? (size_t)k : 1;
+		i += k ? (size_t)k : 1; /* else the byte as Latin-1 (PASTE6) */
+		/* C1 controls go (PASTE7) */
 		if ((cp < 0x80 || cp >= 0xa0) && !put_utf8(&buf, len, &cap, cp)) {
 			free(buf);
 			return PASTE_NOMEM;
 		}
-		if (*len > max) { /* a byte that is not UTF-8 grows to two */
+		if (*len > max) { /* a byte that is not UTF-8 grows to two (PASTE8) */
 			free(buf);
 			return PASTE_TOO_LARGE;
 		}
@@ -75,7 +77,7 @@ int paste_decode(const char *in, size_t n, size_t max, char **out, size_t *len)
 
 /* ESC would end the bracket, and ^C, ^Z, ^D, ^U, DEL and the like act in the
  * kernel's line discipline, bracketed paste or not: pasted text must not raise
- * a signal or edit. */
+ * a signal or edit (PASTE9, PASTE10). */
 size_t paste_filter(const char *s, size_t n, bool bracketed, char *out)
 {
 	size_t o = 0;
@@ -99,6 +101,7 @@ size_t paste_filter(const char *s, size_t n, bool bracketed, char *out)
 	return o;
 }
 
+/* a state carried from write to write, so a cut bracket counts (PASTE11) */
 void track_brackets(struct brackets *b, const char *s, size_t n)
 {
 	for (size_t i = 0; i < n; i++) {
@@ -120,6 +123,7 @@ const char *const mimes[MIME_COUNT] = {
 	"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT",
 };
 
+/* by the whole name (PASTE12) */
 int mime_rank(const char *mime)
 {
 	for (int i = 0; i < MIME_COUNT; i++)
@@ -133,7 +137,7 @@ int paste_read(int fd, char **buf, size_t *len, size_t *cap, size_t max, size_t 
 	for (size_t got = 0; got < turn;) {
 		if (*len > max)
 			return PASTE_TOO_LARGE;
-		/* one byte past max at most: enough to know it is too large */
+		/* one byte past max at most: enough to know it is too large (PASTE4) */
 		size_t want = max + 1 - *len < 4096 ? max + 1 - *len : 4096;
 		if (*len + want > *cap) {
 			size_t ncap = *cap * 2 > 8192 ? *cap * 2 : 8192;
@@ -141,7 +145,7 @@ int paste_read(int fd, char **buf, size_t *len, size_t *cap, size_t max, size_t 
 				ncap = max + 1;
 			char *p = realloc(*buf, ncap);
 			if (!p)
-				return PASTE_NOMEM;
+				return PASTE_NOMEM; /* buf still owned (PASTE5) */
 			*buf = p;
 			*cap = ncap;
 		}
@@ -151,6 +155,7 @@ int paste_read(int fd, char **buf, size_t *len, size_t *cap, size_t max, size_t 
 			got += (size_t)n;
 			continue;
 		}
+		/* no more now, or the turn used below (PASTE3) */
 		if (n < 0 && (errno == EAGAIN || errno == EINTR))
 			return PASTE_MORE;
 		return *len > max ? PASTE_TOO_LARGE : PASTE_OK;

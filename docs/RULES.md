@@ -203,7 +203,7 @@ The mouse:
   `mailto:`, in any case, with something after it, and not straight behind an
   ASCII letter or digit.
 - **LINK2.** It ends before a blank or a control, DEL, the C1 controls and
-  the no-break space, one of ``< > " ` { } | \ ^``, U+2500 to U+259F, the
+  the no-break space (of those VT2 lets only the blanks into a cell), one of ``< > " ` { } | \ ^``, U+2500 to U+259F, the
   spaces U+2000 to U+200B, the angle brackets U+27E8 and U+27E9, and CJK and
   fullwidth punctuation, not the letters and digits among them.
 - **LINK3.** Punctuation at its end is not part of it: `. , : ; ! ? ' *`. Nor
@@ -291,8 +291,8 @@ The mouse:
   of the cursor's color, the cell's foreground and the theme's foreground and
   background.
 - **RC10.** The mwtrc is `$XDG_CONFIG_HOME/mwt/mwtrc`, or with that unset or
-  empty `$HOME/.config/mwt/mwtrc`. None when neither is set or the path does
-  not fit.
+  empty `$HOME/.config/mwt/mwtrc`. None when neither is set and not empty,
+  or the path does not fit.
 
 ### 2.6 sel: the selection
 
@@ -311,7 +311,8 @@ The mouse:
 - **SEL5.** A wide character is selected whole: with either half in the
   range it is drawn selected, and it is copied once.
 - **SEL6.** The text copied is the range row by row, a newline between two
-  lines and none at the end. Nothing without an active selection.
+  lines and none at the end. Nothing without an active selection, nor out of
+  memory.
 - **SEL7.** A row that goes on is copied up to its join and the next row
   follows without a newline. Where the range ends before the join, it ends
   there.

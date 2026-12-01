@@ -9,13 +9,14 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
+/* SEL4: a word character */
 static bool is_word(uint32_t cp)
 {
 	return cp > 0x7f || (cp > ' ' && !strchr("\"'`()[]{}<>|;,", (int)cp));
 }
 
 /* 0 blank, 1 word, 2 any other character. The right half of a wide character
- * has no character of its own, it is of the left half's class. */
+ * has no character of its own, it is of the left half's class (SEL4). */
 static int cell_class(const struct vt *vt, int64_t abs, int col)
 {
 	int len;
@@ -32,6 +33,7 @@ void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
 {
 	*ba = s->aa; *bc = s->ac;
 	*ea = s->ea; *ec = s->ec;
+	/* SEL1: begun at whichever comes first */
 	if (*ea < *ba || (*ea == *ba && *ec < *bc)) {
 		int64_t ta = *ba; int tc = *bc;
 		*ba = *ea; *bc = *ec;
@@ -39,9 +41,9 @@ void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
 	}
 	if (s->mode == SEL_LINE) {
 		*bc = 0;
-		*ec = INT_MAX; /* to the end of the line, whatever its length */
+		*ec = INT_MAX; /* to the end of the line, whatever its length (SEL2) */
 	} else if (s->mode == SEL_WORD) {
-		/* blanks and words grow, a lone other character stays alone */
+		/* blanks and words grow, a lone other character stays alone (SEL3) */
 		int k = cell_class(vt, *ba, *bc);
 		if (k != 2)
 			while (*bc > 0 && cell_class(vt, *ba, *bc - 1) == k)
@@ -53,6 +55,7 @@ void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
 	}
 }
 
+/* both ends included (SEL1), a wide character with either half (SEL5) */
 bool sel_covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, int span)
 {
 	return abs >= ba && abs <= ea && !(abs == ba && col + span - 1 < bc) &&
@@ -61,7 +64,7 @@ bool sel_covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, in
 
 char *sel_text(const struct vt *vt, const struct sel *s)
 {
-	if (!s->active)
+	if (!s->active) /* SEL6 */
 		return NULL;
 	int64_t ba, ea;
 	int bc, ec;
@@ -77,12 +80,13 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 		int c1 = a == ea ? MIN(ec, n - 1) : n - 1;
 		/* a line that goes on in the next ends at its wrap: without the cell
 		 * a wide glyph did not fit in, or the blanks of a window grown wider
-		 * on the alternate screen */
+		 * on the alternate screen (SEL7) */
 		int w = vt_abs_wraps(vt, a);
 		bool wrapped = w > 0 && c1 >= w - 1;
 		if (wrapped)
 			c1 = w - 1;
-		/* begun on a right half: the character is highlighted, so copied */
+		/* begun on a right half: the character is highlighted, so copied
+		 * (SEL5) */
 		if (c0 > 0 && c0 < n && (l[c0].attr & ATTR_WDUMMY))
 			c0--;
 		size_t start = len;
@@ -99,6 +103,7 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 				more = l[c].cp != ' ';
 			while (!more && len > start && buf[len - 1] == ' ')
 				len--;
+			/* a newline between two lines, none at the end (SEL6) */
 			if (a != ea && !put_utf8(&buf, &len, &cap, '\n'))
 				goto nomem;
 		}
@@ -112,6 +117,7 @@ nomem:
 
 void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 {
+	/* SEL9: by where the view is */
 	int64_t top = (int64_t)vt->scrolled - vt->view;
 	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt->rows - 1);
 	for (int64_t r = lo; r <= hi; r++)
@@ -120,14 +126,14 @@ void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 
 void sel_mark(struct vt *vt, const struct sel *s)
 {
-	if (s->active) /* a word or a line grows within its lines */
+	if (s->active) /* a word or a line grows within its lines (SEL10) */
 		sel_mark_lines(vt, s->aa, s->ea);
 }
 
 void sel_press(struct sel *s, struct clicks *c, uint32_t time, int64_t abs, int col,
 	       uint32_t double_ms)
 {
-	/* unsigned: the millisecond clock may wrap between two clicks */
+	/* unsigned: the millisecond clock may wrap between two clicks (SEL11) */
 	if (time - c->time < double_ms && abs == c->abs && col == c->col)
 		c->count = c->count % 3 + 1;
 	else
@@ -138,10 +144,12 @@ void sel_press(struct sel *s, struct clicks *c, uint32_t time, int64_t abs, int 
 	s->mode = c->count;
 	s->aa = s->ea = abs;
 	s->ac = s->ec = col;
+	/* SEL12: a drag by the count's mode; one click selects nothing */
 	s->dragging = true;
 	s->active = c->count > 1;
 }
 
+/* SEL13: the anchor stays, it is a drag */
 void sel_extend(struct sel *s, int64_t abs, int col)
 {
 	s->ea = abs;
@@ -151,7 +159,7 @@ void sel_extend(struct sel *s, int64_t abs, int col)
 
 /* Only what changes: the rows from the old end to the new, and the anchor's,
  * whose word or line extends the other way once the end passes it. Marking all
- * redrew the screen at pointer rate. */
+ * redrew the screen at pointer rate. SEL14, SEL15. */
 bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col)
 {
 	if (abs == s->ea && col == s->ec && s->active)
@@ -170,6 +178,7 @@ bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col)
 
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n)
 {
+	/* SEL16: at or behind from, and no other */
 	if (*abs >= from)
 		*abs += n;
 }
@@ -180,6 +189,7 @@ void sel_renumber(struct sel *s, int64_t from, int64_t n)
 	sel_renumber_line(&s->ea, from, n);
 }
 
+/* SEL17: on the alternate screen from the screen's first row */
 bool sel_all(const struct vt *vt, struct sel *s)
 {
 	int64_t first = vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt);

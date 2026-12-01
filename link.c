@@ -12,6 +12,7 @@ struct lcell {
 	int col;
 };
 
+/* LINK2: the characters a URL may hold */
 static bool url_char(uint32_t cp)
 {
 	if (cp <= ' ' || (cp >= 0x7f && cp <= 0xa0))
@@ -48,6 +49,7 @@ static bool alnum(uint32_t cp)
 	return (cp >= '0' && cp <= '9') || ((cp | 0x20) >= 'a' && (cp | 0x20) <= 'z');
 }
 
+/* LINK1 */
 static const char *const schemes[] = { "https://", "http://", "ftp://", "file://", "mailto:" };
 
 /* The length of the scheme that starts at c[i], or 0. */
@@ -71,7 +73,7 @@ static size_t scheme_at(const struct lcell *c, size_t i, size_t n)
 
 /* The last cell of a URL from c[a] to c[b]: punctuation that ends a sentence
  * goes, and a closing bracket the URL did not open, as in "(see http://x)".
- * The brackets counted once: a line of ))))) is trimmed in one pass. */
+ * The brackets counted once: a line of ))))) is trimmed in one pass. LINK3. */
 static size_t trim(const struct lcell *c, size_t a, size_t b)
 {
 	size_t open[2] = { 0, 0 }, close[2] = { 0, 0 };
@@ -104,11 +106,11 @@ bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **u
 	if (!row || col < 0 || col >= len)
 		return false;
 	if (col > 0 && (row[col].attr & ATTR_WDUMMY))
-		col--; /* the right half of a wide character is its left half's */
+		col--; /* the right half of a wide character is its left half's (LINK5) */
 
 	/* the logical line around the pointer: lines that wrap into the next. The
 	 * alternate screen does not go on from the history, which is the main
-	 * screen's. */
+	 * screen's (LINK4). */
 	int64_t first = vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt);
 	int64_t a0 = abs, a1 = abs;
 	long before = col, after = len - col;
@@ -119,7 +121,7 @@ bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **u
 		back = a0 > first && vt_abs_wraps(vt, a0 - 1);
 	}
 	/* cut off by LINK_SPAN rather than at the line's start: what comes before
-	 * is not seen, so neither is where a word or a URL begins */
+	 * is not seen, so neither is where a word or a URL begins (LINK4) */
 	bool cut = back;
 	for (bool fwd = wr; after < LINK_SPAN && fwd && vt_abs_line(vt, a1 + 1, &len);)
 		after += line_cells(vt, ++a1, &fwd);
@@ -142,16 +144,16 @@ bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **u
 
 	bool found = false;
 	if (p != SIZE_MAX && url_char(c[p].cp) && !(c[p].attr & ATTR_INVISIBLE)) {
-		/* the run of URL characters the pointer is in */
+		/* the run of URL characters the pointer is in (LINK5) */
 		size_t s = p, e = p;
-		/* hidden text (SGR 8) ends it: what is opened is what is seen */
+		/* hidden text (SGR 8) ends it: what is opened is what is seen (LINK6) */
 		while (s > 0 && url_char(c[s - 1].cp) && !(c[s - 1].attr & ATTR_INVISIBLE))
 			s--;
 		while (e + 1 < n && url_char(c[e + 1].cp) && !(c[e + 1].attr & ATTR_INVISIBLE))
 			e++;
 		/* the first scheme in the run that begins a word: one in its query
 		 * (?u=https://...) is part of it, wherever the pointer is. A run cut
-		 * at its start has none that can be trusted. */
+		 * at its start has none that can be trusted. LINK1, LINK4, LINK5. */
 		size_t start = 0, slen = 0;
 		for (size_t i = s; i <= p && !slen && !(s == 0 && cut); i++) {
 			size_t k = scheme_at(c, i, e + 1);
@@ -164,6 +166,7 @@ bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **u
 			size_t end = trim(c, start, e);
 			found = end >= start + slen && p <= end;
 			if (found) {
+				/* LINK7: out of memory is no URL */
 				*l = (struct link){ c[start].abs, c[end].abs, c[start].col, c[end].col };
 				if (url) {
 					char *buf = NULL;
@@ -184,11 +187,13 @@ bool link_at(const struct vt *vt, int64_t abs, int col, struct link *l, char **u
 	return found;
 }
 
+/* LINK8: the four positions */
 bool link_same(const struct link *a, const struct link *b)
 {
 	return a->ba == b->ba && a->bc == b->bc && a->ea == b->ea && a->ec == b->ec;
 }
 
+/* LINK9: no quotes, no shell */
 int link_argv(const char *spec, const char *url, char *buf, size_t size, char **argv,
 	      int max)
 {

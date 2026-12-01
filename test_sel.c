@@ -108,7 +108,7 @@ static void test_range(void)
 	struct vt *vt = mk(20, 4, 10);
 	int64_t ba, ea;
 	int bc, ec;
-	/* the end before the anchor: swapped, on one line and across */
+	/* SEL1: the end before the anchor: swapped, on one line and across */
 	struct sel s = sel_of(SEL_CHAR, 5, 7, 5, 2);
 	sel_range(vt, &s, &ba, &bc, &ea, &ec);
 	CHECK(ba == 5 && bc == 2 && ea == 5 && ec == 7);
@@ -118,7 +118,7 @@ static void test_range(void)
 	s = sel_of(SEL_CHAR, 4, 3, 6, 1);
 	sel_range(vt, &s, &ba, &bc, &ea, &ec);
 	CHECK(ba == 4 && bc == 3 && ea == 6 && ec == 1);
-	/* a line selection takes whole lines */
+	/* SEL2: a line selection takes whole lines */
 	s = sel_of(SEL_LINE, 6, 4, 4, 9);
 	sel_range(vt, &s, &ba, &bc, &ea, &ec);
 	CHECK(ba == 4 && bc == 0 && ea == 6 && ec == INT_MAX);
@@ -127,7 +127,7 @@ static void test_range(void)
 	vt = mk(30, 4, 10);
 	/*          0         1         2
 	 *          012345678901234567890123456789 */
-	w(vt, "foo bar(baz)   x \"q\" /usr/b:12");
+	w(vt, "foo bar(baz)   x \"q\" /usr/b:12"); /* SEL3, SEL4 */
 	WORD(vt, 0, 0, 2);
 	WORD(vt, 2, 0, 2);
 	WORD(vt, 5, 4, 6);
@@ -156,7 +156,7 @@ static void test_range(void)
 	CHECK(bc == 0 && ec == 1);
 	vt_free(vt);
 
-	/* beyond ASCII is a word */
+	/* SEL4: beyond ASCII is a word */
 	vt = mk(20, 3, 0);
 	w(vt, "x gr\xc3\xbc\xc3\x9f" "e y");
 	WORD(vt, 3, 2, 6);
@@ -180,7 +180,7 @@ static void test_range(void)
 	WORD(vt, 7, 7, 7);
 	vt_free(vt);
 
-	/* each delimiter stands alone, and so does a letter between two */
+	/* SEL3, SEL4: each delimiter stands alone, and so does a letter between two */
 	static const char delims[] = "\"'`()[]{}<>|;,";
 	vt = mk(40, 3, 0);
 	for (const char *d = delims; *d; d++) {
@@ -192,7 +192,7 @@ static void test_range(void)
 		WORD(vt, col, col, col);
 	vt_free(vt);
 
-	/* the end grows by its own line, not the anchor's */
+	/* SEL3: the end grows by its own line, not the anchor's */
 	vt = mk(20, 3, 0);
 	w(vt, "foo\r\n  baz qux");
 	s = sel_of(SEL_WORD, line(vt, 0), 1, line(vt, 1), 7);
@@ -201,7 +201,7 @@ static void test_range(void)
 	vt_free(vt);
 }
 
-/* wide characters: the right half belongs to the left */
+/* wide characters: the right half belongs to the left (SEL4, SEL5) */
 static void test_range_wide(void)
 {
 	struct vt *vt = mk(20, 3, 0);
@@ -227,7 +227,7 @@ static void test_range_wide(void)
 
 static void test_covers(void)
 {
-	/* from line 3 column 4 to line 5 column 2 */
+	/* SEL1: from line 3 column 4 to line 5 column 2, both included */
 	CHECK(!sel_covers(3, 4, 5, 2, 2, 10, 1));
 	CHECK(!sel_covers(3, 4, 5, 2, 3, 3, 1));
 	CHECK(sel_covers(3, 4, 5, 2, 3, 4, 1));
@@ -236,7 +236,7 @@ static void test_covers(void)
 	CHECK(sel_covers(3, 4, 5, 2, 5, 2, 1));
 	CHECK(!sel_covers(3, 4, 5, 2, 5, 3, 1));
 	CHECK(!sel_covers(3, 4, 5, 2, 6, 0, 1));
-	/* a wide character in it with either half */
+	/* SEL5: a wide character in it with either half */
 	CHECK(sel_covers(3, 4, 5, 2, 3, 3, 2));
 	CHECK(!sel_covers(3, 4, 5, 2, 3, 2, 2));
 	CHECK(sel_covers(3, 4, 5, 2, 5, 2, 2));
@@ -244,7 +244,7 @@ static void test_covers(void)
 	CHECK(sel_covers(7, 5, 7, 5, 7, 5, 1));
 	CHECK(!sel_covers(7, 5, 7, 5, 7, 4, 1));
 	CHECK(!sel_covers(7, 5, 7, 5, 7, 6, 1));
-	/* whole lines */
+	/* SEL2: whole lines */
 	CHECK(sel_covers(7, 0, 8, INT_MAX, 8, 1000, 1));
 }
 
@@ -252,7 +252,7 @@ static void test_covers(void)
  * out anew: the text is the same, in rows as wide as the window. The alternate
  * screen is not: grown wider it keeps the wrap where the line ended, blanks
  * after it, and the lines are still one. A cleared screen no longer goes on
- * from the history. */
+ * from the history. SEL7, SEL17. */
 static void test_text_wider(void)
 {
 	struct vt *vt = mk(10, 4, 10);
@@ -347,6 +347,7 @@ static void test_text_wider(void)
 	vt_free(vt);
 }
 
+/* SEL6 to SEL8 */
 static void test_text(void)
 {
 	struct vt *vt = mk(10, 4, 10);
@@ -359,13 +360,13 @@ static void test_text(void)
 	TEXT(vt, sel_of(SEL_CHAR, l0 + 1, 0, l0 + 3, 9), "ab\n\n  x");
 	TEXT(vt, sel_of(SEL_LINE, l0 + 3, 5, l0, 2), "hello wor\nab\n\n  x");
 	TEXT(vt, sel_of(SEL_CHAR, l0 + 1, 3, l0 + 1, 4), "");
-	/* nothing selected */
+	/* SEL6: nothing selected */
 	struct sel off = sel_of(SEL_CHAR, l0, 0, l0, 4);
 	off.active = false;
 	CHECK(sel_text(vt, &off) == NULL);
 	vt_free(vt);
 
-	/* a line that wraps joins the next, its blanks kept */
+	/* SEL7: a line that wraps joins the next, its blanks kept */
 	vt = mk(5, 4, 10);
 	w(vt, "abcdefgh\r\nab  cd ef");
 	l0 = line(vt, 0);
@@ -383,7 +384,7 @@ static void test_text(void)
 	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 1, 0), "aX bcfgh");
 	vt_free(vt);
 
-	/* wide characters once, and cells never written as blanks */
+	/* SEL5: wide characters once, and cells never written as blanks */
 	vt = mk(12, 3, 10);
 	w(vt, "\xe6\x97\xa5\xe6\x9c\xac" "a\033[3Cb");
 	l0 = line(vt, 0);
@@ -475,6 +476,7 @@ static void test_text_nomem(void)
 	vt_free(vt);
 }
 
+/* SEL9 */
 static void test_mark(void)
 {
 	struct vt *vt = mk(10, 5, 20);
@@ -506,6 +508,7 @@ static void test_mark(void)
 	vt_free(vt);
 }
 
+/* SEL10 */
 static void test_sel_mark(void)
 {
 	struct vt *vt = mk(10, 6, 0);
@@ -526,6 +529,7 @@ static void test_sel_mark(void)
 	vt_free(vt);
 }
 
+/* SEL11, SEL12 */
 static void test_clicks(void)
 {
 	struct sel s = { 0 };
@@ -562,13 +566,14 @@ static void test_clicks(void)
 	sel_press(&s, &c, 50000, 4, 5, D);
 	CHECK(s.aa == 4 && s.ea == 4 && s.ac == 5 && s.ec == 5 && !s.active);
 
-	/* Shift: the end moves, the anchor and the mode stay */
+	/* SEL13: Shift: the end moves, the anchor and the mode stay */
 	s = sel_of(SEL_WORD, 3, 4, 3, 6);
 	sel_extend(&s, 9, 1);
 	CHECK(s.aa == 3 && s.ac == 4 && s.ea == 9 && s.ec == 1 && s.mode == SEL_WORD &&
 	      s.active && s.dragging);
 }
 
+/* SEL14, SEL15 */
 static void test_drag(void)
 {
 	struct vt *vt = mk(10, 8, 0);
@@ -597,7 +602,8 @@ static void test_drag(void)
 }
 
 /* Each row shown whose highlight changed with a drag is marked: the cells
- * sel_covers puts in before and after, over random text, views and drags. */
+ * sel_covers puts in before and after, over random text, views and drags.
+ * SEL14, SEL15. */
 static void test_drag_marks(void)
 {
 	static const char *words[] = {
@@ -660,6 +666,7 @@ static void test_drag_marks(void)
 	CHECK(missed == 0);
 }
 
+/* SEL17 */
 static void test_all(void)
 {
 	struct vt *vt = mk(10, 4, 10);
@@ -689,7 +696,7 @@ static void test_all(void)
 }
 
 /* The whole chain, with the VT core telling: a selection below a region
- * from the first row copies the same text whatever moves the region. */
+ * from the first row copies the same text whatever moves the region (SEL16). */
 static struct sel *chain_sel;
 
 static void chain_renumber(void *ud, int64_t from, int64_t n)
@@ -748,7 +755,7 @@ static void test_renumber_chain(void)
  * and the selection on them, copying the same text; only lines that fell off
  * the history's far end may be gone, from its first on. So the line numbers
  * are checked against the text, not against what vt.c says of them.
- * SEL_ROUNDS sets the rounds (600), each a VT core and 300 steps. */
+ * SEL_ROUNDS sets the rounds (600), each a VT core and 300 steps. SEL6, SEL16. */
 
 #define P_LINES 4
 #define P_LOG 12
@@ -1160,7 +1167,7 @@ static void test_property(void)
 }
 
 /* Lines from 100 on count 3 more: an end there follows its text, one above
- * stays; a selection from above into them grows by the lines between. */
+ * stays; a selection from above into them grows by the lines between (SEL16). */
 static void test_renumber(void)
 {
 	struct sel s = { .active = true, .aa = 99, .ac = 2, .ea = 100, .ec = 5 };

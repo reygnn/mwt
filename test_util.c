@@ -43,6 +43,7 @@ static int geom(const char *s, int *c, int *r)
 	return parse_geometry(s, 1000, 500, c, r);
 }
 
+/* UTIL1 */
 static void test_geometry(void)
 {
 	int c, r;
@@ -76,6 +77,7 @@ static void test_geometry(void)
 	}
 }
 
+/* UTIL2 */
 static void test_menu(void)
 {
 	enum { ALL = 7 };
@@ -130,6 +132,7 @@ static bool devnull(int fd)
 	       S_ISCHR(a.st_mode);
 }
 
+/* UTIL9 */
 static void test_clip(void)
 {
 	CHECK(utf8_clip("", 4) == 0);
@@ -154,6 +157,7 @@ static void test_clip(void)
 	CHECK(utf8_clip(big, 1023) == 1023);
 }
 
+/* UTIL3 */
 static void test_snap(void)
 {
 	int w, h;
@@ -171,6 +175,7 @@ static void test_snap(void)
 	CHECK(w == (int)((4096LL * 100000 + 8 + 3) / 4));
 }
 
+/* UTIL7 */
 static void test_pool(void)
 {
 	CHECK(pool_rows(1920, 1080, 1) == 1080);
@@ -191,7 +196,8 @@ static void test_pool(void)
 
 /* A picture kept as mwt.c keeps it, in a pool whose rows each say which row of
  * all that scrolled by they show: after any scrolls the picture lies in the
- * pool and shows the last h, and nothing was copied while there was room. */
+ * pool and shows the last h, and nothing was copied while there was room
+ * (UTIL8). */
 static void test_scroll(void)
 {
 	bool copy;
@@ -234,6 +240,7 @@ static void test_scroll(void)
 	CHECK(copies > 0);
 }
 
+/* UTIL4 */
 static void test_bounds(void)
 {
 	int c = 400, r = 200;
@@ -270,7 +277,7 @@ static void test_bounds(void)
 }
 
 /* in a child, with some of 0 to 2 closed: those come back on /dev/null, the
- * rest stays, and what is opened next is 3 */
+ * rest stays, and what is opened next is 3 (UTIL10) */
 static void test_stdio(void)
 {
 	static const int closed[] = { 1, 2, 4, 5, 7 }; /* bit i: fd i is closed */
@@ -307,7 +314,8 @@ static void test_stdio(void)
 	CHECK(stdio_fill()); /* nothing closed: nothing to do */
 }
 
-/* the token: XDG_ACTIVATION_TOKEN first, then DESKTOP_STARTUP_ID; both gone after */
+/* the token: XDG_ACTIVATION_TOKEN first, then DESKTOP_STARTUP_ID; both gone after
+ * (UTIL11) */
 static char *token_with(const char *xdg, const char *startup)
 {
 	if (xdg)
@@ -347,6 +355,7 @@ static void test_token(void)
 	free(tok);
 }
 
+/* UTIL12 to UTIL15 */
 static void test_toast(void)
 {
 	char buf[64];
@@ -362,7 +371,7 @@ static void test_toast(void)
 	strerror_german = false;
 	CHECK(!strcmp(buf, "/tmp: Permission denied"));
 
-	/* cut from the left, the end kept */
+	/* cut from the left, the end kept (UTIL14) */
 	uint32_t f[6] = { 'a', 'b', 'c', 'd', 'e', 'f' };
 	CHECK(toast_fit(f, 6, 6) == 6 && f[0] == 'a');
 	CHECK(toast_fit(f, 6, 4) == 4 && f[0] == 0x2026 && f[1] == 'd' && f[2] == 'e' &&
@@ -375,7 +384,7 @@ static void test_toast(void)
 	CHECK(toast_cps("", cp, 8) == 0);
 	CHECK(toast_cps("a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80", cp, 8) == 4 &&
 	      cp[0] == 'a' && cp[1] == 0xe9 && cp[2] == 0x20ac && cp[3] == 0x1f600);
-	/* not UTF-8: a U+FFFD a byte, the next byte read anew */
+	/* not UTF-8: a U+FFFD a byte, the next byte read anew (UTIL13) */
 	CHECK(toast_cps("\xff\xc3x\xc0\xaf\xed\xa0\x80\xf4\x90\x80\x80", cp, 16) == 12 &&
 	      cp[0] == 0xfffd && cp[1] == 0xfffd && cp[2] == 'x' && cp[3] == 0xfffd &&
 	      cp[4] == 0xfffd && cp[5] == 0xfffd);
@@ -398,7 +407,7 @@ static void test_toast(void)
 	CHECK(got == TOAST_TEXT && many[got - 1] == 'd' && many[got - 9] == 'n');
 	CHECK(toast_cps("\xe2\x82", cp, 8) == 2); /* cut short at the end */
 
-	/* top, centered: 20 cells of 10x20 at scale 1 in 400x300 */
+	/* top, centered: 20 cells of 10x20 at scale 1 in 400x300 (UTIL15) */
 	struct toast_box b = { 0 };
 	CHECK(toast_place(20, 400, 300, 10, 20, 1, &b));
 	CHECK(b.n == 20 && b.w == 200 + 2 * TOAST_PAD && b.h == 20 + 2 * TOAST_PAD);
@@ -422,7 +431,8 @@ static void test_toast(void)
 	CHECK(!toast_place(0, 400, 300, 10, 20, 1, &b));
 }
 
-/* The pixel rows a scroll moves, and only where the grid lies in the buffer */
+/* The pixel rows a scroll moves, and only where the grid lies in the buffer
+ * (UTIL5) */
 static void test_shift_span(void)
 {
 	int y0, y1, px;
@@ -436,7 +446,7 @@ static void test_shift_span(void)
 
 /* Which scrolls move the whole picture: the grid, a region above a status line
  * or two that keeps five times as many rows as are outside it; not a page down,
- * which keeps two */
+ * which keeps two (UTIL6) */
 static void test_move_whole(void)
 {
 	CHECK(move_whole(55, 0, 54, 1));

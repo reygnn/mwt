@@ -2,7 +2,11 @@
 """RESIZE.md A7: each rule of section 2 is named in a comment of vt.c or vt.h,
 and in test_vt.c or test_reflow.c; by its identifier or by a range that holds
 it ("V1 to V4"). J3a to J3d count as named by J3 too. The invariants of 1.3
-are not rules by A7. Lists what is missing and fails for it."""
+are not rules by A7.
+
+RULES.md CHECK1: each rule of its section 2 is named in a comment of its
+module's .c or .h and in the module's test; VT1 and VT2 in vt.h and
+test_reflow.c. Lists what is missing and fails for it."""
 import os, re, sys
 
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -28,6 +32,21 @@ def rules():
     return out
 
 
+def module_rules():
+    """The rules of docs/RULES.md section 2, in order: (name, module)."""
+    doc = read('docs/RULES.md')
+    m = re.search(r'^## 2\. .*?(?=^## 3\. )', doc, re.M | re.S)
+    if not m:
+        sys.exit('a7: no section 2 in docs/RULES.md')
+    out = [(r.group(1) + r.group(2), r.group(1).lower())
+           for r in re.finditer(r'^- \*\*([A-Z]{2,})(\d+)\.\*\*', m.group(0), re.M)]
+    if len(out) < 100:
+        sys.exit('a7: only %d rules read from docs/RULES.md' % len(out))
+    if len(set(out)) != len(out):
+        sys.exit('a7: a rule twice in docs/RULES.md')
+    return out
+
+
 def comments(text):
     return ' '.join(re.findall(r'/\*.*?\*/|//[^\n]*', text, re.S))
 
@@ -35,8 +54,8 @@ def comments(text):
 def names(text):
     # "C1 controls" are the C1 set of ECMA-48, not rule C1
     text = re.sub(r'\bC1 control', '', text)
-    found = set(re.findall(r'\b([A-Z]\d+[a-z]?)\b', text))
-    for m in re.finditer(r'\b([A-Z])(\d+)\s+to\s+\1?(\d+)\b', text):
+    found = set(re.findall(r'\b([A-Z]+\d+[a-z]?)\b', text))
+    for m in re.finditer(r'\b([A-Z]+)(\d+)\s+to\s+(?:\1)?(\d+)\b', text):
         found.update(m.group(1) + str(k)
                      for k in range(int(m.group(2)), int(m.group(3)) + 1))
     return found
@@ -52,9 +71,30 @@ def main():
             if not keys & seen:
                 print('a7: %s is not named in %s' % (r, where))
                 bad += 1
+    cache = {}
+
+    def seen(files, only_comments):
+        key = (files, only_comments)
+        if key not in cache:
+            text = ''
+            for f in files:
+                t = read(f)
+                text += comments(t) if only_comments else t
+            cache[key] = names(text)
+        return cache[key]
+    for r, mod in module_rules():
+        if mod == 'vt':
+            places = ((('vt.h',), True), (('test_reflow.c',), False))
+        else:
+            places = (((mod + '.c', mod + '.h'), True), (('test_' + mod + '.c',), False))
+        for files, only_comments in places:
+            if r not in seen(files, only_comments):
+                print('a7: %s is not named in %s' % (r, ' or '.join(files)))
+                bad += 1
     if bad:
         sys.exit(1)
-    print('a7: every rule of RESIZE.md is named in vt.c and in a test')
+    print('a7: every rule of RESIZE.md is named in vt.c and in a test, '
+          'every rule of RULES.md in its module and its test')
 
 
 if __name__ == '__main__':

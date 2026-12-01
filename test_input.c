@@ -170,6 +170,7 @@ static struct key_out key(struct kb *k, int evdev, unsigned mods)
 
 enum { S = VT_MOD_SHIFT, A = VT_MOD_ALT, C = VT_MOD_CTRL };
 
+/* INPUT3 */
 static void test_vt_key_map(void)
 {
 	static const struct { xkb_keysym_t sym; enum vt_key key; } map[] = {
@@ -215,14 +216,14 @@ static void test_text(void)
 	CHECK_SEND(key(&k, KEY_A, S | A), "\033A");
 	CHECK_SEND(key(&k, KEY_1, S), "!");
 	CHECK_SEND(key(&k, KEY_SPACE, 0), " ");
-	/* Ctrl makes control bytes, Alt puts ESC before them */
+	/* Ctrl makes control bytes, Alt puts ESC before them (INPUT10, INPUT14) */
 	CHECK_SEND(key(&k, KEY_A, C), "\x01");
 	CHECK_SEND(key(&k, KEY_C, C), "\x03");
 	CHECK_SEND(key(&k, KEY_Z, C), "\x1a");
 	CHECK_SEND(key(&k, KEY_C, C | A), "\033\x03");
 	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
 	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "\x1c");
-	/* Ctrl+? is DEL, as xterm */
+	/* Ctrl+? is DEL, as xterm (INPUT11) */
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x7f");
 	CHECK_SEND(key(&k, KEY_SLASH, C | S | A), "\033\x7f");
 	CHECK_SEND(key(&k, KEY_SLASH, S), "?");
@@ -242,6 +243,7 @@ static void test_text(void)
 	kb_free(&k);
 }
 
+/* INPUT3, INPUT4 */
 static void test_special_keys(void)
 {
 	struct kb k = kb_new("us", NULL);
@@ -296,6 +298,7 @@ static void test_special_keys(void)
 	kb_free(&k);
 }
 
+/* INPUT7 to INPUT9 */
 static void test_shortcuts(void)
 {
 	struct kb k = kb_new("us", NULL);
@@ -392,6 +395,7 @@ static void test_shortcuts(void)
 	kb_free(&k);
 }
 
+/* INPUT5, INPUT6, INPUT10, INPUT11 */
 static void test_non_latin(void)
 {
 	struct kb k = kb_new("ru", NULL);
@@ -581,7 +585,7 @@ static void test_non_latin(void)
 }
 
 /* INPUT14: a text of 64 bytes or more is not sent at all, composed or the key's
- * own; one of 63 is sent whole */
+ * own; one of 63 is sent whole. INPUT15: nothing of it left for the next */
 static void test_text_long(void)
 {
 	char seq[512], want[128];
@@ -628,6 +632,7 @@ static void test_text_long(void)
 	kb_free(&k);
 }
 
+/* INPUT12, INPUT13, INPUT15 */
 static void test_compose(void)
 {
 	struct xkb_compose_table *tab = xkb_compose_table_new_from_locale(ctx,
@@ -645,7 +650,10 @@ static void test_compose(void)
 	CHECK(PRESS(KEY_GRAVE, 0).act == DO_NONE);
 	CHECK_SEND(PRESS(KEY_A, 0), "â");
 	CHECK_SEND(PRESS(KEY_A, 0), "a");
-	CHECK(PRESS(KEY_EQUAL, 0).act == DO_NONE); /* dead acute */
+	{ /* INPUT15: nothing of the press before, its count neither */
+		struct key_out o2 = PRESS(KEY_EQUAL, 0); /* dead acute */
+		CHECK(o2.act == DO_NONE && o2.n == 0);
+	}
 	CHECK_SEND(PRESS(KEY_E, S), "É");
 	/* a key that does not go through compose ends what the dead key began:
 	 * Ctrl+C must interrupt, and the next letter be plain */
@@ -678,6 +686,7 @@ static void test_compose(void)
 	xkb_compose_table_unref(tab);
 }
 
+/* INPUT1; latched in test_leave */
 static void test_mods(void)
 {
 	struct kb k = kb_new("us", NULL);
@@ -688,6 +697,11 @@ static void test_mods(void)
 	CHECK(input_mods(k.st) == (S | C));
 	hold(&k, A | NUM, 0);
 	CHECK(input_mods(k.st) == A);
+	/* locked counts as held */
+	xkb_state_update_mask(k.st, 0, 0,
+			      1u << xkb_keymap_mod_get_index(k.km, XKB_MOD_NAME_SHIFT) |
+			      1u << xkb_keymap_mod_get_index(k.km, XKB_MOD_NAME_CTRL), 0, 0, 0);
+	CHECK(input_mods(k.st) == (S | C));
 	kb_free(&k);
 }
 
@@ -702,6 +716,7 @@ static bool rep_is(unsigned m, int code, unsigned mods, bool press, int col, int
 #define REPORT(m, code, mods, press, col, row, want) \
 	CHECK(rep_is(m, code, mods, press, col, row, want, sizeof want - 1))
 
+/* INPUT16 to INPUT19 */
 static void test_mouse(void)
 {
 	enum { BTN = MODE_MOUSE_BTN, DRAG = MODE_MOUSE_DRAG, ANY = MODE_MOUSE_ANY,
@@ -750,6 +765,7 @@ static void test_mouse(void)
 	CHECK(input_mouse(BTN, 0, 0, true, 0, 0, small, 7) == 6);
 }
 
+/* INPUT25 */
 static void test_motion(void)
 {
 	enum { BTN = MODE_MOUSE_BTN, DRAG = MODE_MOUSE_DRAG, ANY = MODE_MOUSE_ANY };
@@ -769,6 +785,7 @@ static void test_motion(void)
 	CHECK(input_motion(DRAG, 7, true) == 32);
 }
 
+/* INPUT21, INPUT23 */
 static void test_buttons(void)
 {
 	struct buttons bs = { 0 };
@@ -812,6 +829,7 @@ static void test_buttons(void)
 	CHECK(!input_button(&bs, 2, false, true));
 }
 
+/* INPUT20, INPUT25 for the side buttons */
 static void test_button_bits(void)
 {
 	static const struct { uint32_t evdev; int bit, code; } map[] = {
@@ -844,6 +862,7 @@ static void test_button_bits(void)
 	CHECK(input_motion(MODE_MOUSE_DRAG, 1u << 5 | 4, true) == 34);
 }
 
+/* INPUT24 */
 static void test_moved(void)
 {
 	enum { ANY = MODE_MOUSE_ANY, SGR = MODE_MOUSE_SGR };
@@ -882,6 +901,7 @@ static void test_button_report(void)
 	CHECK(n == 11 && !memcmp(buf, "\033[<1;301;3m", 11));
 }
 
+/* INPUT27, INPUT28 */
 static void test_wheel(void)
 {
 	enum { ALT = MODE_ALTSCREEN, BTN = MODE_MOUSE_BTN, ANY = MODE_MOUSE_ANY };
@@ -905,6 +925,7 @@ static void test_wheel(void)
 	CHECK(input_wheel_code(true, false) == 66 && input_wheel_code(true, true) == 67);
 }
 
+/* INPUT2, and INPUT1 for a latched Shift */
 static void test_leave(void)
 {
 	struct kb k = kb_new("de,ru", NULL);
@@ -928,6 +949,7 @@ static void test_leave(void)
 	kb_free(&k);
 }
 
+/* INPUT29 to INPUT32 */
 static void test_axis(void)
 {
 	struct input_axis ax = { 0 };
@@ -1024,6 +1046,7 @@ static void test_axis(void)
 	CHECK(st[0] == 1);
 }
 
+/* INPUT26 */
 static void test_cell(void)
 {
 	int c, r;

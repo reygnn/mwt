@@ -221,6 +221,7 @@ static int syscall_pidfd(pid_t pid)
 	return (int)syscall(SYS_pidfd_open, pid, 0);
 }
 
+/* SHELL1, SHELL4 */
 static void test_write(void)
 {
 	int p[2];
@@ -263,7 +264,7 @@ static void test_write(void)
 }
 
 /* What waits is moved to the front, not grown, when what went out is at least
- * as much as what waits. */
+ * as much as what waits (SHELL4). */
 static void test_write_front(void)
 {
 	int p[2];
@@ -295,7 +296,7 @@ static void test_write_front(void)
 
 /* Random writes into a reader that takes random amounts: every byte arrives
  * once, in order. The buffer grows only with off < len, so to below twice what
- * waits, and doubles: it stays within four times that, and the write. */
+ * waits, and doubles: it stays within four times that, and the write (SHELL1, SHELL4). */
 static void test_write_random(void)
 {
 	static char sent[1 << 22], got[1 << 22];
@@ -338,7 +339,7 @@ static void test_write_random(void)
 
 static void test_write_fail(void)
 {
-	/* the reader gone: what waits goes, the next write too */
+	/* the reader gone: what waits goes, the next write too (SHELL2) */
 	int p[2];
 	small_pipe(p);
 	struct out o = { 0 };
@@ -353,7 +354,7 @@ static void test_write_fail(void)
 	close(p[1]);
 	out_free(&o);
 
-	/* out of memory: false, and what waited is as it was */
+	/* out of memory: false, and what waited is as it was (SHELL3) */
 	small_pipe(p);
 	o = (struct out){ 0 };
 	out_write(&o, p[1], big, sizeof big);
@@ -426,6 +427,7 @@ static void test_brackets_out(void)
 	close(p[1]);
 }
 
+/* SHELL5 */
 static void test_reply(void)
 {
 	int p[2];
@@ -485,7 +487,7 @@ static void raw_pty(int *m, int *s);
 
 /* The limit counts replies alone, and up to max waiting one more goes: a
  * paste the program has not read yet holds no reply back. Nothing at all with
- * no fd. What out_drop dropped counts no more. */
+ * no fd. What out_drop dropped counts no more (SHELL5, SHELL8). */
 static void test_reply_count(void)
 {
 	int m, s;
@@ -586,7 +588,7 @@ static size_t got_calls, got_bytes;
 static void count_got(void *ud, const char *s, size_t n);
 
 /* A write or read the signal interrupts is tried again: what waits is not
- * left waiting, nor is the program taken for gone. */
+ * left waiting, nor is the program taken for gone (SHELL6). */
 static void test_eintr(void)
 {
 	int p[2];
@@ -638,7 +640,7 @@ static void raw_pty(int *m, int *s)
 	fcntl(*s, F_SETFL, O_NONBLOCK);
 }
 
-/* Ctrl+C drops only what waits; with nothing, the terminal is not asked */
+/* Ctrl+C drops only what waits; with nothing, the terminal is not asked (SHELL8) */
 static void test_signal_drops(void)
 {
 	int m, s;
@@ -657,6 +659,7 @@ static void test_signal_drops(void)
 	close(m);
 }
 
+/* SHELL7 */
 static void test_signal_char(void)
 {
 	int m, s;
@@ -697,6 +700,7 @@ static void test_signal_char(void)
 	test_signal_drops();
 }
 
+/* SHELL8 */
 static void test_drop(void)
 {
 	int m, s;
@@ -746,6 +750,7 @@ static void test_drop(void)
 	close(m);
 }
 
+/* SHELL17, SHELL18 */
 static void test_gone(void)
 {
 	struct child c = { 0, -1, -1, false };
@@ -941,6 +946,7 @@ static void no_close_range(char **fds, char *out, size_t cap)
 
 static char *cat_argv[] = { "cat", NULL };
 
+/* SHELL12 to SHELL16 */
 static void test_spawn(void)
 {
 	static char out[8192];
@@ -959,7 +965,7 @@ static void test_spawn(void)
 	CHECK(run(size, NULL, out, sizeof out) == 0);
 	CHECK(strstr(out, "24 80"));
 
-	/* what mwt ignores or blocks is not for the shell */
+	/* what mwt ignores or blocks is not for the shell (SHELL13) */
 	signal(SIGINT, SIG_IGN);
 	signal(SIGQUIT, SIG_IGN);
 	sigset_t block, old;
@@ -1014,13 +1020,13 @@ static void test_spawn(void)
 	CHECK(strstr(out, "ctty-ok"));
 
 	/* IUTF8: in canonical mode an erase takes the whole of a character, not
-	 * its last byte; set before the first input arrives */
+	 * its last byte; set before the first input arrives (SHELL14) */
 	char *line[] = { "sh", "-c", "read l; printf '<%s>' \"$l\" | od -An -tx1", NULL };
 	CHECK(run(line, "a\xc3\xa4\x7f\xe2\x82\xac\x7f\r", out, sizeof out) == 0);
 	CHECK(strstr(out, "3c 61 3e"));
 
 	/* no pty, or no fork: false, errno for the message, nothing left open;
-	 * for real, by the limits. As root RLIMIT_NPROC does not hold. */
+	 * for real, by the limits. As root RLIMIT_NPROC does not hold (SHELL16). */
 	struct child f;
 	int fpty = 7, n0 = count_fds(), lowest = 0;
 	while (fcntl(lowest, F_GETFD) >= 0)
@@ -1065,7 +1071,7 @@ static void test_spawn(void)
 	forks = 0;
 
 	/* a program that is not there: 127, as in sh; why on the pty and on
-	 * mwt's stderr, as the window closes at once */
+	 * mwt's stderr, as the window closes at once (SHELL15) */
 	static char err[1024];
 	char *none[] = { "/nicht/da", NULL };
 	err_begin();
@@ -1112,7 +1118,7 @@ static void test_spawn(void)
 	CHECK(rc_none == 127);
 	CHECK(rc_sh == 8 && strstr(out, "pw-8"));
 
-	/* no command: $SHELL, else the passwd entry's */
+	/* no command: $SHELL, else the passwd entry's (SHELL12) */
 	setenv("SHELL", "/bin/sh", 1);
 	CHECK(run(NULL, "echo sh-$((6*7))\rexit 3\r", out, sizeof out) == 3);
 	CHECK(strstr(out, "sh-42"));
@@ -1194,7 +1200,7 @@ static void test_spawn(void)
 	close(3);
 	dupfd_fails = false;
 
-	/* the master: nonblocking, not for what mwt starts later; a pidfd */
+	/* the master: nonblocking, not for what mwt starts later; a pidfd (SHELL14) */
 	struct child c;
 	int pty;
 	char *cat[] = { "cat", NULL };
@@ -1234,6 +1240,7 @@ static bool shown(int pty, const char *what)
 	return false;
 }
 
+/* SHELL19 */
 static void test_hangup(void)
 {
 	/* the shell gets SIGHUP and ends: no wait */
@@ -1295,7 +1302,7 @@ static void test_hangup(void)
 	signal(SIGCHLD, SIG_DFL);
 }
 
-/* mwt's exit code: the child's, or 0 when mwt hung up on it */
+/* mwt's exit code: the child's, or 0 when mwt hung up on it (SHELL17, SHELL19, SHELL20) */
 static void test_exit_code(void)
 {
 	struct child c;
@@ -1393,7 +1400,7 @@ static void wait_readable(int fd, int ms)
 }
 
 /* A turn ends after max bytes, a read at a time; a read that is not short does
- * not wait */
+ * not wait (SHELL9, SHELL10) */
 static void read_bounds(void)
 {
 	static char buf[SHELL_SHORT_READ], data[4096];
@@ -1420,7 +1427,7 @@ static void read_bounds(void)
 }
 
 /* A turn of reading: a flood in small pieces is read in larger ones after a
- * pause, a readable stop fd ends it, EOF or EIO tell the program has gone */
+ * pause, a readable stop fd ends it, EOF or EIO tell the program has gone (SHELL9 to SHELL11) */
 static void test_read_turn(void)
 {
 	static char buf[65536];
@@ -1531,6 +1538,7 @@ static char **none_args(void)
 	return a;
 }
 
+/* SHELL21 to SHELL24 */
 static void test_opener(void)
 {
 	char dir[] = "/tmp/test_shell.XXXXXX";

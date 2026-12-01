@@ -29,45 +29,47 @@ struct clicks {
 
 /* The selection as drawn and copied, inclusive, begin before end: a word
  * selection grown to whole words at both ends, a line selection to whole lines
- * (ec INT_MAX). */
+ * (ec INT_MAX). SEL1 to SEL4. */
 void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
 	       int64_t *ea, int *ec);
 
-/* Whether the cell at line abs, column col, span columns wide, is in the range. */
+/* Whether the cell at line abs, column col, span columns wide, is in the range
+ * (SEL1, SEL5). */
 bool sel_covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, int span);
 
 /* The selected text as UTF-8: trailing blanks go, a line that wraps joins the
- * next. NULL when nothing is selected or out of memory; the caller frees it. */
+ * next. NULL when nothing is selected or out of memory; the caller frees it.
+ * SEL5 to SEL8. */
 char *sel_text(const struct vt *vt, const struct sel *s);
 
-/* The rows shown of absolute lines a to b get drawn anew. */
+/* The rows shown of absolute lines a to b get drawn anew (SEL9). */
 void sel_mark_lines(struct vt *vt, int64_t a, int64_t b);
 
 /* The rows a selection is shown on get drawn anew; nothing when it is not
  * active. Before it changes or goes, and after: marking all redrew the window at
- * every click. */
+ * every click. SEL10. */
 void sel_mark(struct vt *vt, const struct sel *s);
 
 /* A press of the left button at line abs, column col, at time ms: a click on the
  * cell of the last one within double_ms counts on, up to three, then from one.
- * Starts a drag; a double or triple click selects at once. */
+ * Starts a drag; a double or triple click selects at once. SEL11, SEL12. */
 void sel_press(struct sel *s, struct clicks *c, uint32_t time, int64_t abs, int col,
 	       uint32_t double_ms);
 
-/* Shift and the left button: the end moves there, the anchor stays. */
+/* Shift and the left button: the end moves there, the anchor stays (SEL13). */
 void sel_extend(struct sel *s, int64_t abs, int col);
 
 /* The pointer, dragging, is at abs, col: true when the selection changed, and
- * then the rows it changed are marked. */
+ * then the rows it changed are marked (SEL14, SEL15). */
 bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
 
 /* Lines from from on count n more (vt_callbacks.renumber): *abs follows its
- * text, and so do both ends of s. */
+ * text, and so do both ends of s (SEL16). */
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
 void sel_renumber(struct sel *s, int64_t from, int64_t n);
 
 /* Everything down to the last line with text, the scrollback and the screen,
- * on the alternate screen only that; false when there is no text. */
+ * on the alternate screen only that; false when there is no text (SEL17). */
 bool sel_all(const struct vt *vt, struct sel *s);
 
 #endif

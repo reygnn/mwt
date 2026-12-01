@@ -13,10 +13,10 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7, each rule named at the code and in a test (`tests/a7.py`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
-| `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: in `vt.c` a rule of RESIZE.md broken, against `test_vt`, `test_reflow` or `fuzz_regress`, every rule with one; in the others every function of the header with one; about 11 minutes |
+| `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or VT1 and VT2, against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; about 11 minutes |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |
 | `make keys` | what mwt sends for keys and the mouse, against `mwt.info`, under headless sway |
 | `make bell` | BEL marks the window urgent without the focus, once, under headless sway |
@@ -89,6 +89,10 @@ pixel` and `tests/redraw.py` with it.
 
 ## Rules
 
+- Code never guesses. What the headless modules promise is in `docs/RULES.md`,
+  what `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
+  test and in a mutant. A test holds only what a rule says; where none says what
+  is right, the rule goes to RULES.md section 4 as a question first.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
   it.
 - A fuzz finding stays in `tests/fuzz-regress` after its fix.
