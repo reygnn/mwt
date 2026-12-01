@@ -26,7 +26,8 @@ module (CHECK3).
     tests/mutants.py -f sel.c     only those of a file (twice for more)
     tests/mutants.py -c           only those of the modules changed since the
                                   branch left main, committed or not (make
-                                  mutants; ALL=1 for all, as make evil runs)
+                                  mutants; ALL=1 for all, as make evil runs);
+                                  MUTANTS_BASE for another branch than main
     tests/mutants.py -d J7        print their diffs, run nothing
     MUTANTS_JSON=x.json ...       another list; the coverage then only for its files
 
@@ -137,7 +138,7 @@ def changed_files():
     def git(*a):
         r = subprocess.run(['git'] + list(a), cwd=SRC, capture_output=True, text=True)
         return r.stdout if r.returncode == 0 else None
-    base = git('merge-base', 'main', 'HEAD')
+    base = git('merge-base', os.environ.get('MUTANTS_BASE') or 'main', 'HEAD')
     names = base is not None and git('diff', '--name-only', base.strip())
     if names is None or names is False:
         return sorted(TESTS)
@@ -173,7 +174,8 @@ def main():
     if changed:
         args = args[1:]
         files = changed_files()
-        print('mutants: the modules changed since main: %s' % (' '.join(files) or 'none'))
+        print('mutants: the modules changed since %s: %s' % (os.environ.get('MUTANTS_BASE') or 'main',
+                                                          ' '.join(files) or 'none'))
         if not files:
             files = ['-']  # none to run; the coverage below still counts
     only = args
