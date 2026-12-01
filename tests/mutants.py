@@ -132,9 +132,9 @@ def rule_of(name):
 
 
 def changed_files():
-    """The modules whose code, header, tests or mutants differ from where HEAD
-    left main, the working tree included; all of them without git or when the
-    tools that build and run them changed."""
+    """The modules whose tests are built from a file that differs from where
+    HEAD left main, the working tree included, or whose mutants differ; all of
+    them without git or when the tools that build and run them changed."""
     def git(*a):
         r = subprocess.run(['git'] + list(a), cwd=SRC, capture_output=True, text=True)
         return r.stdout if r.returncode == 0 else None
@@ -145,13 +145,19 @@ def changed_files():
     names = set(names.split()) | set((git('ls-files', '--others', '--exclude-standard') or '').split())
     if names & {'Makefile', 'tests/mutants.py', 'tests/a7.py'}:
         return sorted(TESTS)
+    # a module counts as changed when a file its tests are built from did, as
+    # the Makefile names them: a change to vt.h also takes sel, link, input
+    deps = {}
+    for line in open(os.path.join(SRC, 'Makefile'), encoding='utf-8'):
+        m = re.match(r'^([\w.]+):(.*)$', line)
+        if m:
+            deps[m.group(1)] = {w for w in m.group(2).split() if not w.startswith('$')}
     out = set()
-    for f in TESTS:
-        mod = f[:-2]
-        own = {f, mod + '.h', 'test_' + mod + '.c'}
-        if f == 'vt.c':
-            own |= {'test_reflow.c', 'tests/fuzz_vt.c'}
-        if names & own or any(n.startswith('tests/fuzz-regress/') for n in names if f == 'vt.c'):
+    for f, tests in TESTS.items():
+        own = {f}.union(*(deps.get(t, set()) for t in tests))
+        if f == 'vt.c' and any(n.startswith('tests/fuzz-regress/') for n in names):
+            own |= names
+        if names & own:
             out.add(f)
     if 'tests/mutants.json' in names:
         old = git('show', base.strip() + ':tests/mutants.json')
