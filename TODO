@@ -97,11 +97,9 @@ Die Fehler der letzten Reviews lagen in Kombinationen, die kein Test
 hingeschrieben hatte; die Zufallstests prüfen nur den VT-Kern und nur
 Invarianten und Rundreisen, nicht die Regeln selbst. Das Modell der Regeln
 in docs/RESIZE.md (test_reflow, RESIZE.md A11) und die Fixes, die es fand,
-sind gemacht, ebenso zufällige Szenen unter MWT_CHECK_REDRAW (make redraw).
+sind gemacht, ebenso zufällige Szenen unter MWT_CHECK_REDRAW (make redraw)
+und die Selektion über zufällige Ströme (test_property in test_sel).
 
-* test/sel-property: eine Selektion kopiert denselben Text, solange niemand
-  ihre Zellen überschreibt, über zufällige Ströme gegen VT-Kern und sel.c,
-  in make check. test_renumber_chain in test_sel ist der feste Anfang.
 * make mutants auch für die anderen headless Module (input.c, paste.c,
   sel.c, link.c, shell.c, util.c, rc.c, box.c); bisher nur vt.c gegen die
   Regeln von RESIZE.md.

@@ -7,7 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "paste.h"
 #include "sel.h"
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 static int failures, checks;
 
@@ -667,6 +671,431 @@ static void test_renumber_chain(void)
 		}
 }
 
+/* ---- a selection copies the same text while nobody overwrites its cells ----
+ *
+ * Random output against the VT core and sel.c, with the renumber callback as
+ * mwt.c has it. Each line of a selection carries a token of its own, Q, three
+ * letters and Z; the output writes no capitals, so a token is found only
+ * where its line went. Before each piece of output a plain model says which
+ * lines it may change: from the cursor, the region and the screen in use, as
+ * the operation reads in the code (vt.c), wider where unsure, the rows next
+ * to it for their joins too. Lines it may change end the selection, as do a
+ * resize and the other screen, which clear it in mwt.c. Otherwise every token
+ * is found again, in a row each, one under the other, the lines as they were,
+ * and the selection on them, copying the same text; only lines that fell off
+ * the history's far end may be gone, from its first on. So the line numbers
+ * are checked against the text, not against what vt.c says of them.
+ * SEL_ROUNDS sets the rounds (600), each a VT core and 300 steps. */
+
+#define P_LINES 4
+#define P_LOG 12
+
+static struct {
+	struct vt *vt;
+	int hist;
+	struct sel s;
+	int n;                   /* lines selected, 0 for none */
+	int64_t at;              /* where the first is, by the tokens */
+	int64_t aa, ea;          /* the ends from there */
+	char tok[P_LINES][8];
+	char *line[P_LINES];     /* each line's text and join, as made */
+	char *text;
+	unsigned tokens;
+	bool touched[VT_MAX_ROWS + 1]; /* by screen row + 1; 0 the history's newest */
+	bool all_hist;
+	char log[P_LOG][48];
+	int logn;
+	/* what was checked, so the test cannot pass with nothing */
+	long checked, below, inhist, dropped, viewed;
+} P;
+
+static void p_log(const char *what, const char *b, size_t n)
+{
+	char *d = P.log[P.logn++ % P_LOG];
+	size_t k = (size_t)snprintf(d, 48, "%s ", what);
+	for (size_t i = 0; i < n && k < 44; i++)
+		k += (size_t)(b[i] >= ' ' && b[i] < 0x7f ? snprintf(d + k, 48 - k, "%c", b[i])
+					  : snprintf(d + k, 48 - k, "\\x%02x", (unsigned char)b[i]));
+}
+
+/* A line as text, trailing blanks gone, and its join. */
+static char *p_line(const struct vt *vt, int64_t abs)
+{
+	int n;
+	const struct cell *l = vt_abs_line(vt, abs, &n);
+	char *buf = NULL;
+	size_t len = 0, cap = 0;
+	for (int c = 0; l && c < n; c++)
+		if (!(l[c].attr & ATTR_WDUMMY))
+			put_utf8(&buf, &len, &cap, l[c].cp ? l[c].cp : ' ');
+	while (len && buf[len - 1] == ' ')
+		len--;
+	char tail[16];
+	snprintf(tail, sizeof tail, "|%d", vt_abs_wraps(vt, abs));
+	for (char *t = tail; *t; t++)
+		put_utf8(&buf, &len, &cap, (uint8_t)*t);
+	put_utf8(&buf, &len, &cap, 0);
+	return buf;
+}
+
+static void p_end(void)
+{
+	for (int k = 0; k < P.n; k++)
+		free(P.line[k]);
+	free(P.text);
+	P.text = NULL;
+	P.n = 0;
+	P.s.active = false;
+}
+
+static void p_fail(int seed, int step, const char *why)
+{
+	failures++;
+	fprintf(stderr, "test_sel: property, seed %d, step %d, %dx%d, history %d: %s\n", seed,
+		step, P.vt->cols, P.vt->rows, P.hist, why);
+	for (int i = P.logn > P_LOG ? P.logn - P_LOG : 0; i < P.logn; i++)
+		fprintf(stderr, "    %s\n", P.log[i % P_LOG]);
+}
+
+static int64_t p_first(const struct vt *vt)
+{
+	return vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt);
+}
+
+/* A selection over 1 to 4 rows of the screen, each with its token. */
+static void p_select(void)
+{
+	struct vt *vt = P.vt;
+	int n = 1 + (int)rnd(MIN(P_LINES, vt->rows));
+	/* half of them as low as they go: below a region, if there is one */
+	int r0 = rnd(2) ? vt->rows - n : (int)rnd((unsigned)(vt->rows - n + 1));
+	for (int k = 0; k < n; k++) {
+		unsigned t = P.tokens++;
+		snprintf(P.tok[k], sizeof P.tok[k], "Q%c%c%cZ", 'A' + t / 576 % 24, 'A' + t / 24 % 24,
+			 'A' + t % 24);
+		for (char *c = P.tok[k] + 1; c < P.tok[k] + 4; c++)
+			if (*c >= 'Q')
+				(*c)++; /* no Q or Z inside */
+		char b[32];
+		int len = snprintf(b, sizeof b, "\033[%d;%dH%s", r0 + k + 1,
+				   1 + (int)rnd((unsigned)(vt->cols - 5)), P.tok[k]);
+		vt_write(vt, b, (size_t)len);
+		p_log("token", b, (size_t)len);
+	}
+	int64_t a = (int64_t)vt->scrolled + r0;
+	P.n = n;
+	P.at = a;
+	P.s = (struct sel){ .active = true, .mode = 1 + (int)rnd(3) };
+	int ac = (int)rnd((unsigned)vt->cols), ec = (int)rnd((unsigned)vt->cols);
+	bool up = rnd(2);
+	P.s.aa = up ? a + n - 1 : a;
+	P.s.ea = up ? a : a + n - 1;
+	P.s.ac = ac;
+	P.s.ec = ec;
+	P.aa = P.s.aa - a;
+	P.ea = P.s.ea - a;
+	for (int k = 0; k < n; k++)
+		P.line[k] = p_line(vt, a + k);
+	P.text = sel_text(vt, &P.s);
+}
+
+/* screen rows a to b may change, the history's newest for row 0 and above */
+static void p_touch(int a, int b)
+{
+	a = MAX(a, -1);
+	b = MIN(b, P.vt->rows - 1);
+	for (int r = a; r <= b; r++)
+		P.touched[r + 1] = true;
+}
+
+/* scroll_up() at row orig: into the history the lines keep their text and
+ * the rows below the region count on, only the last row's join may go;
+ * otherwise the region's rows change, and the join of the row above. Without
+ * a history the numbers do not count on (RESIZE.md H5): the rows change. */
+static void p_up(int orig)
+{
+	struct vt *vt = P.vt;
+	if (orig < vt->top || orig > vt->bot)
+		return;
+	if (orig == 0 && !(vt->mode & MODE_ALTSCREEN) && vt->hist_cap > 0)
+		p_touch(vt->bot, vt->bot);
+	else
+		p_touch(orig - 1, vt->bot);
+}
+
+static void p_down(int orig)
+{
+	struct vt *vt = P.vt;
+	if (orig >= vt->top && orig <= vt->bot)
+		p_touch(orig - 1, vt->bot);
+}
+
+/* One piece of output, chosen at random; what it may change goes to
+ * P.touched. Returns its length in b. */
+static size_t p_output(char *b, size_t size)
+{
+	struct vt *vt = P.vt;
+	int x = vt->c.x, y = vt->c.y, cols = vt->cols, rows = vt->rows;
+	int top = vt->top, bot = vt->bot;
+	unsigned n = 1 + rnd(rnd(4) ? 3 : 2 * (unsigned)rows);
+	int len = 0;
+	switch (rnd(22)) {
+	case 0: case 1: case 2: case 3: { /* text, at most half a row: one wrap at most */
+		int wd = 0;
+		while (wd < cols / 2 && len < (int)size - 8 && rnd(8)) {
+			if (!rnd(10) && wd + 2 <= cols / 2) {
+				len += snprintf(b + len, size - (size_t)len, "\xe6\x97\xa5"); /* wide */
+				wd += 2;
+			} else {
+				b[len++] = "abc xyz0123-.:"[rnd(14)];
+				wd++;
+			}
+		}
+		p_touch(y - 1, y + 1);
+		if ((vt->c.wrapnext || x + wd > cols) && (vt->mode & MODE_AUTOWRAP) && y == bot)
+			p_up(top);
+		break;
+	}
+	case 4: { /* REP of the last character: may wrap down to the region's end */
+		static const unsigned reps[] = { 1, 3, 9, 30, 70, 65535 };
+		len = snprintf(b, size, "\033[%ub", reps[rnd(6)]);
+		p_touch(y - 1, y > bot ? rows - 1 : bot + 1);
+		p_up(top);
+		break;
+	}
+	case 5: case 6: /* LF, IND, NEL */
+		len = snprintf(b, size, "%s", (const char *[]){ "\n", "\033D", "\033E" }[rnd(3)]);
+		if (y == bot)
+			p_up(top);
+		break;
+	case 7: /* RI */
+		len = snprintf(b, size, "\033M");
+		if (y == top)
+			p_down(top);
+		break;
+	case 8: /* SU */
+		len = snprintf(b, size, "\033[%uS", n);
+		p_up(top);
+		break;
+	case 9: /* SD */
+		len = snprintf(b, size, "\033[%uT", n);
+		p_down(top);
+		break;
+	case 10: /* IL */
+		len = snprintf(b, size, "\033[%uL", n);
+		if (y >= top && y <= bot)
+			p_down(y);
+		break;
+	case 11: /* DL: at the first row, into the history */
+		len = snprintf(b, size, "\033[%uM", n);
+		if (y >= top && y <= bot)
+			p_up(y);
+		break;
+	case 12: /* ICH, DCH, ECH, EL */
+		len = snprintf(b, size, "\033[%u%c", n, "@PXK"[rnd(4)]);
+		p_touch(y - 1, y + 1);
+		break;
+	case 13: { /* ED */
+		unsigned k = rnd(4);
+		len = snprintf(b, size, "\033[%uJ", k);
+		if (k == 0)
+			p_touch(y - 1, rows - 1);
+		else if (k == 1)
+			p_touch(-1, y + 1);
+		else if (k == 2)
+			p_touch(-1, rows - 1);
+		else
+			P.all_hist = true;
+		p_touch(-1, -1);
+		break;
+	}
+	case 14: case 15: case 16: /* CUP */
+		len = snprintf(b, size, "\033[%u;%uH", 1 + rnd((unsigned)rows), 1 + rnd((unsigned)cols));
+		break;
+	case 17: { /* a region, or none */
+		/* mostly from the top and above the last row: rows below it to renumber */
+		unsigned t = rnd(3) ? 1 : 1 + rnd((unsigned)rows);
+		unsigned span = (unsigned)rows - t + (rnd(3) ? 0 : 1);
+		unsigned e = t + rnd(MAX(1u, span));
+		if (e <= t || !rnd(5))
+			len = snprintf(b, size, "\033[r");
+		else
+			len = snprintf(b, size, "\033[%u;%ur", t, e);
+		break;
+	}
+	case 18: /* CR, BS, TAB */
+		len = snprintf(b, size, "%s", (const char *[]){ "\r", "\b", "\t" }[rnd(3)]);
+		break;
+	case 19: /* autowrap off now and then, mostly on */
+		len = snprintf(b, size, "\033[?7%c", rnd(4) ? 'h' : 'l');
+		break;
+	default: /* the bottom row, to push from there */
+		len = snprintf(b, size, "\033[%d;1H", bot + 1);
+		break;
+	}
+	return (size_t)len;
+}
+
+/* Whether the selection is where its tokens are, the lines as they were and
+ * the text the same. */
+static void p_verify(int seed, int step)
+{
+	struct vt *vt = P.vt;
+	int64_t first = p_first(vt), last = (int64_t)vt->scrolled + vt->rows - 1;
+	int64_t found[P_LINES];
+	for (int k = 0; k < P.n; k++)
+		found[k] = INT64_MIN;
+	for (int64_t a = first; a <= last; a++) {
+		char *l = p_line(vt, a);
+		for (int k = 0; k < P.n; k++)
+			if (l && strstr(l, P.tok[k])) {
+				if (found[k] != INT64_MIN) {
+					p_fail(seed, step, "a token twice");
+					free(l);
+					p_end();
+					return;
+				}
+				found[k] = a;
+			}
+		free(l);
+	}
+	int gone = 0;
+	while (gone < P.n && found[gone] == INT64_MIN)
+		gone++;
+	char why[160];
+	if (gone) {
+		/* off the far end of a full history only, the rest from its first on */
+		bool ok = vt->hist_count == vt->hist_cap && (gone == P.n || found[gone] == first);
+		if (!ok) {
+			snprintf(why, sizeof why, "line %d of %d gone, history %d of %d", gone, P.n,
+				 vt->hist_count, vt->hist_cap);
+			p_fail(seed, step, why);
+		} else
+			P.dropped++;
+		p_end();
+		return;
+	}
+	for (int k = 0; k < P.n; k++) {
+		char *l = found[k] == INT64_MIN ? NULL : p_line(vt, found[k]);
+		bool same = found[k] == found[0] + k && l && !strcmp(l, P.line[k]);
+		if (!same) {
+			snprintf(why, sizeof why, "line %d: at %lld, '%s', was '%s'", k,
+				 (long long)(found[k] - found[0]), l ? l : "-", P.line[k]);
+			p_fail(seed, step, why);
+			free(l);
+			p_end();
+			return;
+		}
+		free(l);
+	}
+	if (P.s.aa != found[0] + P.aa || P.s.ea != found[0] + P.ea) {
+		snprintf(why, sizeof why, "the selection at %lld to %lld, its lines at %lld",
+			 (long long)P.s.aa, (long long)P.s.ea, (long long)found[0]);
+		p_fail(seed, step, why);
+		p_end();
+		return;
+	}
+	char *t = sel_text(vt, &P.s);
+	if (!t || strcmp(t, P.text)) {
+		snprintf(why, sizeof why, "copies '%s', copied '%s'", t ? t : "-", P.text);
+		p_fail(seed, step, why);
+		free(t);
+		p_end();
+		return;
+	}
+	free(t);
+	checks++;
+	P.checked++;
+	if (found[0] < (int64_t)vt->scrolled)
+		P.inhist++;
+	if (vt->view)
+		P.viewed++;
+	P.at = found[0];
+}
+
+static void p_renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	if (P.s.active)
+		sel_renumber(&P.s, from, n);
+}
+
+static void test_property(void)
+{
+	static const int hists[] = { 0, 3, 10, 60 };
+	int rounds = getenv("SEL_ROUNDS") ? atoi(getenv("SEL_ROUNDS")) : 600;
+	memset(&P, 0, sizeof P);
+	for (int seed = 1; seed <= rounds; seed++) {
+		rng = 0x9e3779b97f4a7c15u * (uint64_t)seed;
+		struct vt_callbacks cb = { .write = nop_write, .renumber = p_renumber };
+		P.hist = hists[rnd(4)];
+		P.vt = vt_new(8 + (int)rnd(24), 2 + (int)rnd(10), P.hist, &cb);
+		if (!P.vt) {
+			fprintf(stderr, "test_sel: no vt\n");
+			exit(1);
+		}
+		P.tokens = 0;
+		P.logn = 0;
+		for (int step = 0; step < 300; step++) {
+			struct vt *vt = P.vt;
+			if (!P.n && !rnd(3))
+				p_select();
+			unsigned what = rnd(40);
+			bool ends = false, below = false;
+			uint64_t scrolled = vt->scrolled;
+			memset(P.touched, 0, sizeof P.touched);
+			P.all_hist = false;
+			if (what == 0) { /* mwt.c clears it at a resize */
+				int c = 8 + (int)rnd(24), r = 2 + (int)rnd(10);
+				char d[16];
+				vt_resize(vt, c, r);
+				p_log("resize", d, (size_t)snprintf(d, sizeof d, "%dx%d", c, r));
+				ends = true;
+			} else if (what == 1) { /* and at the other screen */
+				const char *s = vt->mode & MODE_ALTSCREEN ? "\033[?1049l" : "\033[?1049h";
+				vt_write(vt, s, strlen(s));
+				p_log("output", s, strlen(s));
+				ends = true;
+			} else if (what <= 3) { /* the view goes back, or forth */
+				int d = (int)rnd(9) - 3;
+				char s[8];
+				vt_scroll_view(vt, d);
+				p_log("view", s, (size_t)snprintf(s, sizeof s, "%+d", d));
+			} else {
+				char b[64];
+				size_t len = p_output(b, sizeof b);
+				/* the lines below a region that starts at the top */
+				below = P.n && P.at - (int64_t)vt->scrolled > vt->bot && vt->top == 0;
+				for (int k = 0; k < P.n && !ends; k++) {
+					int64_t r = P.at + k - (int64_t)vt->scrolled;
+					/* -1 is the history's newest, in P.touched[0] */
+					if ((r < 0 && P.all_hist) || (r >= -1 && r < vt->rows && P.touched[r + 1]))
+						ends = true;
+				}
+				vt_write(vt, b, len);
+				p_log("output", b, len);
+			}
+			if (ends)
+				p_end();
+			else if (P.n) {
+				long ok = P.checked;
+				p_verify(seed, step);
+				if (P.checked > ok && below && vt->scrolled > scrolled)
+					P.below++; /* and the region pushed lines into the history */
+			}
+		}
+		p_end();
+		vt_free(P.vt);
+	}
+	/* each kind of case came often, or the model ends too much; about half of
+	 * what the seeds give now */
+	CHECK(P.checked > 30000 && P.below > 200 && P.inhist > 1500 && P.dropped > 30 &&
+	      P.viewed > 3000);
+	printf("test_sel: property, %ld steps checked: %ld below a region, %ld in the history, "
+	       "%ld with the view back, %ld selections off the history's end\n",
+	       P.checked, P.below, P.inhist, P.viewed, P.dropped);
+}
+
 /* Lines from 100 on count 3 more: an end there follows its text, one above
  * stays; a selection from above into them grows by the lines between. */
 static void test_renumber(void)
@@ -701,6 +1130,7 @@ int main(void)
 	test_all();
 	test_renumber();
 	test_renumber_chain();
+	test_property();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }
