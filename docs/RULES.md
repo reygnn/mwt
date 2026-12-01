@@ -363,7 +363,10 @@ What waits for the pty:
   still counts while as many bytes wait behind it.
 - **SHELL6.** A call that a signal interrupted is made again: it is neither
   an error nor the end. mwt installs no handler today, so none is reached;
-  the first handler makes them live (DEC5).
+  the first handler makes them live (DEC5). Four never block, so no signal
+  can stop them even then: the opener's three writes of one int into its
+  own pipe and the read after a poll that said readable. They keep the loop
+  so that all eight read alike; `test_shell` interrupts the other four.
 - **SHELL7.** A character raises a signal when the pty has `ISIG` and it is
   its INTR, QUIT or SUSP character. One that is turned off is none.
 - **SHELL8.** A key that raises a signal drops what waits, when something

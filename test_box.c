@@ -1,6 +1,7 @@
 /* test_box.c - box drawing and block elements at many cell sizes: lines that
  * reach the edges in the middle, at their weight, so that neighbours join;
  * double lines that meet as they should; blocks that tile. No font: make check */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -509,6 +510,8 @@ static void test_dashes(void)
 		{ 0x254c, 2, false, false }, { 0x254d, 2, false, true },
 		{ 0x254e, 2, true, false }, { 0x254f, 2, true, true },
 	};
+	bool behind = true;
+	int odd = 0;
 	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
 		int w = sizes[s][0], h = sizes[s][1];
 		for (size_t i = 0; i < sizeof d / sizeof *d; i++) {
@@ -533,11 +536,15 @@ static void test_dashes(void)
 				trail = ink ? 0 : trail + 1;
 			}
 			CHECK(n == d[i].n && thick == t && abs(lead - trail) <= 1);
+			/* an odd gap's odd pixel behind the dash: the last gap the larger */
+			behind &= trail >= lead;
+			odd += trail == lead + 1;
 			if (n != d[i].n || thick != t || abs(lead - trail) > 1)
 				fprintf(stderr, "  U+%04X at %dx%d: %d dashes, %d thick, ends %d and %d\n",
 					d[i].cp, w, h, n, thick, lead, trail);
 		}
 	}
+	CHECK(behind && odd > 0); /* BOX7, and some sizes have an odd gap */
 }
 
 /* An arc leaves the cell where the straight lines do, at the middle of two
@@ -578,6 +585,48 @@ static void test_arcs(void)
 		box_draw(0x2573, w, h, 1, false, a);
 		CHECK(a[0] >= 128 && a[h * w - 1] >= 128 && a[w - 1] >= 128 && a[(h - 1) * w] >= 128);
 	}
+}
+
+/* Arcs and diagonals are as thick as the light stroke, which bold makes heavy
+ * (BOX8, BOX4), wherever the stroke leaves room beside it: the ink an arm's
+ * edge crosses, and the cover across a diagonal's middle row, which a stroke
+ * t thick at the slope h / w spans t * hypot(w, h) / h of. */
+static void test_arc_weight(void)
+{
+	int bad = 0;
+	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+		for (int t = 1; t <= 3; t++)
+			for (int bold = 0; bold < 2; bold++) {
+				int w = sizes[s][0], h = sizes[s][1], small = w < h ? w : h;
+				int light = t < small / 2 ? t : small / 2;
+				light = light < 1 ? 1 : light;
+				int heavy = 2 * light < small ? 2 * light : small;
+				int want = bold ? heavy : light;
+				if (want > w - 2)
+					continue;
+				for (unsigned cp = 0x256d; cp <= 0x2570; cp++) {
+					box_draw(cp, w, h, t, bold, a);
+					bool right = cp == 0x256d || cp == 0x2570, down = cp <= 0x256e;
+					int col = right ? w - 1 : 0, row = down ? h - 1 : 0, nc = 0, nr = 0;
+					for (int y = 0; y < h; y++)
+						nc += a[y * w + col] >= 128;
+					for (int x = 0; x < w; x++)
+						nr += a[row * w + x] >= 128;
+					if ((nc != want || nr != want) && bad++ < 10)
+						fprintf(stderr, "  U+%04X %dx%d t %d bold %d: %d and %d, not %d\n",
+							cp, w, h, t, bold, nc, nr, want);
+				}
+				for (unsigned cp = 0x2571; cp <= 0x2572; cp++) {
+					box_draw(cp, w, h, t, bold, a);
+					double sum = 0, span = want * sqrt((double)w * w + (double)h * h) / h;
+					for (int x = 0; x < w; x++)
+						sum += a[h / 2 * w + x] / 255.0;
+					if ((sum < span - 0.15 || sum > span + 0.15) && bad++ < 10)
+						fprintf(stderr, "  U+%04X %dx%d t %d bold %d: %.2f, not %.2f\n",
+							cp, w, h, t, bold, sum, span);
+				}
+			}
+	CHECK(bad == 0);
 }
 
 /* the range, and every character at cells down to one pixel and strokes wider
@@ -662,6 +711,7 @@ int main(void)
 	test_blocks();
 	test_dashes();
 	test_arcs();
+	test_arc_weight();
 	printf("test_box: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

@@ -536,8 +536,12 @@ static void test_read(void)
 	CHECK(read_n(0, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 0);
 	/* a source that has not ended: more to come */
 	CHECK(read_n(5000, 10000, 1 << 20, &got, false, -1) == PASTE_MORE && got == 5000);
-	/* a turn's worth, then the rest the next time */
-	CHECK(read_n(20000, 100000, 8192, &got, true, -1) == PASTE_MORE && got >= 8192 && got < 20000);
+	/* a turn's worth, then the rest the next time; paste_read asks for 4096 bytes
+	 * a read, which a full pipe gives whole: the read that passes the turn is
+	 * taken whole, so the count is the first multiple of 4096 at or past it */
+	CHECK(read_n(20000, 100000, 8192, &got, true, -1) == PASTE_MORE && got == 8192);
+	CHECK(read_n(20000, 100000, 5000, &got, true, -1) == PASTE_MORE && got == 8192);
+	CHECK(read_n(20000, 100000, 1, &got, true, -1) == PASTE_MORE && got == 4096);
 	/* far more than max: stops one byte past it */
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
 	/* also when that byte used up the turn: too large at once, not more */

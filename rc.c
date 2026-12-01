@@ -119,7 +119,9 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 		char *res = key + strlen(key);
 		while (res > key && res[-1] != '*' && res[-1] != '.')
 			res--;
-		if (prefix != 3 || strncasecmp(key, "mwt", 3) || !key[prefix] || !*res) {
+		/* a blank inside the name, also in the app_id, is a bad line (RC2) */
+		if (prefix != 3 || strncasecmp(key, "mwt", 3) || !key[prefix] || !*res ||
+		    strpbrk(key, " \t")) {
 			fprintf(stderr, "mwt: %s:%d: expected Mwt*resource or "
 				"Mwt*app-id*resource\n", path, no);
 			continue;

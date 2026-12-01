@@ -123,17 +123,21 @@ int __wrap_login_tty(int fd)
 	return __real_login_tty(fd);
 }
 
-/* dup3 that fails, or takes its time, when asked; the child inherits the flags */
+/* dup3 that fails, or takes dup3_slow µs, when asked; the child inherits the
+ * flags */
 int __real_dup3(int old, int new, int flags);
-static bool dup3_fails, dup3_slow;
+static bool dup3_fails;
+static long dup3_slow;
 int __wrap_dup3(int old, int new, int flags)
 {
 	if (dup3_fails) {
 		errno = EMFILE;
 		return -1;
 	}
-	if (dup3_slow)
-		usleep(200000);
+	if (dup3_slow) {
+		struct timespec ts = { dup3_slow / 1000000, dup3_slow % 1000000 * 1000 };
+		nanosleep(&ts, NULL);
+	}
 	return __real_dup3(old, new, flags);
 }
 
@@ -528,7 +532,9 @@ static void on_intr(int sig)
 		_exit(1);
 }
 
-static bool sleeping(pid_t pid)
+/* pid asleep, and in a kernel function whose name holds in, when in is not
+ * NULL: which call it waits in. A wchan that says nothing (0) is taken as any. */
+static bool sleeping(pid_t pid, const char *in)
 {
 	char path[64], buf[256];
 	snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
@@ -539,10 +545,20 @@ static bool sleeping(pid_t pid)
 	fclose(f);
 	buf[n] = 0;
 	char *e = strrchr(buf, ')'); /* after the name, which may hold anything */
-	return e && e[1] == ' ' && e[2] == 'S';
+	if (!e || e[1] != ' ' || e[2] != 'S')
+		return false;
+	if (!in)
+		return true;
+	snprintf(path, sizeof path, "/proc/%d/wchan", (int)pid);
+	if (!(f = fopen(path, "r")))
+		return true;
+	n = fread(buf, 1, sizeof buf - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	return !strcmp(buf, "0") || strstr(buf, in);
 }
 
-static pid_t interrupt_then(void (*then)(int), int fd)
+static pid_t interrupt_then(void (*then)(int), int fd, const char *in)
 {
 	if (pipe2(intr_note, O_CLOEXEC) < 0) {
 		perror("pipe2");
@@ -552,7 +568,7 @@ static pid_t interrupt_then(void (*then)(int), int fd)
 	sigaction(SIGUSR1, &sa, NULL);
 	pid_t parent = getpid(), pid = fork();
 	if (pid == 0) {
-		for (int64_t end = now_ms() + 5000; !sleeping(parent) && now_ms() < end;)
+		for (int64_t end = now_ms() + 5000; !sleeping(parent, in) && now_ms() < end;)
 			poll(NULL, 0, 1);
 		__real_kill(parent, SIGUSR1);
 		struct pollfd p = { intr_note[0], POLLIN, 0 };
@@ -599,7 +615,7 @@ static void test_eintr(void)
 	CHECK(write(p[1], fill, sizeof fill) == (ssize_t)sizeof fill);
 	fcntl(p[1], F_SETFL, 0); /* full, and now it blocks */
 	struct out o = { 0 };
-	pid_t pid = interrupt_then(drain_once, p[0]);
+	pid_t pid = interrupt_then(drain_once, p[0], NULL);
 	CHECK(out_write(&o, p[1], "after", 5));
 	CHECK(o.len == 0);
 	intr_done(pid);
@@ -615,7 +631,7 @@ static void test_eintr(void)
 	fcntl(p[0], F_SETFL, 0);
 	char buf[64];
 	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 1000, 0, -1, count_got, NULL };
-	pid = interrupt_then(write_late, p[1]);
+	pid = interrupt_then(write_late, p[1], NULL);
 	close(p[1]); /* the child's ends the pipe when it is done */
 	bool gone = false;
 	got_bytes = 0;
@@ -1000,11 +1016,11 @@ static void test_spawn(void)
 	CHECK(run(fds, NULL, out, sizeof out) == 0);
 	CHECK(!strcmp(out, "0, 1, 2\r\n"));
 	fflush(stderr);
-	int saved = dup(2);
 	fd = open("/dev/null", O_RDONLY);
 	CHECK(dup2(fd, 3) == 3);
 	if (fd != 3)
 		close(fd);
+	int saved = dup(2); /* after 3, or 3 is it and the dup2 overwrote mwt's stderr */
 	close(2);
 	int rc2 = run(fds, NULL, out, sizeof out);
 	dup2(saved, 2);
@@ -1095,7 +1111,10 @@ static void test_spawn(void)
 	unlink(path);
 	/* a path through a file: 126, as sh has it; 127 only for none there */
 	char *notdir[] = { "/etc/passwd/x", NULL };
-	CHECK(run(notdir, NULL, out, sizeof out) == 126);
+	err_begin();
+	rc = run(notdir, NULL, out, sizeof out);
+	err_end(err, sizeof err);
+	CHECK(rc == 126 && strstr(err, "mwt: /etc/passwd/x: Not a directory\n"));
 
 	/* A stderr nobody reads any more: the message must not kill the child
 	 * (SIGPIPE is back at its default there), neither for the code nor for
@@ -1414,6 +1433,11 @@ static void read_bounds(void)
 	CHECK(shell_read(p[0], &turn, &gone) == 32 && got_calls == 2 && !gone);
 	while (read(p[0], buf, sizeof buf) > 0)
 		;
+	/* the read that passes max is taken whole: 16 and 16 for 20 (SHELL9) */
+	CHECK(write(p[1], data, 32) == 32);
+	turn.max = 20;
+	got_calls = got_bytes = 0;
+	CHECK(shell_read(p[0], &turn, &gone) == 32 && got_calls == 2 && got_bytes == 32 && !gone);
 	/* two full reads and EAGAIN: no pause, which would take 0.9 s (the most a
 	 * timespec's nanoseconds hold); halfway between for a loaded machine */
 	CHECK(write(p[1], data, 2 * SHELL_SHORT_READ) == 2 * SHELL_SHORT_READ);
@@ -1449,6 +1473,14 @@ static void test_read_turn(void)
 	turn.ms = 0;
 	CHECK(shell_read(m, &turn, &gone) == 5 && !gone);
 	turn.ms = 100;
+	/* EOF: the program has gone, as with EIO (SHELL11) */
+	int e[2];
+	small_pipe(e);
+	CHECK(write(e[1], "x", 1) == 1);
+	close(e[1]);
+	CHECK(shell_read(e[0], &turn, &gone) == 1 && gone);
+	gone = false;
+	close(e[0]);
 	read_bounds();
 
 	/* 16 bytes every 100 µs: each short read waits 2 ms, and the turn reads
@@ -1660,10 +1692,22 @@ static void test_opener(void)
 	CHECK(now_ms() - t0 < 500);
 	CHECK(open_fds() == fds);
 	/* an exec that comes late, but within the wait, still tells */
-	dup3_slow = true;
+	dup3_slow = 200000;
 	errno = 0;
 	CHECK(!opener_spawn(none, "t") && errno == ENOENT);
-	dup3_slow = false;
+	dup3_slow = 0;
+	/* one held up past OPENER_WAIT_MS: mwt waits no longer and takes the
+	 * opener for started; why it did not start goes to stderr then (SHELL24) */
+	static char err[256];
+	dup3_slow = 1300000;
+	err_begin();
+	t0 = now_ms();
+	CHECK(opener_spawn(none, "t"));
+	int64_t took = now_ms() - t0;
+	err_end(err, sizeof err); /* at the opener's end */
+	dup3_slow = 0;
+	CHECK(took >= 990 && took < 1250);
+	CHECK(strstr(err, "mwt: /nonexistent/opener: No such file or directory\n"));
 	/* a program that is there, but the pipe could not be moved to 3 for it: it
 	 * does not start, and says why */
 	char *works[] = { "true", NULL };
@@ -1688,6 +1732,45 @@ static void test_opener(void)
 	CHECK(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD);
 
 	rmdir(dir);
+}
+
+static void nothing(int fd)
+{
+	(void)fd;
+}
+
+/* the lowest fd not open: the first that the next pipe2 gives */
+static int lowest_free(void)
+{
+	int fd = 0;
+	while (fcntl(fd, F_GETFD) >= 0)
+		fd++;
+	return fd;
+}
+
+/* A wait of opener_spawn's that a signal interrupts is waited on again: for
+ * the child between and for the word of the opener's exec (SHELL6). The read
+ * after a poll that found the pipe readable does not block, nor do the writes
+ * of an int into a pipe that holds at most two: no signal reaches those. */
+static void test_opener_eintr(void)
+{
+	/* the child between slow to close its read end: mwt waits in waitpid */
+	pid_t pid = interrupt_then(nothing, -1, "do_wait");
+	close_slow = lowest_free();
+	char *works[] = { "true", NULL };
+	CHECK(opener_spawn(works, "t"));
+	close_slow = -1;
+	intr_done(pid);
+	errno = 0;
+	CHECK(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD); /* it was reaped */
+
+	/* the exec late: mwt waits in poll for its word */
+	dup3_slow = 200000;
+	pid = interrupt_then(nothing, -1, "poll");
+	errno = 0;
+	CHECK(!opener_spawn(none_args(), "t") && errno == ENOENT);
+	intr_done(pid);
+	dup3_slow = 0;
 }
 
 int main(void)
@@ -1722,6 +1805,7 @@ int main(void)
 	test_hangup();
 	test_exit_code();
 	test_opener();
+	test_opener_eintr();
 	/* bash leaves its history there */
 	char rm[64];
 	snprintf(rm, sizeof rm, "rm -rf %s", home);

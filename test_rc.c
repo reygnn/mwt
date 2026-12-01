@@ -138,6 +138,13 @@ static void test_read(void)
 	CHECK(strstr(err, "mwtrc:5: expected Mwt*resource"));
 	CHECK(strstr(err, "mwtrc:6: background: not a color: \"indigo\""));
 	CHECK(!strstr(err, "mwtrc:7"));
+	/* a blank inside the name, in the app_id or the resource: bad lines too,
+	 * even for the window's own app_id (RC2, RC5) */
+	c = run("Mwt*my app*foreground: #ffffff\n"
+		"Mwt*fore ground: #ffffff\n"
+		"Mwt*my\tapp*background: #ffffff\n", "my app", err, sizeof(err));
+	CHECK(!memcmp(&c, &defaults, sizeof(c)));
+	CHECK(strstr(err, "mwtrc:1: ") && strstr(err, "mwtrc:2: ") && strstr(err, "mwtrc:3: "));
 	/* another window's lines are not checked */
 	c = run("Mwt*other*fontList: Sans\n", "mwt", err, sizeof(err));
 	CHECK(!*err);

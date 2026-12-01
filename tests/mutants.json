@@ -2625,8 +2625,8 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read Mwt* alone counts",
-  "old": "|| !key[prefix] || !*res)",
-  "new": "|| !key[prefix])"
+  "old": "|| !key[prefix] || !*res ||",
+  "new": "|| !key[prefix] ||"
  },
  {
   "file": "rc.c",
@@ -3915,5 +3915,65 @@
   "name": "LINK2 url_char the spaces from U+2000 are URL characters",
   "old": "if ((cp >= 0x2000 && cp <= 0x200b) || cp == 0x27e8",
   "new": "if (cp == 0x27e8"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read a blank inside the name is no bad line",
+  "old": " ||\n\t\t    strpbrk(key, \" \\t\")) {",
+  "new": ") {"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 dashes the odd pixel before the dash",
+  "old": "int a = s0 + g / 2, b = s1 - (g - g / 2);",
+  "new": "int a = s0 + (g - g / 2), b = s1 - g / 2;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 arc not heavy in bold",
+  "old": "case 0x256f: arc(&c, light, -1, -1); return;",
+  "new": "case 0x256f: arc(&c, thin, -1, -1); return;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 diagonal not heavy in bold",
+  "old": "case 0x2572: diagonal(&c, light, -1); return;",
+  "new": "case 0x2572: diagonal(&c, thin, -1); return;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE3 paste_read cuts the read that passes the turn",
+  "old": "\t\tssize_t n = read(fd, *buf + *len, want);",
+  "new": "\t\tif (want > turn - got)\n\t\t\twant = turn - got;\n\t\tssize_t n = read(fd, *buf + *len, want);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL6 opener_spawn gives up waiting for the child between on EINTR",
+  "old": "while ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) /* SHELL6, SHELL23 */",
+  "new": "if ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) /* SHELL6, SHELL23 */"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL6 opener_spawn gives up the wait for the exec's word on EINTR",
+  "old": "if (k < 0 && errno == EINTR) /* SHELL6 */",
+  "new": "if (0) /* SHELL6 */"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read cuts the read that passes max",
+  "old": "ssize_t n = read(fd, turn->buf, turn->cap);",
+  "new": "ssize_t n = read(fd, turn->buf, MIN(turn->cap, turn->max - total));"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL11 shell_read takes EOF for nothing now",
+  "old": "*gone = true; /* EOF or EIO (SHELL11) */",
+  "new": "*gone = n < 0; /* EOF or EIO (SHELL11) */"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL24 opener_spawn waits for the exec without end",
+  "old": "int k = poll(&pf, 1, left > 0 ? (int)left : 0);",
+  "new": "int k = poll(&pf, 1, -1);"
  }
 ]
