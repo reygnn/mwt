@@ -58,7 +58,12 @@ static void test_color(void)
 	CHECK(!rc_color("rgb:12345/0/0", &v));
 	CHECK(!rc_color("rgb:/0/0", &v));
 	CHECK(!rc_color("indigo", &v));
+	CHECK(!rc_color("#abcd", &v)); /* no alpha */
 	CHECK(v == 7);
+	/* the prefix ignores case, as XParseColor's does */
+	CHECK(rc_color("RGB:ff/00/80", &v) && v == 0xff0080);
+	/* 0x800 of 0xfff is 127.56: rounded, not cut */
+	CHECK(rc_color("rgb:800/800/800", &v) && v == 0x808080);
 }
 
 static void test_read(void)
@@ -82,6 +87,18 @@ static void test_read(void)
 	/* no foreground: the cursor of config.h */
 	c = run("Mwt*background: #e5e5e5\n", "mwt", err, sizeof(err));
 	CHECK(c.cursor == defaults.cursor);
+	/* even where config.h's cursor is not its foreground */
+	struct rc_colors own = defaults;
+	own.cursor = 0x00ff00;
+	const char *bg_only = "Mwt*background: #e5e5e5\n";
+	FILE *f = fmemopen((void *)bg_only, strlen(bg_only), "r");
+	rc_read(f, "mwtrc", "mwt", &own);
+	fclose(f);
+	CHECK(own.cursor == 0x00ff00);
+	/* a cursorColor for the app_id stays too */
+	c = run("Mwt*indigo*cursorColor: #ff0000\nMwt*foreground: #000040\n", "indigo",
+		err, sizeof(err));
+	CHECK(c.fg == 0x000040 && c.cursor == 0xff0000);
 
 	/* the app_id wins over the global line, before or after it, ignoring case */
 	const char *two = "Mwt*indigo*background: #dcdcdc\n"
@@ -107,6 +124,7 @@ static void test_read(void)
 		"Xterm*background: #000000\n"
 		"Mwt*: #000000\n"
 		"Mwt*fontList: Sans\n"
+		"Mwtx*background: #000000\n"
 		"Mwt*background: indigo\n"
 		"Mwt*background: #e5e5e5\n", "mwt", err, sizeof(err));
 	CHECK(c.bg == 0xe5e5e5 && c.fg == defaults.fg);
@@ -114,8 +132,9 @@ static void test_read(void)
 	CHECK(strstr(err, "mwtrc:2: expected Mwt*resource"));
 	CHECK(strstr(err, "mwtrc:3: expected Mwt*resource"));
 	CHECK(strstr(err, "mwtrc:4: unknown resource fontList"));
-	CHECK(strstr(err, "mwtrc:5: background: not a color: \"indigo\""));
-	CHECK(!strstr(err, "mwtrc:6"));
+	CHECK(strstr(err, "mwtrc:5: expected Mwt*resource"));
+	CHECK(strstr(err, "mwtrc:6: background: not a color: \"indigo\""));
+	CHECK(!strstr(err, "mwtrc:7"));
 	/* another window's lines are not checked */
 	c = run("Mwt*other*fontList: Sans\n", "mwt", err, sizeof(err));
 	CHECK(!*err);
@@ -237,6 +256,9 @@ static void test_cursor(void)
 	/* nothing does better than the cursor: it stays */
 	struct rc_colors grey = { .fg = 0x787878, .bg = 0x787878, .cursor = 0x777777 };
 	CHECK(rc_cursor(0x777777, 0x787878, 0x787878, &grey) == 0x777777);
+	/* the reversed cell stands out (1.64) though the theme's cream would do
+	 * more: as xterm, the cell's text color */
+	CHECK(rc_cursor(0x2a5e1e, 0x38322b, 0x2a5e1e, &paper) == 0x38322b);
 }
 
 static void test_path(void)
@@ -250,6 +272,12 @@ static void test_path(void)
 	unsetenv("XDG_CONFIG_HOME");
 	CHECK(rc_path(buf, sizeof(buf)) && !strcmp(buf, "/h/.config/mwt/mwtrc"));
 	CHECK(!rc_path(buf, 10));
+	/* exactly the path's length: no room for its NUL */
+	CHECK(!rc_path(buf, strlen("/h/.config/mwt/mwtrc")));
+	CHECK(rc_path(buf, strlen("/h/.config/mwt/mwtrc") + 1));
+	/* an empty HOME is none: no path at the root */
+	setenv("HOME", "", 1);
+	CHECK(!rc_path(buf, sizeof(buf)));
 	unsetenv("HOME");
 	CHECK(!rc_path(buf, sizeof(buf)));
 }

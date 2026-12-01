@@ -234,6 +234,19 @@ static const struct { unsigned cp; const char *rows[11]; } pictures[] = {
 		"____#____",
 		"____#____",
 	} },
+	{ 0x2567, {
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#____",
+		"#########",
+		"_________",
+		"#########",
+		"_________",
+		"_________",
+		"_________",
+		"_________",
+	} },
 	{ 0x2552, {
 		"_________",
 		"_________",
@@ -300,6 +313,74 @@ static void test_pictures(void)
 		if (!same)
 			fprintf(stderr, "  U+%04X differs\n", pictures[i].cp);
 	}
+}
+
+/* The first and last row (rows) or column with ink, -1 for none; with edges
+ * only the ink in the two outer columns (or rows) counts. */
+static void extent(int w, int h, bool rows, bool edges, int *first, int *last)
+{
+	int n = rows ? h : w, m = rows ? w : h;
+	*first = *last = -1;
+	for (int i = 0; i < n; i++)
+		for (int k = 0; k < m; k += edges && k == 0 && m > 1 ? m - 1 : 1)
+			if (a[rows ? i * w + k : k * w + i] == 255) {
+				*first = *first < 0 ? i : *first;
+				*last = i;
+			}
+}
+
+/* A half line is the full one from its middle stroke on, so that ╶ and ─ end
+ * alike; a missing arm leaves no ink beyond the band of those that cross: ┴
+ * has none below its horizontal one. */
+static void test_halves(void)
+{
+	/* the half, its full line, its side: 0 up, 1 right, 2 down, 3 left */
+	static const unsigned half[][3] = {
+		{ 0x2574, 0x2500, 3 }, { 0x2576, 0x2500, 1 }, { 0x2578, 0x2501, 3 },
+		{ 0x257a, 0x2501, 1 }, { 0x2575, 0x2502, 0 }, { 0x2577, 0x2502, 2 },
+		{ 0x2579, 0x2503, 0 }, { 0x257b, 0x2503, 2 },
+	};
+	static uint8_t full[MAXW * MAXH];
+	int bad = 0;
+	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+		for (int t = 1; t <= 3; t++)
+			for (int bold = 0; bold < 2; bold++) {
+				int w = sizes[s][0], h = sizes[s][1], f, l;
+				for (size_t i = 0; i < sizeof half / sizeof *half; i++) {
+					bool down = half[i][2] % 2 == 0, from = half[i][2] == 1 || half[i][2] == 2;
+					box_draw(half[i][1], w, h, t, bold, a);
+					memcpy(full, a, (size_t)w * h);
+					extent(w, h, !down, false, &f, &l); /* the stroke across */
+					int st = l - f + 1, m = ((down ? h : w) - st) / 2;
+					box_draw(half[i][0], w, h, t, bold, a);
+					for (int y = 0; y < h; y++)
+						for (int x = 0; x < w; x++) {
+							int p = down ? y : x;
+							bool in = from ? p >= m : p < m + st;
+							bad += a[y * w + x] != (in ? full[y * w + x] : 0);
+						}
+				}
+				for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+					const char *arms = lines[i].arms;
+					box_draw(lines[i].cp, w, h, t, bold, a);
+					int ef, el;
+					bool past = false;
+					if (arms[1] != '0' || arms[3] != '0') {
+						extent(w, h, true, false, &f, &l);
+						extent(w, h, true, true, &ef, &el);
+						past |= (arms[0] == '0' && f < ef) || (arms[2] == '0' && l > el);
+					}
+					if (arms[0] != '0' || arms[2] != '0') {
+						extent(w, h, false, false, &f, &l);
+						extent(w, h, false, true, &ef, &el);
+						past |= (arms[3] == '0' && f < ef) || (arms[1] == '0' && l > el);
+					}
+					if (past && bad++ < 10)
+						fprintf(stderr, "  U+%04X %dx%d t %d bold %d: ink past a "
+							"missing arm\n", lines[i].cp, w, h, t, bold);
+				}
+			}
+	CHECK(bad == 0);
 }
 
 static int ink_rows(int w, int h, int col)
@@ -437,10 +518,18 @@ static void test_dashes(void)
 			int t = d[i].heavy ? 2 : 1, thick;
 			box_draw(d[i].cp, w, h, 1, false, a);
 			int n = runs(w, h, d[i].down, t, &thick);
-			CHECK(n == d[i].n && thick == t);
-			if (n != d[i].n || thick != t)
-				fprintf(stderr, "  U+%04X at %dx%d: %d dashes, %d thick\n", d[i].cp,
-					w, h, n, thick);
+			/* each gap split over both ends of its dash: the cell's first
+			 * and last gaps alike, so the rhythm sits centred in the cell */
+			int len = d[i].down ? h : w, lead = -1, trail = 0;
+			for (int k = 0; k < len; k++) {
+				bool ink = a[d[i].down ? k * w + (w - t) / 2 : ((h - t) / 2) * w + k] == 255;
+				lead = lead < 0 && ink ? k : lead;
+				trail = ink ? 0 : trail + 1;
+			}
+			CHECK(n == d[i].n && thick == t && abs(lead - trail) <= 1);
+			if (n != d[i].n || thick != t || abs(lead - trail) > 1)
+				fprintf(stderr, "  U+%04X at %dx%d: %d dashes, %d thick, ends %d and %d\n",
+					d[i].cp, w, h, n, thick, lead, trail);
 		}
 	}
 }
@@ -551,7 +640,7 @@ static void test_thin(void)
 	CHECK(box_thin(0.31, 9, 1) == 1 && box_thin(1.6, 9, 1) == 2 && box_thin(2.4, 9, 1) == 2);
 	CHECK(box_thin(0, 20, 1) == 2 && box_thin(-1, 30, 1) == 3 && box_thin(0, 4, 1) == 1);
 	CHECK(box_thin(0.5, 9, 2) == 2 && box_thin(5, 9, 3) == 5 && box_thin(0, 9, 3) == 3);
-	CHECK(box_thin(0.2, 9, 0) == 1);
+	CHECK(box_thin(0.2, 9, 0) == 1 && box_thin(0, 15, 1) == 2);
 }
 
 int main(void)
@@ -561,6 +650,7 @@ int main(void)
 	test_range();
 	test_edges();
 	test_pictures();
+	test_halves();
 	test_weights();
 	test_blocks();
 	test_dashes();

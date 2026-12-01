@@ -336,6 +336,14 @@ static void test_shortcuts(void)
 	CHECK_SEND(key(&k, KEY_UP, S | NUM), "\033[1;2A");
 	CHECK(key(&k, KEY_C, C | S | NUM).act == DO_COPY);
 	kb_free(&k);
+	/* a keypad key whose Shift level is the same key: xkb counts Shift as used,
+	 * but without NumLock it is still Shift+PgUp */
+	k = kb_text("    key <KP9> { type = \"TWO_LEVEL\", [ KP_Prior, KP_Prior ] };\n");
+	hold(&k, S, 0);
+	CHECK(xkb_state_mod_index_is_consumed(k.st, KEY_KP9 + 8,
+		xkb_keymap_mod_get_index(k.km, XKB_MOD_NAME_SHIFT)) > 0);
+	CHECK(key(&k, KEY_KP9, S).act == DO_VIEW_PAGE_UP);
+	kb_free(&k);
 	/* Neo's layer 4 is a NumLock on letter keys: Shift there is no keypad's,
 	 * Shift+PgUp from it pages back, Caps Lock or not */
 	k = kb_new("de", "neo");
@@ -392,6 +400,7 @@ static void test_non_latin(void)
 	/* Ctrl on a Cyrillic letter: its place on QWERTY */
 	CHECK_SEND(key(&k, KEY_C, C), "\x03");
 	CHECK_SEND(key(&k, KEY_Z, C), "\x1a");
+	CHECK_SEND(key(&k, KEY_P, C), "\x10"); /* the last key of a row too */
 	CHECK_SEND(key(&k, KEY_C, C | A), "\033\x03");
 	CHECK(key(&k, KEY_C, C | S).act == DO_COPY);
 	CHECK(key(&k, KEY_V, C | S).act == DO_PASTE);
@@ -817,6 +826,9 @@ static void test_button_report(void)
 	CHECK(input_button_report(0, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(SGR, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(MODE_MOUSE_ANY, 0, 0, false, 5, 2, buf, sizeof buf) == 6);
+	/* the mode decides only releases: a press is reported as input_mouse */
+	CHECK(input_button_report(SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 9 &&
+	      !memcmp(buf, "\033[<0;6;3M", 9));
 	size_t n = input_button_report(BTN | SGR, 1, 0, false, 300, 2, buf, sizeof buf);
 	CHECK(n == 11 && !memcmp(buf, "\033[<1;301;3m", 11));
 }
@@ -943,11 +955,24 @@ static void test_axis(void)
 	CHECK(st[1] == 0);
 	input_axis_stop(&ax, 1);
 	input_axis_frame(&ax, 10, st);
-	/* an axis past the two is left out */
+	/* after a stop the next touch builds up over frames again */
+	input_axis_value(&ax, 0, 6);
+	input_axis_frame(&ax, 10, st);
+	CHECK(st[0] == 0);
+	input_axis_value(&ax, 0, 6);
+	input_axis_frame(&ax, 10, st);
+	CHECK(st[0] == 1);
+	/* an axis past the two is left out, its stop too */
 	input_axis_value(&ax, 2, 50);
 	input_axis_discrete(&ax, 2, 3);
 	input_axis_frame(&ax, 10, st);
 	CHECK(st[0] == 0 && st[1] == 0);
+	input_axis_value(&ax, 0, 6);
+	input_axis_stop(&ax, 2);
+	input_axis_frame(&ax, 10, st);
+	input_axis_value(&ax, 0, 6);
+	input_axis_frame(&ax, 10, st);
+	CHECK(st[0] == 1);
 }
 
 static void test_cell(void)
@@ -958,6 +983,8 @@ static void test_cell(void)
 	CELL(0, 0);
 	CHECK(c == 0 && r == 0);
 	CELL(-5, -5);
+	CHECK(c == 0 && r == 0);
+	CELL(-50, -50); /* more than a cell out: still the first */
 	CHECK(c == 0 && r == 0);
 	CELL(6.9, 11.9); /* 13 and 23 buffer pixels: still the first cell */
 	CHECK(c == 0 && r == 0);

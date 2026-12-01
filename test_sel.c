@@ -179,6 +179,36 @@ static void test_range(void)
 	WORD(vt, 6, 6, 6);
 	WORD(vt, 7, 7, 7);
 	vt_free(vt);
+
+	/* each delimiter stands alone, and so does a letter between two */
+	static const char delims[] = "\"'`()[]{}<>|;,";
+	vt = mk(40, 3, 0);
+	for (const char *d = delims; *d; d++) {
+		char b[3] = { 'a', *d, 0 };
+		w(vt, b);
+	}
+	w(vt, "a");
+	for (int col = 0; col <= 2 * (int)strlen(delims); col++)
+		WORD(vt, col, col, col);
+	vt_free(vt);
+
+	/* the end grows by its own line, not the anchor's */
+	vt = mk(20, 3, 0);
+	w(vt, "foo\r\n  baz qux");
+	s = sel_of(SEL_WORD, line(vt, 0), 1, line(vt, 1), 7);
+	sel_range(vt, &s, &ba, &bc, &ea, &ec);
+	CHECK(ba == line(vt, 0) && bc == 0 && ea == line(vt, 1) && ec == 8);
+	vt_free(vt);
+
+	/* a cell of code point 0, which the VT core keeps only for right
+	 * halves: a blank, for words and for the text */
+	vt = mk(20, 3, 0);
+	w(vt, "ab  cd");
+	vt->line[0]->c[2].cp = 0;
+	WORD(vt, 3, 2, 3);
+	WORD(vt, 2, 2, 3);
+	TEXT(vt, sel_of(SEL_CHAR, line(vt, 0), 0, line(vt, 0), 5), "ab  cd");
+	vt_free(vt);
 }
 
 /* wide characters: the right half belongs to the left */
@@ -351,6 +381,8 @@ static void test_text(void)
 	l0 = line(vt, 0);
 	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 1, 0), "abcdefgh");
 	TEXT(vt, sel_of(SEL_LINE, l0 + 2, 0, l0 + 3, 0), "ab  cd ef");
+	/* ended before the wrap: no further than the end */
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 2), "abc");
 	vt_free(vt);
 
 	/* a blank and a character inserted into one: its end is pushed off the

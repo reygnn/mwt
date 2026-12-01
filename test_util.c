@@ -241,6 +241,10 @@ static void test_bounds(void)
 	/* scale 2: buffer pixels, padding 4, cells 18x36 */
 	fit_bounds(&c, &r, 1000, 700, 2, 4, 18, 36);
 	CHECK(c == 110 && r == 38);
+	/* the padding counts: 720 - 4 holds 39 rows of 18, not 40 */
+	c = 400, r = 200;
+	fit_bounds(&c, &r, 0, 720, 1, 2, 9, 18);
+	CHECK(c == 400 && r == 39);
 	/* only one side bounded */
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 1000, 0, 1, 2, 9, 18);
@@ -365,6 +369,8 @@ static void test_toast(void)
 	CHECK(toast_cps("\xff\xc3x\xc0\xaf\xed\xa0\x80\xf4\x90\x80\x80", cp, 16) == 12 &&
 	      cp[0] == 0xfffd && cp[1] == 0xfffd && cp[2] == 'x' && cp[3] == 0xfffd &&
 	      cp[4] == 0xfffd && cp[5] == 0xfffd);
+	/* a lead byte ends the sequence before it and starts its own */
+	CHECK(toast_cps("\xc3\xc3\xa9", cp, 8) == 2 && cp[0] == 0xfffd && cp[1] == 0xe9);
 	CHECK(toast_cps("\xe0\xa0\x80\xf0\x90\x80\x80\xf4\x8f\xbf\xbf", cp, 8) == 3 &&
 	      cp[0] == 0x800 && cp[1] == 0x10000 && cp[2] == 0x10ffff);
 	CHECK(toast_cps("\xe0\x9f\xbf", cp, 8) == 3 && cp[0] == 0xfffd); /* overlong */
@@ -393,6 +399,8 @@ static void test_toast(void)
 	/* at scale 2 the cells are buffer pixels: 20 of them take 100 logical */
 	CHECK(toast_place(20, 400, 300, 10, 20, 2, &b) && b.w == 100 + 2 * TOAST_PAD &&
 	      b.h == 10 + 2 * TOAST_PAD);
+	/* and the room too: 344 logical hold 68 of them */
+	CHECK(toast_place(70, 400, 300, 10, 20, 2, &b) && b.n == 68);
 	CHECK(toast_place(3, 400, 300, 9, 19, 2, &b) && b.w == 14 + 2 * TOAST_PAD &&
 	      b.h == 10 + 2 * TOAST_PAD); /* rounded up */
 	/* not one cell, or no height: none */

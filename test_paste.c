@@ -417,6 +417,8 @@ static void test_brackets(void)
 	CHECK(feed("\033\033[200~", 7).open);
 	/* the paste's own text does not change it, nor a ~ in it */
 	CHECK(feed("\033[200~a~b[20~c", 14).open);
+	/* F9, ESC [ 20 ~, during a paste cut off: still open */
+	CHECK(feed("\033[200~\033[20~", 11).open);
 
 	/* cut anywhere, in any number of writes: as in one */
 	static const char *streams[] = {
@@ -483,7 +485,9 @@ static void test_mime(void)
 }
 
 /* n bytes of x through a pipe, read with max and turn; the result and the bytes
- * read. The pipe is non-blocking, as the clipboard's in mwt. */
+ * read, and in read_cap the buffer's size. The pipe is non-blocking, as the
+ * clipboard's in mwt. */
+static size_t read_cap;
 static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it, long fail)
 {
 	int fd[2];
@@ -504,6 +508,7 @@ static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it,
 	int r = paste_read(fd[0], &buf, &len, &cap, max, turn);
 	countdown = -1;
 	*got = len;
+	read_cap = cap;
 	free(buf);
 	close(fd[0]);
 	if (!close_it)
@@ -517,6 +522,8 @@ static void test_read(void)
 	countdown = -1;
 	/* exactly max fits; one byte more is too large: mwt took 64 MiB less 4 KiB */
 	CHECK(read_n(10000, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 10000);
+	/* the buffer no larger than that byte more: 64 MiB took 128 by doubling */
+	CHECK(read_cap <= 10001);
 	CHECK(read_n(10001, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE);
 	CHECK(read_n(9999, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 9999);
 	CHECK(read_n(0, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 0);
@@ -526,6 +533,8 @@ static void test_read(void)
 	CHECK(read_n(20000, 100000, 8192, &got, true, -1) == PASTE_MORE && got >= 8192 && got < 20000);
 	/* far more than max: stops one byte past it */
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
+	/* also when that byte used up the turn: too large at once, not more */
+	CHECK(read_n(1000, 100, 50, &got, true, -1) == PASTE_TOO_LARGE && got == 101);
 	/* out of memory growing the buffer */
 	CHECK(read_n(100, 10000, 1 << 20, &got, true, 0) == PASTE_NOMEM);
 }

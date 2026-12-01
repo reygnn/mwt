@@ -123,15 +123,17 @@ int __wrap_login_tty(int fd)
 	return __real_login_tty(fd);
 }
 
-/* dup3 that fails, when asked; the child inherits the flag */
+/* dup3 that fails, or takes its time, when asked; the child inherits the flags */
 int __real_dup3(int old, int new, int flags);
-static bool dup3_fails;
+static bool dup3_fails, dup3_slow;
 int __wrap_dup3(int old, int new, int flags)
 {
 	if (dup3_fails) {
 		errno = EMFILE;
 		return -1;
 	}
+	if (dup3_slow)
+		usleep(200000);
 	return __real_dup3(old, new, flags);
 }
 
@@ -479,6 +481,147 @@ static void test_reply(void)
 	close(p[1]);
 }
 
+static void raw_pty(int *m, int *s);
+
+/* The limit counts replies alone, and up to max waiting one more goes: a
+ * paste the program has not read yet holds no reply back. Nothing at all with
+ * no fd. What out_drop dropped counts no more. */
+static void test_reply_count(void)
+{
+	int m, s;
+	raw_pty(&m, &s);
+	struct out o = { 0 };
+	static char fill[65536], got[65536];
+	memset(fill, 'f', sizeof fill);
+	out_write(&o, m, fill, sizeof fill);
+	size_t len = o.len;
+	CHECK(len > 30 && o.reply_len == 0);
+	for (int i = 0; i < 3; i++)
+		CHECK(out_reply(&o, m, "0123456789", 10, 20));
+	CHECK(o.len == len + 30 && o.reply_len == 30);
+	CHECK(out_reply(&o, m, "x", 1, 20) && o.len == len + 30);
+	CHECK(out_write(&o, -1, "y", 1) && o.len == len + 30);
+	out_drop(&o, m);
+	size_t glen = 0;
+	drain(s, got, &glen, sizeof got);
+	CHECK(out_reply(&o, m, "z", 1, 0));
+	glen = 0;
+	drain(s, got, &glen, sizeof got);
+	CHECK(glen == 1 && got[0] == 'z');
+	out_free(&o);
+	close(s);
+	close(m);
+}
+
+/* EINTR, which no nonblocking fd gives: a child waits until this process
+ * sleeps in a call, interrupts it with a signal that does not restart it, and
+ * once the handler has run, calls then(fd) and ends. */
+static int intr_note[2];
+
+static void on_intr(int sig)
+{
+	(void)sig;
+	char c = 0;
+	if (write(intr_note[1], &c, 1) < 0)
+		_exit(1);
+}
+
+static bool sleeping(pid_t pid)
+{
+	char path[64], buf[256];
+	snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return false;
+	size_t n = fread(buf, 1, sizeof buf - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	char *e = strrchr(buf, ')'); /* after the name, which may hold anything */
+	return e && e[1] == ' ' && e[2] == 'S';
+}
+
+static pid_t interrupt_then(void (*then)(int), int fd)
+{
+	if (pipe2(intr_note, O_CLOEXEC) < 0) {
+		perror("pipe2");
+		exit(1);
+	}
+	struct sigaction sa = { .sa_handler = on_intr }; /* no SA_RESTART */
+	sigaction(SIGUSR1, &sa, NULL);
+	pid_t parent = getpid(), pid = fork();
+	if (pid == 0) {
+		for (int64_t end = now_ms() + 5000; !sleeping(parent) && now_ms() < end;)
+			poll(NULL, 0, 1);
+		__real_kill(parent, SIGUSR1);
+		struct pollfd p = { intr_note[0], POLLIN, 0 };
+		poll(&p, 1, 5000);
+		then(fd);
+		_exit(0);
+	}
+	return pid;
+}
+
+static void intr_done(pid_t pid)
+{
+	waitpid(pid, NULL, 0);
+	signal(SIGUSR1, SIG_DFL);
+	close(intr_note[0]);
+	close(intr_note[1]);
+}
+
+static void drain_once(int fd)
+{
+	static char buf[65536];
+	if (read(fd, buf, sizeof buf) < 0)
+		_exit(1);
+}
+
+static void write_late(int fd)
+{
+	if (write(fd, "late", 4) != 4)
+		_exit(1);
+}
+
+static size_t got_calls, got_bytes;
+static void count_got(void *ud, const char *s, size_t n);
+
+/* A write or read the signal interrupts is tried again: what waits is not
+ * left waiting, nor is the program taken for gone. */
+static void test_eintr(void)
+{
+	int p[2];
+	small_pipe(p);
+	fcntl(p[0], F_SETFL, 0);
+	char fill[4096];
+	memset(fill, 'f', sizeof fill);
+	CHECK(write(p[1], fill, sizeof fill) == (ssize_t)sizeof fill);
+	fcntl(p[1], F_SETFL, 0); /* full, and now it blocks */
+	struct out o = { 0 };
+	pid_t pid = interrupt_then(drain_once, p[0]);
+	CHECK(out_write(&o, p[1], "after", 5));
+	CHECK(o.len == 0);
+	intr_done(pid);
+	/* the child read the fill: what is left is all of it */
+	char got[16];
+	fcntl(p[0], F_SETFL, O_NONBLOCK);
+	CHECK(read(p[0], got, sizeof got) == 5 && !memcmp(got, "after", 5));
+	out_free(&o);
+	close(p[0]);
+	close(p[1]);
+
+	small_pipe(p);
+	fcntl(p[0], F_SETFL, 0);
+	char buf[64];
+	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 1000, 0, -1, count_got, NULL };
+	pid = interrupt_then(write_late, p[1]);
+	close(p[1]); /* the child's ends the pipe when it is done */
+	bool gone = false;
+	got_bytes = 0;
+	CHECK(shell_read(p[0], &turn, &gone) == 4 && got_bytes == 4);
+	intr_done(pid);
+	close(p[0]);
+}
+
 /* a pty whose slave is raw, but with ISIG, read without blocking */
 static void raw_pty(int *m, int *s)
 {
@@ -535,6 +678,10 @@ static void test_signal_char(void)
 	tcsetattr(s, TCSANOW, &tm);
 	CHECK(shell_signal_char(m, 'x'));
 	CHECK(!shell_signal_char(m, 0x03));
+	/* a character turned off is NUL, which Ctrl+Space types */
+	tm.c_cc[VSUSP] = _POSIX_VDISABLE;
+	tcsetattr(s, TCSANOW, &tm);
+	CHECK(!shell_signal_char(m, 0));
 	tm.c_lflag &= ~ISIG;
 	tcsetattr(s, TCSANOW, &tm);
 	CHECK(!shell_signal_char(m, 'x'));
@@ -1089,8 +1236,11 @@ static void test_hangup(void)
 	CHECK(shown(pty, "ready"));
 	nkills = 0;
 	int64_t t0 = now_ms();
+	int master = pty;
 	child_hangup(&c, &pty, 5000);
 	CHECK(c.pid == 0 && pty == -1 && now_ms() - t0 < 2000);
+	errno = 0;
+	CHECK(fcntl(master, F_GETFD) < 0 && errno == EBADF); /* closed, not only forgotten */
 	/* the kernel's SIGHUP for the closed pty may have ended it first: then
 	 * none from mwt. That mwt sends one shows the case after this. */
 	CHECK(nkills <= 1 && (nkills == 0 || (kills[0].pid == pid && kills[0].sig == SIGHUP)));
@@ -1213,8 +1363,6 @@ static void test_exit_code(void)
 	signal(SIGCHLD, SIG_DFL);
 }
 
-static size_t got_calls, got_bytes;
-
 static void count_got(void *ud, const char *s, size_t n)
 {
 	(void)ud; (void)s;
@@ -1235,6 +1383,33 @@ static void wait_readable(int fd, int ms)
 	poll(&p, 1, ms);
 }
 
+/* A turn ends after max bytes, a read at a time; a read that is not short does
+ * not wait */
+static void read_bounds(void)
+{
+	static char buf[SHELL_SHORT_READ], data[4096];
+	memset(data, 'd', sizeof data);
+	int p[2];
+	small_pipe(p);
+	CHECK(write(p[1], data, sizeof data) == (ssize_t)sizeof data);
+	struct shell_turn turn = { buf, 16, 32, 1000, 0, -1, count_got, NULL };
+	bool gone = false;
+	got_calls = got_bytes = 0;
+	CHECK(shell_read(p[0], &turn, &gone) == 32 && got_calls == 2 && !gone);
+	while (read(p[0], buf, sizeof buf) > 0)
+		;
+	/* two full reads and EAGAIN: no pause, which would take 0.9 s (the most a
+	 * timespec's nanoseconds hold); halfway between for a loaded machine */
+	CHECK(write(p[1], data, 2 * SHELL_SHORT_READ) == 2 * SHELL_SHORT_READ);
+	turn = (struct shell_turn){ buf, SHELL_SHORT_READ, 1 << 20, 5000, 900000, -1,
+				    count_got, NULL };
+	int64_t t0 = now_ms();
+	CHECK(shell_read(p[0], &turn, &gone) == 2 * SHELL_SHORT_READ && !gone);
+	CHECK(now_ms() - t0 < 450);
+	close(p[0]);
+	close(p[1]);
+}
+
 /* A turn of reading: a flood in small pieces is read in larger ones after a
  * pause, a readable stop fd ends it, EOF or EIO tell the program has gone */
 static void test_read_turn(void)
@@ -1252,6 +1427,13 @@ static void test_read_turn(void)
 	CHECK(shell_read(m, &turn, &gone) == 5 && !gone && got_calls == 1);
 	/* nothing there: no read is a turn's worth */
 	CHECK(shell_read(m, &turn, &gone) == 0 && !gone);
+	/* no time left: still one read */
+	CHECK(write(s, "hello", 5) == 5);
+	wait_readable(m, 5000);
+	turn.ms = 0;
+	CHECK(shell_read(m, &turn, &gone) == 5 && !gone);
+	turn.ms = 100;
+	read_bounds();
 
 	/* 16 bytes every 100 µs: each short read waits 2 ms, and the turn reads
 	 * on for its 100 ms rather than ending at the first EAGAIN, also when the
@@ -1460,6 +1642,11 @@ static void test_opener(void)
 	CHECK(!opener_spawn(noexec, "t") && errno == EACCES);
 	CHECK(now_ms() - t0 < 500);
 	CHECK(open_fds() == fds);
+	/* an exec that comes late, but within the wait, still tells */
+	dup3_slow = true;
+	errno = 0;
+	CHECK(!opener_spawn(none, "t") && errno == ENOENT);
+	dup3_slow = false;
 	/* a program that is there, but the pipe could not be moved to 3 for it: it
 	 * does not start, and says why */
 	char *works[] = { "true", NULL };
@@ -1508,6 +1695,8 @@ int main(void)
 	test_write_fail();
 	test_brackets_out();
 	test_reply();
+	test_reply_count();
+	test_eintr();
 	test_signal_char();
 	test_read_turn();
 	test_drop();

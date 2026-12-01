@@ -197,9 +197,10 @@ fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
 fuzz:
 	FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
 
-# RESIZE.md A7, that a test fails with a rule broken: each change of
-# tests/mutants.json to vt.c, built as make check builds them, must fail
-# test_vt, test_reflow or fuzz_regress; MUTANTS_JOBS at once (nproc / 2).
+# That a test fails with the code broken: each change of tests/mutants.json to a
+# headless module, built as make check builds its tests, must fail one of them;
+# each rule of RESIZE.md (A7) and each function of a module's header has one.
+# MUTANTS_JOBS at once (nproc / 2).
 mutants: $(VERSION_H)
 	tests/mutants.py
 

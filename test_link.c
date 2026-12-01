@@ -200,6 +200,13 @@ static void test_ends(void)
 	AT(vt, 8, 2, "http://a.b/c");
 	AT(vt, 8, 17, "http://d.e/f");
 	vt_free(vt);
+
+	/* CJK corner brackets and the math angle brackets around it end it */
+	vt = mk(80, 4, 0);
+	w(vt, "\xe3\x80\x8chttp://a.jp\xe3\x80\x8d \xe2\x9f\xa8http://m.th\xe2\x9f\xa9 x");
+	AT(vt, 0, 5, "http://a.jp");
+	AT(vt, 0, 20, "http://m.th");
+	vt_free(vt);
 }
 
 static void test_wrap(void)
@@ -452,7 +459,10 @@ static void test_nomem(void)
 
 static void test_argv(void)
 {
-	char buf[64], *argv[8];
+	char buf[64], *argv[8], junk[] = "junk";
+	/* what argv held before: the closing NULL is link_argv's */
+	for (int i = 0; i < 8; i++)
+		argv[i] = junk;
 	CHECK(link_argv("xdg-open", "http://a.b", buf, sizeof buf, argv, 8) == 2);
 	CHECK(!strcmp(argv[0], "xdg-open") && !strcmp(argv[1], "http://a.b") && !argv[2]);
 	CHECK(link_argv("  firefox \t --new-tab  ", "u", buf, sizeof buf, argv, 8) == 3);
