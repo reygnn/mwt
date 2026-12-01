@@ -30,7 +30,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make roundtrip` | how often a way through other sizes leaves a trace (RESIZE.md A1, M3); a report |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |
-| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, and all mutants, about 45 minutes |
+| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, and all mutants: the timing cases first and alone, then the rest in four containers at once (`EVIL_JOBS=1` for one, in order); `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make profile` | where mwt spends its time, in the `make evil` container; measures only |

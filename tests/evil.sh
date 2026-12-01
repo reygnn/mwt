@@ -4,7 +4,7 @@
 # What mwt shows is read through a mouse drag and the primary selection.
 # Prints OK, GAP, INFO or CRASH per case and fails on a GAP or a CRASH.
 # Run with `make evil`; it needs a container. ONLY="case case" picks cases,
-# VIN_LAYOUTS=1 says that $VINPUT takes XKB layouts as a third argument.
+# EVIL_SHARD=I/N every Nth from the Ith (0 to N-1), VIN_LAYOUTS=1 says that $VINPUT takes XKB layouts as a third argument.
 set -u
 [ -e /run/.containerenv ] || {
 	echo "evil: only in a container, it kills every mwt, sleep and yes it finds: make evil"
@@ -16,6 +16,8 @@ RCWRAP=$PWD/tests/rcwrap.py
 NAME=$(basename "$MWT")
 VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
 ONLY=${ONLY:-}
+EVIL_SHARD=${EVIL_SHARD:-}
+CASE_NO=0
 GAPS=0
 CRASHES=0
 [ -x "$MWT" ] || { echo "evil: $MWT not built"; exit 1; }
@@ -129,6 +131,10 @@ check_log() {
 run() {
 	CASE=$1
 	if [ -n "$ONLY" ] && ! [[ " $ONLY " == *" $1 "* ]]; then return; fi
+	CASE_NO=$((CASE_NO + 1))
+	if [ -n "$EVIL_SHARD" ] && [ $(((CASE_NO - 1) % ${EVIL_SHARD#*/})) != "${EVIL_SHARD%/*}" ]; then
+		return
+	fi
 	local t0=$SECONDS
 	rm -f "$DIR/rc" # wait_mwt takes one as the end of mwt
 	"$1"
