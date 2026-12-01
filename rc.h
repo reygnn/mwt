@@ -22,8 +22,9 @@ bool rc_color(const char *s, uint32_t *out);
  * over a global one ("Mwt*foreground"), later lines over earlier ones. The
  * cursor takes the color of a foreground line unless a cursorColor line is
  * there; without either it keeps config.h's color_cursor. Bad lines
- * are skipped with a message on stderr naming path and line (RC2 to RC6). */
-void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c);
+ * are skipped with a message on stderr naming path and line (RC2 to RC6);
+ * their count, the first one's number in first, 0 without (RC5). */
+int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first);
 
 /* WCAG contrast ratio of two 0xrrggbb colors, 1 to 21 (RC7). */
 double rc_contrast(uint32_t a, uint32_t b);

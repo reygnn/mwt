@@ -13,6 +13,7 @@
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -214,12 +215,33 @@ static struct {
 		bool mapped;  /* the surface has a buffer */
 		bool pending; /* to draw again once a buffer is free */
 		bool moved;   /* its place waits for a commit of the window */
+		char *early;  /* a notice from before the first frame */
 	} toast;
 } t = { .pty = -1, .repeat_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 }, .scale = 1,
 	.toast = { .fd = -1 } };
 
 static void link_hover(void);
 static void pointer_cell(int *col, int *row);
+static void toast_show(const char *text);
+
+/* What mwt refuses or drops of what the user did: on stderr and in a toast,
+ * as one started from a compositor's key has no stderr to be seen. Before the
+ * first frame it waits for it. */
+static void notice(const char *fmt, ...)
+{
+	char msg[TOAST_TEXT * 4 + 1];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(msg, sizeof msg, fmt, ap);
+	va_end(ap);
+	fprintf(stderr, "mwt: %s\n", msg);
+	if (t.last) {
+		toast_show(msg);
+	} else {
+		free(t.toast.early);
+		t.toast.early = strdup(msg);
+	}
+}
 
 /* mwt's own failure, as with env and timeout: 126 and 127 say the command did
  * not start, any other code is the command's */
@@ -565,10 +587,9 @@ static void paste_text(const char *s, size_t n)
 	 * mwt's own selection comes here without passing read_paste. */
 	if (n > PASTE_MAX || t.out.len + n > PASTE_MAX) {
 		if (n > PASTE_MAX)
-			fprintf(stderr, "mwt: paste dropped: larger than %d MiB\n", PASTE_MAX_MIB);
+			notice("paste dropped: larger than %d MiB", PASTE_MAX_MIB);
 		else
-			fprintf(stderr, "mwt: paste dropped: %d MiB would wait for the program\n",
-				PASTE_MAX_MIB);
+			notice("paste dropped: %d MiB would wait for the program", PASTE_MAX_MIB);
 		return;
 	}
 	char *buf = malloc(n + 12);
@@ -720,11 +741,11 @@ static void read_paste(void)
 		r = paste_decode(t.paste_buf, t.paste_len, PASTE_MAX, &buf, &len);
 	paste_free();
 	if (r == PASTE_NOMEM) {
-		fprintf(stderr, "mwt: paste dropped: out of memory\n");
+		notice("paste dropped: out of memory");
 		return;
 	}
 	if (r == PASTE_TOO_LARGE) {
-		fprintf(stderr, "mwt: paste dropped: larger than %d MiB\n", PASTE_MAX_MIB);
+		notice("paste dropped: larger than %d MiB", PASTE_MAX_MIB);
 		return;
 	}
 	paste_text(buf ? buf : "", len);
@@ -747,11 +768,15 @@ static void load_colors(const char *app_id)
 	FILE *f = fopen(path, "r");
 	if (!f) {
 		if (errno != ENOENT)
-			fprintf(stderr, "mwt: %s: %s\n", path, strerror(errno));
+			notice("%s: %s", path, strerror(errno));
 		return;
 	}
-	rc_read(f, path, app_id, &t.col);
+	int first, bad = rc_read(f, path, app_id, &t.col, &first);
 	fclose(f);
+	if (bad == 1)
+		notice("mwtrc: line %d is bad and skipped", first);
+	else if (bad)
+		notice("mwtrc: %d bad lines skipped, the first is line %d", bad, first);
 }
 
 static void init_palette(void)
@@ -1520,6 +1545,12 @@ static void draw(void)
 		free(t.start_token);
 		t.start_token = NULL;
 	}
+	if (t.toast.early) {
+		char *s = t.toast.early;
+		t.toast.early = NULL;
+		toast_show(s);
+		free(s);
+	}
 }
 
 /* ---- context menu ----------------------------------------------------- */
@@ -1992,6 +2023,7 @@ static void handle_key(xkb_keycode_t code)
 	input_key(t.xkb_state, t.compose, t.vt, code, &k);
 	switch (k.act) {
 	case DO_NONE: break;
+	case DO_TOO_LONG: notice("a key's text of 64 bytes or more is not sent"); break;
 	case DO_SEND:
 		if (k.n == 1)
 			drop_paste_for_signal((unsigned char)k.buf[0]);

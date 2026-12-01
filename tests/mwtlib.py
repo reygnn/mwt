@@ -108,6 +108,16 @@ def settle(app_id="mwt", scale=1, quiet=0.25, limit=6.0):
     return last
 
 
+TOAST_BG, TOAST_BORDER, TOAST_FG = 0x2b2b2b, 0x808080, 0xffffff
+TOAST_MARGIN, TOAST_PAD = 16, 12  # util.h
+
+
+def toast_edges(img):
+    """The toast's border on the row TOAST_MARGIN: (left, right), or None."""
+    xs = [x for x in range(img.w) if img.px(x, TOAST_MARGIN) == TOAST_BORDER]
+    return (xs[0], xs[-1]) if xs else None
+
+
 class Window:
     """mwt with a program in raw mode that writes what feed() gets, unchanged."""
 

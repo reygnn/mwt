@@ -15,6 +15,7 @@
 enum key_do {
 	DO_NONE,          /* nothing, or a dead key waiting for the next */
 	DO_SEND,          /* buf, n bytes, to the program */
+	DO_TOO_LONG,      /* a text that does not fit in buf, not sent (INPUT14) */
 	DO_SELECT_ALL,    /* Ctrl+Shift+A */
 	DO_COPY,          /* Ctrl+Shift+C */
 	DO_PASTE,         /* Ctrl+Shift+V, the clipboard */

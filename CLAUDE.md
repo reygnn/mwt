@@ -26,6 +26,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make pixel` | what mwt draws, by screenshot, under headless sway |
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
+| `make notice` | what mwt refuses or drops of what the user did shows in a toast: bad mwtrc lines, a paste over 64 MiB, a key's text of 64 bytes, under headless sway |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make roundtrip` | how often a way through other sizes leaves a trace (RESIZE.md A1, M3); a report |

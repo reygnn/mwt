@@ -234,6 +234,9 @@ mouse: mwt
 keyboard: mwt
 	tests/headless.sh tests/keyboard.py
 
+notice: mwt
+	tests/headless.sh tests/notice.py
+
 # Runs mwt under a headless sway with wtype, wl-clipboard, grim and mwc's vinput.
 test: mwt
 	tests/run.sh
@@ -315,4 +318,4 @@ clean:
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean

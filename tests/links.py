@@ -12,7 +12,8 @@ import sys
 import time
 
 import mwtlib
-from mwtlib import Mouse, Window, check, combo, finish, rect, settle
+from mwtlib import (TOAST_BG, TOAST_FG, TOAST_MARGIN, TOAST_PAD, Mouse, Window, check, combo,
+                    finish, rect, settle, toast_edges)
 from pixel import Grid
 
 mouse = None
@@ -287,15 +288,6 @@ def test_many_words():
         with open(rc, "w") as f:
             f.write(keep)
 
-
-TOAST_BG, TOAST_BORDER, TOAST_FG = 0x2b2b2b, 0x808080, 0xffffff
-TOAST_MARGIN, TOAST_PAD = 16, 12  # util.h
-
-
-def toast_edges(img):
-    """The toast's border on the row TOAST_MARGIN: (left, right), or None."""
-    xs = [x for x in range(img.w) if img.px(x, TOAST_MARGIN) == TOAST_BORDER]
-    return (xs[0], xs[-1]) if xs else None
 
 
 def test_missing_opener():

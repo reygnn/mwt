@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""What mwt refuses or drops of what the user did shows in a toast, not only
+on stderr, which a window started from a compositor's key has nowhere to be
+seen: bad mwtrc lines (RC5), a paste over 64 MiB (PASTE4), a key's text of 64
+bytes or more (INPUT14). A good mwtrc shows none. Run with `make notice`, which
+goes through tests/headless.sh."""
+import os
+import subprocess
+import sys
+import time
+
+import mwtlib
+from mwtlib import Mouse, Window, check, combo, finish, settle, toast_edges
+
+RC = os.path.join(os.environ["XDG_CONFIG_HOME"], "mwt", "mwtrc")
+# q q: 61 letters and a euro sign, 64 bytes, one more than a key's text holds
+COMPOSE = '<q> <q> : "%s€"\n' % ("x" * 61)
+
+
+def wait(pred, limit=4.0):
+    end = time.time() + limit
+    while time.time() < end:
+        r = pred()
+        if r:
+            return r
+        time.sleep(0.1)
+    return None
+
+
+def rc(text):
+    os.makedirs(os.path.dirname(RC), exist_ok=True)
+    with open(RC, "w") as f:
+        f.write(text)
+
+
+def test_mwtrc():
+    rc("Mwt*foreground: #ffffff\n")
+    with Window():
+        check(toast_edges(settle()) is None, "a good mwtrc: no toast")
+    rc("Mwt*foreground: red\nMwt*background: #000000\n")
+    err = os.path.join(mwtlib.DIR, "mwtrc.log")
+    with Window(stderr=err):
+        check(wait(lambda: toast_edges(mwtlib.shot())), "a bad mwtrc line: a toast once the window shows")
+        log = open(err, errors="replace").read()
+        check("line 1 is bad" in log and "not a color" in log,
+              "and stderr has the line and the toast's words", log[-200:])
+    rc("")
+
+
+def test_paste():
+    big = os.path.join(mwtlib.DIR, "big")
+    with open(big, "wb") as f:
+        f.write(b"p" * (64 * 1024 * 1024 + 4096))
+    with open(big, "rb") as f:
+        subprocess.run(["wl-copy"], stdin=f, check=True)
+    os.unlink(big)
+    with Window() as w:
+        w.feed(b"\033[2J\033[H")
+        check(toast_edges(settle()) is None, "no toast before the paste")
+        combo("v", "ctrl", "shift")
+        check(wait(lambda: toast_edges(mwtlib.shot()), 15.0), "a paste over 64 MiB: a toast")
+    subprocess.run(["wl-copy", "--clear"])
+
+
+def test_key_text():
+    path = os.path.join(mwtlib.DIR, "Compose")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(COMPOSE)
+    with Window(env={"XCOMPOSEFILE": path}) as w:
+        w.feed(b"\033[2J\033[H")
+        check(toast_edges(settle()) is None, "no toast before the keys")
+        combo("q")
+        combo("q")
+        check(wait(lambda: toast_edges(mwtlib.shot())), "a composed text of 64 bytes: a toast")
+
+
+def main():
+    # its virtual keyboard keeps one on the seat: without one no window has focus
+    mouse = Mouse()
+    test_mwtrc()
+    test_paste()
+    test_key_text()
+    mouse.close()
+    return finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

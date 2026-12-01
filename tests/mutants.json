@@ -3993,5 +3993,23 @@
   "name": "UTIL17 app_id_ok takes a control",
   "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
   "new": "if (*s == ' ' || *s == ':')"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read does not count a bad color",
+  "old": "\t\t\tbad++, *first = *first ? *first : no; /* RC5 */\n\t\t\tfprintf(stderr, \"mwt: %s:%d: %s: not a color",
+  "new": "\t\t\tfprintf(stderr, \"mwt: %s:%d: %s: not a color"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read names the last bad line",
+  "old": "*first = *first ? *first : no; /* RC5 */\n\t\t\tfprintf(stderr, \"mwt: %s:%d: expected resource: value",
+  "new": "*first = no; /* RC5 */\n\t\t\tfprintf(stderr, \"mwt: %s:%d: expected resource: value"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key a text that does not fit reads as nothing",
+  "old": "\tif (n >= (int)sizeof buf)\n\t\tout->act = DO_TOO_LONG;\n",
+  "new": ""
  }
 ]

@@ -137,5 +137,23 @@
    "tests/run.sh",
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "notice only on stderr",
+  "old": "\tif (t.last) {\n\t\ttoast_show(msg);",
+  "new": "\tif (0) {\n\t\ttoast_show(msg);",
+  "run": [
+   "tests/headless.sh tests/notice.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "notice from before the first frame never shown",
+  "old": "\tif (t.toast.early) {\n\t\tchar *s = t.toast.early;",
+  "new": "\tif (0) {\n\t\tchar *s = t.toast.early;",
+  "run": [
+   "tests/headless.sh tests/notice.py"
+  ]
  }
 ]

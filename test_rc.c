@@ -17,6 +17,8 @@ static const struct rc_colors defaults = { 0xdcdccc, 0x1e1e1e, 0xdcdccc, 0x1e1e1
 	0x1e1e1e, 0xcc6666, 0x8fa86a, 0xd8b45e, 0x6c8fb8, 0xa87cb0, 0x6aa8a0, 0xc8c8c8,
 	0x5a5a5a, 0xe08080, 0xa8c88a, 0xf0d080, 0x90b0d8, 0xc89ad0, 0x8ac8c0, 0xf4f4f4 }, 3, "" };
 
+static int last_bad, last_first; /* what rc_read said of the last run() */
+
 /* text as an mwtrc, for app_id; what stderr got lands in err */
 static struct rc_colors run(const char *text, const char *app_id, char *err, size_t errsize)
 {
@@ -26,7 +28,9 @@ static struct rc_colors run(const char *text, const char *app_id, char *err, siz
 	fflush(stderr);
 	int saved = dup(2);
 	dup2(fileno(e), 2);
-	rc_read(f, "mwtrc", app_id, &c);
+	int first;
+	last_bad = rc_read(f, "mwtrc", app_id, &c, &first);
+	last_first = first;
 	fflush(stderr);
 	dup2(saved, 2);
 	close(saved);
@@ -94,7 +98,8 @@ static void test_read(void)
 	own.cursor = 0x00ff00;
 	const char *bg_only = "Mwt*background: #e5e5e5\n";
 	FILE *f = fmemopen((void *)bg_only, strlen(bg_only), "r");
-	rc_read(f, "mwtrc", "mwt", &own);
+	int first;
+	rc_read(f, "mwtrc", "mwt", &own, &first);
 	fclose(f);
 	CHECK(own.cursor == 0x00ff00);
 	/* a cursorColor for the app_id stays too */
@@ -138,6 +143,12 @@ static void test_read(void)
 	CHECK(strstr(err, "mwtrc:5: expected Mwt*resource"));
 	CHECK(strstr(err, "mwtrc:6: background: not a color: \"indigo\""));
 	CHECK(!strstr(err, "mwtrc:7"));
+	/* and counted, the first named, for the toast */
+	CHECK(last_bad == 6 && last_first == 1);
+	c = run("Mwt*foreground: #ffffff\nMwt*x\n\nMwt*y: 1\n", "mwt", err, sizeof(err));
+	CHECK(last_bad == 2 && last_first == 2);
+	c = run("Mwt*y: 1\nMwt*x\n", "mwt", err, sizeof(err));
+	CHECK(last_bad == 2 && last_first == 1); /* the first, whatever the next is */
 	/* a blank inside the name, in the app_id or the resource: bad lines too,
 	 * even for the window's own app_id (RC2, RC5) */
 	c = run("Mwt*my app*foreground: #ffffff\n"
@@ -147,7 +158,11 @@ static void test_read(void)
 	CHECK(strstr(err, "mwtrc:1: ") && strstr(err, "mwtrc:2: ") && strstr(err, "mwtrc:3: "));
 	/* another window's lines are not checked */
 	c = run("Mwt*other*fontList: Sans\n", "mwt", err, sizeof(err));
-	CHECK(!*err);
+	CHECK(!*err && last_bad == 0 && last_first == 0);
+	/* what lies between Mwt and the resource is the app_id, dots and '*'
+	 * in it too, as -a takes them (UTIL17) */
+	c = run("Mwt*a*b.c*foreground: #ffffff\n", "a*b.c", err, sizeof(err));
+	CHECK(c.fg == 0xffffff && !*err);
 
 	/* the palette, by the names xterm has; the rest stays (RC3) */
 	c = run("Mwt*color0: #2e3750\n"

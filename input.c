@@ -349,6 +349,8 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	/* INPUT14: both give what the whole text needs; one that does not fit is
 	 * not sent cut, which could end inside a character. NUL for Ctrl+Space
 	 * comes from xkbcommon itself, since 0.4.1. */
+	if (n >= (int)sizeof buf)
+		out->act = DO_TOO_LONG;
 	if (n <= 0 || n >= (int)sizeof buf)
 		return fed;
 	/* Ctrl+? is DEL, as xterm; by what xkb made of the key, so also where its

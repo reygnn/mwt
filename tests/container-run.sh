@@ -36,7 +36,7 @@ want() {
 st() { [ "$1" = 0 ] || fail=1; }
 headless() {
 	local t
-	for t in keys bell links wayland pixel mouse keyboard leaks; do
+	for t in keys bell links wayland pixel mouse keyboard notice leaks; do
 		if [ "$t" = wayland ]; then
 			SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/$t.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
 		else
@@ -99,7 +99,7 @@ section() {
 		st $? ;;
 	headless)
 		want "$SAN"
-		echo "=== terminfo, keys, bell, links, wayland, pixel, mouse, keyboard, leaks, sanitizers ==="
+		echo "=== terminfo, keys, bell, links, wayland, pixel, mouse, keyboard, notice, leaks, sanitizers ==="
 		make terminfo 2>&1 | grep -E '^(FAIL|PASS|=== )'
 		st "${PIPESTATUS[0]}"
 		headless ;;
@@ -122,6 +122,12 @@ section() {
 		echo "=== random scenes, each frame against a full redraw ==="
 		REDRAW_SECONDS=${REDRAW_SECONDS:-120} tests/headless.sh tests/redraw.py 2>&1 |
 			grep -E '^(FAIL|PASS|info|=== |Traceback|  )'
+		st "${PIPESTATUS[0]}" ;;
+	py=*)
+		# one of the Python tests alone: tests/container.sh py=notice
+		want "$SAN"
+		echo "=== ${1#py=}, sanitizers ==="
+		tests/headless.sh "tests/${1#py=}.py" 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
 		st "${PIPESTATUS[0]}" ;;
 	esctest)
 		# A report: much of what esctest covers mwt leaves out. Fails only if

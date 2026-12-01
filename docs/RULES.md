@@ -142,7 +142,8 @@ Keys:
   began. One that does leaves it.
 - **INPUT14.** Alt sends ESC before the key's bytes. What does not fit in the
   answer is not sent in part: a text of 64 bytes or more, composed or the
-  key's own, is not sent (DEC8).
+  key's own, is not sent, and the answer says so (`DO_TOO_LONG`), for the toast
+  mwt shows (DEC8).
 - **INPUT15.** Every press has one answer, and nothing of the press before is
   left in it.
 
@@ -276,7 +277,8 @@ The mouse:
 - **RC5.** A bad line changes nothing and is named on stderr with path and
   line: no colon, no `Mwt`, an unknown resource, a value that is not a color,
   a `minimumContrast` that is not a number from 0 to 21, a `urlLauncher` that
-  is empty or does not fit.
+  is empty or does not fit. Their count and the first one's line come back,
+  for the toast mwt shows.
 - **RC6.** The cursor's color is the first of: a `cursorColor` line, the
   color of a `foreground` line, `config.h`'s `color_cursor`.
 - **RC7.** The contrast of two colors is WCAG's ratio, 1 to 21, the same

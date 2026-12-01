@@ -604,7 +604,7 @@ static void test_text_long(void)
 		input_key(k.st, cs, vt, KEY_Q + 8, &o);
 		CHECK(o.act == DO_NONE);
 		input_key(k.st, cs, vt, KEY_Q + 8, &o);
-		CHECK(o.act == DO_NONE && o.n == 0);
+		CHECK(o.act == DO_TOO_LONG && o.n == 0);
 		input_key(k.st, cs, vt, KEY_W + 8, &o);
 		input_key(k.st, cs, vt, KEY_W + 8, &o);
 		CHECK(o.act == DO_SEND && o.n == 63 && !memcmp(o.buf, want + 1, 63));
@@ -626,7 +626,7 @@ static void test_text_long(void)
 	strcat(keys, " } ] };\n");
 	struct kb k = kb_text(keys);
 	struct key_out o = key(&k, KEY_A, 0);
-	CHECK(o.act == DO_NONE && o.n == 0);
+	CHECK(o.act == DO_TOO_LONG && o.n == 0);
 	o = key(&k, KEY_S, 0);
 	CHECK(o.act == DO_SEND && o.n == 60);
 	kb_free(&k);

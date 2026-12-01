@@ -90,8 +90,10 @@ bool rc_color(const char *s, uint32_t *out)
 	return true;
 }
 
-void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
+int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first)
 {
+	int bad = 0;
+	*first = 0;
 	/* [0] from global lines, [1] from lines for app_id */
 	uint32_t val[2][N_RES];
 	float num[2]; /* minimumContrast */
@@ -108,6 +110,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 		char *colon = strchr(s, ':');
 		if (!colon) {
 			/* a bad line changes nothing (RC5) */
+			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: expected resource: value\n", path, no);
 			continue;
 		}
@@ -122,6 +125,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 		/* a blank inside the name, also in the app_id, is a bad line (RC2) */
 		if (prefix != 3 || strncasecmp(key, "mwt", 3) || !key[prefix] || !*res ||
 		    strpbrk(key, " \t")) {
+			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: expected Mwt*resource or "
 				"Mwt*app-id*resource\n", path, no);
 			continue;
@@ -138,12 +142,14 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 		while (r < N_RES && strcasecmp(res, names[r]))
 			r++;
 		if (r == N_RES) {
+			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: unknown resource %s\n", path, no, res);
 			continue;
 		}
 		if (r == URL_LAUNCHER) {
 			size_t n = strlen(value);
 			if (!n || n >= sizeof str[lvl]) {
+				bad++, *first = *first ? *first : no; /* RC5 */
 				fprintf(stderr, "mwt: %s:%d: urlLauncher: %s\n", path, no,
 					n ? "too long" : "empty");
 				continue;
@@ -153,12 +159,14 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 			char *end;
 			double v = strtod(value, &end);
 			if (end == value || *end || !(v >= 0 && v <= 21)) {
+				bad++, *first = *first ? *first : no; /* RC5 */
 				fprintf(stderr, "mwt: %s:%d: minimumContrast: not a number "
 					"from 0 to 21: \"%s\"\n", path, no, value);
 				continue;
 			}
 			num[lvl] = (float)v;
 		} else if (!rc_color(value, &val[lvl][r])) {
+			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: %s: not a color: \"%s\" "
 				"(#rrggbb, #rgb or rgb:rr/gg/bb)\n", path, no, names[r], value);
 			continue;
@@ -188,6 +196,7 @@ void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c)
 	/* RC6 */
 	if (!cursor_set && (set[0][FG] || set[1][FG]))
 		c->cursor = c->fg;
+	return bad;
 }
 
 /* One 8-bit sRGB channel, linearized; a table, as truecolor text can change
