@@ -481,7 +481,9 @@ The opener:
 - **CHECK1. Names.** Every rule of section 2 is named in a comment of its
   module's `.c` or `.h` and in its module's test. `VT1` and `VT2` are named in
   `vt.h` and in `test_reflow.c`, which checks them over every cell after each
-  resize, as `tests/fuzz_vt.c` does after each write. `tests/a7.py` checks the
+  resize and in a run over the controls and the code points without width.
+  `tests/fuzz_vt.c` checks them after each write too, but that counts only in
+  `make fuzz`: the few kept findings `make check` plays have neither. `tests/a7.py` checks the
   names, for RESIZE.md and for this file.
 - **CHECK2. A mutant a rule.** Every rule has a change in `tests/mutants.json`
   that breaks it and that a test fails for. A mutant's name begins with the
@@ -503,7 +505,7 @@ Decided on 2026-12-01.
 | DEC1 | Which blanks of a selection are copied? | SEL8, by the row, which is what Alacritty does in all fifteen cases of MEAS1 and in 150 random ones. Before, mwt dropped the blanks at the end of what the range had of its last row, whatever followed them: in A, E, M and N it was alone among the five. Not the blanks by the line ("none after which the line has only blanks"): that is no terminal's, and J, where a row that goes on ends in blanks, is copied with them by all four. Blanks a program wrote at a line's end are dropped, as Alacritty; xterm, foot and kitty keep them, which `ATTR_TEXT` would allow. |
 | DEC2 | Does the cursor follow the built-in foreground? | No, RC6. `config.h` has `color_cursor` beside `color_fg`; a cursor that followed `color_fg` would leave it without effect. `rc.h` and README say a `foreground` line. |
 | DEC3 | Is a press reported without a mouse mode? | No, INPUT22. `mwt.c` asks only with one; the rule is now the function's, for a press as for a release. |
-| DEC4 | What is a cell of code point 0 that is no right half? | Nothing the VT core makes, VT1, checked by `fuzz_vt.c` and `test_reflow` over every cell. The three places in `sel.c` that read it as a blank went, with the test that wrote such a cell by hand. In 423 261 cells of random output and resizes, code point 0 was in 797, all right halves. |
+| DEC4 | What is a cell of code point 0 that is no right half? | Nothing the VT core makes, VT1, checked by `test_reflow` over every cell, and by `fuzz_vt.c` in `make fuzz`. The three places in `sel.c` that read it as a blank went, with the test that wrote such a cell by hand. In 423 261 cells of random output and resizes, code point 0 was in 797, all right halves. |
 | DEC5 | Does a call that a signal interrupted go on? | Yes, SHELL6, at all eight places. mwt installs no signal handler, so none is reached; the first handler makes them live. |
 | DEC6 | Does `input_key()` send NUL for Ctrl+Space where xkbcommon gives no byte? | No, the branch went. `xkb_state_key_get_utf8()` gives the byte itself since xkbcommon 0.4.1, the release that brought the function, and the Compose calls mwt makes need 0.5.0. |
 | DEC7 | What does `out_reply()`'s `max` count? | Bytes, SHELL5, as `shell.h` now says. |

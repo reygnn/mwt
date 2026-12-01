@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "paste.h"
@@ -522,6 +523,32 @@ static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it,
 	return r;
 }
 
+/* n records of size bytes from a seqpacket socket, which a read gives one at a
+ * time, all there and the source ended: each read's size is the test's */
+static int read_records(int n, size_t size, size_t turn, size_t *got)
+{
+	int sv[2];
+	if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) < 0)
+		return -1;
+	int big = 1 << 20;
+	setsockopt(sv[1], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+	setsockopt(sv[0], SOL_SOCKET, SO_RCVBUF, &big, sizeof big);
+	fcntl(sv[0], F_SETFL, O_NONBLOCK);
+	char rec[4096];
+	memset(rec, 'r', sizeof rec);
+	for (int i = 0; i < n; i++)
+		if (write(sv[1], rec, size) != (ssize_t)size)
+			return -1;
+	close(sv[1]);
+	char *buf = NULL;
+	size_t len = 0, cap = 0;
+	int r = paste_read(sv[0], &buf, &len, &cap, 1 << 20, turn);
+	*got = len;
+	free(buf);
+	close(sv[0]);
+	return r;
+}
+
 /* PASTE3 to PASTE5 */
 static void test_read(void)
 {
@@ -536,12 +563,14 @@ static void test_read(void)
 	CHECK(read_n(0, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 0);
 	/* a source that has not ended: more to come */
 	CHECK(read_n(5000, 10000, 1 << 20, &got, false, -1) == PASTE_MORE && got == 5000);
-	/* a turn's worth, then the rest the next time; paste_read asks for 4096 bytes
-	 * a read, which a full pipe gives whole: the read that passes the turn is
-	 * taken whole, so the count is the first multiple of 4096 at or past it */
-	CHECK(read_n(20000, 100000, 8192, &got, true, -1) == PASTE_MORE && got == 8192);
-	CHECK(read_n(20000, 100000, 5000, &got, true, -1) == PASTE_MORE && got == 8192);
-	CHECK(read_n(20000, 100000, 1, &got, true, -1) == PASTE_MORE && got == 4096);
+	/* a turn's worth, then the rest the next time: the read that passes the
+	 * turn is taken whole. Reads of 1000 bytes, one record each, so the count
+	 * is the first multiple of 1000 at or past the turn, whatever paste_read
+	 * asks for at a time, as long as that is 1000 or more */
+	CHECK(read_records(20, 1000, 2500, &got) == PASTE_MORE && got == 3000);
+	CHECK(read_records(20, 1000, 3000, &got) == PASTE_MORE && got == 3000);
+	CHECK(read_records(20, 1000, 1, &got) == PASTE_MORE && got == 1000);
+	CHECK(read_n(20000, 100000, 5000, &got, true, -1) == PASTE_MORE && got >= 5000);
 	/* far more than max: stops one byte past it */
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
 	/* also when that byte used up the turn: too large at once, not more */
