@@ -111,8 +111,9 @@ bool toast_place(int n, int win_w, int win_h, int cw, int ch, int scale,
 bool utf8_locale(void);
 
 
-/* UTIL17: an app-id for -a holds no blank or tab: a mwtrc line with one in its
- * name is a bad line (RC2), so its colors could never be set. */
+/* UTIL17: an app-id for -a holds no blank, colon or control: no mwtrc line
+ * could name it, as a blank makes a bad line (RC2), a colon ends the name and
+ * a newline the line. */
 bool app_id_ok(const char *s);
 
 #endif

@@ -2763,7 +2763,7 @@ int main(int argc, char **argv)
 		case 'f': t.font_spec = optarg; break;
 		case 'a':
 			if (!app_id_ok(optarg)) {
-				fprintf(stderr, "mwt: -a takes an app-id without blanks\n");
+				fprintf(stderr, "mwt: -a takes an app-id without blanks, colons or controls\n");
 				usage(false);
 			}
 			app_id = optarg;

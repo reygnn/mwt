@@ -3979,7 +3979,19 @@
  {
   "file": "util.c",
   "name": "UTIL17 app_id_ok takes a blank",
-  "old": "\treturn !strpbrk(s, \" \\t\"); /* UTIL17 */",
-  "new": "\treturn !strchr(s, '\\t');"
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if ((unsigned char)*s < ' ' || *s == ':' || *s == 0x7f)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a colon",
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if ((unsigned char)*s <= ' ' || *s == 0x7f)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a control",
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if (*s == ' ' || *s == ':')"
  }
 ]

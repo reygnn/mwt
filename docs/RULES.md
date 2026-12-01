@@ -466,8 +466,9 @@ The opener:
 - **UTIL16.** The locale is the environment's, with its LC_CTYPE `C.UTF-8`
   where that is not UTF-8. Where it is not UTF-8 still, mwt does not start
   (DEC9).
-- **UTIL17.** An app-id holds no blank or tab: `-a` with one does not start
-  mwt, as a mwtrc line with one in its name is a bad line (RC2, DEC10).
+- **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
+  not start mwt, as no mwtrc line could name it. A blank makes a bad line
+  (RC2, DEC10), a colon ends the name, a newline the line.
 
 ### 2.9 What the modules take from the VT core
 

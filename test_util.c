@@ -497,6 +497,11 @@ static void test_app_id(void)
 	CHECK(!app_id_ok("my app"));
 	CHECK(!app_id_ok("my\tapp"));
 	CHECK(!app_id_ok(" "));
+	CHECK(!app_id_ok("a:b"));
+	CHECK(!app_id_ok("a\nb"));
+	CHECK(!app_id_ok("a\x7f"));
+	CHECK(app_id_ok("a*b.c")); /* rc_read compares all between Mwt and the resource */
+	CHECK(app_id_ok("\xc3\xa4"));
 }
 
 int main(void)
