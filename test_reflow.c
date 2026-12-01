@@ -788,6 +788,38 @@ static void chains_start(struct chains *ch)
 		ch->alive[b] = true, ch->has[b] = false;
 }
 
+/* What the modules take from the VT core (RULES.md VT1, VT2), over every cell
+ * of the history and both screens: code point 0 in a right half and nowhere
+ * else, no control, DEL or C1 control, and in a UTF-8 locale no character
+ * without width. NULL, or where it breaks. */
+static const char *cells_promise(const struct vt *vt, char *why, size_t cap)
+{
+	int64_t first = vt_abs_first(vt);
+	for (int64_t a = first; a < first + vt->hist_count + 2 * vt->rows; a++) {
+		int n;
+		const struct cell *l;
+		const char *where;
+		if (a < first + vt->hist_count + vt->rows)
+			l = vt_abs_line(vt, a, &n), where = "row";
+		else
+			l = vt->alt[a - first - vt->hist_count - vt->rows]->c, n = vt->cols,
+			where = "alternate screen row";
+		for (int x = 0; l && x < n; x++) {
+			struct cell c = l[x];
+			bool bad1 = (c.cp == 0) != !!(c.attr & ATTR_WDUMMY);
+			bool bad2 = c.cp && (c.cp < 0x20 || (c.cp >= 0x7f && c.cp < 0xa0) ||
+					     wcwidth((wchar_t)c.cp) == 0);
+			if (bad1 || bad2) {
+				snprintf(why, cap, "%s %lld column %d: U+%04X attr %#x breaks %s", where,
+					 (long long)(a - first), x, (unsigned)c.cp, c.attr,
+					 bad1 ? "VT1" : "VT2");
+				return why;
+			}
+		}
+	}
+	return NULL;
+}
+
 /* One resize: -1 while the rules' chain lives, else the first entry whose
  * chain does, NBUGS for none; why holds the difference to the rules. */
 static int against_model(struct vt *vt, int W, int R, struct chains *ch, char *why, size_t cap)
@@ -803,6 +835,12 @@ static int against_model(struct vt *vt, int W, int R, struct chains *ch, char *w
 	bugs = 0;
 	if (!vt_resize(vt, W, R)) {
 		snprintf(why, cap, "vt_resize failed");
+		for (int b = 0; b <= NBUGS; b++)
+			if (ch->alive[b])
+				free_expect(&ex[b]);
+		return NBUGS;
+	}
+	if (cells_promise(vt, why, cap)) {
 		for (int b = 0; b <= NBUGS; b++)
 			if (ch->alive[b])
 				free_expect(&ex[b]);
@@ -991,6 +1029,63 @@ static void show(const struct vt *vt, const char *when)
 
 /* Each BUGS.md entry's example, and the bit that explains it while the entry
  * stands; once fixed, the case expects the rules (-1). */
+/* VT1, VT2 where they can break: every control and C1 control, and code points
+ * without width (combining, format, variation selectors, tags), alone and
+ * after text, with resizes and the alternate screen between. */
+static void cells_kinds(void)
+{
+	static const struct vt_callbacks cb = { .write = nop_write };
+	struct vt *vt = vt_new(40, 12, 200, &cb);
+	static const uint32_t ranges[][2] = {
+		{ 1, 0x1f }, { 0x7f, 0x9f }, { 0xad, 0xad }, { 0x300, 0x36f }, { 0x600, 0x605 },
+		{ 0x1160, 0x11ff }, { 0x2000, 0x206f }, { 0xfe00, 0xfe0f }, { 0xfeff, 0xfeff },
+		{ 0xfff9, 0xfffb }, { 0x1f3fb, 0x1f3ff }, { 0xe0001, 0xe007f }, { 0xe0100, 0xe01ef },
+		{ 0x4e00, 0x4e10 },
+	};
+	char why[256];
+	const char *bad = NULL;
+	unsigned seed = 7;
+	for (int pass = 0; pass < 4 && !bad; pass++)
+		for (size_t i = 0; i < sizeof ranges / sizeof *ranges && !bad; i++)
+			for (uint32_t c = ranges[i][0]; c <= ranges[i][1] && !bad; c++) {
+				/* those that begin a sequence would swallow what follows */
+				if (c == 0x18 || c == 0x1a || c == 0x1b || c == 0x90 || c == 0x98 ||
+				    (c >= 0x9b && c <= 0x9f))
+					continue;
+				seed = seed * 1103515245u + 12345u;
+				unsigned k = seed >> 16;
+				char b[16];
+				size_t n = 0;
+				if (k % 3 == 0)
+					b[n++] = (char)('a' + k % 26);
+				if (c < 0x80)
+					b[n++] = (char)c;
+				else if (c < 0x800)
+					b[n++] = (char)(0xc0 | c >> 6), b[n++] = (char)(0x80 | (c & 63));
+				else if (c < 0x10000)
+					b[n++] = (char)(0xe0 | c >> 12), b[n++] = (char)(0x80 | (c >> 6 & 63)),
+					b[n++] = (char)(0x80 | (c & 63));
+				else
+					b[n++] = (char)(0xf0 | c >> 18), b[n++] = (char)(0x80 | (c >> 12 & 63)),
+					b[n++] = (char)(0x80 | (c >> 6 & 63)), b[n++] = (char)(0x80 | (c & 63));
+				vt_write(vt, b, n);
+				if (k % 97 == 0)
+					vt_resize(vt, 2 + (int)(k / 97 % 60), 2 + (int)(k / 31 % 20));
+				if (k % 211 == 0)
+					w(vt, "\033[?1049h");
+				if (k % 223 == 0)
+					w(vt, "\033[?1049l");
+				if (k % 13 == 0)
+					bad = cells_promise(vt, why, sizeof why);
+			}
+	if (!bad)
+		bad = cells_promise(vt, why, sizeof why);
+	CHECK(!bad);
+	if (bad)
+		fprintf(stderr, "test_reflow: %s\n", bad);
+	vt_free(vt);
+}
+
 static void directed(void)
 {
 	static const struct vt_callbacks cb = { .write = nop_write };
@@ -1133,6 +1228,7 @@ int main(void)
 					first_known[b], ex_known[b]);
 	}
 	directed();
+	cells_kinds();
 	printf("test_reflow: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

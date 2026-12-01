@@ -32,15 +32,16 @@ void out_flush(struct out *o, int fd);
  * then s is dropped. Nothing with fd < 0. */
 bool out_write(struct out *o, int fd, const char *s, size_t n);
 
-/* A reply to the program: dropped while more than max replies wait, a program
- * that asks and does not read is not waiting for the answer. Only replies
- * count, behind a large paste the program may well read on. False when out of
- * memory. */
+/* A reply to the program: dropped while more than max bytes of replies wait, a
+ * program that asks and does not read is not waiting for the answer. Only
+ * replies count, behind a large paste the program may well read on, and never
+ * more than waits in all: one that has gone out still counts while as many
+ * bytes wait behind it. False when out of memory. */
 bool out_reply(struct out *o, int fd, const char *s, size_t n, size_t max);
 
 /* A turn of reading what the program wrote: into buf, cap at a time, each piece
- * to got(); at most max bytes or ms milliseconds, whichever first, but always one
- * read. A short read waits pause_us before the next: the pty passes output on as
+ * to got(); until max bytes came or for ms milliseconds, whichever first, but
+ * always one read, the read that passes max taken whole. A short read waits pause_us before the next: the pty passes output on as
  * it comes, and yes gave 16 B a read, read() most of the CPU. */
 struct shell_turn {
 	char *buf;

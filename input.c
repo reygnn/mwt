@@ -341,16 +341,16 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	}
 	if (!n)
 		n = xkb_state_key_get_utf8(st, code, buf, sizeof buf);
-	if (n <= 0) {
-		if (ctrl && (sym == XKB_KEY_space || sym == XKB_KEY_at || sym == XKB_KEY_2))
-			send(out, alt, "", 1); /* NUL */
+	/* INPUT14: both give what the whole text needs; one that does not fit is
+	 * not sent cut, which could end inside a character. NUL for Ctrl+Space
+	 * comes from xkbcommon itself, since 0.4.1. */
+	if (n <= 0 || n >= (int)sizeof buf)
 		return fed;
-	}
 	/* Ctrl+? is DEL, as xterm; by what xkb made of the key, so also where its
 	 * Ctrl fallback takes ? from a Latin layout beside the active one */
 	if (ctrl && n == 1 && buf[0] == '?')
 		buf[0] = 0x7f;
-	send(out, alt, buf, MIN((size_t)n, sizeof buf - 1));
+	send(out, alt, buf, (size_t)n);
 	return fed;
 }
 
@@ -432,7 +432,8 @@ bool input_moved(unsigned vt_mode, int col, int row, int ocol, int orow)
 size_t input_button_report(unsigned vt_mode, int code, unsigned mods, bool press,
 			   int col, int row, char *buf, size_t cap)
 {
-	if (!press && !(vt_mode & MODE_MOUSE))
+	/* INPUT22: the program may have turned the mouse off while it was held */
+	if (!(vt_mode & MODE_MOUSE))
 		return 0;
 	return input_mouse(vt_mode, code, mods, press, col, row, buf, cap);
 }

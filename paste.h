@@ -18,9 +18,9 @@ bool put_utf8(char **buf, size_t *len, size_t *cap, uint32_t cp);
 
 enum { PASTE_OK, PASTE_NOMEM, PASTE_TOO_LARGE, PASTE_MORE };
 
-/* Reads what a source sends from fd into buf (len used, cap allocated), at most
- * turn bytes in this call: PASTE_MORE when the fd has no more now or the turn is
- * used, PASTE_OK at its end (EOF or an error), PASTE_TOO_LARGE once more than max
+/* Reads what a source sends from fd into buf (len used, cap allocated), a turn
+ * at a time: PASTE_MORE when the fd has no more now or the turn is used, which
+ * it is once turn bytes came, the read that passes it taken whole; PASTE_OK at its end (EOF or an error), PASTE_TOO_LARGE once more than max
  * bytes came, PASTE_NOMEM when buf could not grow. A paste of max bytes fits. */
 int paste_read(int fd, char **buf, size_t *len, size_t *cap, size_t max, size_t turn);
 

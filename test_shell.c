@@ -1054,6 +1054,15 @@ static void test_spawn(void)
 	}
 	int hs = 0;
 	CHECK(waitpid(helper, &hs, 0) == helper && WIFEXITED(hs) && WEXITSTATUS(hs) == 0);
+	/* the same through the fake, for root too (RULES.md CHECK5) */
+	int m0 = count_fds();
+	fpty = 7;
+	forks = 1;
+	errno = 0;
+	made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24);
+	CHECK(!made && fpty == -1 && f.pid == -1 && errno == ENOMEM);
+	CHECK(count_fds() == m0);
+	forks = 0;
 
 	/* a program that is not there: 127, as in sh; why on the pty and on
 	 * mwt's stderr, as the window closes at once */

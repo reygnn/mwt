@@ -65,7 +65,7 @@ rebuild. The colors and what opens a URL can also be set in the mwtrc.
 | Resource | Meaning |
 |---|---|
 | `foreground`, `background` | text and background |
-| `cursorColor` | the cursor; default the foreground |
+| `cursorColor` | the cursor; default the color of a `foreground` line |
 | `selectionForeground`, `selectionBackground` | selected text |
 | `color0` to `color15` | the 16 palette colors, as in xterm; the 240 above stay fixed |
 | `minimumContrast` | WCAG ratio 1 to 21, default 3; `0` turns it off |

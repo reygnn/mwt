@@ -476,3386 +476,3426 @@
  },
  {
   "file": "input.c",
-  "name": "input_mods Shift is not reported",
+  "name": "INPUT1 input_mods Shift is not reported",
   "old": "(mod_active(st, XKB_MOD_NAME_SHIFT) ? VT_MOD_SHIFT : 0) |",
   "new": "(mod_active(st, XKB_MOD_NAME_SHIFT) ? 0 : 0) |"
  },
  {
   "file": "input.c",
-  "name": "input_mods Alt reads as Ctrl",
+  "name": "INPUT1 input_mods Alt reads as Ctrl",
   "old": "(mod_active(st, XKB_MOD_NAME_ALT) ? VT_MOD_ALT : 0) |",
   "new": "(mod_active(st, XKB_MOD_NAME_ALT) ? VT_MOD_CTRL : 0) |"
  },
  {
   "file": "input.c",
-  "name": "input_mods Ctrl is not reported",
+  "name": "INPUT1 input_mods Ctrl is not reported",
   "old": "(mod_active(st, XKB_MOD_NAME_CTRL) ? VT_MOD_CTRL : 0);",
   "new": "0;"
  },
  {
   "file": "input.c",
-  "name": "input_mods latched mods do not count",
+  "name": "INPUT1 input_mods latched mods do not count",
   "old": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;",
   "new": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_DEPRESSED) > 0;"
  },
  {
   "file": "input.c",
-  "name": "input_leave keeps the held mods",
+  "name": "INPUT2 input_leave keeps the held mods",
   "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
   "new": "xkb_state_update_mask(st, xkb_state_serialize_mods(st, XKB_STATE_MODS_DEPRESSED), 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,"
  },
  {
   "file": "input.c",
-  "name": "input_leave drops Caps Lock",
+  "name": "INPUT2 input_leave drops Caps Lock",
   "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
   "new": "xkb_state_update_mask(st, 0, 0, 0, 0, 0,"
  },
  {
   "file": "input.c",
-  "name": "input_leave drops the locked layout",
+  "name": "INPUT2 input_leave drops the locked layout",
   "old": "\t\t\t      xkb_state_serialize_layout(st, XKB_STATE_LAYOUT_LOCKED));",
   "new": "\t\t\t      0);"
  },
  {
   "file": "input.c",
-  "name": "input_leave keeps a latched Shift",
+  "name": "INPUT2 input_leave keeps a latched Shift",
   "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
   "new": "xkb_state_update_mask(st, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LATCHED), xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key KP_Up is not Up",
+  "name": "INPUT3 input_vt_key KP_Up is not Up",
   "old": "case XKB_KEY_Up: case XKB_KEY_KP_Up: return VT_KEY_UP;",
   "new": "case XKB_KEY_Up: return VT_KEY_UP;"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key ISO_Left_Tab is Tab",
+  "name": "INPUT3 input_vt_key ISO_Left_Tab is Tab",
   "old": "case XKB_KEY_ISO_Left_Tab: return VT_KEY_BACKTAB;",
   "new": "case XKB_KEY_ISO_Left_Tab: return VT_KEY_TAB;"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key KP_Enter is not Enter",
+  "name": "INPUT3 input_vt_key KP_Enter is not Enter",
   "old": "case XKB_KEY_Return: case XKB_KEY_KP_Enter: return VT_KEY_ENTER;",
   "new": "case XKB_KEY_Return: return VT_KEY_ENTER;"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key Menu is no key",
+  "name": "INPUT3 input_vt_key Menu is no key",
   "old": "case XKB_KEY_Menu: return VT_KEY_MENU;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_vt_key F12 is left out",
+  "name": "INPUT3 input_vt_key F12 is left out",
   "old": "sym <= XKB_KEY_F12)",
   "new": "sym < XKB_KEY_F12)"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key F keys one off",
+  "name": "INPUT3 input_vt_key F keys one off",
   "old": "return (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F1));",
   "new": "return (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F1) + 1);"
  },
  {
   "file": "input.c",
-  "name": "input_vt_key F13 is a key",
+  "name": "INPUT4 input_vt_key F13 is a key",
   "old": "sym <= XKB_KEY_F12)",
   "new": "sym <= XKB_KEY_F13)"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin ASCII is mapped too",
+  "name": "INPUT5 input_ctrl_latin ASCII is mapped too",
   "old": "if (xkb_keysym_to_utf32(sym) < 0x80) /* ASCII, or no text at all */",
   "new": "if (xkb_keysym_to_utf32(sym) < 0x20)"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin no other layout's letter",
+  "name": "INPUT5 input_ctrl_latin no other layout's letter",
   "old": "\t\t    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)\n\t\t\treturn syms[0];",
   "new": "\t\t    0)\n\t\t\treturn syms[0];"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin QWERTY place also beside a Latin layout",
+  "name": "INPUT5 input_ctrl_latin QWERTY place also beside a Latin layout",
   "old": "\tif (latin_layout(km))\n\t\treturn sym;",
   "new": "\tif (0)\n\t\treturn sym;"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin QWERTY letters one key off",
+  "name": "INPUT6 input_ctrl_latin QWERTY letters one key off",
   "old": "return (xkb_keysym_t)letter_rows[i].row[k];",
   "new": "return (xkb_keysym_t)letter_rows[i].row[k ? k - 1 : 0];"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin last key of a row has no letter",
+  "name": "INPUT6 input_ctrl_latin last key of a row has no letter",
   "old": "if (k >= 0 && k < (int)strlen(letter_rows[i].row))",
   "new": "if (k >= 0 && k < (int)strlen(letter_rows[i].row) - 1)"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin AltGr levels mapped too",
+  "name": "INPUT6 input_ctrl_latin AltGr levels mapped too",
   "old": "if (level < 0 || level > 1 || ascii_elsewhere(km, code, level))",
   "new": "if (level < 0 || ascii_elsewhere(km, code, level))"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin no ASCII check elsewhere",
+  "name": "INPUT6 input_ctrl_latin no ASCII check elsewhere",
   "old": "if (level < 0 || level > 1 || ascii_elsewhere(km, code, level))",
   "new": "if (level < 0 || level > 1)"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin Shift level ignored",
+  "name": "INPUT6 input_ctrl_latin Shift level ignored",
   "old": "return kana ? jis[i].sym[level] : qwerty[i].sym[level];",
   "new": "return kana ? jis[i].sym[0] : qwerty[i].sym[0];"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin JIS keys never used",
+  "name": "INPUT6 input_ctrl_latin JIS keys never used",
   "old": "bool kana = kana_layout(km);",
   "new": "bool kana = false;"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin JIS RO key missing",
+  "name": "INPUT6 input_ctrl_latin JIS RO key missing",
   "old": "\t\t{ KEY_RO, { XKB_KEY_backslash, XKB_KEY_underscore } },\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin QWERTY right bracket missing",
+  "name": "INPUT6 input_ctrl_latin QWERTY right bracket missing",
   "old": "\t\t{ KEY_RIGHTBRACE, { XKB_KEY_bracketright, XKB_KEY_braceright } },\n\t\t{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },\n\t}, jis[] = {",
   "new": "\t\t{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },\n\t}, jis[] = {"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin Latin with fewer letter keys",
+  "name": "INPUT5 input_ctrl_latin Latin with fewer letter keys",
   "old": "if (latin >= 13)",
   "new": "if (latin >= 26)"
  },
  {
   "file": "input.c",
-  "name": "input_ctrl_latin one Latin key makes a layout Latin",
+  "name": "INPUT5 input_ctrl_latin one Latin key makes a layout Latin",
   "old": "if (latin >= 13)",
   "new": "if (latin >= 1)"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+Shift shortcuts off",
+  "name": "INPUT7 input_key Ctrl+Shift shortcuts off",
   "old": "if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
   "new": "if (0) {"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+Shift shortcuts on cursor keys too",
+  "name": "INPUT7 input_key Ctrl+Shift shortcuts on cursor keys too",
   "old": "if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
   "new": "if (ctrl && shift) {"
  },
  {
   "file": "input.c",
-  "name": "input_key shortcut by the symbol not the base letter",
+  "name": "INPUT7 input_key shortcut by the symbol not the base letter",
   "old": "\t\t\t\t\t\t     base_sym(st, code)));",
   "new": "\t\t\t\t\t\t     sym));"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift keys also with Alt",
+  "name": "INPUT8 input_key Shift keys also with Alt",
   "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
   "new": "if (shift && !ctrl && !keypad_shift(st, code, sym)) {"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift keys also with Ctrl",
+  "name": "INPUT8 input_key Shift keys also with Ctrl",
   "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
   "new": "if (shift && !alt && !keypad_shift(st, code, sym)) {"
  },
  {
   "file": "input.c",
-  "name": "input_key keypad Shift pastes and scrolls",
+  "name": "INPUT9 input_key keypad Shift pastes and scrolls",
   "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
   "new": "if (shift && !ctrl && !alt) {"
  },
  {
   "file": "input.c",
-  "name": "input_key keypad Shift without NumLock",
+  "name": "INPUT9 input_key keypad Shift without NumLock",
   "old": "xkb_state_mod_name_is_active(st, XKB_MOD_NAME_NUM, XKB_STATE_MODS_EFFECTIVE) > 0 &&",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_key keypad Shift on letter keys",
+  "name": "INPUT9 input_key keypad Shift on letter keys",
   "old": "return sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal &&",
   "new": "return"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift+PgUp scrolls in the alternate screen",
+  "name": "INPUT8 input_key Shift+PgUp scrolls in the alternate screen",
   "old": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_UP;",
   "new": "return DO_VIEW_PAGE_UP;"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift+PgDn is page up",
+  "name": "INPUT8 input_key Shift+PgDn is page up",
   "old": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_DOWN;",
   "new": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_UP;"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift+Home taken from a mouse program",
+  "name": "INPUT8 input_key Shift+Home taken from a mouse program",
   "old": "if (vt_mode & (MODE_ALTSCREEN | MODE_MOUSE))",
   "new": "if (vt_mode & MODE_ALTSCREEN)"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift+End is the top",
+  "name": "INPUT8 input_key Shift+End is the top",
   "old": "case XKB_KEY_End: case XKB_KEY_KP_End: return DO_VIEW_BOTTOM;",
   "new": "case XKB_KEY_End: case XKB_KEY_KP_End: return DO_VIEW_TOP;"
  },
  {
   "file": "input.c",
-  "name": "input_key Shift+KP_Insert does not paste",
+  "name": "INPUT8 input_key Shift+KP_Insert does not paste",
   "old": "case XKB_KEY_Insert: case XKB_KEY_KP_Insert:\n\t\treturn DO_PASTE_PRIMARY;",
   "new": "case XKB_KEY_Insert:\n\t\treturn DO_PASTE_PRIMARY;"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+Shift+= no zoom",
+  "name": "INPUT7 input_key Ctrl+Shift+= no zoom",
   "old": "case XKB_KEY_plus: case XKB_KEY_equal: return DO_ZOOM_IN;",
   "new": "case XKB_KEY_plus: return DO_ZOOM_IN;"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+Shift+0 is no reset",
+  "name": "INPUT7 input_key Ctrl+Shift+0 is no reset",
   "old": "case XKB_KEY_0: return DO_ZOOM_RESET;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+Shift+V copies",
+  "name": "INPUT7 input_key Ctrl+Shift+V copies",
   "old": "case XKB_KEY_v: return DO_PASTE;",
   "new": "case XKB_KEY_v: return DO_COPY;"
  },
  {
   "file": "input.c",
-  "name": "input_key F13 to F24 without Shift",
+  "name": "INPUT4 input_key F13 to F24 without Shift",
   "old": "\t\tkmods |= VT_MOD_SHIFT;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_key F13 is F2",
+  "name": "INPUT4 input_key F13 is F2",
   "old": "key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));",
   "new": "key = (enum vt_key)(VT_KEY_F2 + (sym - XKB_KEY_F13));"
  },
  {
   "file": "input.c",
-  "name": "input_key F24 is left out",
+  "name": "INPUT4 input_key F24 is left out",
   "old": "if (sym >= XKB_KEY_F13 && sym <= XKB_KEY_F24) {",
   "new": "if (sym >= XKB_KEY_F13 && sym < XKB_KEY_F24) {"
  },
  {
   "file": "input.c",
-  "name": "input_key no Ctrl fallback",
+  "name": "INPUT10 input_key no Ctrl fallback",
   "old": "if (latin != sym && ctrl_char(latin) >= 0) {",
   "new": "if (0) {"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl fallback drops Alt",
+  "name": "INPUT10 input_key Ctrl fallback drops Alt",
   "old": "\t\t\tsend(out, alt, &c, 1);",
   "new": "\t\t\tsend(out, false, &c, 1);"
  },
  {
   "file": "input.c",
-  "name": "input_key ctrl_char slash is DEL",
+  "name": "INPUT10 input_key ctrl_char slash is DEL",
   "old": "\tif (latin == XKB_KEY_slash)\n\t\treturn 0x1f;",
   "new": "\tif (latin == XKB_KEY_slash)\n\t\treturn 0x7f;"
  },
  {
   "file": "input.c",
-  "name": "input_key ctrl_char question is US",
+  "name": "INPUT11 input_key ctrl_char question is US",
   "old": "\tif (latin == XKB_KEY_question)\n\t\treturn 0x7f;",
   "new": "\tif (latin == XKB_KEY_question)\n\t\treturn 0x1f;"
  },
  {
   "file": "input.c",
-  "name": "input_key ctrl_char range ends before tilde",
+  "name": "INPUT10 input_key ctrl_char range ends before tilde",
   "old": "if (latin >= XKB_KEY_at && latin <= XKB_KEY_asciitilde)",
   "new": "if (latin >= XKB_KEY_at && latin < XKB_KEY_asciitilde)"
  },
  {
   "file": "input.c",
-  "name": "input_key ctrl_char range starts after at",
+  "name": "INPUT10 input_key ctrl_char range starts after at",
   "old": "if (latin >= XKB_KEY_at && latin <= XKB_KEY_asciitilde)",
   "new": "if (latin > XKB_KEY_at && latin <= XKB_KEY_asciitilde)"
  },
  {
   "file": "input.c",
-  "name": "input_key compose also with Ctrl",
+  "name": "INPUT12 input_key compose also with Ctrl",
   "old": "if (compose && !ctrl && !alt) {",
   "new": "if (compose && !alt) {"
  },
  {
   "file": "input.c",
-  "name": "input_key compose also with Alt",
+  "name": "INPUT12 input_key compose also with Alt",
   "old": "if (compose && !ctrl && !alt) {",
   "new": "if (compose && !ctrl) {"
  },
  {
   "file": "input.c",
-  "name": "input_key a cancelled sequence types the key",
+  "name": "INPUT12 input_key a cancelled sequence types the key",
   "old": "\t\t\txkb_compose_state_reset(compose);\n\t\t\treturn true;",
   "new": "\t\t\txkb_compose_state_reset(compose);\n\t\t\tbreak;"
  },
  {
   "file": "input.c",
-  "name": "input_key composed text is dropped",
+  "name": "INPUT12 input_key composed text is dropped",
   "old": "n = xkb_compose_state_get_utf8(compose, buf, sizeof buf);",
   "new": "n = 0;"
  },
  {
   "file": "input.c",
-  "name": "input_key Ctrl+? stays ?",
+  "name": "INPUT11 input_key Ctrl+? stays ?",
   "old": "\t\tbuf[0] = 0x7f;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_key ? is DEL without Ctrl",
+  "name": "INPUT11 input_key ? is DEL without Ctrl",
   "old": "if (ctrl && n == 1 && buf[0] == '?')",
   "new": "if (n == 1 && buf[0] == '?')"
  },
  {
   "file": "input.c",
-  "name": "input_key Alt puts no ESC",
+  "name": "INPUT14 input_key Alt puts no ESC",
   "old": "\t\tout->buf[o++] = '\\033';",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_key send never fits",
+  "name": "INPUT14 input_key send never fits",
   "old": "if (n + 1 > sizeof out->buf)",
   "new": "if (n + 1 > 1)"
  },
  {
   "file": "input.c",
-  "name": "input_key a dead key's wait is ended by plain keys",
+  "name": "INPUT13 input_key a dead key's wait is ended by plain keys",
   "old": "if (!key_bytes(st, compose, vt, code, out) && compose)",
   "new": "if (compose)"
  },
  {
   "file": "input.c",
-  "name": "input_key a key outside compose keeps the dead key",
+  "name": "INPUT13 input_key a key outside compose keeps the dead key",
   "old": "if (!key_bytes(st, compose, vt, code, out) && compose)\n\t\txkb_compose_state_reset(compose);",
   "new": "key_bytes(st, compose, vt, code, out);"
  },
  {
   "file": "input.c",
-  "name": "input_key a stale act is kept",
+  "name": "INPUT15 input_key a stale act is kept",
   "old": "\tout->act = DO_NONE;\n\tout->n = 0;\n\tif",
   "new": "\tout->n = 0;\n\tif"
  },
  {
   "file": "input.c",
-  "name": "input_mouse_mode Shift does not take it back",
+  "name": "INPUT16 input_mouse_mode Shift does not take it back",
   "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
   "new": "return (vt_mode & MODE_MOUSE) != 0;"
  },
  {
   "file": "input.c",
-  "name": "input_mouse_mode Ctrl takes it back",
+  "name": "INPUT16 input_mouse_mode Ctrl takes it back",
   "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
   "new": "return (vt_mode & MODE_MOUSE) && !(mods & (VT_MOD_SHIFT | VT_MOD_CTRL));"
  },
  {
   "file": "input.c",
-  "name": "input_mouse_mode SGR alone is a mode",
+  "name": "INPUT16 input_mouse_mode SGR alone is a mode",
   "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
   "new": "return (vt_mode & (MODE_MOUSE | MODE_MOUSE_SGR)) && !(mods & VT_MOD_SHIFT);"
  },
  {
   "file": "input.c",
-  "name": "input_mouse Shift is 8",
+  "name": "INPUT17 input_mouse Shift is 8",
   "old": "code |= (mods & VT_MOD_SHIFT ? 4 : 0) |",
   "new": "code |= (mods & VT_MOD_SHIFT ? 8 : 0) |"
  },
  {
   "file": "input.c",
-  "name": "input_mouse Alt not reported",
+  "name": "INPUT17 input_mouse Alt not reported",
   "old": "(mods & VT_MOD_ALT ? 8 : 0) |",
   "new": "0 |"
  },
  {
   "file": "input.c",
-  "name": "input_mouse Ctrl is 32",
+  "name": "INPUT17 input_mouse Ctrl is 32",
   "old": "(mods & VT_MOD_CTRL ? 16 : 0);",
   "new": "(mods & VT_MOD_CTRL ? 32 : 0);"
  },
  {
   "file": "input.c",
-  "name": "input_mouse cells counted from 0",
+  "name": "INPUT17 input_mouse cells counted from 0",
   "old": "int x = col + 1, y = row + 1, n;",
   "new": "int x = col, y = row, n;"
  },
  {
   "file": "input.c",
-  "name": "input_mouse SGR release ends in M",
+  "name": "INPUT17 input_mouse SGR release ends in M",
   "old": "press ? 'M' : 'm');",
   "new": "'M');"
  },
  {
   "file": "input.c",
-  "name": "input_mouse X10 release keeps the button",
+  "name": "INPUT18 input_mouse X10 release keeps the button",
   "old": "\t\tif (!press)\n\t\t\tcode = (code & (4 | 8 | 16)) | 3;",
   "new": "\t\tif (0)\n\t\t\tcode = (code & (4 | 8 | 16)) | 3;"
  },
  {
   "file": "input.c",
-  "name": "input_mouse X10 release drops the modifiers",
+  "name": "INPUT18 input_mouse X10 release drops the modifiers",
   "old": "code = (code & (4 | 8 | 16)) | 3;",
   "new": "code = 3;"
  },
  {
   "file": "input.c",
-  "name": "input_mouse X10 column 223 is 0 already",
+  "name": "INPUT18 input_mouse X10 column 223 is 0 already",
   "old": "x > 223 ? 0 : 32 + x,",
   "new": "x > 222 ? 0 : 32 + x,"
  },
  {
   "file": "input.c",
-  "name": "input_mouse X10 past 223 wraps",
+  "name": "INPUT18 input_mouse X10 past 223 wraps",
   "old": "x > 223 ? 0 : 32 + x,",
   "new": "32 + x,"
  },
  {
   "file": "input.c",
-  "name": "input_mouse X10 row 223 is 0 already",
+  "name": "INPUT18 input_mouse X10 row 223 is 0 already",
   "old": "y > 223 ? 0 : 32 + y);",
   "new": "y > 222 ? 0 : 32 + y);"
  },
  {
   "file": "input.c",
-  "name": "input_mouse a report that just fits is dropped",
+  "name": "INPUT19 input_mouse a report that just fits is dropped",
   "old": "return n > 0 && (size_t)n < cap ? (size_t)n : 0;",
   "new": "return n > 0 && (size_t)n + 1 < cap ? (size_t)n : 0;"
  },
  {
   "file": "input.c",
-  "name": "input_mouse a cut report is returned",
+  "name": "INPUT19 input_mouse a cut report is returned",
   "old": "return n > 0 && (size_t)n < cap ? (size_t)n : 0;",
   "new": "return n > 0 && (size_t)n <= cap ? (size_t)n : 0;"
  },
  {
   "file": "input.c",
-  "name": "input_button_bit side buttons code from 127",
+  "name": "INPUT20 input_button_bit side buttons code from 127",
   "old": "*code = i < 3 ? i : 128 + i - 3;",
   "new": "*code = i < 3 ? i : 127 + i - 3;"
  },
  {
   "file": "input.c",
-  "name": "input_button_bit right is a side button",
+  "name": "INPUT20 input_button_bit right is a side button",
   "old": "*code = i < 3 ? i : 128 + i - 3;",
   "new": "*code = i < 2 ? i : 128 + i - 3;"
  },
  {
   "file": "input.c",
-  "name": "input_button_bit BTN_BACK is not reported",
+  "name": "INPUT20 input_button_bit BTN_BACK is not reported",
   "old": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK,",
   "new": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD,"
  },
  {
   "file": "input.c",
-  "name": "input_button_bit middle and right swapped",
+  "name": "INPUT20 input_button_bit middle and right swapped",
   "old": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,",
   "new": "BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE,"
  },
  {
   "file": "input.c",
-  "name": "input_button_bit an unknown button sets code",
+  "name": "INPUT20 input_button_bit an unknown button sets code",
   "old": "\t\t\treturn i;\n\t\t}\n\treturn -1;",
   "new": "\t\t\treturn i;\n\t\t}\n\t*code = 0;\n\treturn -1;"
  },
  {
   "file": "input.c",
-  "name": "input_button side buttons held without a mouse mode",
+  "name": "INPUT21 input_button side buttons held without a mouse mode",
   "old": "if (b > 2 && press && !mouse)",
   "new": "if (0)"
  },
  {
   "file": "input.c",
-  "name": "input_button right button is a side button",
+  "name": "INPUT21 input_button right button is a side button",
   "old": "if (b > 2 && press && !mouse)",
   "new": "if (b > 1 && press && !mouse)"
  },
  {
   "file": "input.c",
-  "name": "input_button release by the mode now",
+  "name": "INPUT21 input_button release by the mode now",
   "old": "bool to_program = press ? mouse : (bs->program & bit) != 0;",
   "new": "bool to_program = mouse;"
  },
  {
   "file": "input.c",
-  "name": "input_button the menu bit stays",
+  "name": "INPUT21 input_button the menu bit stays",
   "old": "\t\tbs->menu &= ~bit; /* mwt.c sets it again if the menu takes this one */\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_button a press is not held",
+  "name": "INPUT21 input_button a press is not held",
   "old": "\t\tbs->held |= bit;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_button a press again keeps the program's",
+  "name": "INPUT21 input_button a press again keeps the program's",
   "old": "bs->program = mouse ? bs->program | bit : bs->program & ~bit;",
   "new": "bs->program = mouse ? bs->program | bit : bs->program;"
  },
  {
   "file": "input.c",
-  "name": "input_button a release stays held",
+  "name": "INPUT21 input_button a release stays held",
   "old": "\t\tbs->held &= ~bit;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_button a release stays the program's",
+  "name": "INPUT21 input_button a release stays the program's",
   "old": "\t\tbs->program &= ~bit;\n\t}",
   "new": "\t}"
  },
  {
   "file": "input.c",
-  "name": "input_move none held goes to the program",
+  "name": "INPUT23 input_move none held goes to the program",
   "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
   "new": "return bs->held ? (bs->held & bs->program) != 0 : true;"
  },
  {
   "file": "input.c",
-  "name": "input_move held goes by the mode",
+  "name": "INPUT23 input_move held goes by the mode",
   "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
   "new": "return mouse;"
  },
  {
   "file": "input.c",
-  "name": "input_move all held must be the program's",
+  "name": "INPUT23 input_move all held must be the program's",
   "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
   "new": "return bs->held ? (bs->held & bs->program) == bs->held : mouse;"
  },
  {
   "file": "input.c",
-  "name": "input_moved X10 clamps at 222",
+  "name": "INPUT24 input_moved X10 clamps at 222",
   "old": "\t\tcol = MIN(col, 223);",
   "new": "\t\tcol = MIN(col, 222);"
  },
  {
   "file": "input.c",
-  "name": "input_moved X10 row not clamped",
+  "name": "INPUT24 input_moved X10 row not clamped",
   "old": "\t\trow = MIN(row, 223);",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_moved SGR clamped too",
+  "name": "INPUT24 input_moved SGR clamped too",
   "old": "if (!(vt_mode & MODE_MOUSE_SGR)) {",
   "new": "if (1) {"
  },
  {
   "file": "input.c",
-  "name": "input_moved rows ignored",
+  "name": "INPUT24 input_moved rows ignored",
   "old": "return col != ocol || row != orow;",
   "new": "return col != ocol;"
  },
  {
   "file": "input.c",
-  "name": "input_moved X10 old column not clamped",
+  "name": "INPUT24 input_moved X10 old column not clamped",
   "old": "\t\tocol = MIN(ocol, 223);",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_button_report release after the mouse went off",
-  "old": "if (!press && !(vt_mode & MODE_MOUSE))",
-  "new": "if (0)"
+  "name": "INPUT22 input_button_report release after the mouse went off",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (0)\n\t\treturn 0;"
  },
  {
   "file": "input.c",
-  "name": "input_button_report no press without a mode",
-  "old": "if (!press && !(vt_mode & MODE_MOUSE))",
-  "new": "if (!(vt_mode & MODE_MOUSE))"
+  "name": "INPUT22 input_button_report a press without a mode",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (!press && !(vt_mode & MODE_MOUSE))\n\t\treturn 0;"
  },
  {
   "file": "input.c",
-  "name": "input_button_report no release at all",
-  "old": "if (!press && !(vt_mode & MODE_MOUSE))",
-  "new": "if (!press)"
+  "name": "INPUT22 input_button_report no release at all",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (!press || !(vt_mode & MODE_MOUSE))\n\t\treturn 0;"
  },
  {
   "file": "input.c",
-  "name": "input_wheel Shift does not take it back",
+  "name": "INPUT27 input_wheel Shift does not take it back",
   "old": "if (input_mouse_mode(vt_mode, mods))\n\t\treturn WHEEL_REPORT;",
   "new": "if (vt_mode & MODE_MOUSE)\n\t\treturn WHEEL_REPORT;"
  },
  {
   "file": "input.c",
-  "name": "input_wheel sideways scrolls",
+  "name": "INPUT27 input_wheel sideways scrolls",
   "old": "\tif (sideways)\n\t\treturn WHEEL_NONE;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_wheel alternate screen scrolls",
+  "name": "INPUT27 input_wheel alternate screen scrolls",
   "old": "\tif (vt_mode & MODE_ALTSCREEN)\n\t\treturn vt_mode & MODE_MOUSE ? WHEEL_NONE : WHEEL_KEYS;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_wheel Shift in a mouse program's alternate screen sends keys",
+  "name": "INPUT27 input_wheel Shift in a mouse program's alternate screen sends keys",
   "old": "return vt_mode & MODE_MOUSE ? WHEEL_NONE : WHEEL_KEYS;",
   "new": "return WHEEL_KEYS;"
  },
  {
   "file": "input.c",
-  "name": "input_wheel_code sideways gives the vertical buttons",
+  "name": "INPUT28 input_wheel_code sideways gives the vertical buttons",
   "old": "return 64 + (sideways ? 2 : 0) + (positive ? 1 : 0);",
   "new": "return 64 + (positive ? 1 : 0);"
  },
  {
   "file": "input.c",
-  "name": "input_wheel_code up and down swapped",
+  "name": "INPUT28 input_wheel_code up and down swapped",
   "old": "return 64 + (sideways ? 2 : 0) + (positive ? 1 : 0);",
   "new": "return 64 + (sideways ? 2 : 0) + (positive ? 0 : 1);"
  },
  {
   "file": "input.c",
-  "name": "input_axis_value axis 2 counts",
+  "name": "INPUT32 input_axis_value axis 2 counts",
   "old": "\tif (axis < 2)\n\t\tax->value[axis] += v;",
   "new": "\tif (axis < 3)\n\t\tax->value[axis & 1] += v;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_value a value replaces the last",
+  "name": "INPUT29 input_axis_value a value replaces the last",
   "old": "ax->value[axis] += v;",
   "new": "ax->value[axis] = v;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_discrete a notch replaces the last",
+  "name": "INPUT29 input_axis_discrete a notch replaces the last",
   "old": "ax->discrete[axis] += n;",
   "new": "ax->discrete[axis] = n;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_discrete not marked notched",
+  "name": "INPUT29 input_axis_discrete not marked notched",
   "old": "\t\tax->notched[axis] = true;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_discrete axis 2 counts",
+  "name": "INPUT32 input_axis_discrete axis 2 counts",
   "old": "\tif (axis < 2) {\n\t\tax->discrete[axis] += n;",
   "new": "\tif (axis < 3) {\n\t\taxis &= 1;\n\t\tax->discrete[axis] += n;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_stop does nothing",
+  "name": "INPUT31 input_axis_stop does nothing",
   "old": "\t\tax->stopped[axis] = true;\n",
   "new": "\t\t;\n"
  },
  {
   "file": "input.c",
-  "name": "input_axis_stop axis 2 stops axis 0",
+  "name": "INPUT32 input_axis_stop axis 2 stops axis 0",
   "old": "\tif (axis < 2)\n\t\tax->stopped[axis] = true;",
   "new": "\tif (axis < 3)\n\t\tax->stopped[axis & 1] = true;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame notches ignored",
+  "name": "INPUT29 input_axis_frame notches ignored",
   "old": "\t\tif (ax->notched[a]) {",
   "new": "\t\tif (0) {"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame pixels of a notch build up",
+  "name": "INPUT29 input_axis_frame pixels of a notch build up",
   "old": "\t\t\tn = ax->discrete[a];\n\t\t} else {",
   "new": "\t\t\tn = ax->discrete[a];\n\t\t\tax->acc[a] += ax->value[a];\n\t\t} else {"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame steps rounded not truncated",
+  "name": "INPUT29 input_axis_frame steps rounded not truncated",
   "old": "n = trunc(total / step);",
   "new": "n = round(total / step);"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame no build up over frames",
+  "name": "INPUT29 input_axis_frame no build up over frames",
   "old": "double total = ax->acc[a] + ax->value[a];",
   "new": "double total = ax->value[a];"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame the rest past 10 comes later",
+  "name": "INPUT30 input_axis_frame the rest past 10 comes later",
   "old": "ax->acc[a] = fabs(n) > 10 ? 0 : total - n * step;",
   "new": "ax->acc[a] = total - n * step;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame the stop keeps what built up",
+  "name": "INPUT31 input_axis_frame the stop keeps what built up",
   "old": "\t\tif (ax->stopped[a])\n\t\t\tax->acc[a] = 0;",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame at most 9",
+  "name": "INPUT30 input_axis_frame at most 9",
   "old": "steps[a] = n < -10 ? -10 : n > 10 ? 10 : (int)n;",
   "new": "steps[a] = n < -10 ? -10 : n > 9 ? 9 : (int)n;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame no lower bound",
+  "name": "INPUT30 input_axis_frame no lower bound",
   "old": "steps[a] = n < -10 ? -10 : n > 10 ? 10 : (int)n;",
   "new": "steps[a] = n > 10 ? 10 : (int)n;"
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame values kept for the next frame",
+  "name": "INPUT32 input_axis_frame values kept for the next frame",
   "old": "\t\tax->value[a] = 0;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame notches kept for the next frame",
+  "name": "INPUT32 input_axis_frame notches kept for the next frame",
   "old": "\t\tax->discrete[a] = 0;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame notched kept for the next frame",
+  "name": "INPUT32 input_axis_frame notched kept for the next frame",
   "old": "\t\tax->notched[a] = false;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame stop kept for the next frame",
+  "name": "INPUT32 input_axis_frame stop kept for the next frame",
   "old": "\t\tax->stopped[a] = false;\n",
   "new": ""
  },
  {
   "file": "input.c",
-  "name": "input_axis_frame horizontal axis left out",
+  "name": "INPUT32 input_axis_frame horizontal axis left out",
   "old": "for (int a = 0; a < 2; a++) {\n\t\tdouble n;",
   "new": "for (int a = 0; a < 1; a++) {\n\t\tdouble n;"
  },
  {
   "file": "input.c",
-  "name": "input_motion moves to the same cell report",
+  "name": "INPUT25 input_motion moves to the same cell report",
   "old": "if (!moved || !(",
   "new": "if (!("
  },
  {
   "file": "input.c",
-  "name": "input_motion 1002 reports without a button",
+  "name": "INPUT25 input_motion 1002 reports without a button",
   "old": "((vt_mode & MODE_MOUSE_DRAG) && buttons)))",
   "new": "(vt_mode & MODE_MOUSE_DRAG)))"
  },
  {
   "file": "input.c",
-  "name": "input_motion 1000 reports moves",
+  "name": "INPUT25 input_motion 1000 reports moves",
   "old": "if (!moved || !((vt_mode & MODE_MOUSE_ANY) ||",
   "new": "if (!moved || !((vt_mode & (MODE_MOUSE_ANY | MODE_MOUSE_BTN)) ||"
  },
  {
   "file": "input.c",
-  "name": "input_motion right held first",
+  "name": "INPUT25 input_motion right held first",
   "old": "for (int i = 0; i < 7; i++)\n\t\tif (buttons & 1u << i)",
   "new": "for (int i = 6; i >= 0; i--)\n\t\tif (buttons & 1u << i)"
  },
  {
   "file": "input.c",
-  "name": "input_motion side buttons not reported",
+  "name": "INPUT25 input_motion side buttons not reported",
   "old": "for (int i = 0; i < 7; i++)\n\t\tif (buttons & 1u << i)",
   "new": "for (int i = 0; i < 3; i++)\n\t\tif (buttons & 1u << i)"
  },
  {
   "file": "input.c",
-  "name": "input_motion side buttons code from 127",
+  "name": "INPUT25 input_motion side buttons code from 127",
   "old": "return 32 + (i < 3 ? i : 128 + i - 3);",
   "new": "return 32 + (i < 3 ? i : 127 + i - 3);"
  },
  {
   "file": "input.c",
-  "name": "input_motion no button is 0",
+  "name": "INPUT25 input_motion no button is 0",
   "old": "return 32 + 3;\n}",
   "new": "return 32;\n}"
  },
  {
   "file": "input.c",
-  "name": "input_cell scale ignored",
+  "name": "INPUT26 input_cell scale ignored",
   "old": "int x = (int)(px * scale) - pad, y = (int)(py * scale) - pad;",
   "new": "int x = (int)px - pad, y = (int)(py * scale) - pad;"
  },
  {
   "file": "input.c",
-  "name": "input_cell padding ignored",
+  "name": "INPUT26 input_cell padding ignored",
   "old": "int x = (int)(px * scale) - pad, y = (int)(py * scale) - pad;",
   "new": "int x = (int)(px * scale) - pad, y = (int)(py * scale);"
  },
  {
   "file": "input.c",
-  "name": "input_cell last column off by one",
+  "name": "INPUT26 input_cell last column off by one",
   "old": "*col = x < 0 ? 0 : MIN(x / cw, cols - 1);",
   "new": "*col = x < 0 ? 0 : MIN(x / cw, cols);"
  },
  {
   "file": "input.c",
-  "name": "input_cell no clamp below",
+  "name": "INPUT26 input_cell no clamp below",
   "old": "*row = y < 0 ? 0 : MIN(y / ch, rows - 1);",
   "new": "*row = MIN(y / ch, rows - 1);"
  },
  {
   "file": "input.c",
-  "name": "input_cell rows by cell width",
+  "name": "INPUT26 input_cell rows by cell width",
   "old": "*row = y < 0 ? 0 : MIN(y / ch, rows - 1);",
   "new": "*row = y < 0 ? 0 : MIN(y / cw, rows - 1);"
  },
  {
   "file": "input.c",
-  "name": "input_cell pixels rounded",
+  "name": "INPUT26 input_cell pixels rounded",
   "old": "int x = (int)(px * scale) - pad, y = (int)(py * scale) - pad;",
   "new": "int x = (int)lround(px * scale) - pad, y = (int)lround(py * scale) - pad;"
  },
  {
   "file": "shell.c",
-  "name": "out_empty keeps the reply count",
+  "name": "SHELL5 out_empty keeps the reply count",
   "old": "o->off = o->len = o->reply_len = 0;",
   "new": "o->off = o->len = 0;"
  },
  {
   "file": "shell.c",
-  "name": "out_empty keeps a large buffer",
+  "name": "SHELL4 out_empty keeps a large buffer",
   "old": "if (o->cap > OUT_KEEP) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "out_flush drops what waits on EAGAIN",
+  "name": "SHELL1 out_flush drops what waits on EAGAIN",
   "old": "if (errno != EAGAIN)\n\t\t\t\tout_empty(o);",
   "new": "out_empty(o);"
  },
  {
   "file": "shell.c",
-  "name": "out_flush keeps what waits on an error",
+  "name": "SHELL2 out_flush keeps what waits on an error",
   "old": "if (errno != EAGAIN)\n\t\t\t\tout_empty(o);",
   "new": ";"
  },
  {
   "file": "shell.c",
-  "name": "out_flush gives up on EINTR",
+  "name": "SHELL6 out_flush gives up on EINTR",
   "old": "if (errno == EINTR)\n\t\t\t\tcontinue;\n\t\t\tif (errno != EAGAIN)",
   "new": "if (errno != EAGAIN)"
  },
  {
   "file": "shell.c",
-  "name": "out_flush does not track the brackets",
+  "name": "SHELL8 out_flush does not track the brackets",
   "old": "track_brackets(&o->brackets, o->buf + o->off, (size_t)n);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "out_flush keeps the reply count above what waits",
+  "name": "SHELL5 out_flush keeps the reply count above what waits",
   "old": "o->reply_len = MIN(o->reply_len, o->len);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "out_flush keeps the emptied buffer",
+  "name": "SHELL4 out_flush keeps the emptied buffer",
   "old": "\t\to->reply_len = MIN(o->reply_len, o->len);\n\t}\n\tout_empty(o);",
   "new": "\t\to->reply_len = MIN(o->reply_len, o->len);\n\t}"
  },
  {
   "file": "shell.c",
-  "name": "out_write writes to a negative fd",
+  "name": "SHELL1 out_write writes to a negative fd",
   "old": "if (fd < 0 || !n)",
   "new": "if (!n)"
  },
  {
   "file": "shell.c",
-  "name": "out_write never moves to the front",
+  "name": "SHELL4 out_write never moves to the front",
   "old": "if (o->off && o->off >= o->len) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "out_write grows too little",
+  "name": "SHELL1 out_write grows too little",
   "old": "o->off + o->len + n + 4096);",
   "new": "o->off + o->len + 4096);"
  },
  {
   "file": "shell.c",
-  "name": "out_write true when out of memory",
+  "name": "SHELL3 out_write true when out of memory",
   "old": "if (!p)\n\t\t\t\treturn false;",
   "new": "if (!p)\n\t\t\t\treturn true;"
  },
  {
   "file": "shell.c",
-  "name": "out_write appends at the wrong place",
+  "name": "SHELL1 out_write appends at the wrong place",
   "old": "memcpy(o->buf + o->off + o->len, s, n);",
   "new": "memcpy(o->buf + o->len, s, n);"
  },
  {
   "file": "shell.c",
-  "name": "out_write does not flush",
+  "name": "SHELL1 out_write does not flush",
   "old": "\to->len += n;\n\tout_flush(o, fd);",
   "new": "\to->len += n;"
  },
  {
   "file": "shell.c",
-  "name": "out_reply drops at max already",
+  "name": "SHELL5 out_reply drops at max already",
   "old": "if (o->reply_len > max)",
   "new": "if (o->reply_len >= max)"
  },
  {
   "file": "shell.c",
-  "name": "out_reply counts the paste too",
+  "name": "SHELL5 out_reply counts the paste too",
   "old": "if (o->reply_len > max)",
   "new": "if (o->len > max)"
  },
  {
   "file": "shell.c",
-  "name": "out_reply counts the whole reply though most went out",
+  "name": "SHELL5 out_reply counts the whole reply though most went out",
   "old": "o->reply_len += MIN(n, o->len - before);",
   "new": "o->reply_len += n;"
  },
  {
   "file": "shell.c",
-  "name": "out_reply counts no reply",
+  "name": "SHELL5 out_reply counts no reply",
   "old": "o->reply_len += MIN(n, o->len - before);",
   "new": ";"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_char ignores ISIG",
+  "name": "SHELL7 shell_signal_char ignores ISIG",
   "old": "(tm.c_lflag & ISIG) &&",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_char without SUSP",
+  "name": "SHELL7 shell_signal_char without SUSP",
   "old": " || c == tm.c_cc[VSUSP]);",
   "new": ");"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_char without QUIT",
+  "name": "SHELL7 shell_signal_char without QUIT",
   "old": "c == tm.c_cc[VINTR] || c == tm.c_cc[VQUIT] ||",
   "new": "c == tm.c_cc[VINTR] ||"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_char takes NUL for a disabled one",
+  "name": "SHELL7 shell_signal_char takes NUL for a disabled one",
   "old": "return fd >= 0 && c && tcgetattr",
   "new": "return fd >= 0 && tcgetattr"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_drops ignores a paste being read",
+  "name": "SHELL8 shell_signal_drops ignores a paste being read",
   "old": "return (o->len || pasting) &&",
   "new": "return o->len &&"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_drops ignores what waits",
+  "name": "SHELL8 shell_signal_drops ignores what waits",
   "old": "return (o->len || pasting) &&",
   "new": "return pasting &&"
  },
  {
   "file": "shell.c",
-  "name": "shell_signal_drops without a signal key",
+  "name": "SHELL8 shell_signal_drops without a signal key",
   "old": "&& shell_signal_char(fd, c);",
   "new": "&& c;"
  },
  {
   "file": "shell.c",
-  "name": "out_drop with nothing waiting",
+  "name": "SHELL8 out_drop with nothing waiting",
   "old": "if (!o->len || tcgetattr(fd, &tm) < 0)",
   "new": "if (tcgetattr(fd, &tm) < 0)"
  },
  {
   "file": "shell.c",
-  "name": "out_drop keeps the kernel's input",
+  "name": "SHELL8 out_drop keeps the kernel's input",
   "old": "tcsetattr(fd, TCSAFLUSH, &tm);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "out_drop keeps what waits",
+  "name": "SHELL8 out_drop keeps what waits",
   "old": "\tout_empty(o);\n\ttcflush(fd, TCOFLUSH);",
   "new": "\ttcflush(fd, TCOFLUSH);"
  },
  {
   "file": "shell.c",
-  "name": "out_drop does not close an open bracket",
+  "name": "SHELL8 out_drop does not close an open bracket",
   "old": "if (o->brackets.open)\n\t\tout_write(o, fd, \"\\033[201~\", 6);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "out_drop keeps a half bracket",
+  "name": "SHELL8 out_drop keeps a half bracket",
   "old": "o->brackets.seen = 0;",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn without IUTF8",
+  "name": "SHELL14 child_spawn without IUTF8",
   "old": "tm.c_iflag |= IUTF8;",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn without COLORTERM",
+  "name": "SHELL13 child_spawn without COLORTERM",
   "old": "setenv(\"COLORTERM\", \"truecolor\", 1);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn keeps LINES",
+  "name": "SHELL13 child_spawn keeps LINES",
   "old": "unsetenv(\"LINES\");",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn keeps ignored signals",
+  "name": "SHELL13 child_spawn keeps ignored signals",
   "old": "for (int sig = 1; sig < NSIG; sig++)\n\t\t\tsignal(sig, SIG_DFL);\n\t\tsigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor",
   "new": "sigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor"
  },
  {
   "file": "shell.c",
-  "name": "child_spawn keeps blocked signals",
+  "name": "SHELL13 child_spawn keeps blocked signals",
   "old": "sigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor",
   "new": "/* nor"
  },
  {
   "file": "shell.c",
-  "name": "child_spawn keeps inherited fds",
+  "name": "SHELL13 child_spawn keeps inherited fds",
   "old": "close_from(3, err);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn pty blocking",
+  "name": "SHELL14 child_spawn pty blocking",
   "old": "fcntl(*pty, F_SETFL, fcntl(*pty, F_GETFL) | O_NONBLOCK);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn pty not close-on-exec",
+  "name": "SHELL14 child_spawn pty not close-on-exec",
   "old": "fcntl(*pty, F_SETFD, FD_CLOEXEC);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_spawn leaves the pty set after a failed fork",
+  "name": "SHELL16 child_spawn leaves the pty set after a failed fork",
   "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = e;",
   "new": "\t\tclose(*pty);\n\t\terrno = e;"
  },
  {
   "file": "shell.c",
-  "name": "child_spawn loses fork's errno",
+  "name": "SHELL16 child_spawn loses fork's errno",
   "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = e;",
   "new": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = 0;"
  },
  {
   "file": "shell.c",
-  "name": "child_spawn exits 0 when login_tty fails",
+  "name": "SHELL15 child_spawn exits 0 when login_tty fails",
   "old": "_exit(125);",
   "new": "_exit(0);"
  },
  {
   "file": "shell.c",
-  "name": "exec_code 126 for none there",
+  "name": "SHELL15 exec_code 126 for none there",
   "old": "return e == ENOENT ? 127 : 126;",
   "new": "return 126;"
  },
  {
   "file": "shell.c",
-  "name": "exec_shell runs a relative SHELL",
+  "name": "SHELL12 exec_shell runs a relative SHELL",
   "old": "if (sh[i][0] != '/') {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "exec_shell does not set SHELL to the fallback",
+  "name": "SHELL12 exec_shell does not set SHELL to the fallback",
   "old": "if (i && setenv(\"SHELL\", sh[i], 1) < 0) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "exec_shell tries one twice",
+  "name": "SHELL12 exec_shell tries one twice",
   "old": "tried = sh[j] && !strcmp(sh[i], sh[j]);",
   "new": ";"
  },
  {
   "file": "shell.c",
-  "name": "exec_shell skips the passwd shell",
+  "name": "SHELL12 exec_shell skips the passwd shell",
   "old": "for (int i = 0; i < 3; i++) {",
   "new": "for (int i = 0; i < 3; i += 2) {"
  },
  {
   "file": "shell.c",
-  "name": "close_from closes keep",
+  "name": "SHELL13 close_from closes keep",
   "old": "if (fd >= lo && fd != dfd && fd != keep)",
   "new": "if (fd >= lo && fd != dfd)"
  },
  {
   "file": "shell.c",
-  "name": "close_from without /proc closes nothing",
+  "name": "SHELL13 close_from without /proc closes nothing",
   "old": "for (long fd = lo; fd < max; fd++)",
   "new": "for (long fd = lo; fd < lo; fd++)"
  },
  {
   "file": "shell.c",
-  "name": "child_gone not for a child reaped elsewhere",
+  "name": "SHELL17 child_gone not for a child reaped elsewhere",
   "old": "if (r == c->pid || (r < 0 && errno == ECHILD)) {",
   "new": "if (r == c->pid) {"
  },
  {
   "file": "shell.c",
-  "name": "child_gone keeps no status",
+  "name": "SHELL17 child_gone keeps no status",
   "old": "c->status = st;",
   "new": ";"
  },
  {
   "file": "shell.c",
-  "name": "child_gone keeps the pid",
+  "name": "SHELL17 child_gone keeps the pid",
   "old": "\t\tc->pid = 0;\n\t\treturn true;",
   "new": "\t\treturn true;"
  },
  {
   "file": "shell.c",
-  "name": "child_exit_code ignores the hangup",
+  "name": "SHELL20 child_exit_code ignores the hangup",
   "old": "if (c->hung || c->status < 0)",
   "new": "if (c->status < 0)"
  },
  {
   "file": "shell.c",
-  "name": "child_exit_code signal without 128",
+  "name": "SHELL20 child_exit_code signal without 128",
   "old": "return 128 + WTERMSIG(c->status);",
   "new": "return WTERMSIG(c->status);"
  },
  {
   "file": "shell.c",
-  "name": "child_exit_code exit status 0",
+  "name": "SHELL20 child_exit_code exit status 0",
   "old": "return WEXITSTATUS(c->status);",
   "new": "return 0;"
  },
  {
   "file": "shell.c",
-  "name": "shell_read past max",
+  "name": "SHELL9 shell_read past max",
   "old": "while (total < turn->max && (!total || now_ms() < end)) {",
   "new": "while ((!total || now_ms() < end)) {"
  },
  {
   "file": "shell.c",
-  "name": "shell_read not one read at least",
+  "name": "SHELL9 shell_read not one read at least",
   "old": "while (total < turn->max && (!total || now_ms() < end)) {",
   "new": "while (total < turn->max && now_ms() < end) {"
  },
  {
   "file": "shell.c",
-  "name": "shell_read only one read",
+  "name": "SHELL9 shell_read only one read",
   "old": "while (total < turn->max && (!total || now_ms() < end)) {",
   "new": "while (total < turn->max && !total) {"
  },
  {
   "file": "shell.c",
-  "name": "shell_read gone at EAGAIN",
+  "name": "SHELL11 shell_read gone at EAGAIN",
   "old": "if (n < 0 && errno == EAGAIN)\n\t\t\tbreak;",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "shell_read not gone at EOF",
+  "name": "SHELL11 shell_read not gone at EOF",
   "old": "*gone = true; /* EOF or EIO */",
   "new": ";"
  },
  {
   "file": "shell.c",
-  "name": "shell_read ignores stop_fd",
+  "name": "SHELL9 shell_read ignores stop_fd",
   "old": "if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0)\n\t\t\t\tbreak;",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "shell_read never pauses",
+  "name": "SHELL10 shell_read never pauses",
   "old": "if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "shell_read pauses after a long read too",
+  "name": "SHELL10 shell_read pauses after a long read too",
   "old": "if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {",
   "new": "if (turn->pause_us > 0) {"
  },
  {
   "file": "shell.c",
-  "name": "shell_read gone at EINTR",
+  "name": "SHELL6 shell_read gone at EINTR",
   "old": "if (n < 0 && errno == EINTR)\n\t\t\tcontinue;\n\t\tif (n < 0 && errno == EAGAIN)",
   "new": "if (n < 0 && errno == EAGAIN)"
  },
  {
   "file": "shell.c",
-  "name": "child_wait does not wait",
+  "name": "SHELL18 child_wait does not wait",
   "old": "int64_t end = now_ms() + ms;\n\tfor (;;) {",
   "new": "int64_t end = now_ms();\n\tfor (;;) {"
  },
  {
   "file": "shell.c",
-  "name": "child_hangup not hung for a running child",
+  "name": "SHELL19 child_hangup not hung for a running child",
   "old": "if (!child_gone(c))\n\t\tc->hung = true;",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_hangup hung for one gone",
+  "name": "SHELL19 child_hangup hung for one gone",
   "old": "if (!child_gone(c))\n\t\tc->hung = true;",
   "new": "if (child_gone(c))\n\t\tc->hung = true;"
  },
  {
   "file": "shell.c",
-  "name": "child_hangup keeps the pty",
+  "name": "SHELL19 child_hangup keeps the pty",
   "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t}\n\tif (child_gone(c))",
   "new": "\t\t*pty = -1;\n\t}\n\tif (child_gone(c))"
  },
  {
   "file": "shell.c",
-  "name": "child_hangup sends no SIGHUP",
+  "name": "SHELL19 child_hangup sends no SIGHUP",
   "old": "kill(c->pid, SIGHUP);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "child_hangup does not wait",
+  "name": "SHELL19 child_hangup does not wait",
   "old": "kill(c->pid, SIGHUP);\n\tchild_wait(c, ms);",
   "new": "kill(c->pid, SIGHUP);"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn no session of its own",
+  "name": "SHELL21 opener_spawn no session of its own",
   "old": "setsid(); /* a hangup",
   "new": "/* a hangup"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn keeps mwt's token",
+  "name": "SHELL22 opener_spawn keeps mwt's token",
   "old": "\t\t} else {\n\t\t\tunsetenv(\"XDG_ACTIVATION_TOKEN\");",
   "new": "\t\t} else {\n\t\t\t;"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn without DESKTOP_STARTUP_ID",
+  "name": "SHELL22 opener_spawn without DESKTOP_STARTUP_ID",
   "old": "setenv(\"DESKTOP_STARTUP_ID\", token, 1);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn keeps mwt's DESKTOP_STARTUP_ID",
+  "name": "SHELL22 opener_spawn keeps mwt's DESKTOP_STARTUP_ID",
   "old": "unsetenv(\"DESKTOP_STARTUP_ID\");",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn stdout stays mwt's",
+  "name": "SHELL21 opener_spawn stdout stays mwt's",
   "old": "dup2(null, 1);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn keeps other fds",
+  "name": "SHELL21 opener_spawn keeps other fds",
   "old": "close_from(4, -1);",
   "new": ""
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn keeps ignored signals",
+  "name": "SHELL21 opener_spawn keeps ignored signals",
   "old": "for (int sig = 1; sig < NSIG; sig++)\n\t\t\tsignal(sig, SIG_DFL);\n\t\tsigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout",
   "new": "sigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn keeps blocked signals",
+  "name": "SHELL21 opener_spawn keeps blocked signals",
   "old": "sigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* stdout",
   "new": "/* stdout"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn true when the second fork fails",
+  "name": "SHELL24 opener_spawn true when the second fork fails",
   "old": "if (r == pid && WIFEXITED(st) && WEXITSTATUS(st)) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn true when exec fails",
+  "name": "SHELL24 opener_spawn true when exec fails",
   "old": "if (err) {\n\t\terrno = err;\n\t\treturn false;",
   "new": "if (0) {\n\t\terrno = err;\n\t\treturn false;"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn true when the child died before its fork",
+  "name": "SHELL24 opener_spawn true when the child died before its fork",
   "old": "if (eof && !forked) {",
   "new": "if (0) {"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn takes the fork word for an error",
+  "name": "SHELL24 opener_spawn takes the fork word for an error",
   "old": "else if (v == OPENER_FORKED)\n\t\t\tforked = true;",
   "new": "else if (0)\n\t\t\tforked = true;"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn dup3 error not sent",
+  "name": "SHELL24 opener_spawn dup3 error not sent",
   "old": "while ((w = write(p[1], &e, sizeof e)) < 0 && errno == EINTR)",
   "new": "while ((w = 0) && errno == EINTR)"
  },
  {
   "file": "shell.c",
-  "name": "opener_spawn does not wait for the exec",
+  "name": "SHELL24 opener_spawn does not wait for the exec",
   "old": "for (int64_t end = now_ms() + OPENER_WAIT_MS; !eof && !err;) {",
   "new": "for (int64_t end = now_ms(); !eof && !err;) {"
  },
  {
   "file": "link.c",
-  "name": "link_at a wide char's right half is not its own",
+  "name": "LINK5 link_at a wide char's right half is not its own",
   "old": "\t\tcol--; /* the right half",
   "new": "\t\t; /* the right half"
  },
  {
   "file": "link.c",
-  "name": "link_at the alternate screen goes on from the history",
+  "name": "LINK4 link_at the alternate screen goes on from the history",
   "old": "int64_t first = vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt);",
   "new": "int64_t first = vt_abs_first(vt);"
  },
  {
   "file": "link.c",
-  "name": "link_at no span back",
+  "name": "LINK4 link_at no span back",
   "old": "while (back && before < LINK_SPAN) {",
   "new": "while (back && before < 0) {"
  },
  {
   "file": "link.c",
-  "name": "link_at a cut run trusted",
+  "name": "LINK4 link_at a cut run trusted",
   "old": "bool cut = back;",
   "new": "bool cut = false;"
  },
  {
   "file": "link.c",
-  "name": "link_at not over wrapped lines forward",
+  "name": "LINK4 link_at not over wrapped lines forward",
   "old": "for (bool fwd = wr; after < LINK_SPAN",
   "new": "for (bool fwd = false; after < LINK_SPAN"
  },
  {
   "file": "link.c",
-  "name": "link_at no span forward",
+  "name": "LINK4 link_at no span forward",
   "old": "for (bool fwd = wr; after < LINK_SPAN",
   "new": "for (bool fwd = wr; after < 2 * LINK_SPAN"
  },
  {
   "file": "link.c",
-  "name": "link_at keeps wide dummies",
+  "name": "LINK7 link_at keeps wide dummies",
   "old": "if (k > 0 && (r[k].attr & ATTR_WDUMMY))\n\t\t\t\tcontinue;",
   "new": ""
  },
  {
   "file": "link.c",
-  "name": "link_at under hidden text",
+  "name": "LINK6 link_at under hidden text",
   "old": "if (p != SIZE_MAX && url_char(c[p].cp) && !(c[p].attr & ATTR_INVISIBLE)) {",
   "new": "if (p != SIZE_MAX && url_char(c[p].cp)) {"
  },
  {
   "file": "link.c",
-  "name": "link_at hidden text before does not end it",
+  "name": "LINK6 link_at hidden text before does not end it",
   "old": "while (s > 0 && url_char(c[s - 1].cp) && !(c[s - 1].attr & ATTR_INVISIBLE))",
   "new": "while (s > 0 && url_char(c[s - 1].cp))"
  },
  {
   "file": "link.c",
-  "name": "link_at hidden text after does not end it",
+  "name": "LINK6 link_at hidden text after does not end it",
   "old": "while (e + 1 < n && url_char(c[e + 1].cp) && !(c[e + 1].attr & ATTR_INVISIBLE))",
   "new": "while (e + 1 < n && url_char(c[e + 1].cp))"
  },
  {
   "file": "link.c",
-  "name": "link_at a scheme in the middle of a word",
+  "name": "LINK1 link_at a scheme in the middle of a word",
   "old": "if (k && (i == s || !alnum(c[i - 1].cp))) {",
   "new": "if (k) {"
  },
  {
   "file": "link.c",
-  "name": "link_at the last scheme, not the first",
+  "name": "LINK5 link_at the last scheme, not the first",
   "old": "for (size_t i = s; i <= p && !slen && !(s == 0 && cut); i++) {",
   "new": "for (size_t i = s; i <= p && !(s == 0 && cut); i++) {"
  },
  {
   "file": "link.c",
-  "name": "link_at a scheme after the pointer",
+  "name": "LINK5 link_at a scheme after the pointer",
   "old": "for (size_t i = s; i <= p && !slen",
   "new": "for (size_t i = s; i <= e && !slen"
  },
  {
   "file": "link.c",
-  "name": "link_at a bare scheme",
+  "name": "LINK1 link_at a bare scheme",
   "old": "found = end >= start + slen && p <= end;",
   "new": "found = end + 1 >= start + slen && p <= end;"
  },
  {
   "file": "link.c",
-  "name": "link_at the pointer on trimmed punctuation",
+  "name": "LINK5 link_at the pointer on trimmed punctuation",
   "old": "found = end >= start + slen && p <= end;",
   "new": "found = end >= start + slen;"
  },
  {
   "file": "link.c",
-  "name": "link_at no url string",
+  "name": "LINK7 link_at no url string",
   "old": "\t\t\t\t\tif (found)\n\t\t\t\t\t\t*url = buf;",
   "new": "\t\t\t\t\tif (0)\n\t\t\t\t\t\t*url = buf;"
  },
  {
   "file": "link.c",
-  "name": "link_at url without its last char",
+  "name": "LINK7 link_at url without its last char",
   "old": "for (size_t i = start; found && i <= end; i++)",
   "new": "for (size_t i = start; found && i < end; i++)"
  },
  {
   "file": "link.c",
-  "name": "link_at true when out of memory for the url",
+  "name": "LINK7 link_at true when out of memory for the url",
   "old": "\t\t\t\t\t\tfound = put_utf8(&buf, &blen, &cap, c[i].cp);",
   "new": "\t\t\t\t\t\tput_utf8(&buf, &blen, &cap, c[i].cp);"
  },
  {
   "file": "link.c",
-  "name": "link_at the link's end column off",
+  "name": "LINK7 link_at the link's end column off",
   "old": "c[start].col, c[end].col };",
   "new": "c[start].col, c[end].col + 1 };"
  },
  {
   "file": "link.c",
-  "name": "url_char a space in it",
+  "name": "LINK2 url_char a space in it",
   "old": "if (cp <= ' ' || (cp >= 0x7f && cp <= 0xa0))",
   "new": "if (cp < ' ' || (cp >= 0x7f && cp <= 0xa0))"
  },
  {
   "file": "link.c",
-  "name": "url_char the no-break space in it",
+  "name": "LINK2 url_char the no-break space in it",
   "old": "if (cp <= ' ' || (cp >= 0x7f && cp <= 0xa0))",
   "new": "if (cp <= ' ' || (cp >= 0x7f && cp < 0xa0))"
  },
  {
   "file": "link.c",
-  "name": "url_char a pipe in it",
+  "name": "LINK2 url_char a pipe in it",
   "old": "return !strchr(\"<>\\\"`{}|\\\\^\", (int)cp);",
   "new": "return !strchr(\"<>\\\"`{}\\\\^\", (int)cp);"
  },
  {
   "file": "link.c",
-  "name": "url_char box drawing in it",
+  "name": "LINK2 url_char box drawing in it",
   "old": "if (cp >= 0x2500 && cp <= 0x259f)\n\t\treturn false;",
   "new": ""
  },
  {
   "file": "link.c",
-  "name": "url_char CJK punctuation in it",
+  "name": "LINK2 url_char CJK punctuation in it",
   "old": "if ((cp >= 0x3000 && cp <= 0x3004) || (cp >= 0x3008 && cp <= 0x3020) ||",
   "new": "if ((cp >= 0x3000 && cp <= 0x3004) ||"
  },
  {
   "file": "link.c",
-  "name": "url_char fullwidth punctuation in it",
+  "name": "LINK2 url_char fullwidth punctuation in it",
   "old": "return !((cp >= 0xff01 && cp <= 0xff0f) ||",
   "new": "return !((cp >= 0xff01 && cp <= 0xff00) ||"
  },
  {
   "file": "link.c",
-  "name": "url_char the math brackets in it",
+  "name": "LINK2 url_char the math brackets in it",
   "old": "|| cp == 0x27e8 || cp == 0x27e9)",
   "new": ")"
  },
  {
   "file": "link.c",
-  "name": "scheme_at case matters",
+  "name": "LINK1 scheme_at case matters",
   "old": "if (cp >= 'A' && cp <= 'Z')\n\t\t\t\tcp |= 0x20;",
   "new": ""
  },
  {
   "file": "link.c",
-  "name": "schemes without mailto",
+  "name": "LINK1 schemes without mailto",
   "old": "\"file://\", \"mailto:\" };",
   "new": "\"file://\" };"
  },
  {
   "file": "link.c",
-  "name": "trim keeps a closing bracket it did not open",
+  "name": "LINK3 trim keeps a closing bracket it did not open",
   "old": "if (k >= 0 && close[k] > open[k])",
   "new": "if (k >= 0 && close[k] > open[k] + 1)"
  },
  {
   "file": "link.c",
-  "name": "trim drops a closing bracket it opened",
+  "name": "LINK3 trim drops a closing bracket it opened",
   "old": "if (k >= 0 && close[k] > open[k])",
   "new": "if (k >= 0)"
  },
  {
   "file": "link.c",
-  "name": "trim keeps a full stop",
+  "name": "LINK3 trim keeps a full stop",
   "old": "strchr(\".,:;!?'*\", (int)cp)",
   "new": "strchr(\",:;!?'*\", (int)cp)"
  },
  {
   "file": "link.c",
-  "name": "trim brackets counted as one kind",
+  "name": "LINK3 trim brackets counted as one kind",
   "old": "int k = cp == ')' ? 0 : cp == ']' ? 1 : -1;",
   "new": "int k = cp == ')' ? 0 : cp == ']' ? 0 : -1;"
  },
  {
   "file": "link.c",
-  "name": "line_cells past the wrap",
+  "name": "LINK4 line_cells past the wrap",
   "old": "return w ? w : n;",
   "new": "return n;"
  },
  {
   "file": "link.c",
-  "name": "link_same ignores the end column",
+  "name": "LINK8 link_same ignores the end column",
   "old": " && a->ec == b->ec;",
   "new": ";"
  },
  {
   "file": "link.c",
-  "name": "link_same ignores the first line",
+  "name": "LINK8 link_same ignores the first line",
   "old": "return a->ba == b->ba && a->bc",
   "new": "return a->bc"
  },
  {
   "file": "link.c",
-  "name": "link_argv takes a spec that fills buf",
+  "name": "LINK9 link_argv takes a spec that fills buf",
   "old": "if (n >= size)\n\t\treturn 0;",
   "new": "if (n > size)\n\t\treturn 0;"
  },
  {
   "file": "link.c",
-  "name": "link_argv no tab between words",
+  "name": "LINK9 link_argv no tab between words",
   "old": "while (*s == ' ' || *s == '\\t')",
   "new": "while (*s == ' ')"
  },
  {
   "file": "link.c",
-  "name": "link_argv no room for the NULL",
+  "name": "LINK9 link_argv no room for the NULL",
   "old": "if (argc + 2 >= max)",
   "new": "if (argc + 2 > max)"
  },
  {
   "file": "link.c",
-  "name": "link_argv url alone for a blank spec",
+  "name": "LINK9 link_argv url alone for a blank spec",
   "old": "if (!argc)\n\t\treturn 0;",
   "new": ""
  },
  {
   "file": "link.c",
-  "name": "link_argv no closing NULL",
+  "name": "LINK9 link_argv no closing NULL",
   "old": "argv[argc] = NULL;",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "parse_geometry takes an empty column count",
+  "name": "UTIL1 parse_geometry takes an empty column count",
   "old": "if (errno || end == s || *end != 'x')",
   "new": "if (errno || *end != 'x')"
  },
  {
   "file": "util.c",
-  "name": "parse_geometry takes junk after the rows",
+  "name": "UTIL1 parse_geometry takes junk after the rows",
   "old": "if (errno || end == r0 || *end)",
   "new": "if (errno || end == r0)"
  },
  {
   "file": "util.c",
-  "name": "parse_geometry takes 0 columns",
+  "name": "UTIL1 parse_geometry takes 0 columns",
   "old": "if (c < 1 || r < 1 ||",
   "new": "if (c < 0 || r < 1 ||"
  },
  {
   "file": "util.c",
-  "name": "parse_geometry takes one column over the max",
+  "name": "UTIL1 parse_geometry takes one column over the max",
   "old": "c > max_cols ||",
   "new": "c > max_cols + 1 ||"
  },
  {
   "file": "util.c",
-  "name": "parse_geometry refuses the max rows",
+  "name": "UTIL1 parse_geometry refuses the max rows",
   "old": "r > max_rows)",
   "new": "r >= max_rows)"
  },
  {
   "file": "util.c",
-  "name": "menu_next Up steps down",
+  "name": "UTIL2 menu_next Up steps down",
   "old": "int step = dir > 0 ? 1 : n - 1;",
   "new": "int step = 1;"
  },
  {
   "file": "util.c",
-  "name": "menu_next Down from none skips the first",
+  "name": "UTIL2 menu_next Down from none skips the first",
   "old": "dir > 0 ? n - 1 : 0;",
   "new": "dir > 0 ? 0 : n - 1;"
  },
  {
   "file": "util.c",
-  "name": "menu_next none enabled gives none",
+  "name": "UTIL2 menu_next none enabled gives none",
   "old": "\treturn hover;\n}",
   "new": "\treturn -1;\n}"
  },
  {
   "file": "util.c",
-  "name": "menu_next does not try the last item",
+  "name": "UTIL2 menu_next does not try the last item",
   "old": "for (int k = 0; k < n; k++) {",
   "new": "for (int k = 0; k < n - 1; k++) {"
  },
  {
   "file": "util.c",
-  "name": "pool_rows refuses exactly one picture",
+  "name": "UTIL7 pool_rows refuses exactly one picture",
   "old": "if (most < h)",
   "new": "if (most <= h)"
  },
  {
   "file": "util.c",
-  "name": "pool_rows ignores the 2 GiB cap",
+  "name": "UTIL7 pool_rows ignores the 2 GiB cap",
   "old": "most < (int64_t)h * pictures ? most",
   "new": "most > (int64_t)h * pictures ? most"
  },
  {
   "file": "util.c",
-  "name": "pool_rows counts 2 bytes a pixel",
+  "name": "UTIL7 pool_rows counts 2 bytes a pixel",
   "old": "INT32_MAX / ((int64_t)w * 4)",
   "new": "INT32_MAX / ((int64_t)w * 2)"
  },
  {
   "file": "util.c",
-  "name": "pool_rows takes a negative height",
+  "name": "UTIL7 pool_rows takes a negative height",
   "old": "if (w < 1 || h < 1)",
   "new": "if (w < 1)"
  },
  {
   "file": "util.c",
-  "name": "scroll_start copies when the picture just fits",
+  "name": "UTIL8 scroll_start copies when the picture just fits",
   "old": "*copy = off + px > pool_h - h;",
   "new": "*copy = off + px >= pool_h - h;"
  },
  {
   "file": "util.c",
-  "name": "scroll_start does not move",
+  "name": "UTIL8 scroll_start does not move",
   "old": "return *copy ? 0 : off + px;",
   "new": "return *copy ? 0 : off;"
  },
  {
   "file": "util.c",
-  "name": "stdio_fill leaves stderr closed",
+  "name": "UTIL10 stdio_fill leaves stderr closed",
   "old": "for (int fd = 0; fd < 3; fd++) {",
   "new": "for (int fd = 0; fd < 2; fd++) {"
  },
  {
   "file": "util.c",
-  "name": "stdio_fill closes what it opened",
+  "name": "UTIL10 stdio_fill closes what it opened",
   "old": "if (n != fd) {",
   "new": "if (n == fd) {"
  },
  {
   "file": "util.c",
-  "name": "startup_token no DESKTOP_STARTUP_ID fallback",
+  "name": "UTIL11 startup_token no DESKTOP_STARTUP_ID fallback",
   "old": "if (!s)\n\t\ts = token_usable(getenv(\"DESKTOP_STARTUP_ID\"));",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "startup_token leaves DESKTOP_STARTUP_ID set",
+  "name": "UTIL11 startup_token leaves DESKTOP_STARTUP_ID set",
   "old": "\tunsetenv(\"DESKTOP_STARTUP_ID\");\n",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "startup_token leaves XDG_ACTIVATION_TOKEN set",
+  "name": "UTIL11 startup_token leaves XDG_ACTIVATION_TOKEN set",
   "old": "\tunsetenv(\"XDG_ACTIVATION_TOKEN\");\n",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "startup_token prefers DESKTOP_STARTUP_ID",
+  "name": "UTIL11 startup_token prefers DESKTOP_STARTUP_ID",
   "old": "const char *s = token_usable(getenv(\"XDG_ACTIVATION_TOKEN\"));\n\tif (!s)\n\t\ts = token_usable(getenv(\"DESKTOP_STARTUP_ID\"));",
   "new": "const char *s = token_usable(getenv(\"DESKTOP_STARTUP_ID\"));\n\tif (!s)\n\t\ts = token_usable(getenv(\"XDG_ACTIVATION_TOKEN\"));"
  },
  {
   "file": "util.c",
-  "name": "token_usable takes an empty token",
+  "name": "UTIL11 token_usable takes an empty token",
   "old": "return s && *s && strnlen",
   "new": "return s && strnlen"
  },
  {
   "file": "util.c",
-  "name": "token_usable refuses TOKEN_MAX bytes",
+  "name": "UTIL11 token_usable refuses TOKEN_MAX bytes",
   "old": "<= TOKEN_MAX ? s : NULL;",
   "new": "< TOKEN_MAX ? s : NULL;"
  },
  {
   "file": "util.c",
-  "name": "toast_text in the user's locale",
+  "name": "UTIL12 toast_text in the user's locale",
   "old": "c ? strerror_l(err, c) : strerror(err));",
   "new": "strerror(err));"
  },
  {
   "file": "util.c",
-  "name": "toast_text no not found for ENOENT",
+  "name": "UTIL12 toast_text no not found for ENOENT",
   "old": "err == ENOENT ? \"not found\" :",
   "new": "0 ? \"not found\" :"
  },
  {
   "file": "util.c",
-  "name": "toast_fit cuts what fits exactly",
+  "name": "UTIL14 toast_fit cuts what fits exactly",
   "old": "if (n <= fit)",
   "new": "if (n < fit)"
  },
  {
   "file": "util.c",
-  "name": "toast_fit no ellipsis",
+  "name": "UTIL14 toast_fit no ellipsis",
   "old": "\tcp[0] = 0x2026;\n",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "toast_fit keeps the wrong end",
+  "name": "UTIL14 toast_fit keeps the wrong end",
   "old": "memmove(cp + 1, cp + n - (fit - 1),",
   "new": "memmove(cp + 1, cp + 1,"
  },
  {
   "file": "util.c",
-  "name": "toast_fit one too many from the end",
+  "name": "UTIL14 toast_fit one too many from the end",
   "old": "cp + n - (fit - 1),",
   "new": "cp + n - fit,"
  },
  {
   "file": "util.c",
-  "name": "toast_fit room for none",
+  "name": "UTIL14 toast_fit room for none",
   "old": "if (fit < 1)\n\t\treturn 0;",
   "new": "if (fit < 0)\n\t\treturn 0;"
  },
  {
   "file": "util.c",
-  "name": "utf8_one takes overlong C0",
+  "name": "UTIL13 utf8_one takes overlong C0",
   "old": "*p >= 0xc2 && *p < 0xe0",
   "new": "*p >= 0xc0 && *p < 0xe0"
  },
  {
   "file": "util.c",
-  "name": "utf8_one takes overlong three bytes",
+  "name": "UTIL13 utf8_one takes overlong three bytes",
   "old": "if (k == 3 && (c < 0x800 ||",
   "new": "if (k == 3 && (c < 0x80 ||"
  },
  {
   "file": "util.c",
-  "name": "utf8_one takes surrogates",
+  "name": "UTIL13 utf8_one takes surrogates",
   "old": " || (c >= 0xd800 && c < 0xe000)))",
   "new": "))"
  },
  {
   "file": "util.c",
-  "name": "utf8_one takes past U+10FFFF",
+  "name": "UTIL13 utf8_one takes past U+10FFFF",
   "old": "c > 0x10ffff))",
   "new": "c > 0x1fffff))"
  },
  {
   "file": "util.c",
-  "name": "utf8_one takes a lead byte as a continuation",
+  "name": "UTIL13 utf8_one takes a lead byte as a continuation",
   "old": "if ((p[i] & 0xc0) != 0x80) {",
   "new": "if ((p[i] & 0x80) != 0x80) {"
  },
  {
   "file": "util.c",
-  "name": "toast_cps keeps one too few",
+  "name": "UTIL13 toast_cps keeps one too few",
   "old": "if (i >= total - max)",
   "new": "if (i > total - max)"
  },
  {
   "file": "util.c",
-  "name": "toast_cps keeps the first max",
+  "name": "UTIL13 toast_cps keeps the first max",
   "old": "if (i >= total - max)",
   "new": "if (i < max)"
  },
  {
   "file": "util.c",
-  "name": "toast_place does not cut n",
+  "name": "UTIL15 toast_place does not cut n",
   "old": "\tif (n > room)\n\t\tn = room;\n",
   "new": ""
  },
  {
   "file": "util.c",
-  "name": "toast_place ignores the top margin",
+  "name": "UTIL15 toast_place ignores the top margin",
   "old": "TOAST_MARGIN + h > win_h",
   "new": "h > win_h"
  },
  {
   "file": "util.c",
-  "name": "toast_place not centered",
+  "name": "UTIL15 toast_place not centered",
   "old": "b->x = (win_w - b->w) / 2;",
   "new": "b->x = TOAST_MARGIN;"
  },
  {
   "file": "util.c",
-  "name": "toast_place height rounded down",
+  "name": "UTIL15 toast_place height rounded down",
   "old": "int h = (ch + scale - 1) / scale",
   "new": "int h = ch / scale"
  },
  {
   "file": "util.c",
-  "name": "toast_place width rounded down",
+  "name": "UTIL15 toast_place width rounded down",
   "old": "b->w = (n * cw + scale - 1) / scale",
   "new": "b->w = n * cw / scale"
  },
  {
   "file": "util.c",
-  "name": "toast_place room without the pads",
+  "name": "UTIL15 toast_place room without the pads",
   "old": "(win_w - 2 * TOAST_MARGIN - 2 * TOAST_PAD) * scale",
   "new": "(win_w - 2 * TOAST_MARGIN) * scale"
  },
  {
   "file": "util.c",
-  "name": "toast_place room not by scale",
+  "name": "UTIL15 toast_place room not by scale",
   "old": "2 * TOAST_PAD) * scale / cw;",
   "new": "2 * TOAST_PAD) / cw;"
  },
  {
   "file": "util.c",
-  "name": "toast_place takes no cells",
+  "name": "UTIL15 toast_place takes no cells",
   "old": "if (n < 1 || TOAST_MARGIN",
   "new": "if (n < 0 || TOAST_MARGIN"
  },
  {
   "file": "util.c",
-  "name": "utf8_clip cuts without backing up",
+  "name": "UTIL9 utf8_clip cuts without backing up",
   "old": "size_t n = strnlen(s, max + 1);",
   "new": "size_t n = strnlen(s, max);"
  },
  {
   "file": "util.c",
-  "name": "utf8_clip backs over lead bytes",
+  "name": "UTIL9 utf8_clip backs over lead bytes",
   "old": "((unsigned char)s[n] & 0xc0) == 0x80",
   "new": "((unsigned char)s[n] & 0x80) == 0x80"
  },
  {
   "file": "util.c",
-  "name": "utf8_clip one byte less",
+  "name": "UTIL9 utf8_clip one byte less",
   "old": "\tn = max;\n",
   "new": "\tn = max - 1;\n"
  },
  {
   "file": "util.c",
-  "name": "fit_bounds grows the columns",
+  "name": "UTIL4 fit_bounds grows the columns",
   "old": "*cols = *cols < n ? *cols : n < 1 ? 1 : (int)n;",
   "new": "*cols = n < 1 ? 1 : (int)n;"
  },
  {
   "file": "util.c",
-  "name": "fit_bounds rows ignore the pad",
+  "name": "UTIL4 fit_bounds rows ignore the pad",
   "old": "- 2 * pad) / ch;",
   "new": ") / ch;"
  },
  {
   "file": "util.c",
-  "name": "fit_bounds zero rows",
+  "name": "UTIL4 fit_bounds zero rows",
   "old": "*rows = *rows < n ? *rows : n < 1 ? 1 : (int)n;",
   "new": "*rows = *rows < n ? *rows : n < 1 ? 0 : (int)n;"
  },
  {
   "file": "util.c",
-  "name": "fit_bounds bound 0 counts",
+  "name": "UTIL4 fit_bounds bound 0 counts",
   "old": "if (bw > 0) {",
   "new": "if (bw >= 0) {"
  },
  {
   "file": "util.c",
-  "name": "fit_bounds columns not by scale",
+  "name": "UTIL4 fit_bounds columns not by scale",
   "old": "((long long)bw * scale - 2 * pad)",
   "new": "((long long)bw - 2 * pad)"
  },
  {
   "file": "util.c",
-  "name": "snap_size width rounded down",
+  "name": "UTIL3 snap_size width rounded down",
   "old": "*w = (int)(((long long)cols * cw + 2 * pad + scale - 1) / scale);",
   "new": "*w = (int)(((long long)cols * cw + 2 * pad) / scale);"
  },
  {
   "file": "util.c",
-  "name": "snap_size height one pad",
+  "name": "UTIL3 snap_size height one pad",
   "old": "rows * ch + 2 * pad",
   "new": "rows * ch + pad"
  },
  {
   "file": "util.c",
-  "name": "shift_span refuses the last row",
+  "name": "UTIL5 shift_span refuses the last row",
   "old": "return *y1 <= h;",
   "new": "return *y1 < h;"
  },
  {
   "file": "util.c",
-  "name": "shift_span drops the bottom row",
+  "name": "UTIL5 shift_span drops the bottom row",
   "old": "*y1 = pad + (bot + 1) * ch;",
   "new": "*y1 = pad + bot * ch;"
  },
  {
   "file": "util.c",
-  "name": "shift_span moves by rows not pixels",
+  "name": "UTIL5 shift_span moves by rows not pixels",
   "old": "*px = n * ch;",
   "new": "*px = n;"
  },
  {
   "file": "util.c",
-  "name": "shift_span ignores the pad",
+  "name": "UTIL5 shift_span ignores the pad",
   "old": "*y0 = pad + top * ch;",
   "new": "*y0 = top * ch;"
  },
  {
   "file": "util.c",
-  "name": "move_whole not at exactly five",
+  "name": "UTIL6 move_whole not at exactly five",
   "old": ">= 5 * (",
   "new": "> 5 * ("
  },
  {
   "file": "util.c",
-  "name": "move_whole counts the rows that leave",
+  "name": "UTIL6 move_whole counts the rows that leave",
   "old": "bot - top + 1 - n >=",
   "new": "bot - top + 1 >="
  },
  {
   "file": "util.c",
-  "name": "move_whole one row too many outside",
+  "name": "UTIL6 move_whole one row too many outside",
   "old": "top + rows - 1 - bot",
   "new": "top + rows - bot"
  },
  {
   "file": "rc.c",
-  "name": "rc_color takes #rgba",
+  "name": "RC1 rc_color takes #rgba",
   "old": "(len == 4 || len == 7)",
   "new": "(len == 4 || len == 5 || len == 7)"
  },
  {
   "file": "rc.c",
-  "name": "rc_color takes # without hex",
+  "name": "RC1 rc_color takes # without hex",
   "old": " && hex_digits(s + 1, len - 1)",
   "new": ""
  },
  {
   "file": "rc.c",
-  "name": "rc_color takes 5 digits a channel",
+  "name": "RC1 rc_color takes 5 digits a channel",
   "old": "n < 1 || n > 4 ||",
   "new": "n < 1 || n > 5 ||"
  },
  {
   "file": "rc.c",
-  "name": "rc_color takes an empty channel",
+  "name": "RC1 rc_color takes an empty channel",
   "old": "n < 1 || n > 4 ||",
   "new": "n > 4 ||"
  },
  {
   "file": "rc.c",
-  "name": "rc_color takes junk after blue",
+  "name": "RC1 rc_color takes junk after blue",
   "old": "s[n] != (i < 2 ? '/' : '\\0')",
   "new": "s[n] != (i < 2 ? '/' : s[n])"
  },
  {
   "file": "rc.c",
-  "name": "rc_color rgb: case-sensitive",
+  "name": "RC1 rc_color rgb: case-sensitive",
   "old": "if (strncasecmp(s, \"rgb:\", 4))",
   "new": "if (strncmp(s, \"rgb:\", 4))"
  },
  {
   "file": "rc.c",
-  "name": "rc_color green in blue's place",
+  "name": "RC1 rc_color green in blue's place",
   "old": "channel(s + 1 + n, n) << 8 |",
   "new": "channel(s + 1 + n, n) |"
  },
  {
   "file": "rc.c",
-  "name": "rc_color # one digit a channel wrong",
+  "name": "RC1 rc_color # one digit a channel wrong",
   "old": "size_t n = (len - 1) / 3;",
   "new": "size_t n = len == 4 ? 2 : 2;"
  },
  {
   "file": "rc.c",
-  "name": "channel no rounding",
+  "name": "RC1 channel no rounding",
   "old": "(v * 255 + max / 2) / max",
   "new": "v * 255 / max"
  },
  {
   "file": "rc.c",
-  "name": "channel by 256",
+  "name": "RC1 channel by 256",
   "old": "(v * 255 + max / 2) / max",
   "new": "(v * 256 + max / 2) / max"
  },
  {
   "file": "rc.c",
-  "name": "rc_read reads comments",
+  "name": "RC2 rc_read reads comments",
   "old": "if (!*s || *s == '!')",
   "new": "if (!*s)"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app_id case-sensitive",
+  "name": "RC2 rc_read app_id case-sensitive",
   "old": "if (!app_id || strcasecmp(name, app_id))",
   "new": "if (!app_id || strcmp(name, app_id))"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app lines do not win",
+  "name": "RC4 rc_read app lines do not win",
   "old": "\t\t\tlvl = 1;\n",
   "new": "\t\t\tlvl = 0;\n"
  },
  {
   "file": "rc.c",
-  "name": "rc_read Mwt case-sensitive",
+  "name": "RC2 rc_read Mwt case-sensitive",
   "old": "strncasecmp(key, \"mwt\", 3)",
   "new": "strncmp(key, \"Mwt\", 3)"
  },
  {
   "file": "rc.c",
-  "name": "rc_read takes any prefix starting mwt",
+  "name": "RC2 rc_read takes any prefix starting mwt",
   "old": "if (prefix != 3 || strncasecmp",
   "new": "if (strncasecmp"
  },
  {
   "file": "rc.c",
-  "name": "rc_read names case-sensitive",
+  "name": "RC2 rc_read names case-sensitive",
   "old": "while (r < N_RES && strcasecmp(res, names[r]))",
   "new": "while (r < N_RES && strcmp(res, names[r]))"
  },
  {
   "file": "rc.c",
-  "name": "rc_read takes an empty urlLauncher",
+  "name": "RC5 rc_read takes an empty urlLauncher",
   "old": "if (!n || n >= sizeof str[lvl]) {",
   "new": "if (n >= sizeof str[lvl]) {"
  },
  {
   "file": "rc.c",
-  "name": "rc_read urlLauncher one byte too long",
+  "name": "RC5 rc_read urlLauncher one byte too long",
   "old": "if (!n || n >= sizeof str[lvl]) {",
   "new": "if (!n || n > sizeof str[lvl]) {"
  },
  {
   "file": "rc.c",
-  "name": "rc_read minimumContrast over 21",
+  "name": "RC5 rc_read minimumContrast over 21",
   "old": "!(v >= 0 && v <= 21)",
   "new": "!(v >= 0)"
  },
  {
   "file": "rc.c",
-  "name": "rc_read minimumContrast negative",
+  "name": "RC5 rc_read minimumContrast negative",
   "old": "!(v >= 0 && v <= 21)",
   "new": "!(v <= 21)"
  },
  {
   "file": "rc.c",
-  "name": "rc_read minimumContrast junk after",
+  "name": "RC5 rc_read minimumContrast junk after",
   "old": "if (end == value || *end ||",
   "new": "if (end == value ||"
  },
  {
   "file": "rc.c",
-  "name": "rc_read a bad color still set",
+  "name": "RC5 rc_read a bad color still set",
   "old": "names[r], value);\n\t\t\tcontinue;",
   "new": "names[r], value);"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app cursorColor does not keep the cursor",
+  "name": "RC6 rc_read app cursorColor does not keep the cursor",
   "old": "cursor_set = set[0][r] || set[1][r];",
   "new": "cursor_set = set[0][r];"
  },
  {
   "file": "rc.c",
-  "name": "rc_read cursor always follows fg",
+  "name": "RC6 rc_read cursor always follows fg",
   "old": "if (!cursor_set && (set[0][FG] || set[1][FG]))",
   "new": "if (set[0][FG] || set[1][FG])"
  },
  {
   "file": "rc.c",
-  "name": "rc_read cursor follows the default fg",
+  "name": "RC6 rc_read cursor follows the default fg",
   "old": "if (!cursor_set && (set[0][FG] || set[1][FG]))",
   "new": "if (!cursor_set)"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app minimumContrast ignored",
+  "name": "RC4 rc_read app minimumContrast ignored",
   "old": "for (int lvl = 0; lvl < 2; lvl++)\n\t\tif (set[lvl][MIN_CONTRAST])",
   "new": "for (int lvl = 0; lvl < 1; lvl++)\n\t\tif (set[lvl][MIN_CONTRAST])"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app urlLauncher ignored",
+  "name": "RC4 rc_read app urlLauncher ignored",
   "old": "for (int lvl = 0; lvl < 2; lvl++)\n\t\tif (set[lvl][URL_LAUNCHER])",
   "new": "for (int lvl = 0; lvl < 1; lvl++)\n\t\tif (set[lvl][URL_LAUNCHER])"
  },
  {
   "file": "rc.c",
-  "name": "rc_read app colors ignored",
+  "name": "RC4 rc_read app colors ignored",
   "old": "for (int lvl = 0; lvl < 2; lvl++)\n\t\t\tif (set[lvl][r])",
   "new": "for (int lvl = 0; lvl < 1; lvl++)\n\t\t\tif (set[lvl][r])"
  },
  {
   "file": "rc.c",
-  "name": "rc_read global wins over app",
+  "name": "RC4 rc_read global wins over app",
   "old": "for (int lvl = 0; lvl < 2; lvl++)\n\t\t\tif (set[lvl][r])",
   "new": "for (int lvl = 1; lvl >= 0; lvl--)\n\t\t\tif (set[lvl][r])"
  },
  {
   "file": "rc.c",
-  "name": "rc_read dot does not separate",
+  "name": "RC2 rc_read dot does not separate",
   "old": "while (res > key && res[-1] != '*' && res[-1] != '.')",
   "new": "while (res > key && res[-1] != '*')"
  },
  {
   "file": "rc.c",
-  "name": "rc_read palette off by one",
+  "name": "RC3 rc_read palette off by one",
   "old": "out[COLOR0 + i] = &c->palette[i];",
   "new": "out[COLOR0 + i] = &c->palette[i ? i - 1 : 0];"
  },
  {
   "file": "rc.c",
-  "name": "rc_read Mwt* alone counts",
+  "name": "RC2 rc_read Mwt* alone counts",
   "old": "|| !key[prefix] || !*res)",
   "new": "|| !key[prefix])"
  },
  {
   "file": "rc.c",
-  "name": "trim keeps trailing blanks",
+  "name": "RC2 trim keeps trailing blanks",
   "old": "while (e > s && isspace((unsigned char)e[-1]))",
   "new": "while (0)"
  },
  {
   "file": "rc.c",
-  "name": "rc_contrast below 1 one way round",
+  "name": "RC7 rc_contrast below 1 one way round",
   "old": "return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);",
   "new": "return (la + 0.05) / (lb + 0.05);"
  },
  {
   "file": "rc.c",
-  "name": "rc_contrast wrong flare",
+  "name": "RC7 rc_contrast wrong flare",
   "old": "(la + 0.05) / (lb + 0.05) :",
   "new": "(la + 0.1) / (lb + 0.05) :"
  },
  {
   "file": "rc.c",
-  "name": "luminance green weighted as blue",
+  "name": "RC7 luminance green weighted as blue",
   "old": "0.7152 * lin",
   "new": "0.0722 * lin"
  },
  {
   "file": "rc.c",
-  "name": "lin gamma 2.2",
+  "name": "RC7 lin gamma 2.2",
   "old": "2.4);",
   "new": "2.2);"
  },
  {
   "file": "rc.c",
-  "name": "lin no linear segment",
+  "name": "RC7 lin no linear segment",
   "old": "x <= 0.04045 ? x / 12.92 :",
   "new": "x < 0 ? x / 12.92 :"
  },
  {
   "file": "rc.c",
-  "name": "rc_readable changes fg == bg",
+  "name": "RC8 rc_readable changes fg == bg",
   "old": "if (c->min_contrast <= 1 || fg == bg)",
   "new": "if (c->min_contrast <= 1)"
  },
  {
   "file": "rc.c",
-  "name": "rc_readable always replaces",
+  "name": "RC8 rc_readable always replaces",
   "old": "\tif (have >= c->min_contrast)\n\t\treturn fg;\n",
   "new": ""
  },
  {
   "file": "rc.c",
-  "name": "rc_readable picks the weaker",
+  "name": "RC8 rc_readable picks the weaker",
   "old": "with_fg >= with_bg ? c->fg : c->bg",
   "new": "with_fg >= with_bg ? c->bg : c->fg"
  },
  {
   "file": "rc.c",
-  "name": "rc_readable replaces with no better",
+  "name": "RC8 rc_readable replaces with no better",
   "old": "fmax(with_fg, with_bg) > have ? best : fg",
   "new": "best"
  },
  {
   "file": "rc.c",
-  "name": "rc_cursor never the cursor",
+  "name": "RC9 rc_cursor never the cursor",
   "old": "if (rc_contrast(cursor, bg) >= CURSOR_MIN_CONTRAST)\n\t\treturn cursor;",
   "new": "if (0)\n\t\treturn cursor;"
  },
  {
   "file": "rc.c",
-  "name": "rc_cursor not reversed",
+  "name": "RC9 rc_cursor not reversed",
   "old": "if (rc_contrast(fg, bg) >= CURSOR_MIN_CONTRAST)\n\t\treturn fg;",
   "new": ""
  },
  {
   "file": "rc.c",
-  "name": "rc_cursor no theme background",
+  "name": "RC9 rc_cursor no theme background",
   "old": "uint32_t cand[3] = { fg, c->fg, c->bg };",
   "new": "uint32_t cand[3] = { fg, c->fg, c->fg };"
  },
  {
   "file": "rc.c",
-  "name": "rc_cursor picks the weakest",
+  "name": "RC9 rc_cursor picks the weakest",
   "old": "if (rc_contrast(cand[i], bg) > have) {",
   "new": "if (rc_contrast(cand[i], bg) < have) {"
  },
  {
   "file": "rc.c",
-  "name": "rc_cursor no theme colors",
+  "name": "RC9 rc_cursor no theme colors",
   "old": "uint32_t cand[3] = { fg, c->fg, c->bg };",
   "new": "uint32_t cand[3] = { fg, fg, fg };"
  },
  {
   "file": "rc.c",
-  "name": "rc_path takes an empty XDG_CONFIG_HOME",
+  "name": "RC10 rc_path takes an empty XDG_CONFIG_HOME",
   "old": "if (xdg && *xdg)",
   "new": "if (xdg)"
  },
  {
   "file": "rc.c",
-  "name": "rc_path takes an empty HOME",
+  "name": "RC10 rc_path takes an empty HOME",
   "old": "else if (home && *home)",
   "new": "else if (home)"
  },
  {
   "file": "rc.c",
-  "name": "rc_path a cut path fits",
+  "name": "RC10 rc_path a cut path fits",
   "old": "(size_t)n < size;",
   "new": "(size_t)n <= size;"
  },
  {
   "file": "rc.c",
-  "name": "rc_path HOME without .config",
+  "name": "RC10 rc_path HOME without .config",
   "old": "\"%s/.config/mwt/mwtrc\", home",
   "new": "\"%s/mwt/mwtrc\", home"
  },
  {
   "file": "rc.c",
-  "name": "rc_path HOME over XDG",
+  "name": "RC10 rc_path HOME over XDG",
   "old": "if (xdg && *xdg)",
   "new": "if (xdg && *xdg && !home)"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes overlong two-byte leads",
+  "name": "PASTE1 utf8_seq takes overlong two-byte leads",
   "old": "s[0] >= 0xc2 && s[0] < 0xe0",
   "new": "s[0] >= 0xc0 && s[0] < 0xe0"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes leads past U+10FFFF",
+  "name": "PASTE1 utf8_seq takes leads past U+10FFFF",
   "old": "s[0] < 0xf5 ? 4",
   "new": "s[0] < 0xf8 ? 4"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq rejects a sequence that ends the buffer",
+  "name": "PASTE1 utf8_seq rejects a sequence that ends the buffer",
   "old": "(size_t)k > n",
   "new": "(size_t)k >= n"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes a lead as continuation",
+  "name": "PASTE1 utf8_seq takes a lead as continuation",
   "old": "if ((s[i] & 0xc0) != 0x80)",
   "new": "if ((s[i] & 0x80) != 0x80)"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes overlong three-byte forms",
+  "name": "PASTE1 utf8_seq takes overlong three-byte forms",
   "old": "(s[0] == 0xe0 && s[1] < 0xa0) || ",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes surrogates",
+  "name": "PASTE1 utf8_seq takes surrogates",
   "old": "(s[0] == 0xed && s[1] >= 0xa0) ||",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes overlong four-byte forms",
+  "name": "PASTE1 utf8_seq takes overlong four-byte forms",
   "old": "(s[0] == 0xf0 && s[1] < 0x90) || ",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes U+110000",
+  "name": "PASTE1 utf8_seq takes U+110000",
   "old": "(s[0] == 0xf4 && s[1] >= 0x90))",
   "new": "(s[0] == 0xf4 && s[1] > 0x90))"
  },
  {
   "file": "paste.c",
-  "name": "utf8_seq takes 0x80 as ASCII",
+  "name": "PASTE1 utf8_seq takes 0x80 as ASCII",
   "old": "s[0] < 0x80 ? 1",
   "new": "s[0] <= 0x80 ? 1"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 grows too late",
+  "name": "PASTE2 put_utf8 grows too late",
   "old": "*len + 5 > *cap",
   "new": "*len + 1 > *cap"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 does not keep the new cap",
+  "name": "PASTE2 put_utf8 does not keep the new cap",
   "old": "*cap = ncap;\n\t}\n\tunsigned",
   "new": "}\n\tunsigned"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 ignores a failed realloc",
+  "name": "PASTE2 put_utf8 ignores a failed realloc",
   "old": "if (!p)\n\t\t\treturn false;",
   "new": "if (!p && 0)\n\t\t\treturn false;"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 encodes U+0800 in two bytes",
+  "name": "PASTE2 put_utf8 encodes U+0800 in two bytes",
   "old": "else if (cp < 0x800)",
   "new": "else if (cp <= 0x800)"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 encodes U+10000 in three bytes",
+  "name": "PASTE2 put_utf8 encodes U+10000 in three bytes",
   "old": "cp < 0x10000",
   "new": "cp <= 0x10000"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 wrong two-byte lead",
+  "name": "PASTE2 put_utf8 wrong two-byte lead",
   "old": "p[0] = 0xc0 | cp >> 6;",
   "new": "p[0] = 0xc0 | cp >> 5;"
  },
  {
   "file": "paste.c",
-  "name": "put_utf8 wrong four-byte tail",
+  "name": "PASTE2 put_utf8 wrong four-byte tail",
   "old": "p[3] = 0x80 | (cp & 0x3f); n = 4;",
   "new": "p[3] = 0x80 | (cp & 0x1f); n = 4;"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode wrong lead mask",
+  "name": "PASTE6 paste_decode wrong lead mask",
   "old": "cp &= 0x3f >> (k - 1);",
   "new": "cp &= 0x3f >> k;"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode steps one byte always",
+  "name": "PASTE6 paste_decode steps one byte always",
   "old": "i += k ? (size_t)k : 1;",
   "new": "i += 1;"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode drops U+00A0",
+  "name": "PASTE7 paste_decode drops U+00A0",
   "old": "(cp < 0x80 || cp >= 0xa0)",
   "new": "(cp < 0x80 || cp > 0xa0)"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode keeps C1 U+009F",
+  "name": "PASTE7 paste_decode keeps C1 U+009F",
   "old": "(cp < 0x80 || cp >= 0xa0)",
   "new": "(cp < 0x80 || cp >= 0x9f)"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode keeps all C1",
+  "name": "PASTE7 paste_decode keeps all C1",
   "old": "(cp < 0x80 || cp >= 0xa0) && ",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "paste_decode a paste of max bytes is too large",
+  "name": "PASTE8 paste_decode a paste of max bytes is too large",
   "old": "if (*len > max) { /* a byte",
   "new": "if (*len >= max) { /* a byte"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode leaks on no memory",
+  "name": "PASTE5 paste_decode leaks on no memory",
   "old": "free(buf);\n\t\t\treturn PASTE_NOMEM;",
   "new": "return PASTE_NOMEM;"
  },
  {
   "file": "paste.c",
-  "name": "paste_decode no limit",
+  "name": "PASTE8 paste_decode no limit",
   "old": "if (*len > max) { /* a byte",
   "new": "if (0) { /* a byte"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter drops a leading line feed",
+  "name": "PASTE9 paste_filter drops a leading line feed",
   "old": "if (i == 0 || s[i - 1] != '\\r')",
   "new": "if (i > 0 && s[i - 1] != '\\r')"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter CR LF becomes two CRs",
+  "name": "PASTE9 paste_filter CR LF becomes two CRs",
   "old": "if (i == 0 || s[i - 1] != '\\r')\n\t\t\t\t",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "paste_filter keeps DEL",
+  "name": "PASTE9 paste_filter keeps DEL",
   "old": "(c >= 0x20 && c != 0x7f)",
   "new": "(c >= 0x20)"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter drops tab",
+  "name": "PASTE9 paste_filter drops tab",
   "old": "|| c == '\\t' || c == '\\r')",
   "new": "|| c == '\\r')"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter drops CR",
+  "name": "PASTE9 paste_filter drops CR",
   "old": "|| c == '\\t' || c == '\\r')",
   "new": "|| c == '\\t')"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter drops space",
+  "name": "PASTE9 paste_filter drops space",
   "old": "c >= 0x20 &&",
   "new": "c > 0x20 &&"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter signed bytes drop UTF-8",
+  "name": "PASTE9 paste_filter signed bytes drop UTF-8",
   "old": "unsigned char c = (unsigned char)s[i];",
   "new": "char c = s[i];"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter keeps ESC",
+  "name": "PASTE9 paste_filter keeps ESC",
   "old": "(c >= 0x20 && c != 0x7f) ||",
   "new": "(c >= 0x1b && c != 0x7f) ||"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter closes with the opening bracket",
+  "name": "PASTE10 paste_filter closes with the opening bracket",
   "old": "memcpy(out + o, \"\\033[201~\", 6);",
   "new": "memcpy(out + o, \"\\033[200~\", 6);"
  },
  {
   "file": "paste.c",
-  "name": "paste_filter no closing bracket",
+  "name": "PASTE10 paste_filter no closing bracket",
   "old": "memcpy(out + o, \"\\033[201~\", 6);\n\t\to += 6;",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "track_brackets the closing bracket opens",
+  "name": "PASTE11 track_brackets the closing bracket opens",
   "old": "b->open = k == 5;",
   "new": "b->open = k == 6;"
  },
  {
   "file": "paste.c",
-  "name": "track_brackets an ESC does not restart",
+  "name": "PASTE11 track_brackets an ESC does not restart",
   "old": "b->seen = c == '\\033';",
   "new": "b->seen = 0;"
  },
  {
   "file": "paste.c",
-  "name": "track_brackets ESC [ 20 ~ closes",
+  "name": "PASTE11 track_brackets ESC [ 20 ~ closes",
   "old": "if (k >= 5 && c == '~')",
   "new": "if (k >= 4 && c == '~')"
  },
  {
   "file": "paste.c",
-  "name": "track_brackets misses the closing bracket",
+  "name": "PASTE11 track_brackets misses the closing bracket",
   "old": "(c == '0' || c == '1')",
   "new": "(c == '0')"
  },
  {
   "file": "paste.c",
-  "name": "track_brackets matches only ESC [ 2",
+  "name": "PASTE11 track_brackets matches only ESC [ 2",
   "old": "k < 4 && c ==",
   "new": "k < 3 && c =="
  },
  {
   "file": "paste.c",
-  "name": "track_brackets 201 counted as 200",
+  "name": "PASTE11 track_brackets 201 counted as 200",
   "old": "b->seen = c == '0' ? 5 : 6;",
   "new": "b->seen = 5;"
  },
  {
   "file": "paste.c",
-  "name": "mime_rank unknown is best",
+  "name": "PASTE12 mime_rank unknown is best",
   "old": "return MIME_COUNT;",
   "new": "return 0;"
  },
  {
   "file": "paste.c",
-  "name": "mime_rank misses TEXT",
+  "name": "PASTE12 mime_rank misses TEXT",
   "old": "for (int i = 0; i < MIME_COUNT; i++)",
   "new": "for (int i = 0; i < MIME_COUNT - 1; i++)"
  },
  {
   "file": "paste.c",
-  "name": "mime_rank prefix match",
+  "name": "PASTE12 mime_rank prefix match",
   "old": "!strcmp(mime, mimes[i])",
   "new": "!strncmp(mime, mimes[i], 4)"
  },
  {
   "file": "paste.c",
-  "name": "paste_read never reads past max",
+  "name": "PASTE4 paste_read never reads past max",
   "old": "size_t want = max + 1 - *len < 4096 ? max + 1 - *len : 4096;",
   "new": "size_t want = max - *len < 4096 ? max - *len : 4096;"
  },
  {
   "file": "paste.c",
-  "name": "paste_read cap past max + 1",
+  "name": "PASTE4 paste_read cap past max + 1",
   "old": "if (ncap > max + 1)\n\t\t\t\tncap = max + 1;",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "paste_read turn used past max is MORE",
+  "name": "PASTE3 paste_read turn used past max is MORE",
   "old": "return *len > max ? PASTE_TOO_LARGE : PASTE_MORE;\n}",
   "new": "return PASTE_MORE;\n}"
  },
  {
   "file": "paste.c",
-  "name": "paste_read the turn never ends",
+  "name": "PASTE3 paste_read the turn never ends",
   "old": "got += (size_t)n;",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "paste_read ignores a failed realloc",
+  "name": "PASTE5 paste_read ignores a failed realloc",
   "old": "if (!p)\n\t\t\t\treturn PASTE_NOMEM;",
   "new": "if (!p && 0)\n\t\t\t\treturn PASTE_NOMEM;"
  },
  {
   "file": "paste.c",
-  "name": "paste_read EAGAIN ends the paste",
+  "name": "PASTE3 paste_read EAGAIN ends the paste",
   "old": "if (n < 0 && (errno == EAGAIN || errno == EINTR))\n\t\t\treturn PASTE_MORE;",
   "new": ""
  },
  {
   "file": "paste.c",
-  "name": "paste_read too large at max",
+  "name": "PASTE4 paste_read too large at max",
   "old": "if (*len > max)\n\t\t\treturn PASTE_TOO_LARGE;",
   "new": "if (*len >= max)\n\t\t\treturn PASTE_TOO_LARGE;"
  },
  {
   "file": "sel.c",
-  "name": "is_word semicolon is a word char",
+  "name": "SEL4 is_word semicolon is a word char",
   "old": "\"\\\"'`()[]{}<>|;,\"",
   "new": "\"\\\"'`()[]{}<>|,\""
  },
  {
   "file": "sel.c",
-  "name": "is_word non-ASCII by its low byte",
+  "name": "SEL4 is_word non-ASCII by its low byte",
   "old": "cp > 0x7f ||",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "cell_class a right half is blank",
+  "name": "SEL4 cell_class a right half is blank",
   "old": "if (l && col > 0 && col < len && (l[col].attr & ATTR_WDUMMY))\n\t\tcol--;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "cell_class NUL is a character",
-  "old": "l[col].cp == ' ' || l[col].cp == 0)",
-  "new": "l[col].cp == ' ')"
- },
- {
-  "file": "sel.c",
-  "name": "sel_range does not order within a line",
+  "name": "SEL1 sel_range does not order within a line",
   "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
   "new": "if (*ea < *ba)"
  },
  {
   "file": "sel.c",
-  "name": "sel_range does not order lines",
+  "name": "SEL1 sel_range does not order lines",
   "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
   "new": "if (*ea == *ba && *ec < *bc)"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a line keeps its begin column",
+  "name": "SEL2 sel_range a line keeps its begin column",
   "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
   "new": "*ec = INT_MAX;"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a line keeps its end column",
+  "name": "SEL2 sel_range a line keeps its end column",
   "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
   "new": "*bc = 0;"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a lone character grows left",
+  "name": "SEL3 sel_range a lone character grows left",
   "old": "if (k != 2)\n\t\t\twhile (*bc > 0",
   "new": "while (*bc > 0"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a lone character grows right",
+  "name": "SEL3 sel_range a lone character grows right",
   "old": "if (k != 2)\n\t\t\twhile (*ec <",
   "new": "while (*ec <"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a word stops short of column 0",
+  "name": "SEL3 sel_range a word stops short of column 0",
   "old": "while (*bc > 0 &&",
   "new": "while (*bc > 1 &&"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a word stops short of the last column",
+  "name": "SEL3 sel_range a word stops short of the last column",
   "old": "*ec < vt->cols - 1",
   "new": "*ec < vt->cols - 2"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a word grows over anything left",
+  "name": "SEL3 sel_range a word grows over anything left",
   "old": "cell_class(vt, *ba, *bc - 1) == k",
   "new": "cell_class(vt, *ba, *bc - 1) != 2"
  },
  {
   "file": "sel.c",
-  "name": "sel_range a word end uses the begin line",
+  "name": "SEL3 sel_range a word end uses the begin line",
   "old": "k = cell_class(vt, *ea, *ec);",
   "new": "k = cell_class(vt, *ba, *ec);"
  },
  {
   "file": "sel.c",
-  "name": "sel_range word mode not applied",
+  "name": "SEL3 sel_range word mode not applied",
   "old": "} else if (s->mode == SEL_WORD) {",
   "new": "} else if (s->mode == 99) {"
  },
  {
   "file": "sel.c",
-  "name": "sel_covers a wide cell begun left of bc",
+  "name": "SEL5 sel_covers a wide cell begun left of bc",
   "old": "col + span - 1 < bc",
   "new": "col < bc"
  },
  {
   "file": "sel.c",
-  "name": "sel_covers excludes the end cell",
+  "name": "SEL1 sel_covers excludes the end cell",
   "old": "col > ec",
   "new": "col >= ec"
  },
  {
   "file": "sel.c",
-  "name": "sel_covers excludes the end line",
+  "name": "SEL1 sel_covers excludes the end line",
   "old": "abs <= ea",
   "new": "abs < ea"
  },
  {
   "file": "sel.c",
-  "name": "sel_covers includes the line before",
+  "name": "SEL1 sel_covers includes the line before",
   "old": "abs >= ba &&",
   "new": "abs >= ba - 1 &&"
  },
  {
   "file": "sel.c",
-  "name": "sel_text copies an inactive selection",
+  "name": "SEL6 sel_text copies an inactive selection",
   "old": "if (!s->active)\n\t\treturn NULL;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_text a wrapped line always ends at its wrap",
+  "name": "SEL7 sel_text a wrapped line always ends at its wrap",
   "old": "bool wrapped = w > 0 && c1 >= w - 1;",
   "new": "bool wrapped = w > 0;"
  },
  {
   "file": "sel.c",
-  "name": "sel_text a wrapped line keeps the cell past the wrap",
+  "name": "SEL7 sel_text a wrapped line keeps the cell past the wrap",
   "old": "if (wrapped)\n\t\t\tc1 = w - 1;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_text begun on a right half loses the character",
+  "name": "SEL5 sel_text begun on a right half loses the character",
   "old": "if (c0 > 0 && c0 < n && (l[c0].attr & ATTR_WDUMMY))\n\t\t\tc0--;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_text keeps trailing blanks",
-  "old": "while (len > start && buf[len - 1] == ' ')\n\t\t\t\tlen--;",
-  "new": ""
+  "name": "SEL8 sel_text keeps trailing blanks",
+  "old": "while (!more && len > start && buf[len - 1] == ' ')",
+  "new": "while (0)"
  },
  {
   "file": "sel.c",
-  "name": "sel_text ends with a newline",
+  "name": "SEL6 sel_text ends with a newline",
   "old": "if (a != ea && !put_utf8",
   "new": "if (!put_utf8"
  },
  {
   "file": "sel.c",
-  "name": "sel_text a NUL cell ends the text",
-  "old": "l[c].cp ? l[c].cp : ' '",
-  "new": "l[c].cp"
- },
- {
-  "file": "sel.c",
-  "name": "sel_text copies right halves",
+  "name": "SEL5 sel_text copies right halves",
   "old": "if (!(l[c].attr & ATTR_WDUMMY) &&\n\t\t\t    !put_utf8",
   "new": "if (!put_utf8"
  },
  {
   "file": "sel.c",
-  "name": "sel_text a wrapped line gets a newline",
+  "name": "SEL7 sel_text a wrapped line gets a newline",
   "old": "if (!wrapped) {",
   "new": "if (1) {"
  },
  {
   "file": "sel.c",
-  "name": "sel_text every line starts at bc",
+  "name": "SEL6 sel_text every line starts at bc",
   "old": "int c0 = a == ba ? bc : 0;",
   "new": "int c0 = bc;"
  },
  {
   "file": "sel.c",
-  "name": "sel_text the last line runs to its end",
+  "name": "SEL6 sel_text the last line runs to its end",
   "old": "int c1 = a == ea ? MIN(ec, n - 1) : n - 1;",
   "new": "int c1 = n - 1;"
  },
  {
   "file": "sel.c",
-  "name": "sel_text the first line is skipped",
+  "name": "SEL6 sel_text the first line is skipped",
   "old": "for (int64_t a = ba; a <= ea; a++)",
   "new": "for (int64_t a = ba + 1; a <= ea; a++)"
  },
  {
   "file": "sel.c",
-  "name": "sel_text the last line is skipped",
+  "name": "SEL6 sel_text the last line is skipped",
   "old": "for (int64_t a = ba; a <= ea; a++)",
   "new": "for (int64_t a = ba; a < ea; a++)"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark_lines b before a",
+  "name": "SEL9 sel_mark_lines b before a",
   "old": "MAX(MIN(a, b) - top, 0)",
   "new": "MAX(a - top, 0)"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark_lines a after b",
+  "name": "SEL9 sel_mark_lines a after b",
   "old": "MIN(MAX(a, b) - top, vt->rows - 1)",
   "new": "MIN(b - top, vt->rows - 1)"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark_lines misses the last row",
+  "name": "SEL9 sel_mark_lines misses the last row",
   "old": "r <= hi",
   "new": "r < hi"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark_lines ignores the view",
+  "name": "SEL9 sel_mark_lines ignores the view",
   "old": "int64_t top = (int64_t)vt->scrolled - vt->view;",
   "new": "int64_t top = (int64_t)vt->scrolled;"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark_lines marks past the screen",
+  "name": "SEL9 sel_mark_lines marks past the screen",
   "old": "vt->rows - 1)",
   "new": "vt->rows)"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark marks when not active",
+  "name": "SEL10 sel_mark marks when not active",
   "old": "if (s->active) /* a word",
   "new": "if (1) /* a word"
  },
  {
   "file": "sel.c",
-  "name": "sel_mark only the anchor row",
+  "name": "SEL10 sel_mark only the anchor row",
   "old": "sel_mark_lines(vt, s->aa, s->ea);",
   "new": "sel_mark_lines(vt, s->aa, s->aa);"
  },
  {
   "file": "sel.c",
-  "name": "sel_press counts at double_ms",
+  "name": "SEL11 sel_press counts at double_ms",
   "old": "time - c->time < double_ms",
   "new": "time - c->time <= double_ms"
  },
  {
   "file": "sel.c",
-  "name": "sel_press another column counts on",
+  "name": "SEL11 sel_press another column counts on",
   "old": "&& abs == c->abs && col == c->col",
   "new": "&& abs == c->abs"
  },
  {
   "file": "sel.c",
-  "name": "sel_press another line counts on",
+  "name": "SEL11 sel_press another line counts on",
   "old": "&& abs == c->abs && col == c->col",
   "new": "&& col == c->col"
  },
  {
   "file": "sel.c",
-  "name": "sel_press stays at three",
+  "name": "SEL11 sel_press stays at three",
   "old": "c->count % 3 + 1",
   "new": "MIN(c->count + 1, 3)"
  },
  {
   "file": "sel.c",
-  "name": "sel_press a click selects",
+  "name": "SEL12 sel_press a click selects",
   "old": "s->active = c->count > 1;",
   "new": "s->active = true;"
  },
  {
   "file": "sel.c",
-  "name": "sel_press time not kept",
+  "name": "SEL11 sel_press time not kept",
   "old": "c->time = time;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_press no drag",
+  "name": "SEL12 sel_press no drag",
   "old": "s->dragging = true;\n\ts->active = c->count > 1;",
   "new": "s->active = c->count > 1;"
  },
  {
   "file": "sel.c",
-  "name": "sel_press the mode is always char",
+  "name": "SEL12 sel_press the mode is always char",
   "old": "s->mode = c->count;",
   "new": "s->mode = SEL_CHAR;"
  },
  {
   "file": "sel.c",
-  "name": "sel_press the clock wrap breaks a double click",
+  "name": "SEL11 sel_press the clock wrap breaks a double click",
   "old": "time - c->time < double_ms",
   "new": "time < c->time + double_ms && time >= c->time"
  },
  {
   "file": "sel.c",
-  "name": "sel_extend the column stays",
+  "name": "SEL13 sel_extend the column stays",
   "old": "s->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n}",
   "new": "s->ea = abs;\n\ts->dragging = true;\n}"
  },
  {
   "file": "sel.c",
-  "name": "sel_extend moves the anchor",
+  "name": "SEL13 sel_extend moves the anchor",
   "old": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;",
   "new": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->aa = abs;"
  },
  {
   "file": "sel.c",
-  "name": "sel_extend no drag",
+  "name": "SEL13 sel_extend no drag",
   "old": "s->dragging = true;\n}\n\n/* Only",
   "new": "}\n\n/* Only"
  },
  {
   "file": "sel.c",
-  "name": "sel_drag reports no change as change",
+  "name": "SEL14 sel_drag reports no change as change",
   "old": "if (abs == s->ea && col == s->ec && s->active)\n\t\treturn false;",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_drag a column change is no change",
+  "name": "SEL14 sel_drag a column change is no change",
   "old": "abs == s->ea && col == s->ec && s->active",
   "new": "abs == s->ea && s->active"
  },
  {
   "file": "sel.c",
-  "name": "sel_drag the anchor row not marked",
+  "name": "SEL15 sel_drag the anchor row not marked",
   "old": "sel_mark_lines(vt, s->aa, s->aa);",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_drag the old end not marked",
+  "name": "SEL15 sel_drag the old end not marked",
   "old": "sel_mark_lines(vt, s->ea, abs);",
   "new": "sel_mark_lines(vt, abs, abs);"
  },
  {
   "file": "sel.c",
-  "name": "sel_drag the first drag marks only its row",
+  "name": "SEL15 sel_drag the first drag marks only its row",
   "old": "sel_mark_lines(vt, s->aa, abs);\n\t}",
   "new": "sel_mark_lines(vt, abs, abs);\n\t}"
  },
  {
   "file": "sel.c",
-  "name": "sel_drag does not activate",
+  "name": "SEL14 sel_drag does not activate",
   "old": "s->active = true;\n\treturn true;",
   "new": "return true;"
  },
  {
   "file": "sel.c",
-  "name": "sel_drag a first drag to the anchor is no change",
+  "name": "SEL14 sel_drag a first drag to the anchor is no change",
   "old": "abs == s->ea && col == s->ec && s->active",
   "new": "abs == s->ea && col == s->ec"
  },
  {
   "file": "sel.c",
-  "name": "sel_renumber_line from is not moved",
+  "name": "SEL16 sel_renumber_line from is not moved",
   "old": "*abs >= from",
   "new": "*abs > from"
  },
  {
   "file": "sel.c",
-  "name": "sel_renumber_line moves the wrong way",
+  "name": "SEL16 sel_renumber_line moves the wrong way",
   "old": "*abs += n;",
   "new": "*abs -= n;"
  },
  {
   "file": "sel.c",
-  "name": "sel_renumber_line moves lines before from",
+  "name": "SEL16 sel_renumber_line moves lines before from",
   "old": "if (*abs >= from)\n\t\t*abs += n;",
   "new": "*abs += n;"
  },
  {
   "file": "sel.c",
-  "name": "sel_renumber the end stays",
+  "name": "SEL16 sel_renumber the end stays",
   "old": "sel_renumber_line(&s->ea, from, n);",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_renumber the anchor stays",
+  "name": "SEL16 sel_renumber the anchor stays",
   "old": "sel_renumber_line(&s->aa, from, n);",
   "new": ""
  },
  {
   "file": "sel.c",
-  "name": "sel_all takes the scrollback on the alternate screen",
+  "name": "SEL17 sel_all takes the scrollback on the alternate screen",
   "old": "vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt)",
   "new": "vt_abs_first(vt)"
  },
  {
   "file": "sel.c",
-  "name": "sel_all skips the bottom row",
+  "name": "SEL17 sel_all skips the bottom row",
   "old": "a = (int64_t)vt->scrolled + vt->rows - 1",
   "new": "a = (int64_t)vt->scrolled + vt->rows - 2"
  },
  {
   "file": "sel.c",
-  "name": "sel_all blanks are text",
-  "old": "if (l[c].cp == ' ' || l[c].cp == 0)\n\t\t\t\tcontinue;",
+  "name": "SEL17 sel_all blanks are text",
+  "old": "if (l[c].cp == ' ')\n\t\t\t\tcontinue;",
   "new": "if (l[c].cp == 0)\n\t\t\t\tcontinue;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all begins a line late",
+  "name": "SEL17 sel_all begins a line late",
   "old": "s->aa = first;",
   "new": "s->aa = first + 1;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all ends at the bottom",
+  "name": "SEL17 sel_all ends at the bottom",
   "old": "s->ea = a;",
   "new": "s->ea = (int64_t)vt->scrolled + vt->rows - 1;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all true without text",
+  "name": "SEL17 sel_all true without text",
   "old": "return false;\n}",
   "new": "return true;\n}"
  },
  {
   "file": "sel.c",
-  "name": "sel_all drags",
+  "name": "SEL17 sel_all drags",
   "old": "s->dragging = false;",
   "new": "s->dragging = true;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all mode char",
+  "name": "SEL17 sel_all mode char",
   "old": "s->mode = SEL_LINE;",
   "new": "s->mode = SEL_CHAR;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all not active",
+  "name": "SEL17 sel_all not active",
   "old": "s->active = true;\n\t\t\treturn true;",
   "new": "return true;"
  },
  {
   "file": "sel.c",
-  "name": "sel_all misses the first line",
+  "name": "SEL17 sel_all misses the first line",
   "old": "a >= first; a--",
   "new": "a > first; a--"
  },
  {
   "file": "box.c",
-  "name": "box_thin an underline of 0 is a stroke",
+  "name": "BOX1 box_thin an underline of 0 is a stroke",
   "old": "underline > 0 ?",
   "new": "underline >= 0 ?"
  },
  {
   "file": "box.c",
-  "name": "box_thin a twelfth of the cell",
+  "name": "BOX1 box_thin a twelfth of the cell",
   "old": "cw / 10.0",
   "new": "cw / 12.0"
  },
  {
   "file": "box.c",
-  "name": "box_thin ignores the scale",
+  "name": "BOX1 box_thin ignores the scale",
   "old": "MAX(t, MAX(scale, 1))",
   "new": "MAX(t, 1)"
  },
  {
   "file": "box.c",
-  "name": "box_thin truncates",
+  "name": "BOX1 box_thin truncates",
   "old": "(int)lround(underline > 0 ? underline : cw / 10.0)",
   "new": "(int)(underline > 0 ? underline : cw / 10.0)"
  },
  {
   "file": "box.c",
-  "name": "box_thin can be 0",
+  "name": "BOX1 box_thin can be 0",
   "old": "MAX(t, MAX(scale, 1))",
   "new": "MAX(t, scale)"
  },
  {
   "file": "box.c",
-  "name": "box_covers misses U+259F",
+  "name": "BOX2 box_covers misses U+259F",
   "old": "cp <= 0x259f) ||",
   "new": "cp < 0x259f) ||"
  },
  {
   "file": "box.c",
-  "name": "box_covers misses U+2500",
+  "name": "BOX2 box_covers misses U+2500",
   "old": "(cp >= 0x2500 &&",
   "new": "(cp > 0x2500 &&"
  },
  {
   "file": "box.c",
-  "name": "box_covers misses U+23BA",
+  "name": "BOX2 box_covers misses U+23BA",
   "old": "cp >= 0x23ba &&",
   "new": "cp > 0x23ba &&"
  },
  {
   "file": "box.c",
-  "name": "box_covers misses U+23BD",
+  "name": "BOX2 box_covers misses U+23BD",
   "old": "cp <= 0x23bd)",
   "new": "cp <= 0x23bc)"
  },
  {
   "file": "box.c",
-  "name": "box_covers takes U+24FF",
+  "name": "BOX2 box_covers takes U+24FF",
   "old": "(cp >= 0x2500 &&",
   "new": "(cp >= 0x24ff &&"
  },
  {
   "file": "box.c",
-  "name": "box_block misses U+2580",
+  "name": "BOX2 box_block misses U+2580",
   "old": "cp >= 0x2580 &&",
   "new": "cp >= 0x2581 &&"
  },
  {
   "file": "box.c",
-  "name": "box_block misses U+259F",
+  "name": "BOX2 box_block misses U+259F",
   "old": "cp <= 0x259f;",
   "new": "cp < 0x259f;"
  },
  {
   "file": "box.c",
-  "name": "box_block takes U+257F",
+  "name": "BOX2 box_block takes U+257F",
   "old": "cp >= 0x2580 &&",
   "new": "cp >= 0x257f &&"
  },
  {
   "file": "box.c",
-  "name": "box_draw does not clear",
+  "name": "BOX3 box_draw does not clear",
   "old": "memset(alpha, 0, (size_t)w * h);",
   "new": ""
  },
  {
   "file": "box.c",
-  "name": "box_draw a stroke wider than half the cell",
+  "name": "BOX4 box_draw a stroke wider than half the cell",
   "old": "thin = MAX(1, MIN(thin, small / 2));",
   "new": "thin = MAX(1, thin);"
  },
  {
   "file": "box.c",
-  "name": "box_draw heavy is light",
+  "name": "BOX4 box_draw heavy is light",
   "old": "int heavy = MIN(2 * thin, small);",
   "new": "int heavy = thin;"
  },
  {
   "file": "box.c",
-  "name": "box_draw bold not heavy",
+  "name": "BOX4 box_draw bold not heavy",
   "old": "int light = bold ? heavy : thin;",
   "new": "int light = thin;"
  },
  {
   "file": "box.c",
-  "name": "box_draw a double band that does not fit",
+  "name": "BOX6 box_draw a double band that does not fit",
   "old": "int td = MAX(1, MIN(thin, small / 3));",
   "new": "int td = MAX(1, thin);"
  },
  {
   "file": "box.c",
-  "name": "box_draw scan line 7 at 5",
+  "name": "BOX10 box_draw scan line 7 at 5",
   "old": "{ 1, 3, 7, 9 }",
   "new": "{ 1, 3, 5, 9 }"
  },
  {
   "file": "box.c",
-  "name": "box_draw scan line 9 past the cell",
+  "name": "BOX10 box_draw scan line 9 past the cell",
   "old": "int y = (h - light) * (scan",
   "new": "int y = h * (scan"
  },
  {
   "file": "box.c",
-  "name": "box_draw three dashes as two",
+  "name": "BOX7 box_draw three dashes as two",
   "old": "case 0x2504: case 0x2505: dashes(&c, 3,",
   "new": "case 0x2504: case 0x2505: dashes(&c, 2,"
  },
  {
   "file": "box.c",
-  "name": "box_draw vertical dashes across",
+  "name": "BOX7 box_draw vertical dashes across",
   "old": "case 0x2506: case 0x2507: dashes(&c, 3, cp & 1 ? heavy : light, true)",
   "new": "case 0x2506: case 0x2507: dashes(&c, 3, cp & 1 ? heavy : light, false)"
  },
  {
   "file": "box.c",
-  "name": "box_draw heavy dashes light",
+  "name": "BOX7 box_draw heavy dashes light",
   "old": "case 0x2508: case 0x2509: dashes(&c, 4, cp & 1 ? heavy : light, false)",
   "new": "case 0x2508: case 0x2509: dashes(&c, 4, light, false)"
  },
  {
   "file": "box.c",
-  "name": "box_draw double dash four",
+  "name": "BOX7 box_draw double dash four",
   "old": "case 0x254c: case 0x254d: dashes(&c, 2,",
   "new": "case 0x254c: case 0x254d: dashes(&c, 4,"
  },
  {
   "file": "box.c",
-  "name": "box_draw arc down-right turned",
+  "name": "BOX8 box_draw arc down-right turned",
   "old": "case 0x256d: arc(&c, light, 1, 1);",
   "new": "case 0x256d: arc(&c, light, -1, 1);"
  },
  {
   "file": "box.c",
-  "name": "box_draw arc up-left turned",
+  "name": "BOX8 box_draw arc up-left turned",
   "old": "case 0x256f: arc(&c, light, -1, -1);",
   "new": "case 0x256f: arc(&c, light, 1, -1);"
  },
  {
   "file": "box.c",
-  "name": "box_draw diagonal turned",
+  "name": "BOX8 box_draw diagonal turned",
   "old": "case 0x2571: diagonal(&c, light, 1);",
   "new": "case 0x2571: diagonal(&c, light, -1);"
  },
  {
   "file": "box.c",
-  "name": "box_draw cross one diagonal",
+  "name": "BOX8 box_draw cross one diagonal",
   "old": "case 0x2573: diagonal(&c, light, 1); diagonal(&c, light, -1);",
   "new": "case 0x2573: diagonal(&c, light, -1);"
  },
  {
   "file": "box.c",
-  "name": "box_draw a straight line with bold heavy",
+  "name": "BOX4 box_draw a straight line with bold heavy",
   "old": "struct lines s = { { 0, light, heavy, td }",
   "new": "struct lines s = { { 0, thin, heavy, td }"
  },
  {
   "file": "box.c",
-  "name": "dashes no gap",
+  "name": "BOX7 dashes no gap",
   "old": "int gap = MAX(1, len / (4 * n));",
   "new": "int gap = 0;"
  },
  {
   "file": "box.c",
-  "name": "dashes a dash can vanish",
+  "name": "BOX7 dashes a dash can vanish",
   "old": "MIN(gap, s1 - s0 - 1)",
   "new": "MIN(gap, s1 - s0)"
  },
  {
   "file": "box.c",
-  "name": "dashes the gap at one end",
+  "name": "BOX7 dashes the gap at one end",
   "old": "int a = s0 + g / 2, b = s1 - (g - g / 2);",
   "new": "int a = s0, b = s1 - g;"
  },
  {
   "file": "box.c",
-  "name": "arc a radius uneven on even cells",
+  "name": "BOX8 arc a radius uneven on even cells",
   "old": "double r = MIN(MIN(c->w - cx, cx), MIN(c->h - cy, cy));",
   "new": "double r = MIN(c->w - cx, c->h - cy);"
  },
  {
   "file": "box.c",
-  "name": "arc the circle over the whole quadrant",
+  "name": "BOX8 arc the circle over the whole quadrant",
   "old": "(px - ox) * dx <= 0 && (py - oy) * dy <= 0",
   "new": "(px - ox) * dx <= 0"
  },
  {
   "file": "box.c",
-  "name": "diagonal overwrites",
+  "name": "BOX8 diagonal overwrites",
   "old": "*a = MAX(*a, v);",
   "new": "*a = v;"
  },
  {
   "file": "box.c",
-  "name": "diagonal ignores rise",
+  "name": "BOX8 diagonal ignores rise",
   "old": "rise > 0 ? h - (y + 0.5) : y + 0.5",
   "new": "y + 0.5"
  },
  {
   "file": "box.c",
-  "name": "cover thinner by half a pixel",
+  "name": "BOX8 cover thinner by half a pixel",
   "old": "double v = t / 2.0 + 0.5 - d;",
   "new": "double v = t / 2.0 - d;"
  },
  {
   "file": "box.c",
-  "name": "eighth truncates",
+  "name": "BOX9 eighth truncates",
   "old": "return (n * k + 4) / 8;",
   "new": "return (n * k) / 8;"
  },
  {
   "file": "box.c",
-  "name": "block upper half a row too tall",
+  "name": "BOX9 block upper half a row too tall",
   "old": "fill(c, 0, 0, w, ym, 255); /* upper half */",
   "new": "fill(c, 0, 0, w, ym + 1, 255); /* upper half */"
  },
  {
   "file": "box.c",
-  "name": "block lower eighths one short",
+  "name": "BOX9 block lower eighths one short",
   "old": "eighth(h, 8 - (int)(k - 0x80))",
   "new": "eighth(h, 7 - (int)(k - 0x80))"
  },
  {
   "file": "box.c",
-  "name": "block left eighths one more",
+  "name": "BOX9 block left eighths one more",
   "old": "eighth(w, 8 - (int)(k - 0x88))",
   "new": "eighth(w, 9 - (int)(k - 0x88))"
  },
  {
   "file": "box.c",
-  "name": "block right half a column short",
+  "name": "BOX9 block right half a column short",
   "old": "fill(c, xm, 0, w, h, 255); /* right half */",
   "new": "fill(c, xm + 1, 0, w, h, 255); /* right half */"
  },
  {
   "file": "box.c",
-  "name": "block shades swapped",
+  "name": "BOX9 block shades swapped",
   "old": "{ 64, 128, 191 }",
   "new": "{ 128, 64, 191 }"
  },
  {
   "file": "box.c",
-  "name": "block upper eighth two",
+  "name": "BOX9 block upper eighth two",
   "old": "fill(c, 0, 0, w, eighth(h, 1), 255);",
   "new": "fill(c, 0, 0, w, eighth(h, 2), 255);"
  },
  {
   "file": "box.c",
-  "name": "block right eighth two",
+  "name": "BOX9 block right eighth two",
   "old": "fill(c, eighth(w, 7), 0, w, h, 255);",
   "new": "fill(c, eighth(w, 6), 0, w, h, 255);"
  },
  {
   "file": "box.c",
-  "name": "block quadrant 2599 wrong",
+  "name": "BOX9 block quadrant 2599 wrong",
   "old": "[0x99 - 0x96] = 1 | 4 | 8",
   "new": "[0x99 - 0x96] = 1 | 2 | 8"
  },
  {
   "file": "box.c",
-  "name": "block lower right quadrant a column short",
+  "name": "BOX9 block lower right quadrant a column short",
   "old": "fill(c, xm, ym, w, h, 255);",
   "new": "fill(c, xm, ym, w - 1, h, 255);"
  },
  {
   "file": "box.c",
-  "name": "horizontal left arm ignores a straight double",
+  "name": "BOX6 horizontal left arm ignores a straight double",
   "old": "x1 = vdouble ? (vstraight && !other ? vb + td : vb + 3 * td) :",
   "new": "x1 = vdouble ? vb + 3 * td :"
  },
  {
   "file": "box.c",
-  "name": "horizontal right arm ignores a straight double",
+  "name": "BOX6 horizontal right arm ignores a straight double",
   "old": "x0 = vdouble ? (vstraight && !other ? vb + 2 * td : vb) :",
   "new": "x0 = vdouble ? vb :"
  },
  {
   "file": "box.c",
-  "name": "horizontal left half stops at the middle",
+  "name": "BOX5 horizontal left half stops at the middle",
   "old": "vw ? v1 : mid(c->w, t) + t;",
   "new": "vw ? v1 : mid(c->w, t);"
  },
  {
   "file": "box.c",
-  "name": "horizontal double strokes touch",
+  "name": "BOX6 horizontal double strokes touch",
   "old": "int y = hb + 2 * k * td;",
   "new": "int y = hb + k * td;"
  },
  {
   "file": "box.c",
-  "name": "horizontal double faces swapped",
+  "name": "BOX6 horizontal double faces swapped",
   "old": "bool faced = k ? s->d == DOUBLE : s->u == DOUBLE;",
   "new": "bool faced = k ? s->u == DOUBLE : s->d == DOUBLE;"
  },
  {
   "file": "box.c",
-  "name": "horizontal double left near stroke wrong",
+  "name": "BOX6 horizontal double left near stroke wrong",
   "old": "x1 = vdouble ? (faced ? vb + td : vb + 3 * td) : vw ? v1 : c->w;",
   "new": "x1 = vdouble ? vb + 3 * td : vw ? v1 : c->w;"
  },
  {
   "file": "box.c",
-  "name": "horizontal double right against a single vertical",
+  "name": "BOX6 horizontal double right against a single vertical",
   "old": "x0 = vdouble ? (faced ? vb + 2 * td : vb) : vw ? v0 : 0;",
   "new": "x0 = vdouble ? (faced ? vb + 2 * td : vb) : 0;"
  },
  {
   "file": "box.c",
-  "name": "vertical up arm ignores a straight double",
+  "name": "BOX6 vertical up arm ignores a straight double",
   "old": "y1 = hdouble ? (hstraight && !other ? hb + td : hb + 3 * td) :",
   "new": "y1 = hdouble ? hb + 3 * td :"
  },
  {
   "file": "box.c",
-  "name": "vertical down arm a pixel short",
+  "name": "BOX5 vertical down arm a pixel short",
   "old": "hw ? h0 : mid(c->h, t);",
   "new": "hw ? h0 : mid(c->h, t) + 1;"
  },
  {
   "file": "box.c",
-  "name": "vertical double strokes touch",
+  "name": "BOX6 vertical double strokes touch",
   "old": "int x = vb + 2 * k * td;",
   "new": "int x = vb + k * td;"
  },
  {
   "file": "box.c",
-  "name": "vertical double down near stroke wrong",
+  "name": "BOX6 vertical double down near stroke wrong",
   "old": "y0 = hdouble ? (faced ? hb + 2 * td : hb) : hw ? h0 : 0;",
   "new": "y0 = hdouble ? hb : hw ? h0 : 0;"
  },
  {
   "file": "box.c",
-  "name": "vertical up arm past a horizontal",
+  "name": "BOX5 vertical up arm past a horizontal",
   "old": "hw ? h1 : mid(c->h, t) + t;",
   "new": "hw ? h1 + 1 : mid(c->h, t) + t;"
  },
  {
   "file": "box.c",
-  "name": "vertical double faces swapped",
+  "name": "BOX6 vertical double faces swapped",
   "old": "bool faced = k ? s->r == DOUBLE : s->l == DOUBLE;",
   "new": "bool faced = k ? s->l == DOUBLE : s->r == DOUBLE;"
  },
  {
   "file": "box.c",
-  "name": "arms heavy vertical light",
+  "name": "BOX5 arms heavy vertical light",
   "old": "0x44, 0x88, 0x11, 0x22,",
   "new": "0x44, 0x88, 0x11, 0x11,"
  },
  {
   "file": "box.c",
-  "name": "arms double corner single",
+  "name": "BOX6 arms double corner single",
   "old": "0x0d, 0x07, 0x0f, 0xc1,",
   "new": "0x0d, 0x07, 0x0f, 0xc3,"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL8 sel_text a row that goes on loses its blanks",
+  "old": "bool more = w > 0;",
+  "new": "bool more = false;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL8 sel_text drops a blank with a character after it",
+  "old": "more = l[c].cp != ' ';",
+  "new": "more = false;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key a text of 64 bytes is sent",
+  "old": "if (n <= 0 || n >= (int)sizeof buf)",
+  "new": "if (n <= 0 || n > (int)sizeof buf)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale no C.UTF-8",
+  "old": "\t\tsetlocale(LC_CTYPE, \"C.UTF-8\");\n",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale yes without UTF-8",
+  "old": "\treturn !strcmp(nl_langinfo(CODESET), \"UTF-8\");\n}",
+  "new": "\treturn true;\n}"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale not the environment's",
+  "old": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
+  "new": "\tif (strcmp"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL23 opener_spawn leaves the child between unreaped",
+  "old": "\twhile ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR)\n\t\t;",
+  "new": "\tr = 0;\n\tst = 0;"
+ },
+ {
+  "name": "VT1 a right half holds the character",
+  "old": "\t\tl[c->x + 1].cp = 0;\n\t\tl[c->x + 1].attr = base | ATTR_WDUMMY;",
+  "new": "\t\tl[c->x + 1].cp = cp;\n\t\tl[c->x + 1].attr = base | ATTR_WDUMMY;"
+ },
+ {
+  "name": "VT2 a character without width takes a cell",
+  "old": "\treturn w < 0 ? 1 : w;",
+  "new": "\treturn w <= 0 ? 1 : w;"
  }
 ]

@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #define HIST 64
 
@@ -113,6 +114,17 @@ static bool end_blank(struct cell c, uint32_t tail)
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && c.bg == tail && !c.attr;
 }
 
+/* What the modules take from the VT core (RULES.md VT1, VT2): code point 0 in
+ * a right half and nowhere else; no control, DEL or C1 control, and in this
+ * UTF-8 locale no character without width. */
+static void cell_promise(struct cell c, const struct vt *vt)
+{
+	if ((c.cp == 0) != !!(c.attr & ATTR_WDUMMY))
+		die("code point 0 where there is no right half, or a right half with a character (VT1)", vt);
+	if (c.cp && (c.cp < 0x20 || (c.cp >= 0x7f && c.cp < 0xa0) || wcwidth((wchar_t)c.cp) == 0))
+		die("a control or a character without width in a cell (VT2)", vt);
+}
+
 static void check(const struct vt *vt)
 {
 	if (vt->c.x < 0 || vt->c.x >= vt->cols || vt->c.y < 0 || vt->c.y >= vt->rows)
@@ -138,6 +150,8 @@ static void check(const struct vt *vt)
 		/* a row whose end was erased in a colour has cells to its last column */
 		if (vt->hist_tail[slot] != COL_DEFAULT_BG && vt->hist_len[slot] != vt->cols)
 			die("history line with a tail in a colour is not full", vt);
+		for (int x = 0; x < vt->hist_len[slot]; x++)
+			cell_promise(vt->hist[slot][x], vt);
 		for (int x = vt->hist_wrap[slot]; vt->hist_wrap[slot] && x < vt->hist_len[slot]; x++)
 			if (!end_blank(vt->hist[slot][x], vt->hist_tail[slot]))
 				die("cell behind a history line's wrap is not of its tail", vt);
@@ -181,6 +195,7 @@ static void check(const struct vt *vt)
 			for (int x = 0; x < vt->cols; x++) {
 				bool wide = l[x].attr & ATTR_WIDE;
 				bool dummy = l[x].attr & ATTR_WDUMMY;
+				cell_promise(l[x], vt);
 				if (wide && (x + 1 >= vt->cols || !(l[x + 1].attr & ATTR_WDUMMY)))
 					die("wide cell without right half", vt);
 				if (dummy && (x == 0 || !(l[x - 1].attr & ATTR_WIDE)))

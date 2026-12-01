@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
+#include <langinfo.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -208,4 +209,12 @@ bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y
 bool move_whole(int rows, int top, int bot, int n)
 {
 	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot);
+}
+
+bool utf8_locale(void)
+{
+	setlocale(LC_ALL, "");
+	if (strcmp(nl_langinfo(CODESET), "UTF-8"))
+		setlocale(LC_CTYPE, "C.UTF-8");
+	return !strcmp(nl_langinfo(CODESET), "UTF-8");
 }

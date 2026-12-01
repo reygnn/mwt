@@ -102,4 +102,10 @@ struct toast_box { int n, x, y, w, h; };
 bool toast_place(int n, int win_w, int win_h, int cw, int ch, int scale,
 		 struct toast_box *b);
 
+
+/* UTIL16: the environment's locale, with its LC_CTYPE C.UTF-8 where that is
+ * not UTF-8. False when it is not UTF-8 still: the VT core then knows no
+ * widths, and VT2 does not hold. */
+bool utf8_locale(void);
+
 #endif

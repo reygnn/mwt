@@ -199,16 +199,6 @@ static void test_range(void)
 	sel_range(vt, &s, &ba, &bc, &ea, &ec);
 	CHECK(ba == line(vt, 0) && bc == 0 && ea == line(vt, 1) && ec == 8);
 	vt_free(vt);
-
-	/* a cell of code point 0, which the VT core keeps only for right
-	 * halves: a blank, for words and for the text */
-	vt = mk(20, 3, 0);
-	w(vt, "ab  cd");
-	vt->line[0]->c[2].cp = 0;
-	WORD(vt, 3, 2, 3);
-	WORD(vt, 2, 2, 3);
-	TEXT(vt, sel_of(SEL_CHAR, line(vt, 0), 0, line(vt, 0), 5), "ab  cd");
-	vt_free(vt);
 }
 
 /* wide characters: the right half belongs to the left */
@@ -414,6 +404,47 @@ static void test_text(void)
 	TEXT(vt, sel_of(SEL_LINE, l0 - 10, 0, l0 - 9, 0), "");
 	/* a history line is shorter than the screen: the end is clamped */
 	TEXT(vt, sel_of(SEL_CHAR, l0 - 1, 2, l0 - 1, 9), "ne6");
+	vt_free(vt);
+}
+
+/* SEL8: the blanks by the row, the cases of RULES.md MEAS1, 20 columns */
+static void test_text_blanks(void)
+{
+	char b20[21];
+	memset(b20, ' ', 20);
+	b20[20] = 0;
+	char buf[64];
+
+	/* A: to the blank before a character of the row: kept */
+	struct vt *vt = mk(20, 4, 0);
+	w(vt, "abc x");
+	int64_t l0 = line(vt, 0);
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 3), "abc ");
+	vt_free(vt);
+	/* C, O: blanks with nothing after them in the row: gone */
+	vt = mk(20, 4, 0);
+	w(vt, "abc   \r\n");
+	TEXT(vt, sel_of(SEL_CHAR, line(vt, 0), 0, line(vt, 0), 4), "abc");
+	vt_free(vt);
+
+	/* E, M: abc, 20 blanks and x, a line over two rows */
+	vt = mk(20, 4, 0);
+	snprintf(buf, sizeof buf, "abc%sx", b20);
+	w(vt, buf);
+	l0 = line(vt, 0);
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0 + 1, 1), "abc                   ");
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 10), "abc        ");
+	vt_free(vt);
+
+	/* N, J, K: abc and 20 blanks: the first row goes on, so it keeps them;
+	 * the last ends its line */
+	vt = mk(20, 4, 0);
+	snprintf(buf, sizeof buf, "abc%s", b20);
+	w(vt, buf);
+	l0 = line(vt, 0);
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 10), "abc        ");
+	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 19), "abc                 ");
+	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 1, 0), "abc                 ");
 	vt_free(vt);
 }
 
@@ -1152,6 +1183,7 @@ int main(void)
 	test_range_wide();
 	test_covers();
 	test_text();
+	test_text_blanks();
 	test_text_wider();
 	test_text_nomem();
 	test_mark();

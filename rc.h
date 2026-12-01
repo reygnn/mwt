@@ -20,7 +20,8 @@ bool rc_color(const char *s, uint32_t *out);
 /* Reads Motif-style resource lines from f and changes what they name in c,
  * which holds the defaults. A line for app_id ("Mwt*name*foreground") wins
  * over a global one ("Mwt*foreground"), later lines over earlier ones. The
- * cursor follows the foreground unless a cursorColor line is there. Bad lines
+ * cursor takes the color of a foreground line unless a cursorColor line is
+ * there; without either it keeps config.h's color_cursor. Bad lines
  * are skipped with a message on stderr naming path and line. */
 void rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c);
 
@@ -35,8 +36,9 @@ uint32_t rc_readable(uint32_t fg, uint32_t bg, const struct rc_colors *c);
 
 /* The cursor's color on a cell drawn fg on bg: cursor, or where it hardly
  * stands out from bg, as on a reverse cell with the cursor in the foreground
- * color, fg: the cell reversed, as xterm draws it. If that hardly stands out
- * either, the theme's foreground or background, whichever does more. */
+ * color, fg: the cell reversed, as xterm draws it. "Hardly" is a contrast
+ * below 1.5. If fg does not stand out either, whichever of cursor, fg and the
+ * theme's foreground and background stands out most. */
 uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_colors *c);
 
 /* $XDG_CONFIG_HOME/mwt/mwtrc or ~/.config/mwt/mwtrc, into buf; false if

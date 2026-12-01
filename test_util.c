@@ -3,7 +3,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
+#include <langinfo.h>
 #include <limits.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +24,14 @@ static bool strerror_german;
 char *__wrap_strerror(int err)
 {
 	return strerror_german ? (char *)"Keine Berechtigung" : __real_strerror(err);
+}
+
+/* setlocale that cannot set C.UTF-8, when asked: glibc has it built in */
+char *__real_setlocale(int cat, const char *name);
+static bool no_c_utf8;
+char *__wrap_setlocale(int cat, const char *name)
+{
+	return no_c_utf8 && name && !strcmp(name, "C.UTF-8") ? NULL : __real_setlocale(cat, name);
 }
 
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
@@ -447,6 +457,28 @@ static void test_move_whole(void)
 	CHECK(!move_whole(24, 4, 17, 1));
 }
 
+/* UTIL16: C.UTF-8 where the environment's locale is not UTF-8, and false
+ * where that cannot be set */
+static void test_locale(void)
+{
+	const char *keep = getenv("LC_ALL");
+	char *was = keep ? strdup(keep) : NULL;
+	setenv("LC_ALL", "C", 1);
+	CHECK(utf8_locale());
+	CHECK(!strcmp(nl_langinfo(CODESET), "UTF-8"));
+	no_c_utf8 = true;
+	CHECK(!utf8_locale());
+	setenv("LC_ALL", "C.UTF-8", 1);
+	CHECK(utf8_locale()); /* the environment's own is UTF-8 */
+	no_c_utf8 = false;
+	if (was)
+		setenv("LC_ALL", was, 1);
+	else
+		unsetenv("LC_ALL");
+	free(was);
+	__real_setlocale(LC_ALL, "C");
+}
+
 int main(void)
 {
 	test_geometry();
@@ -460,6 +492,7 @@ int main(void)
 	test_token();
 	test_toast();
 	test_shift_span();
+	test_locale();
 	test_move_whole();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

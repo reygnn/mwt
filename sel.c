@@ -22,7 +22,7 @@ static int cell_class(const struct vt *vt, int64_t abs, int col)
 	const struct cell *l = vt_abs_line(vt, abs, &len);
 	if (l && col > 0 && col < len && (l[col].attr & ATTR_WDUMMY))
 		col--;
-	if (!l || col >= len || l[col].cp == ' ' || l[col].cp == 0)
+	if (!l || col >= len || l[col].cp == ' ')
 		return 0;
 	return is_word(l[col].cp) ? 1 : 2;
 }
@@ -88,10 +88,16 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 		size_t start = len;
 		for (int c = c0; c <= c1; c++)
 			if (!(l[c].attr & ATTR_WDUMMY) &&
-			    !put_utf8(&buf, &len, &cap, l[c].cp ? l[c].cp : ' '))
+			    !put_utf8(&buf, &len, &cap, l[c].cp))
 				goto nomem;
 		if (!wrapped) {
-			while (len > start && buf[len - 1] == ' ')
+			/* SEL8: by the row. One that goes on is copied with its
+			 * blanks; of one that ends its line the blanks after its last
+			 * character go, those before one are kept */
+			bool more = w > 0;
+			for (int c = c1 + 1; !more && c < n; c++)
+				more = l[c].cp != ' ';
+			while (!more && len > start && buf[len - 1] == ' ')
 				len--;
 			if (a != ea && !put_utf8(&buf, &len, &cap, '\n'))
 				goto nomem;
@@ -181,7 +187,7 @@ bool sel_all(const struct vt *vt, struct sel *s)
 		int n;
 		const struct cell *l = vt_abs_line(vt, a, &n);
 		for (int c = 0; l && c < n; c++) {
-			if (l[c].cp == ' ' || l[c].cp == 0)
+			if (l[c].cp == ' ')
 				continue;
 			s->mode = SEL_LINE;
 			s->aa = first;

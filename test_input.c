@@ -230,8 +230,7 @@ static void test_text(void)
 	CHECK_SEND(key(&k, KEY_SLASH, C | A), "\033\x1f");
 	/* Ctrl+Shift+letter that is no shortcut: the control byte as without Shift */
 	CHECK_SEND(key(&k, KEY_B, C | S), "\x02");
-	/* NUL from Ctrl+Space, Ctrl+2 and Ctrl+@; xkbcommon 1.13 gives it itself,
-	 * input.c has it for versions that give nothing */
+	/* NUL from Ctrl+Space, Ctrl+2 and Ctrl+@: xkbcommon gives it itself */
 	CHECK_SEND(key(&k, KEY_SPACE, C), "\0");
 	CHECK_SEND(key(&k, KEY_2, C), "\0");
 	CHECK_SEND(key(&k, KEY_2, C | S), "\0");
@@ -581,6 +580,54 @@ static void test_non_latin(void)
 	kb_free(&k);
 }
 
+/* INPUT14: a text of 64 bytes or more is not sent at all, composed or the key's
+ * own; one of 63 is sent whole */
+static void test_text_long(void)
+{
+	char seq[512], want[128];
+	/* q q: 61 letters and a euro sign, 64 bytes; w w: 60 letters and it, 63 */
+	memset(want, 'x', 61);
+	strcpy(want + 61, "\xe2\x82\xac");
+	snprintf(seq, sizeof seq, "<q> <q> : \"%s\"\n<w> <w> : \"%s\"\n", want, want + 1);
+	struct xkb_compose_table *tab = xkb_compose_table_new_from_buffer(ctx, seq, strlen(seq),
+		"C", XKB_COMPOSE_FORMAT_TEXT_V1, XKB_COMPOSE_COMPILE_NO_FLAGS);
+	CHECK(tab);
+	if (tab) {
+		struct xkb_compose_state *cs = xkb_compose_state_new(tab, XKB_COMPOSE_STATE_NO_FLAGS);
+		struct kb k = kb_new("us", NULL);
+		struct key_out o;
+		hold(&k, 0, 0);
+		input_key(k.st, cs, vt, KEY_Q + 8, &o);
+		CHECK(o.act == DO_NONE);
+		input_key(k.st, cs, vt, KEY_Q + 8, &o);
+		CHECK(o.act == DO_NONE && o.n == 0);
+		input_key(k.st, cs, vt, KEY_W + 8, &o);
+		input_key(k.st, cs, vt, KEY_W + 8, &o);
+		CHECK(o.act == DO_SEND && o.n == 63 && !memcmp(o.buf, want + 1, 63));
+		/* nothing of it is left for the next key */
+		input_key(k.st, cs, vt, KEY_A + 8, &o);
+		CHECK_SEND(o, "a");
+		kb_free(&k);
+		xkb_compose_state_unref(cs);
+		xkb_compose_table_unref(tab);
+	}
+	/* a key with 16 keysyms of 4 bytes on its level, no compose: 64 bytes;
+	 * with 15, 60 */
+	char keys[1024] = "    key <AC01> { [ { ";
+	for (int i = 0; i < 16; i++)
+		strcat(keys, i ? ", U1F600" : "U1F600");
+	strcat(keys, " } ] };\n    key <AC02> { [ { ");
+	for (int i = 0; i < 15; i++)
+		strcat(keys, i ? ", U1F600" : "U1F600");
+	strcat(keys, " } ] };\n");
+	struct kb k = kb_text(keys);
+	struct key_out o = key(&k, KEY_A, 0);
+	CHECK(o.act == DO_NONE && o.n == 0);
+	o = key(&k, KEY_S, 0);
+	CHECK(o.act == DO_SEND && o.n == 60);
+	kb_free(&k);
+}
+
 static void test_compose(void)
 {
 	struct xkb_compose_table *tab = xkb_compose_table_new_from_locale(ctx,
@@ -826,8 +873,10 @@ static void test_button_report(void)
 	CHECK(input_button_report(0, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(SGR, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(MODE_MOUSE_ANY, 0, 0, false, 5, 2, buf, sizeof buf) == 6);
-	/* the mode decides only releases: a press is reported as input_mouse */
-	CHECK(input_button_report(SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 9 &&
+	/* INPUT22: nor a press, which mwt.c asks for only with a mode */
+	CHECK(input_button_report(0, 0, 0, true, 5, 2, buf, sizeof buf) == 0);
+	CHECK(input_button_report(SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 0);
+	CHECK(input_button_report(BTN | SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 9 &&
 	      !memcmp(buf, "\033[<0;6;3M", 9));
 	size_t n = input_button_report(BTN | SGR, 1, 0, false, 300, 2, buf, sizeof buf);
 	CHECK(n == 11 && !memcmp(buf, "\033[<1;301;3m", 11));
@@ -1018,6 +1067,7 @@ int main(void)
 	test_shortcuts();
 	test_non_latin();
 	test_compose();
+	test_text_long();
 	test_mods();
 	test_mouse();
 	test_motion();

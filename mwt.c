@@ -7,7 +7,6 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <langinfo.h>
 #include <limits.h>
 #include <linux/input-event-codes.h>
 #include <locale.h>
@@ -2785,9 +2784,8 @@ int main(int argc, char **argv)
 done:;
 	char **cmd = optind < argc ? argv + optind : NULL;
 
-	setlocale(LC_ALL, "");
-	if (strcmp(nl_langinfo(CODESET), "UTF-8"))
-		setlocale(LC_CTYPE, "C.UTF-8");
+	if (!utf8_locale())
+		die("no UTF-8 locale, and C.UTF-8 cannot be set");
 	signal(SIGPIPE, SIG_IGN);
 	/* SIGCHLD left ignored by what started mwt has the kernel reap the shell:
 	 * without a pidfd its end would be seen only once jobs close the pty */
