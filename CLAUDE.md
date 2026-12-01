@@ -16,7 +16,8 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
-| `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or VT1 and VT2, against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; about 11 minutes |
+| `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or VT1 and VT2, against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, `ALL=1` all of them, about 11 minutes, as `make evil` does |
+| `make mutants-ui` | each change to `mwt.c` in `tests/mutants-ui.json` must fail the black-box test it names (bell, keys, links, mouse, pixel, keyboard, wayland, redraw, `tests/run.sh`), each first passing without a change; in the image of `make evil`, about 40 minutes |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |
 | `make keys` | what mwt sends for keys and the mouse, against `mwt.info`, under headless sway |
 | `make bell` | BEL marks the window urgent without the focus, once, under headless sway |
@@ -29,7 +30,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make roundtrip` | how often a way through other sizes leaves a trace (RESIZE.md A1, M3); a report |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |
-| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, about 30 minutes |
+| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, and all mutants, about 45 minutes |
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make profile` | where mwt spends its time, in the `make evil` container; measures only |

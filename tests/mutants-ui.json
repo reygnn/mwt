@@ -1,0 +1,141 @@
+[
+ {
+  "file": "mwt.c",
+  "name": "bell rings more than once without the focus",
+  "old": "\tt.bell_asked = true;\n\tstruct xdg_activation_token_v1 *tok",
+  "new": "\tstruct xdg_activation_token_v1 *tok",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "bell rings with the focus too",
+  "old": "if (t.focused || t.bell_asked || !t.activation",
+  "new": "if (t.bell_asked || !t.activation",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "bell not again after the focus came and went",
+  "old": "\tt.focused = true;\n\tt.bell_asked = false;",
+  "new": "\tt.focused = true;",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "mouse a release reported as a press",
+  "old": "\t\t\t\t\t\t   press, t.mcol, t.mrow, buf, sizeof buf));",
+  "new": "\t\t\t\t\t\t   true, t.mcol, t.mrow, buf, sizeof buf));",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "links Ctrl+click opens nothing",
+  "old": "\t\tt.link_pressed = true; /* Ctrl+click on a URL opens it, selects nothing */\n\t\tlink_open(url, serial);",
+  "new": "\t\tt.link_pressed = true;",
+  "run": [
+   "tests/headless.sh tests/links.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "links no toast when the opener cannot start",
+  "old": "\t\ttoast_text(msg, sizeof msg, argv[0], e);\n\t\ttoast_show(msg);",
+  "new": "\t\ttoast_text(msg, sizeof msg, argv[0], e);",
+  "run": [
+   "tests/headless.sh tests/links.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no min size",
+  "old": "\t\txdg_toplevel_set_min_size(t.toplevel, w, h);",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel no underline",
+  "old": "if ((c.attr & (ATTR_UNDERLINE | ATTR_INVISIBLE)) == ATTR_UNDERLINE)",
+  "new": "if (0)",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the hollow cursor with the focus",
+  "old": "\t\t\t\tif (!t.focused) {\n\t\t\t\t\tfill_rect(b, x0, y0, w, ty, cc);",
+  "new": "\t\t\t\tif (t.focused) {\n\t\t\t\t\tfill_rect(b, x0, y0, w, ty, cc);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keyboard no key repeat",
+  "old": "if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {",
+  "new": "if (0) {",
+  "run": [
+   "tests/headless.sh tests/keyboard.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keyboard a dead key survives the focus leaving",
+  "old": "\tstop_repeat();\n\tif (t.compose)\n\t\txkb_compose_state_reset(t.compose);",
+  "new": "\tstop_repeat();",
+  "run": [
+   "tests/headless.sh tests/keyboard.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keys what a key sends is dropped",
+  "old": "\t\tsend_input(k.buf, k.n);\n\t\tbreak;\n\tcase DO_SELECT_ALL:",
+  "new": "\t\tbreak;\n\tcase DO_SELECT_ALL:",
+  "run": [
+   "tests/headless.sh tests/keys.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "focus no report of the focus coming",
+  "old": "\tif (t.vt->mode & MODE_FOCUS)\n\t\tpty_puts(\"\\033[I\");",
+  "new": "",
+  "run": [
+   "tests/run.sh",
+   "tests/headless.sh tests/keys.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "redraw the cursor's row not drawn when the focus goes",
+  "old": "\tt.focused = false;\n\tt.vt->dirty[t.vt->c.y] = true;",
+  "new": "\tt.focused = false;",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py",
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "title a new title never sent",
+  "old": "\tif (sent)\n\t\txdg_toplevel_set_title(t.toplevel, t.title);",
+  "new": "",
+  "run": [
+   "tests/run.sh",
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ }
+]

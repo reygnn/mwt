@@ -24,8 +24,18 @@ module (CHECK3).
     tests/mutants.py              all of them, MUTANTS_JOBS at once (nproc / 2)
     tests/mutants.py J7 "2.10"    only those whose name starts so
     tests/mutants.py -f sel.c     only those of a file (twice for more)
+    tests/mutants.py -c           only those of the modules changed since the
+                                  branch left main, committed or not (make
+                                  mutants; ALL=1 for all, as make evil runs)
     tests/mutants.py -d J7        print their diffs, run nothing
-    MUTANTS_JSON=x.json ...       another list; the coverage then only for its files"""
+    MUTANTS_JSON=x.json ...       another list; the coverage then only for its files
+
+An entry with "run" is for what only a compositor shows (tests/mutants-ui.json,
+make mutants-ui): mwt is built, with "cflags" if given, in a copy of the whole
+tree, and each command of "run" is run there by the shell; one must fail. It
+names no rule and counts for no coverage. Each command is first run once
+without a change, with each "cflags" used, and must pass: else every mutant
+would look caught."""
 import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +55,7 @@ TESTS = {
     'util.c': ['test_util'],
     'rc.c': ['test_rc'],
     'box.c': ['test_box'],
+    'mwt.c': [],
 }
 ARGS = {'fuzz_regress': REGRESS}
 
@@ -53,6 +64,8 @@ def run(m, src):
     """One mutant: 'caught', 'SURVIVES', or why it could not be tried. Built by
     the Makefile in a copy of the sources, so the flags are make check's."""
     f = m.get('file', 'vt.c')
+    if 'run' in m:
+        return run_ui(m, src)
     work = tempfile.mkdtemp(prefix='mwt-mutant-')
     try:
         os.makedirs(work + '/tests')
@@ -79,10 +92,72 @@ def run(m, src):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def run_ui(m, src):
+    """A mutant for the black-box tests: the tree copied, mwt built, the
+    commands of "run" run until one fails."""
+    f = m['file']
+    work = tempfile.mkdtemp(prefix='mwt-mutant-ui-')
+    try:
+        tree = work + '/mwt'
+        shutil.copytree(SRC, tree, symlinks=True,
+                        ignore=shutil.ignore_patterns('.git', 'build', '*.o'))
+        open(os.path.join(tree, f), 'w').write(src.replace(m['old'], m['new']))
+        env = dict(os.environ)
+        if m.get('cflags'):
+            env['CFLAGS'] = m['cflags']
+        subprocess.run(['make', '-s', 'clean'], cwd=tree, capture_output=True)
+        r = subprocess.run(['make', '-s', 'mwt'], cwd=tree, capture_output=True, text=True, env=env)
+        if r.returncode:
+            return 'DOES NOT BUILD', r.stdout + r.stderr
+        res = []
+        for cmd in m['run']:
+            try:
+                r = subprocess.run(cmd, shell=True, cwd=tree, capture_output=True, timeout=900)
+                res.append('%s %s' % (cmd, 'fails' if r.returncode else 'passes'))
+                if r.returncode:
+                    break
+            except subprocess.TimeoutExpired:
+                res.append(cmd + ' times out')
+                break
+        return ('SURVIVES' if all(x.endswith('passes') for x in res) else 'caught'), ', '.join(res)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def rule_of(name):
     """The rules a mutant's name begins with: "E4/J3d DCH ..." gives E4 and J3d."""
     head = name.split(' ')[0]
     return set(head.split('/')) if re.fullmatch(r'[A-Z]+\d+[a-z]?(/[A-Z]+\d+[a-z]?)*', head) else set()
+
+
+def changed_files():
+    """The modules whose code, header, tests or mutants differ from where HEAD
+    left main, the working tree included; all of them without git or when the
+    tools that build and run them changed."""
+    def git(*a):
+        r = subprocess.run(['git'] + list(a), cwd=SRC, capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+    base = git('merge-base', 'main', 'HEAD')
+    names = base is not None and git('diff', '--name-only', base.strip())
+    if names is None or names is False:
+        return sorted(TESTS)
+    names = set(names.split()) | set((git('ls-files', '--others', '--exclude-standard') or '').split())
+    if names & {'Makefile', 'tests/mutants.py', 'tests/a7.py'}:
+        return sorted(TESTS)
+    out = set()
+    for f in TESTS:
+        mod = f[:-2]
+        own = {f, mod + '.h', 'test_' + mod + '.c'}
+        if f == 'vt.c':
+            own |= {'test_reflow.c', 'tests/fuzz_vt.c'}
+        if names & own or any(n.startswith('tests/fuzz-regress/') for n in names if f == 'vt.c'):
+            out.add(f)
+    if 'tests/mutants.json' in names:
+        old = git('show', base.strip() + ':tests/mutants.json')
+        was = {json.dumps(m, sort_keys=True) for m in json.loads(old)} if old else set()
+        now = json.load(open(os.path.join(HERE, 'mutants.json'), encoding='utf-8'))
+        out |= {m.get('file', 'vt.c') for m in now if json.dumps(m, sort_keys=True) not in was}
+    return sorted(out & set(TESTS))
 
 
 def main():
@@ -94,6 +169,13 @@ def main():
     while len(args) >= 2 and args[0] == '-f':
         files.append(args[1])
         args = args[2:]
+    changed = bool(args) and args[0] == '-c'
+    if changed:
+        args = args[1:]
+        files = changed_files()
+        print('mutants: the modules changed since main: %s' % (' '.join(files) or 'none'))
+        if not files:
+            files = ['-']  # none to run; the coverage below still counts
     only = args
     path = os.environ.get('MUTANTS_JSON') or os.path.join(HERE, 'mutants.json')
     M = json.load(open(path, encoding='utf-8'))
@@ -107,12 +189,14 @@ def main():
     for n in sorted(set(x for x in names if names.count(x) > 1)):
         print('mutants: twice in mutants.json: %s' % n)
         bad += 1
-    if not only and not files:
+    if not only:
         listed = set(m.get('file', 'vt.c') for m in M) if os.environ.get('MUTANTS_JSON') else set(TESTS)
         mods = module_rules()
         for f in sorted(listed):
             broken = set().union(*(rule_of(m['name']) for m in M if m.get('file', 'vt.c') == f))
             want = [r for r, mod in mods if mod + '.c' == f or (f == 'vt.c' and mod == 'vt')]
+            if f == 'mwt.c':
+                continue
             for r in (rules() if f == 'vt.c' else []) + want:
                 if r not in broken:
                     print('mutants: no change breaks %s' % r)
@@ -122,7 +206,7 @@ def main():
         own.setdefault(mod + '.c', set()).add(r)
     for m in M:
         f = m.get('file', 'vt.c')
-        if f != 'vt.c' and not rule_of(m['name']) & own.get(f, set()):
+        if f != 'vt.c' and 'run' not in m and not rule_of(m['name']) & own.get(f, set()):
             print('mutants: %s: %s names no rule of %s (CHECK3)' % (f, m['name'], f[:-2]))
             bad += 1
 
@@ -147,6 +231,18 @@ def main():
         todo.append(m)
     if diff_only:
         sys.exit(1 if bad else 0)
+
+    base = sorted(set((cmd, m.get('cflags', '')) for m in todo if 'run' in m for cmd in m['run']))
+    for cmd, cflags in base:
+        f = next(m['file'] for m in todo if 'run' in m)
+        verdict, how = run_ui({'file': f, 'old': '', 'new': '', 'run': [cmd], 'cflags': cflags}, srcs[f])
+        print('%-8s without a change%s: %s' % ('ok' if verdict == 'SURVIVES' else 'BASELINE',
+                                               ' (%s)' % cflags if cflags else '', how), flush=True)
+        if verdict != 'SURVIVES':
+            bad += 1
+    if bad and base:
+        print('mutants: a test fails without a change, so its mutants prove nothing')
+        sys.exit(1)
 
     caught = 0
     jobs = int(os.environ.get('MUTANTS_JOBS') or max(1, (os.cpu_count() or 2) // 2))

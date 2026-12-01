@@ -6,7 +6,8 @@ are not rules by A7.
 
 RULES.md CHECK1: each rule of its section 2 is named in a comment of its
 module's .c or .h and in the module's test; VT1 and VT2 in vt.h and
-test_reflow.c. Lists what is missing and fails for it."""
+test_reflow.c. Those files name no rule of their module that RULES.md does not
+have. Lists what is missing and fails for it."""
 import os, re, sys
 
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -91,6 +92,18 @@ def main():
             if r not in seen(files, only_comments):
                 print('a7: %s is not named in %s' % (r, ' or '.join(files)))
                 bad += 1
+    # and no name of a rule that RULES.md does not have, a typo or a stale one
+    known = set(r for r, _ in module_rules())
+    mods = sorted(set(m for _, m in module_rules()))
+    for mod in mods:
+        files = ['vt.h', 'test_reflow.c'] if mod == 'vt' else [mod + '.c', mod + '.h', 'test_' + mod + '.c']
+        for f in files:
+            if not os.path.exists(os.path.join(D, f)):
+                continue
+            for n in sorted(set(re.findall(r'\b(%s\d+)\b' % mod.upper(), read(f)))):
+                if n not in known:
+                    print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
+                    bad += 1
     if bad:
         sys.exit(1)
     print('a7: every rule of RESIZE.md is named in vt.c and in a test, '

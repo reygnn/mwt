@@ -46,6 +46,9 @@ makes it one.
   does not start, the passwd entry's shell, then `/bin/sh`.
 * mwt exits with the command's code, with 0 when its window is closed, and with 125
   when it fails itself (CAVEATS.md).
+* mwt needs a UTF-8 locale. Where the environment's is not UTF-8 it takes
+  `C.UTF-8` for its character type; where that cannot be set either, it exits with
+  code 125.
 
 Colors, font, padding and scrollback are set in `config.h` and take effect on a
 rebuild. The colors and what opens a URL can also be set in the mwtrc.

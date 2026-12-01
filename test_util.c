@@ -489,6 +489,16 @@ static void test_locale(void)
 	__real_setlocale(LC_ALL, "C");
 }
 
+/* UTIL17 */
+static void test_app_id(void)
+{
+	CHECK(app_id_ok("mwt"));
+	CHECK(app_id_ok("org.example.Term-2"));
+	CHECK(!app_id_ok("my app"));
+	CHECK(!app_id_ok("my\tapp"));
+	CHECK(!app_id_ok(" "));
+}
+
 int main(void)
 {
 	test_geometry();
@@ -503,6 +513,7 @@ int main(void)
 	test_toast();
 	test_shift_span();
 	test_locale();
+	test_app_id();
 	test_move_whole();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

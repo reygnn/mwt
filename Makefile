@@ -201,8 +201,9 @@ fuzz:
 # headless module, built as make check builds its tests, must fail one of them;
 # each rule of RESIZE.md (A7) and each function of a module's header has one.
 # MUTANTS_JOBS at once (nproc / 2).
+# Only the modules changed since the branch left main; ALL=1 for all of them.
 mutants: $(VERSION_H)
-	tests/mutants.py
+	tests/mutants.py $(if $(ALL),,-c)
 
 # Each capability of mwt.info against the VT core. Needs python3 and ncurses.
 vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
@@ -241,6 +242,11 @@ test: mwt
 # needs no compositor or tools on the host, and takes about 20 minutes.
 evil:
 	tests/container.sh
+
+# The mutants of mwt.c in tests/mutants-ui.json against the black-box tests, in
+# the image of `make evil`.
+mutants-ui:
+	tests/container.sh mutants-ui
 
 # Glyphs from fallback faces (CJK, emoji, many scripts) in an image with more
 # fonts than the one of `make evil`; see tests/Containerfile.fonts.
@@ -309,4 +315,4 @@ clean:
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants redraw terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean

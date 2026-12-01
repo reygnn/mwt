@@ -56,6 +56,8 @@ if [ "$rc" != 0 ] || [ -z "$usage_out" ] || [ -s "$DIR/err" ]; then
 fi
 run 125 '^usage: mwt' -x
 run 125 '^usage: mwt' -g
+# UTIL17: no blank in an app-id, which no mwtrc line could name (RC2)
+run 125 'app-id without blanks' -a 'my app'
 for g in 0x0 10x x 10 -1x-1 80x0 99999999999999999999x1 1x99999999999999999999 \
 	4097x1 1x2049 '80x24 ' 80X24; do
 	run 125 - -g "$g"

@@ -466,6 +466,8 @@ The opener:
 - **UTIL16.** The locale is the environment's, with its LC_CTYPE `C.UTF-8`
   where that is not UTF-8. Where it is not UTF-8 still, mwt does not start
   (DEC9).
+- **UTIL17.** An app-id holds no blank or tab: `-a` with one does not start
+  mwt, as a mwtrc line with one in its name is a bad line (RC2, DEC10).
 
 ### 2.9 What the modules take from the VT core
 
@@ -511,6 +513,7 @@ Decided on 2026-12-01.
 | DEC7 | What does `out_reply()`'s `max` count? | Bytes, SHELL5, as `shell.h` now says. |
 | DEC8 | What becomes of a key's text that does not fit? | Nothing is sent, INPUT14, where `input_key()` has the text, whichever gave it. Before, the first 63 bytes of 64 or more were sent, which could end inside a character. 63 bytes stay enough: a Compose line of the user's own that is longer sends nothing. |
 | DEC9 | Is VT2 the VT core's rule? | Yes, with its condition, checked with VT1. In the C locale `wcwidth()` knows no width and 258 440 of 1 022 137 cells held a character without one; so mwt does not start where neither the environment's locale nor `C.UTF-8` is UTF-8 (UTIL16). `url_char()` keeps its ranges. |
+| DEC10 | Does a blank in an app-id make a mwtrc line bad, though `-a` took one? | Yes, RC2, and `-a` takes none (UTIL17). Wayland app-ids are reverse-DNS names without blanks; before, `-a "my app"` and `Mwt*my app*foreground` matched, while the same line was skipped silently for every other window. |
 
 
 ## 5. Results

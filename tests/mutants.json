@@ -3975,5 +3975,11 @@
   "name": "SHELL24 opener_spawn waits for the exec without end",
   "old": "int k = poll(&pf, 1, left > 0 ? (int)left : 0);",
   "new": "int k = poll(&pf, 1, -1);"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a blank",
+  "old": "\treturn !strpbrk(s, \" \\t\"); /* UTIL17 */",
+  "new": "\treturn !strchr(s, '\\t');"
  }
 ]

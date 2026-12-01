@@ -225,3 +225,8 @@ bool utf8_locale(void)
 		setlocale(LC_CTYPE, "C.UTF-8");
 	return !strcmp(nl_langinfo(CODESET), "UTF-8");
 }
+
+bool app_id_ok(const char *s)
+{
+	return !strpbrk(s, " \t"); /* UTIL17 */
+}

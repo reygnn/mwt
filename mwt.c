@@ -2761,7 +2761,13 @@ int main(int argc, char **argv)
 			puts("mwt " MWT_VERSION);
 			return 0;
 		case 'f': t.font_spec = optarg; break;
-		case 'a': app_id = optarg; break;
+		case 'a':
+			if (!app_id_ok(optarg)) {
+				fprintf(stderr, "mwt: -a takes an app-id without blanks\n");
+				usage(false);
+			}
+			app_id = optarg;
+			break;
 		case 'T': title = optarg; break;
 		case 'g':
 			switch (parse_geometry(optarg, VT_MAX_COLS, VT_MAX_ROWS,

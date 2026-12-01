@@ -15,6 +15,11 @@ grep -q '<stdlib.h>' tests/vinput.c || sed -i '1i #include <stdlib.h>' tests/vin
 make -j"$(nproc)" mwc build/vinput build/xdgc >/dev/null 2>&1 || { echo "mwc did not build"; exit 1; }
 export MWC=$HOME/w/mwc/mwc VINPUT=$HOME/w/mwc/build/vinput XDGC=$HOME/w/mwc/build/xdgc VIN_LAYOUTS=1
 cd ~/w/mwt || exit 1
+# make mutants-ui: only the mutants of mwt.c against the black-box tests
+if [ "${1:-}" = mutants-ui ]; then
+	MUTANTS_JSON=tests/mutants-ui.json MUTANTS_JOBS=${MUTANTS_JOBS:-2} python3 tests/mutants.py
+	exit
+fi
 SAN="-O1 -g -fsanitize=address,undefined"
 build() {
 	make clean >/dev/null
@@ -26,6 +31,9 @@ make check 2>&1 | grep -E 'checks passed|inputs passed|FAIL|fuzz_vt:|ERROR|^a7:'
 [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 # No network in here: the files come with the sources if `tests/replay.sh
 # --fetch` ran on the host, otherwise this is skipped.
+echo "=== mutants, all ==="
+make mutants ALL=1 2>&1 | grep -vE '^caught'
+[ "${PIPESTATUS[0]}" = 0 ] || fail=1
 echo "=== replay ==="
 if [ -d tests/vt100/videos ]; then
 	make test_replay >/dev/null && tests/replay.sh 2>&1 | grep -E '^(FAIL|replay:)|ERROR'
