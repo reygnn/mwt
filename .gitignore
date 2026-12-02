@@ -30,3 +30,4 @@
 __pycache__/
 /test_link
 /tests/roundtrip
+/test_look

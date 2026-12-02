@@ -1,10 +1,10 @@
 # Rules
 
 What the headless modules promise: `box.c`, `input.c`, `link.c`, `paste.c`,
-`rc.c`, `sel.c`, `shell.c`, `util.c` and the VT core, `vt.c`. What
-`vt_resize()` does, and what writing, erasing and moving rows do to their
-joins and tails, is in RESIZE.md. A rule has a name (`SEL8`, `INPUT22`) that a comment at the code,
-a test and a mutant name.
+`rc.c`, `sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, and what a cell
+looks like, `look.c`. What `vt_resize()` does, and what writing, erasing and
+moving rows do to their joins and tails, is in RESIZE.md. A rule has a name
+(`SEL8`, `INPUT22`) that a comment at the code, a test and a mutant name.
 
 
 ## 1. Model
@@ -474,6 +474,9 @@ The opener:
 - **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
   not start mwt, as no mwtrc line could name it. A blank makes a bad line
   (RC2, DEC10), a colon ends the name, a newline the line.
+- **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
+  `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
+  it, or with anything else, 24.
 
 ### 2.9 vt: the VT core
 
@@ -720,6 +723,46 @@ Keys (`vt_key()`):
   them, but before `CSI Z` of BackTab. Other modifiers change none of them.
 - **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
   or where the bytes do not fit; 16 bytes always fit.
+
+
+### 2.10 look: what a cell looks like
+
+`look.h`, `look.c`, `test_look.c`.
+
+What `mwt.c` draws for a cell of the VT core: its colours, the font's style,
+its lines and the cursor on it. How the pixels get there is `mwt.c`'s; the
+contrast of colours is rc's (RC7 to RC9).
+
+- **LOOK1.** The palette: colours 0 to 15 are those of `config.h` and the
+  mwtrc, 16 to 231 the cube `16 + 36 r + 6 g + b` with the levels 0, 95, 135,
+  175, 215 and 255, 232 to 255 the greys `8 + 10 i`.
+- **LOOK2.** A cell's colour is the palette's, the default foreground or
+  background, or the RGB colour SGR gave (VT19, VT20).
+- **LOOK3.** Reverse swaps a cell's two colours. In the selection a cell takes
+  the selection's two colours instead, reverse or not.
+- **LOOK4.** The cursor on a cell is in the colour RC9 gives. With the
+  keyboard and the shape a block, the cell is drawn in that colour and its
+  text in the cell's background. With the keyboard and another shape it is
+  an underline or a bar over the cell; without the keyboard a box around it,
+  whatever the shape.
+- **LOOK5.** Text is drawn in the colour RC8 makes readable on its
+  background, but in the selection and for the block elements U+2580 to
+  U+259F, whose two colours are both pixels; under a block cursor always.
+- **LOOK6.** Dim text is its colour mixed into the background, 140 of 255,
+  each channel rounded down; after LOOK5, and neither in the selection nor
+  under a block cursor.
+- **LOOK7.** The cursor is drawn where `DECTCEM` shows it and the view is at
+  the screen.
+- **LOOK8.** A glyph is drawn for a character above U+0020. Invisible draws
+  neither the glyph nor the lines: only the background, and the cursor.
+- **LOOK9.** Bold and italic choose the font's style; neither changes a
+  colour. Underline and crossed out draw a line across the cell. The URL
+  under the pointer is underlined.
+- **LOOK10.** A line is as thick as a pixel of the scale. The underline lies
+  a line below the baseline, and in the row at the smallest sizes; the
+  crossed-out line two thirds of the way down to the baseline. A box cursor
+  is a frame of one line, an underline cursor two lines at the bottom of the
+  cell, a bar two lines at its left; each inside the cell.
 
 
 ## 3. What the tests check

@@ -25,7 +25,7 @@ primary-selection-unstable-v1_XML = $(WP)/unstable/primary-selection/primary-sel
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o vt.o font.o box.o rc.o input.o link.o paste.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o vt.o font.o box.o rc.o look.o input.o link.o paste.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -49,14 +49,15 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
-mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h font.h rc.h input.h link.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h font.h rc.h look.h input.h link.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
-mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h font.h rc.h input.h link.h paste.h sel.h shell.h util.h $(PROTO_H)
+mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h font.h rc.h look.h input.h link.h paste.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h $(VERSION_H)
 font.o: font.c font.h box.h
 box.o: box.c box.h
 rc.o: rc.c rc.h
+look.o: look.c look.h rc.h vt.h box.h
 input.o: input.c input.h vt.h
 paste.o: paste.c paste.h
 link.o: link.c link.h vt.h paste.h
@@ -77,6 +78,10 @@ test_vt: test_vt.c vt.c vt.h $(VERSION_H)
 
 test_rc: test_rc.c rc.c rc.h
 	$(CC) $(TEST_CFLAGS) -o $@ test_rc.c rc.c -lm
+
+# What a cell looks like, with rc.c's contrast and box.c's blocks
+test_look: test_look.c look.c look.h rc.c rc.h box.c box.h vt.h
+	$(CC) $(TEST_CFLAGS) -o $@ test_look.c look.c rc.c box.c -lm
 
 # Keys and the mouse with keymaps compiled here: xkbcommon and its layouts, no
 # compositor.
@@ -121,9 +126,10 @@ test_reflow: test_reflow.c vt.c vt.h $(VERSION_H)
 # each rule of docs/RESIZE.md named at the code and in a test (tests/a7.py), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c;
 # no clang needed.
-check: test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress mwt
+check: test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress mwt
 	./test_vt
 	./test_rc
+	./test_look
 	./test_input
 	./test_paste
 	./test_sel
@@ -314,7 +320,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_rc test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 

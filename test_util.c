@@ -504,6 +504,18 @@ static void test_app_id(void)
 	CHECK(app_id_ok("\xc3\xa4"));
 }
 
+/* UTIL18 */
+static void test_pointer_size(void)
+{
+	static const struct { const char *in; int want; } cases[] = {
+		{ NULL, 24 }, { "", 24 }, { "32", 32 }, { "1", 1 }, { "256", 256 },
+		{ "257", 256 }, { "99999999999999999999999", 256 }, { "0", 24 }, { "-5", 24 },
+		{ "32px", 24 }, { "x", 24 }, { " 48", 48 }, { "+48", 48 }, { "48 ", 24 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+		CHECK(pointer_size(cases[i].in) == cases[i].want);
+}
+
 int main(void)
 {
 	test_geometry();
@@ -519,6 +531,7 @@ int main(void)
 	test_shift_span();
 	test_locale();
 	test_app_id();
+	test_pointer_size();
 	test_move_whole();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

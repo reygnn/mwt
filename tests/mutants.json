@@ -4490,6 +4490,24 @@
   "new": "if (*s == ' ' || *s == ':')"
  },
  {
+  "name": "UTIL18 a size with more after it",
+  "file": "util.c",
+  "old": "\tif (!s || end == s || *end || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;",
+  "new": "\tif (!s || end == s || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;"
+ },
+ {
+  "name": "UTIL18 a size past 256 is the default",
+  "file": "util.c",
+  "old": "\treturn errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_MAX : (int)n;",
+  "new": "\treturn errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_DEFAULT : (int)n;"
+ },
+ {
+  "name": "UTIL18 a size of 0",
+  "file": "util.c",
+  "old": "\tif (!s || end == s || *end || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;\n\treturn errno",
+  "new": "\tif (!s || end == s || *end || n < 0)\n\t\treturn POINTER_SIZE_DEFAULT;\n\treturn errno"
+ },
+ {
   "file": "rc.c",
   "name": "RC5 rc_read does not count a bad color",
   "old": "\t\t\tbad++, *first = *first ? *first : no; /* RC5 */\n\t\t\tfprintf(stderr, \"mwt: %s:%d: %s: not a color",
@@ -4506,5 +4524,191 @@
   "name": "INPUT14 input_key a text that does not fit reads as nothing",
   "old": "\tif (n >= (int)sizeof buf)\n\t\tout->act = DO_TOO_LONG;\n",
   "new": ""
+ },
+ {
+  "name": "LOOK1 the cube's levels evenly",
+  "file": "look.c",
+  "old": "static const uint8_t lv[6] = { 0, 95, 135, 175, 215, 255 };",
+  "new": "static const uint8_t lv[6] = { 0, 51, 102, 153, 204, 255 };"
+ },
+ {
+  "name": "LOOK1 the greys from 0",
+  "file": "look.c",
+  "old": "\t\tuint32_t v = 8 + i * 10;",
+  "new": "\t\tuint32_t v = i * 10;"
+ },
+ {
+  "name": "LOOK2 the default background as the foreground",
+  "file": "look.c",
+  "old": "\tif (c == COL_DEFAULT_BG)\n\t\treturn col->bg;",
+  "new": "\tif (c == COL_DEFAULT_BG)\n\t\treturn col->fg;"
+ },
+ {
+  "name": "LOOK2 RGB through the palette",
+  "file": "look.c",
+  "old": "\tif (COL_IS_RGB(c))\n\t\treturn c & 0xffffff;",
+  "new": "\tif (0)\n\t\treturn c & 0xffffff;"
+ },
+ {
+  "name": "LOOK3 reverse swaps nothing",
+  "file": "look.c",
+  "old": "\tif (c.attr & ATTR_REVERSE) { /* LOOK3 */",
+  "new": "\tif (0) {"
+ },
+ {
+  "name": "LOOK3 reverse over the selection",
+  "file": "look.c",
+  "old": "\tif (selected) {\n\t\tfg = col->sel_fg;\n\t\tbg = col->sel_bg;\n\t}",
+  "new": "\tif (selected && !(c.attr & ATTR_REVERSE)) {\n\t\tfg = col->sel_fg;\n\t\tbg = col->sel_bg;\n\t}"
+ },
+ {
+  "name": "LOOK4 the cursor's own colour on every cell",
+  "file": "look.c",
+  "old": "\tout->cursor_color = cur ? rc_cursor(col->cursor, fg, bg, col) : 0;",
+  "new": "\tout->cursor_color = cur ? col->cursor : 0;"
+ },
+ {
+  "name": "LOOK4 a block without the keyboard",
+  "file": "look.c",
+  "old": "\tbool block = cur && (flags & LOOK_FOCUSED) && shape == CURSOR_BLOCK;",
+  "new": "\tbool block = cur && shape == CURSOR_BLOCK;"
+ },
+ {
+  "name": "LOOK4 the block keeps the text's colour",
+  "file": "look.c",
+  "old": "\t\tout->cursor = LOOK_BLOCK;\n\t\tfg = bg;",
+  "new": "\t\tout->cursor = LOOK_BLOCK;"
+ },
+ {
+  "name": "LOOK4 an underline is a bar",
+  "file": "look.c",
+  "old": "shape == CURSOR_UNDERLINE ? LOOK_UNDERLINE : LOOK_BAR;",
+  "new": "LOOK_BAR;"
+ },
+ {
+  "name": "LOOK5 nothing made readable",
+  "file": "look.c",
+  "old": "\t\t\tfg = readable(fg, bg, col);",
+  "new": "\t\t\t(void)readable;"
+ },
+ {
+  "name": "LOOK5 blocks made readable",
+  "file": "look.c",
+  "old": "\t\tif ((!selected && !box_block(c.cp)) || block)",
+  "new": "\t\tif (!selected || block)"
+ },
+ {
+  "name": "LOOK5 not under a block cursor in the selection",
+  "file": "look.c",
+  "old": "\t\tif ((!selected && !box_block(c.cp)) || block)",
+  "new": "\t\tif (!selected && !box_block(c.cp))"
+ },
+ {
+  "name": "LOOK5 the colours of the first question kept",
+  "file": "look.c",
+  "old": "\tif (!have || fg != last_fg || bg != last_bg || col->fg != last_tfg ||\n\t    col->bg != last_tbg || col->min_contrast != last_min) {",
+  "new": "\tif (!have || fg != last_fg || bg != last_bg) {"
+ },
+ {
+  "name": "LOOK6 dim rounded up",
+  "file": "look.c",
+  "old": "\t\tout |= (f * a + b * (255 - a)) / 255 << s;",
+  "new": "\t\tout |= (f * a + b * (255 - a) + 254) / 255 << s;"
+ },
+ {
+  "name": "LOOK6 dim in the selection",
+  "file": "look.c",
+  "old": "\t\tif ((c.attr & ATTR_DIM) && !selected && !block)",
+  "new": "\t\tif ((c.attr & ATTR_DIM) && !block)"
+ },
+ {
+  "name": "LOOK6 dim under a block cursor",
+  "file": "look.c",
+  "old": "\t\tif ((c.attr & ATTR_DIM) && !selected && !block)",
+  "new": "\t\tif ((c.attr & ATTR_DIM) && !selected)"
+ },
+ {
+  "name": "LOOK6 another alpha",
+  "file": "look.c",
+  "old": "#define DIM_ALPHA 140",
+  "new": "#define DIM_ALPHA 128"
+ },
+ {
+  "name": "LOOK7 the cursor scrolled back",
+  "file": "look.c",
+  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
+  "new": "\treturn !(vt->mode & MODE_HIDECURSOR);"
+ },
+ {
+  "name": "LOOK7 a hidden cursor drawn",
+  "file": "look.c",
+  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
+  "new": "\treturn vt->view == 0;"
+ },
+ {
+  "name": "LOOK8 a blank's glyph drawn",
+  "file": "look.c",
+  "old": "\tout->glyph = c.cp > ' ' && !hidden;",
+  "new": "\tout->glyph = c.cp >= ' ' && !hidden;"
+ },
+ {
+  "name": "LOOK8 invisible keeps its underline",
+  "file": "look.c",
+  "old": "\tout->underline = (c.attr & ATTR_UNDERLINE) && !hidden;",
+  "new": "\tout->underline = c.attr & ATTR_UNDERLINE;"
+ },
+ {
+  "name": "LOOK8 invisible keeps its glyph",
+  "file": "look.c",
+  "old": "\tout->glyph = c.cp > ' ' && !hidden;",
+  "new": "\tout->glyph = c.cp > ' ';"
+ },
+ {
+  "name": "LOOK9 bold and italic swapped",
+  "file": "look.c",
+  "old": "\tout->style = (c.attr & ATTR_BOLD ? 1 : 0) | (c.attr & ATTR_ITALIC ? 2 : 0); /* LOOK9 */",
+  "new": "\tout->style = (c.attr & ATTR_BOLD ? 2 : 0) | (c.attr & ATTR_ITALIC ? 1 : 0);"
+ },
+ {
+  "name": "LOOK9 a link is not underlined",
+  "file": "look.c",
+  "old": "\tif (flags & LOOK_LINK) /* the URL under the pointer (LOOK9) */\n\t\tc.attr |= ATTR_UNDERLINE;",
+  "new": "\tif (0)\n\t\tc.attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "LOOK9 no strike",
+  "file": "look.c",
+  "old": "\tout->strike = (c.attr & ATTR_STRIKE) && !hidden;",
+  "new": "\tout->strike = false;"
+ },
+ {
+  "name": "LOOK10 the underline below the row",
+  "file": "look.c",
+  "old": "\treturn MIN(ascent + thick, ch - thick);",
+  "new": "\treturn ascent + thick;"
+ },
+ {
+  "name": "LOOK10 the strike at half",
+  "file": "look.c",
+  "old": "\treturn ascent * 2 / 3;",
+  "new": "\treturn ascent / 2;"
+ },
+ {
+  "name": "LOOK10 a bar one line",
+  "file": "look.c",
+  "old": "\t\tr[0] = (struct look_rect){ 0, 0, MIN(2 * thick, w), ch };",
+  "new": "\t\tr[0] = (struct look_rect){ 0, 0, MIN(thick, w), ch };"
+ },
+ {
+  "name": "LOOK10 a box past the cell",
+  "file": "look.c",
+  "old": "\t\tr[3] = (struct look_rect){ w - tx, 0, tx, ch };",
+  "new": "\t\tr[3] = (struct look_rect){ w - tx + 1, 0, tx, ch };"
+ },
+ {
+  "name": "LOOK10 lines not by the scale",
+  "file": "look.c",
+  "old": "\treturn MAX(1, scale);",
+  "new": "\treturn 1;"
  }
 ]

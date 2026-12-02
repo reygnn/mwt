@@ -13,7 +13,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
 | `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or of RULES.md 2.9 (`VT`), against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, `ALL=1` all of them, about 11 minutes, as `make evil` does |
@@ -64,11 +64,12 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
 | `link.c` | URLs in the VT core's lines, over lines that wrap; the opener's words |
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; the opener of a link |
-| `util.c` | `-g`, the context menu's keys, the first size within the compositor's bounds, cutting `-T` and `-a`, the token mwt was started with, the toast's text and place, the size of a buffer's pool, where a scroll starts the picture in it and when the whole picture moves |
+| `util.c` | `-g`, the context menu's keys, the first size within the compositor's bounds, cutting `-T` and `-a`, the token mwt was started with, the toast's text and place, the mouse pointer's size, the size of a buffer's pool, where a scroll starts the picture in it and when the whole picture moves |
+| `look.c` | what a cell looks like: the palette, its colours, reverse, the selection, dim, readable text, its style and lines, the cursor's shape and colour on it; no Wayland, no FreeType |
 | `rc.c` | the mwtrc, the minimum contrast, the cursor's color on a cell, the URL launcher; no Wayland |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
-| `test_vt.c`, `test_rc.c`, `test_input.c`, `test_paste.c`, `test_sel.c`, `test_link.c`, `test_shell.c`, `test_util.c`, `test_box.c` | unit tests; `test_vt`, `test_paste`, `test_sel` and `test_link` fail each allocation once through `--wrap`, `test_input` compiles keymaps from layout names, `test_shell` runs real ptys, pipes and processes |
+| `test_vt.c`, `test_rc.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_sel.c`, `test_link.c`, `test_shell.c`, `test_util.c`, `test_box.c` | unit tests; `test_vt`, `test_paste`, `test_sel` and `test_link` fail each allocation once through `--wrap`, `test_input` compiles keymaps from layout names, `test_shell` runs real ptys, pipes and processes |
 | `test_reflow.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states; it counts what BUGS.md says the code does instead and fails on anything else |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |

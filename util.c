@@ -233,3 +233,13 @@ bool app_id_ok(const char *s)
 			return false;
 	return true;
 }
+
+int pointer_size(const char *s) /* UTIL18 */
+{
+	char *end;
+	errno = 0;
+	long n = s ? strtol(s, &end, 10) : 0;
+	if (!s || end == s || *end || n <= 0)
+		return POINTER_SIZE_DEFAULT;
+	return errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_MAX : (int)n;
+}

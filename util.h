@@ -116,4 +116,14 @@ bool utf8_locale(void);
  * a newline the line. */
 bool app_id_ok(const char *s);
 
+
+/* UTIL18: the mouse pointer's size from XCURSOR_SIZE (NULL when it is not
+ * set): the number it holds, as strtol() reads all of it, from 1 on and at
+ * most POINTER_SIZE_MAX, which a larger one gives; anything else gives
+ * POINTER_SIZE_DEFAULT. No theme has more, and the size times the scale stays
+ * an int. */
+#define POINTER_SIZE_DEFAULT 24
+#define POINTER_SIZE_MAX 256
+int pointer_size(const char *xcursor_size);
+
 #endif

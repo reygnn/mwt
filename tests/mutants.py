@@ -7,8 +7,8 @@ them, with the tests of that module, which must fail:
     vt.c                        test_vt, test_reflow, fuzz_regress
     paste.c                     test_paste, test_sel, test_link, test_shell
     input.c, sel.c, link.c,     test_input, test_sel, test_link, test_shell,
-    shell.c, util.c, rc.c,      test_util, test_rc, test_box
-    box.c
+    shell.c, util.c, rc.c,      test_util, test_rc, test_box, test_look
+    box.c, look.c
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
 of its 2.10, or one of the VT core's in docs/RULES.md 2.9, and its name begins
@@ -56,6 +56,7 @@ TESTS = {
     'util.c': ['test_util'],
     'rc.c': ['test_rc'],
     'box.c': ['test_box'],
+    'look.c': ['test_look'],
     'mwt.c': [],
 }
 ARGS = {'fuzz_regress': REGRESS}

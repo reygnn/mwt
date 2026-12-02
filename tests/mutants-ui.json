@@ -65,8 +65,8 @@
  {
   "file": "mwt.c",
   "name": "pixel no underline",
-  "old": "if ((c.attr & (ATTR_UNDERLINE | ATTR_INVISIBLE)) == ATTR_UNDERLINE)",
-  "new": "if (0)",
+  "old": "\t\t\tif (lk.underline)\n",
+  "new": "\t\t\tif (0)\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -74,8 +74,8 @@
  {
   "file": "mwt.c",
   "name": "pixel the hollow cursor with the focus",
-  "old": "\t\t\t\tif (!t.focused) {\n\t\t\t\t\tfill_rect(b, x0, y0, w, ty, cc);",
-  "new": "\t\t\t\tif (t.focused) {\n\t\t\t\t\tfill_rect(b, x0, y0, w, ty, cc);",
+  "old": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? LOOK_FOCUSED : 0) : 0;",
+  "new": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? 0 : LOOK_FOCUSED) : 0;",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

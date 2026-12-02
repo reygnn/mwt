@@ -99,8 +99,8 @@ Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
   in sel.c (test_sel), Shell und pty in shell.c (test_shell, mit echten
   ptys, Pipes und Prozessen), die URLs in link.c (test_link),
   parse_geometry, menu_key und snap_size in util.c (test_util), mime_rank in
-  paste.c, buffer_fits als pool_rows in util.c. Noch offen, wenn sie sich
-  ändert: cursor_size.
+  paste.c, buffer_fits als pool_rows in util.c, cursor_size als
+  pointer_size in util.c, wie eine Zelle aussieht in look.c (test_look).
   Die Wayland-Callbacks bleiben bei den Black-Box-Tests unter sway.
 
 Tests, die nicht mehr nur Beispiele prüfen (2026-11-29, in dieser Reihenfolge):

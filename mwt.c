@@ -40,6 +40,7 @@
 #include "rc.h"
 #include "version.h"
 #include "box.h"
+#include "look.h"
 #include "font.h"
 #include "input.h"
 #include "link.h"
@@ -266,9 +267,8 @@ static void die_errno(const char *msg)
 /* Repeats a stalled event loop owes are sent at once, at most this many: a
  * held key after a long stall should not flood the program. */
 #define REPEAT_BURST_MAX 32u
-/* Alpha of the foreground over the background, of 255: dim text, and the menu's
- * disabled items and shortcuts. */
-#define DIM_ALPHA 140
+/* Alpha of the foreground over the background, of 255: the menu's disabled
+ * items and shortcuts. Dim text is look.c's. */
 #define MENU_DISABLED_ALPHA 110
 #define MENU_SHORTCUT_ALPHA 150
 #define PASTE_MAX_MIB 64                 /* a larger paste is dropped whole */
@@ -289,10 +289,6 @@ static void die_errno(const char *msg)
 /* key repeat until the compositor says (wl_keyboard.repeat_info) */
 #define REPEAT_RATE_DEFAULT 25  /* per second */
 #define REPEAT_DELAY_DEFAULT 600 /* ms */
-/* the mouse pointer's size without XCURSOR_SIZE, and the most it may ask for: no
- * theme has more, and the size times the scale stays an int */
-#define CURSOR_SIZE_DEFAULT 24
-#define CURSOR_SIZE_MAX 256
 
 /* The raw paste is done with: up to PASTE_MAX, it is not kept for the next. */
 static void paste_free(void)
@@ -779,36 +775,11 @@ static void load_colors(const char *app_id)
 		notice("mwtrc: %d bad lines skipped, the first is line %d", bad, first);
 }
 
-static void init_palette(void)
-{
-	for (int i = 0; i < 16; i++)
-		t.palette[i] = t.col.palette[i];
-	for (int i = 0; i < 216; i++) {
-		static const uint8_t lv[6] = { 0, 95, 135, 175, 215, 255 };
-		t.palette[16 + i] = lv[i / 36] << 16 | lv[i / 6 % 6] << 8 | lv[i % 6];
-	}
-	for (int i = 0; i < 24; i++) {
-		uint32_t v = 8 + i * 10;
-		t.palette[232 + i] = v << 16 | v << 8 | v;
-	}
-}
-
-static uint32_t rgb(uint32_t c)
-{
-	if (COL_IS_RGB(c))
-		return c & 0xffffff;
-	if (c == COL_DEFAULT_FG)
-		return t.col.fg;
-	if (c == COL_DEFAULT_BG)
-		return t.col.bg;
-	return t.palette[c & 0xff];
-}
-
 /* What OSC 4, 10, 11 and 12 queries answer: the colors as drawn. */
 static uint32_t vt_color(void *ud, uint32_t c)
 {
 	(void)ud;
-	return c == COL_CURSOR ? t.col.cursor : rgb(c);
+	return c == COL_CURSOR ? t.col.cursor : look_rgb(c, t.palette, &t.col);
 }
 
 /* Red and blue in one word, 16 bits each, and green on its own. A lane holds at
@@ -821,21 +792,6 @@ static inline uint32_t blend(uint32_t bg, uint32_t fg, unsigned a)
 	rb = (rb + 0x10001 + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff;
 	g = (g + 0x100 + (g >> 8 & 0xffff00)) >> 8 & 0xff00;
 	return 0xff000000 | rb | g;
-}
-
-/* rc_readable for one cell; neighbors mostly share their colors, and the
- * colors do not change after startup, so the last answer is kept. */
-static uint32_t readable(uint32_t fg, uint32_t bg)
-{
-	static uint32_t last_fg, last_bg, last;
-	static bool have;
-	if (!have || fg != last_fg || bg != last_bg) {
-		last_fg = fg;
-		last_bg = bg;
-		last = rc_readable(fg, bg, &t.col);
-		have = true;
-	}
-	return last;
 }
 
 static void fill_rect(struct buffer *b, int x, int y, int w, int h, uint32_t c)
@@ -875,11 +831,6 @@ static void blit(struct buffer *b, const struct glyph *g, int x, int y,
 	}
 }
 
-static bool cursor_shown(void)
-{
-	return !(t.vt->mode & MODE_HIDECURSOR) && t.vt->view == 0;
-}
-
 /* check_redraw() draws its picture with blit() alone: the table against the mixing */
 static bool mix_only;
 
@@ -914,7 +865,7 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 	const struct cell *l = vt_view_line(vt, r, &len);
 	int64_t abs = (int64_t)vt->scrolled - vt->view + r;
 	int y0 = t.pad + r * t.ch;
-	bool cur_row = cursor_shown() && r == vt->c.y;
+	bool cur_row = look_cursor_shown(vt) && r == vt->c.y;
 	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
 
 	/* Backgrounds first, a run of cells of one color at a time, then what goes on
@@ -932,43 +883,21 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 			int span = (c.attr & ATTR_WIDE) && col + 1 < vt->cols ? 2 : 1;
 			int x0 = t.pad + col * t.cw;
 			bool cur = cur_row && (vt->c.x == col || (span == 2 && vt->c.x == col + 1));
-			/* a blank's colors only for its background: no readable() for it,
-			 * which would evict the one entry between two words */
-			bool linked = t.link_on && sel_covers(t.link.ba, t.link.bc, t.link.ea,
-							       t.link.ec, abs, col, span);
-			if (linked)
-				c.attr |= ATTR_UNDERLINE;
-			bool ink = !(c.attr & ATTR_INVISIBLE) &&
-				   (c.cp > ' ' || (c.attr & (ATTR_UNDERLINE | ATTR_STRIKE)));
-			if (pass == 1 && !ink && !cur) {
+			unsigned flags = cur ? LOOK_CURSOR | (t.focused ? LOOK_FOCUSED : 0) : 0;
+			if (pass == 0) /* the selection's are kept */
+				flags |= LOOK_BG_ONLY;
+			if (sel && sel_covers(ba, bc, ea, ec, abs, col, span))
+				flags |= LOOK_SELECTED;
+			if (t.link_on && sel_covers(t.link.ba, t.link.bc, t.link.ea, t.link.ec, abs,
+						    col, span))
+				flags |= LOOK_LINK;
+			struct look lk;
+			look_cell(&lk, c, flags, vt->cursor_style, t.palette, &t.col);
+			if (pass == 1 && !lk.ink && !cur) {
 				col += span - 1;
 				continue;
 			}
-			uint32_t fg = rgb(c.fg), bg = rgb(c.bg);
-			if (c.attr & ATTR_REVERSE) {
-				uint32_t tmp = fg; fg = bg; bg = tmp;
-			}
-			bool selected = sel && sel_covers(ba, bc, ea, ec, abs, col, span);
-			if (selected) {
-				fg = t.col.sel_fg;
-				bg = t.col.sel_bg;
-			}
-			/* one that stands out from the cell: on a reverse cell the
-			 * foreground color would vanish */
-			uint32_t cc = cur ? rc_cursor(t.col.cursor, fg, bg, &t.col) : 0;
-			bool block = cur && t.focused && vt->cursor_style == CURSOR_BLOCK;
-			if (block) {
-				fg = bg;
-				bg = cc;
-			}
-			if (pass == 1 && ink) { /* pass 0 needs only bg; the selection's are kept */
-				/* blocks as they are: in pixel art from ▀ and ▄ both colors
-				 * are pixels, and a readable one would be a wrong one */
-				if ((!selected && !box_block(c.cp)) || block)
-					fg = readable(fg, bg);
-				if ((c.attr & ATTR_DIM) && !selected && !block)
-					fg = blend(bg, fg, DIM_ALPHA) & 0xffffff;
-			}
+			uint32_t fg = lk.fg, bg = lk.bg;
 			if (pass == 0) {
 				if (run_w && run_bg == bg && run_x + run_w == x0) {
 					run_w += span * t.cw;
@@ -982,9 +911,8 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 				col += span - 1;
 				continue;
 			}
-			if (c.cp > ' ' && !(c.attr & ATTR_INVISIBLE)) {
-				int style = (c.attr & ATTR_BOLD ? 1 : 0) | (c.attr & ATTR_ITALIC ? 2 : 0);
-				const struct glyph *g = font_glyph(t.font, c.cp, style, span == 2);
+			if (lk.glyph) {
+				const struct glyph *g = font_glyph(t.font, c.cp, lk.style, span == 2);
 				/* A cell beyond its own either way, in the grid: an
 				 * italic or a bold leans into the next, and as rows
 				 * are drawn whole, what it covers there is drawn again
@@ -1003,31 +931,16 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 					     y0, y0 + t.ch, fg);
 				glyph_x1 = MAX(glyph_x1, ox + g->w);
 			}
-			int thick = MAX(1, t.scale);
-			/* invisible hides the lines too, as xterm: hidden input fields */
-			/* below the baseline, but in the row at the smallest sizes */
-			if ((c.attr & (ATTR_UNDERLINE | ATTR_INVISIBLE)) == ATTR_UNDERLINE)
-				fill_rect(b, x0, MIN(y0 + t.ascent + thick, y0 + t.ch - thick),
+			int thick = look_thick(t.scale);
+			if (lk.underline)
+				fill_rect(b, x0, y0 + look_underline_y(t.ascent, t.ch, t.scale),
 					  span * t.cw, thick, fg);
-			if ((c.attr & (ATTR_STRIKE | ATTR_INVISIBLE)) == ATTR_STRIKE)
-				fill_rect(b, x0, y0 + t.ascent * 2 / 3, span * t.cw, thick, fg);
-			if (cur && !block) {
-				/* inside its cell at the smallest sizes too: the glyph of
-				 * the next cell, from blit_flat(), would draw over what
-				 * leaned into it, and the row above is drawn already */
-				int w = span * t.cw, tx = MIN(thick, w), ty = MIN(thick, t.ch);
-				if (!t.focused) {
-					fill_rect(b, x0, y0, w, ty, cc);
-					fill_rect(b, x0, y0 + t.ch - ty, w, ty, cc);
-					fill_rect(b, x0, y0, tx, t.ch, cc);
-					fill_rect(b, x0 + w - tx, y0, tx, t.ch, cc);
-				} else if (vt->cursor_style == CURSOR_UNDERLINE) {
-					int h = MIN(2 * thick, t.ch);
-					fill_rect(b, x0, y0 + t.ch - h, w, h, cc);
-				} else {
-					fill_rect(b, x0, y0, MIN(2 * thick, w), t.ch, cc);
-				}
-			}
+			if (lk.strike)
+				fill_rect(b, x0, y0 + look_strike_y(t.ascent), span * t.cw, thick, fg);
+			struct look_rect rc[4];
+			int nr = look_cursor_rects(lk.cursor, span * t.cw, t.ch, t.scale, rc);
+			for (int i = 0; i < nr; i++)
+				fill_rect(b, x0 + rc[i].x, y0 + rc[i].y, rc[i].w, rc[i].h, lk.cursor_color);
 			col += span - 1;
 		}
 		if (pass == 0 && run_w)
@@ -1436,7 +1349,7 @@ static void draw(void)
 	/* the text under the pointer may have changed, or the view */
 	link_hover();
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
-	bool shown = cursor_shown();
+	bool shown = look_cursor_shown(t.vt);
 	if (shown != t.last_shown || vt->c.x != t.last_cx || vt->c.y != t.last_cy || vt->shift_n) {
 		/* the cursor drawn last moved with its row, if that moved */
 		int y = t.last_cy;
@@ -1854,18 +1767,6 @@ static void update_grid(void)
 	t.need_redraw = true;
 }
 
-/* XCURSOR_SIZE, at most CURSOR_SIZE_MAX */
-static int cursor_size(void)
-{
-	const char *s = getenv("XCURSOR_SIZE");
-	char *end;
-	errno = 0;
-	long n = s ? strtol(s, &end, 10) : 0;
-	if (!s || end == s || *end || n <= 0)
-		return CURSOR_SIZE_DEFAULT;
-	return errno == ERANGE || n > CURSOR_SIZE_MAX ? CURSOR_SIZE_MAX : (int)n;
-}
-
 /* The first image of the first of names the theme has, or NULL. */
 static struct wl_cursor_image *cursor_find(struct wl_cursor_theme *theme,
 					   const char *const *names, size_t n)
@@ -1936,7 +1837,7 @@ static void cursor_update(bool force)
  * hold a buffer of a destroyed theme; if it fails, the old one stays. */
 static void load_cursor_theme(void)
 {
-	int px = (int)MIN((long)cursor_size() * t.scale, 4096);
+	int px = (int)MIN((long)pointer_size(getenv("XCURSOR_SIZE")) * t.scale, 4096);
 	struct wl_cursor_theme *theme = wl_cursor_theme_load(getenv("XCURSOR_THEME"), px, t.shm);
 	static const char *const text[] = { "text", "xterm", "left_ptr", "default" };
 	static const char *const hand[] = { "pointer", "hand2", "hand1", "hand" };
@@ -2841,7 +2742,7 @@ done:;
 	app_id = app_buf;
 	title = title_buf;
 	load_colors(app_id);
-	init_palette();
+	look_palette(t.palette, t.col.palette);
 	t.font = font_open(t.font_spec, 0, 1);
 	if (!t.font)
 		die("cannot load font");
