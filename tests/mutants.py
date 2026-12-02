@@ -132,6 +132,38 @@ def rule_of(name):
     return set(head.split('/')) if re.fullmatch(r'[A-Z]+\d+[a-z]?(/[A-Z]+\d+[a-z]?)*', head) else set()
 
 
+def makefile_deps(text):
+    """Each rule's target and the files it is built from, as the Makefile names
+    them, with its plain variables expanded: $(VERSION_H) is version.h too."""
+    var, deps = {}, {}
+    for line in text.splitlines():
+        m = re.match(r'^(\w+)\s*=\s*(.*)$', line)
+        if m:
+            var[m.group(1)] = m.group(2)
+            continue
+        m = re.match(r'^([\w.]+):(.*)$', line)
+        if m:
+            deps[m.group(1)] = m.group(2)
+
+    def expand(s):
+        return re.sub(r'\$\((\w+)\)', lambda v: expand(var.get(v.group(1), '')), s)
+    return {t: {w for w in expand(d).split() if '$' not in w} for t, d in deps.items()}
+
+
+def modules_for(names, makefile):
+    """The modules whose tests are built from one of the files named: a
+    change to vt.h also takes sel, link, input."""
+    deps = makefile_deps(makefile)
+    out = set()
+    for f, tests in TESTS.items():
+        own = {f}.union(*(deps.get(t, set()) for t in tests))
+        if f == 'vt.c' and any(n.startswith('tests/fuzz-regress/') for n in names):
+            own |= set(names)
+        if set(names) & own:
+            out.add(f)
+    return out
+
+
 def changed_files():
     """The modules whose tests are built from a file that differs from where
     HEAD left main, the working tree included, or whose mutants differ; all of
@@ -146,20 +178,7 @@ def changed_files():
     names = set(names.split()) | set((git('ls-files', '--others', '--exclude-standard') or '').split())
     if names & {'Makefile', 'tests/mutants.py', 'tests/a7.py'}:
         return sorted(TESTS)
-    # a module counts as changed when a file its tests are built from did, as
-    # the Makefile names them: a change to vt.h also takes sel, link, input
-    deps = {}
-    for line in open(os.path.join(SRC, 'Makefile'), encoding='utf-8'):
-        m = re.match(r'^([\w.]+):(.*)$', line)
-        if m:
-            deps[m.group(1)] = {w for w in m.group(2).split() if not w.startswith('$')}
-    out = set()
-    for f, tests in TESTS.items():
-        own = {f}.union(*(deps.get(t, set()) for t in tests))
-        if f == 'vt.c' and any(n.startswith('tests/fuzz-regress/') for n in names):
-            own |= names
-        if names & own:
-            out.add(f)
+    out = modules_for(names, open(os.path.join(SRC, 'Makefile'), encoding='utf-8').read())
     if 'tests/mutants.json' in names:
         old = git('show', base.strip() + ':tests/mutants.json')
         was = {json.dumps(m, sort_keys=True) for m in json.loads(old)} if old else set()

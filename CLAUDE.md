@@ -13,7 +13,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), and which modules `make mutants` takes for a change (`tests/mutants_select.py`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
 | `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or of RULES.md 2.9 (`VT`), against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, `ALL=1` all of them, about 11 minutes, as `make evil` does |
