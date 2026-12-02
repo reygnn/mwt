@@ -4244,6 +4244,16 @@
   "new": "\tcase 47: case 1047: case 1049: return 2;"
  },
  {
+  "name": "VT23 SRM is unknown",
+  "old": "\t\t\t      m == 12 ? 3 : never ? 4 : 0);",
+  "new": "\t\t\t      never ? 4 : 0);"
+ },
+ {
+  "name": "VT23 SRM is permanently reset",
+  "old": "\t\t\t      m == 12 ? 3 : never ? 4 : 0);",
+  "new": "\t\t\t      m == 12 ? 4 : never ? 4 : 0);"
+ },
+ {
   "name": "VT23 LNM is unknown",
   "old": "\t\t\tbool never = (m >= 1 && m <= 20 && m != 4",
   "new": "\t\t\tbool never = (m >= 1 && m <= 19 && m != 4"

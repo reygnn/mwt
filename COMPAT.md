@@ -122,7 +122,7 @@ are left out is in CAVEATS.md.
 | `CSI 4 h` | IRM, insert mode | ✅ | |
 | `CSI Ps i`, `CSI ? Ps i` | MC, media copy | ❌ | no printer |
 | `CSI 2 h` | KAM, keyboard locked | ❌ | the keyboard is never locked; DECRQM answers 4 |
-| `CSI 12 l` | SRM, local echo | ❌ | never echoes locally, as SRM set; DECRQM answers 0, terminals differ on what reset means |
+| `CSI 12 l` | SRM, local echo | ❌ | never echoes locally, as SRM set; DECRQM answers 3, permanently set |
 | `CSI ? 18 h` | DECPFF, form feed after a print | ❌ | no printer; DECRQM answers 4 |
 | `CSI ? 19 h` | DECPEX, print the whole screen | ❌ | no printer; DECRQM answers 4 |
 
