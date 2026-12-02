@@ -39,6 +39,12 @@ TODO
   und unter sway 1.9 deshalb scheitert. Prüfen in tests/Containerfile.2404
   und .2604.
 
+* Ein make-Target für tests/Containerfile.2604 (und .2404): die Tests von
+  tests/headless.sh (keys, bell, links, wayland, pixel, mouse, keyboard,
+  notice, leaks) unter dem sway einer Distribution, vinput gebaut wie in
+  tests/oldwayland-run.sh. Erst messen, was dort hält; was am sway liegt,
+  nicht an mwt, steht beim Test mit Begründung, wie bei keyboard.py.
+
 Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
 
 * Scrollt der ganze Schirm, beginnt das Bild in seinem Pool weiter hinten, in
