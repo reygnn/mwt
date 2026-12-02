@@ -10,7 +10,7 @@ import sys
 import time
 
 import mwtlib
-from mwtlib import Mouse, Window, check, combo, finish, settle, toast_edges
+from mwtlib import Mouse, Window, check, combo, finish, keys, settle, toast_edges
 
 RC = os.path.join(os.environ["XDG_CONFIG_HOME"], "mwt", "mwtrc")
 # q q: 61 letters and a euro sign, 64 bytes, one more than a key's text holds
@@ -69,8 +69,8 @@ def test_key_text():
     with Window(env={"XCOMPOSEFILE": path}) as w:
         w.feed(b"\033[2J\033[H")
         check(toast_edges(settle()) is None, "no toast before the keys")
-        combo("q")
-        combo("q")
+        # one wtype call: between two, sway 1.9 ends the Compose sequence
+        keys("-k", "q", "-k", "q")
         check(wait(lambda: toast_edges(mwtlib.shot())), "a composed text of 64 bytes: a toast")
 
 
