@@ -5,8 +5,8 @@ it ("V1 to V4"). J3a to J3d count as named by J3 too. The invariants of 1.3
 are not rules by A7.
 
 RULES.md CHECK1: each rule of its section 2 is named in a comment of its
-module's .c or .h and in the module's test; VT1 and VT2 in vt.h and
-test_reflow.c. Those files name no rule of their module that RULES.md does not
+module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
+and in test_vt.c or test_reflow.c. A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
 have. Lists what is missing and fails for it."""
 import os, re, sys
 
@@ -48,6 +48,9 @@ def module_rules():
     return out
 
 
+TERMINALS = {'VT52', 'VT100', 'VT102', 'VT220', 'VT320', 'VT420', 'VT520'}
+
+
 def comments(text):
     return ' '.join(re.findall(r'/\*.*?\*/|//[^\n]*', text, re.S))
 
@@ -55,6 +58,8 @@ def comments(text):
 def names(text):
     # "C1 controls" are the C1 set of ECMA-48, not rule C1
     text = re.sub(r'\bC1 control', '', text)
+    # and VT100 a terminal, not a rule of the VT core (RULES.md 1.2)
+    text = re.sub(r'\b(%s)\b' % '|'.join(TERMINALS), '', text)
     found = set(re.findall(r'\b([A-Z]+\d+[a-z]?)\b', text))
     for m in re.finditer(r'\b([A-Z]+)(\d+)\s+to\s+(?:\1)?(\d+)\b', text):
         found.update(m.group(1) + str(k)
@@ -85,7 +90,7 @@ def main():
         return cache[key]
     for r, mod in module_rules():
         if mod == 'vt':
-            places = ((('vt.h',), True), (('test_reflow.c',), False))
+            places = ((('vt.c', 'vt.h'), True), (('test_vt.c', 'test_reflow.c'), False))
         else:
             places = (((mod + '.c', mod + '.h'), True), (('test_' + mod + '.c',), False))
         for files, only_comments in places:
@@ -96,12 +101,12 @@ def main():
     known = set(r for r, _ in module_rules())
     mods = sorted(set(m for _, m in module_rules()))
     for mod in mods:
-        files = ['vt.h', 'test_reflow.c'] if mod == 'vt' else [mod + '.c', mod + '.h', 'test_' + mod + '.c']
+        files = ['vt.c', 'vt.h', 'test_vt.c', 'test_reflow.c'] if mod == 'vt' else [mod + '.c', mod + '.h', 'test_' + mod + '.c']
         for f in files:
             if not os.path.exists(os.path.join(D, f)):
                 continue
             for n in sorted(set(re.findall(r'\b(%s\d+)\b' % mod.upper(), read(f)))):
-                if n not in known:
+                if n not in known and n not in TERMINALS:
                     print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
                     bad += 1
     if bad:

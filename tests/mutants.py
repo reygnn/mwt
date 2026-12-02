@@ -11,8 +11,8 @@ them, with the tests of that module, which must fail:
     box.c
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
-of its 2.10, or VT1 or VT2 of docs/RULES.md, and its name begins with the
-rule. A change to another module breaks a rule of docs/RULES.md (CHECK2), and
+of its 2.10, or one of the VT core's in docs/RULES.md 2.9, and its name begins
+with the rule. A change to another module breaks a rule of docs/RULES.md (CHECK2), and
 its name begins with that rule, or several joined by "/".
 
 Fails for a change that the tests pass, for one whose text is not in its file

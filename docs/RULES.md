@@ -1,8 +1,9 @@
 # Rules
 
-What the modules beside the VT core promise: `box.c`, `input.c`, `link.c`,
-`paste.c`, `rc.c`, `sel.c`, `shell.c` and `util.c`. What `vt_resize()` does is
-in RESIZE.md. A rule has a name (`SEL8`, `INPUT22`) that a comment at the code,
+What the headless modules promise: `box.c`, `input.c`, `link.c`, `paste.c`,
+`rc.c`, `sel.c`, `shell.c`, `util.c` and the VT core, `vt.c`. What
+`vt_resize()` does, and what writing, erasing and moving rows do to their
+joins and tails, is in RESIZE.md. A rule has a name (`SEL8`, `INPUT22`) that a comment at the code,
 a test and a mutant name.
 
 
@@ -35,7 +36,9 @@ drawn, what is read from a file. How it is done inside has none.
   full stop.
 - A rule's words may be made clearer under its name. When what holds changes,
   the rule keeps its name and section 4 says what changed, and since when.
-- What the modules take from the VT core is `VT1` and on (2.9), questions are
+- The VT core's rules are `VT1` and on (2.9). A terminal's name is none:
+  `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420` and `VT520` are the
+  terminals, and the number 52 is not given. Questions are
   `DEC1` and on (section 4), measurements `MEAS1` and on (section 5), what the
   tests check `CHECK1` and on (section 3).
 
@@ -472,7 +475,19 @@ The opener:
   not start mwt, as no mwtrc line could name it. A blank makes a bad line
   (RC2, DEC10), a colon ends the name, a newline the line.
 
-### 2.9 What the modules take from the VT core
+### 2.9 vt: the VT core
+
+`vt.h`, `vt.c`, `test_vt.c`, `test_reflow.c`.
+
+What `vt_resize()` does, and what printing, erasing and moving rows do to the
+rows' joins and tails, is RESIZE.md's; its table 2.10 says which of its rules
+an operation falls under and which operations drop a pending wrap. Here is
+the rest: what a program on the pty sees, what the display and the other
+modules are told, and the bytes of a key. COMPAT.md lists the same by
+sequence, for the user. A parameter `Pn` that is a count is 1 when it is 0 or
+left out; any other parameter left out is 0.
+
+What the modules take from a cell:
 
 - **VT1.** A cell's code point is 0 in a right half and nowhere else. A blank
   is U+0020 (DEC4).
@@ -480,13 +495,240 @@ The opener:
   none holds a character without width either; then LINK2 never meets U+200B
   in a row. mwt runs only in a UTF-8 locale (UTIL16, DEC9).
 
+Bytes and sequences:
+
+- **VT3.** What `vt_write()` gets is UTF-8, and a character may be split
+  over two calls. A byte that begins no character (0x80 to 0xC1, 0xF5 to
+  0xFF), a sequence cut short, an overlong one, a surrogate and one past
+  U+10FFFF are each U+FFFD; the byte that cut a sequence short is read anew.
+- **VT4.** Outside a sequence a C0 control does what VT5 says, DEL and the C1
+  controls (U+0080 to U+009F) do nothing, and every other character is
+  printed (VT10). A C1 control is no control: U+009B is no CSI.
+- **VT5.** BEL rings the bell (`vt_callbacks.bell`). BS moves the cursor one
+  column left, not past the first. HT is VT15's. LF, VT and FF are an index
+  (VT14) and never a carriage return. CR moves the cursor to the first
+  column. SO puts G1 into use, SI G0 (VT11). Every other C0 control does
+  nothing, NUL and ENQ too.
+- **VT6.** ESC begins an escape sequence wherever it comes, and ends what was
+  begun: an OSC string it ends is complete (ESC is the first byte of ST), any
+  other sequence is dropped. CAN and SUB end any sequence or string without
+  effect, and print nothing.
+- **VT7.** An escape sequence is ESC, intermediates from 0x20 to 0x2F and a
+  final from 0x30 to 0x7E. A control sequence is `ESC [`, one private marker
+  (`<`, `=`, `>` or `?`) or none, parameters of digits, `;` and `:`,
+  intermediates, and a final from 0x40 to 0x7E. A marker after a parameter,
+  or a parameter byte after an intermediate, makes the sequence do nothing up
+  to its final. A character that is not ASCII ends either without effect and
+  is not printed. DEL in them is ignored. A C0 control but ESC, CAN and SUB
+  does in them what VT5 says, and the sequence goes on.
+- **VT8.** A parameter counts to 65535 and stays there. The first 24 are
+  read; those after them are dropped and the sequence still acts. `:` marks
+  sub-parameters, which only SGR takes: any other sequence with one does
+  nothing, and so does SGR with a marker or an intermediate. A sequence this
+  section does not name, or names with other markers, intermediates or
+  parameters, does nothing.
+- **VT9.** An OSC string is `ESC ]` up to BEL or ESC (VT6). It holds the
+  characters from U+0020 on but DEL and the C1 controls; the others are left
+  out. It keeps 1023 bytes of UTF-8: from the first character that does not
+  fit on, none is kept. It does something only with a number of at most three
+  digits and nothing else before its first `;`. DCS, SOS, PM and APC (`ESC
+  P`, `ESC X`, `ESC ^`, `ESC _`) are swallowed up to ESC, CAN or SUB, a BEL
+  in them too, and do nothing.
+
+Printing:
+
+- **VT10.** A character is as wide as `wcwidth()` says in the locale; below
+  U+0300, and where it says the character cannot be printed, one cell. One of
+  width 0, or wider than the screen, is dropped (RESIZE.md W4). It is printed
+  at the cursor (W1), and in insert mode the cells from there move right
+  first (E3). Then the cursor stands behind it; past the last column it stays
+  in the last, with a wrap pending where autowrap is on. With autowrap, a
+  character printed while a wrap is pending, or one that does not fit in the
+  rest of the row, is printed in the first column of the next row, as after
+  CR and LF (J1, J2); without, W3.
+- **VT11.** G0 and G1 are each ASCII or the DEC special graphics. `ESC ( 0`
+  and `ESC ) 0` choose the graphics for G0 and G1, `ESC (` and `ESC )` with
+  any other final ASCII, and with a second intermediate nothing. While the
+  graphics are in use 0x5F is U+00A0 and 0x60 to 0x7E are `◆ ▒ ␉ ␌ ␍ ␊ ° ±
+  ␤ ␋ ┘ ┐ ┌ └ ┼ ⎺ ⎻ ─ ⎼ ⎽ ├ ┤ ┴ ┬ │ ≤ ≥ π ≠ £ ·`, as on the VT100. A new
+  terminal has ASCII in both and G0 in use.
+- **VT12.** `REP` (`CSI Pn b`) prints the character printed last Pn times
+  more, as W1 says. It is the one printed right before: a control, a
+  sequence that ends, `REP` too, and a character that is not printed end
+  that; a character of width 0 that is no format character (U+200B to
+  U+200F, U+202A to U+202E, U+2060 to U+206F, U+FEFF) does not, nor a
+  control within a sequence. A character the graphics stand for is repeated
+  as the graphics. One that `wcwidth()` calls unprintable, which VT10 prints
+  in one cell, is not repeated (DEC11).
+
+The cursor:
+
+- **VT13.** `CUU` and `CPL` move up Pn rows and stop at the top margin, or at
+  the first row from above it; `CUD`, `VPR` and `CNL` move down and stop at
+  the bottom margin, or at the last row from below it. `CNL` and `CPL` go to
+  the first column too. `CUF` and `HPR` move right, `CUB` left, and stop at
+  the edge; `CHA` and `HPA` go to column Pn. `CUP` and `HVP` go to row and
+  column, `VPA` to a row, counted from 1 and from the top margin in origin
+  mode, and stop at the screen's edges. In origin mode none of them leaves
+  the region.
+- **VT14.** `LF`, `VT`, `FF` and `IND` move the cursor down a row; in the
+  bottom margin the region scrolls up a row instead (H1), and in the last row
+  below the region nothing moves. `NEL` is `IND` and `CR`. `RI` moves up a
+  row; in the top margin the region scrolls down a row, and in the first row
+  above it nothing moves. The rows a scroll brings in are erased (E1).
+- **VT15.** Tab stops are at every eighth column, the first at column 8
+  counted from 0, in a new terminal and after `RIS`. `HTS` sets one at the
+  cursor's column, `TBC 0` clears it, `TBC 3` clears them all; any other
+  `TBC` does nothing. `HT` and `CHT` go to the next stop, Pn times, and stop
+  at the last column; `CBT` goes back to the stop before, Pn times, and stops
+  at the first.
+- **VT16.** `DECSTBM` (`CSI Pt ; Pb r`) sets the scroll region from row Pt to
+  row Pb, counted from 1, the whole screen for those left out; a Pb below the
+  screen is its last row. One whose top is not above its bottom does nothing.
+  One that is set takes the cursor home (VT13). A new terminal's region is the
+  whole screen.
+
+Editing:
+
+- **VT17.** `ICH` puts Pn blanks in at the cursor, `DCH` removes Pn cells
+  there, `ECH` erases Pn cells from it, each to the row's end at most. `EL 0`
+  erases from the cursor to the row's end, `EL 1` from its start to the
+  cursor, `EL 2` the row; `ED 0`, `ED 1` and `ED 2` do the same over the
+  screen, `ED 3` empties the history (H4). Other values do nothing. What they
+  erase is blanks in the cursor's background (RESIZE.md 2.2).
+- **VT18.** `IL` puts Pn rows in at the cursor's row and `DL` removes Pn
+  there, only with the cursor in the region: the rows from it to the bottom
+  margin move, and no more than they are. `SU` and `SD` move the region's
+  rows up and down by Pn, wherever the cursor is.
+
+Attributes:
+
+- **VT19.** `SGR` sets what the cursor prints with. 0 or none: everything as
+  in a new terminal. 1 bold, 2 dim, 3 italic, 4 and 21 underline, 7 reverse,
+  8 invisible, 9 crossed out; 22 ends bold and dim, 23 italic, 24 underline,
+  27 reverse, 28 invisible, 29 crossed out. `4:0` ends underline, `4:` with
+  another number begins it. 30 to 37 and 40 to 47 are the colours 0 to 7 of
+  the foreground and the background, 90 to 97 and 100 to 107 the colours 8 to
+  15, 39 and 49 the default ones. Any other value does nothing, blink (5, 6)
+  too, and so do sub-parameters SGR does not read.
+- **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
+  colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
+  space that is passed over. A value is taken modulo 256 (DEC12). 58 takes
+  one too and drops it. A 38 or 48 with too few parameters ends the SGR there,
+  what came before it stays.
+
+Modes:
+
+- **VT21.** `SM` and `RM` set and reset `IRM` (4), and nothing else. `DECSET`
+  and `DECRST` (`CSI ? Pm h`, `CSI ? Pm l`) set and reset 1 (cursor keys), 6
+  (origin; set or reset, the cursor goes home), 7 (autowrap), 25 (the cursor
+  shown), 66 (the keypad, as `ESC =` and `ESC >`), 1000, 1002 and 1003 (the
+  mouse; one of them set or reset resets the other two), 1004 (focus), 1006 (SGR
+  mouse reports), 2004 (bracketed paste), and 47, 1047, 1048 and 1049
+  (VT22, VT24). Each parameter in turn. A new terminal has autowrap set, the
+  cursor shown, and the others reset.
+- **VT22.** 47 shows the alternate screen and the main one again, as they
+  were. 1047 does the same and erases the alternate screen on leaving it.
+  1049 saves the cursor (VT24), shows the alternate screen and erases it;
+  reset, it shows the main screen and brings its cursor back. Asking for the
+  screen that is shown changes no screen; 1049 still saves or brings back the
+  cursor. The cursor goes with the switch as it is. Either switch ends a view
+  scrolled back (VT31).
+- **VT23.** `DECRQM` (`CSI ? Pm $ p`, `CSI Pm $ p`) answers `CSI ? Pm ; Ps $ y`
+  and `CSI Pm ; Ps $ y`. Ps is 1 for a mode of VT21 that is set and 2 for
+  one that is reset; 47, 1047 and 1049 are set while the alternate screen is
+  shown, 1048 is unknown. 4 for the modes mwt knows of and does not have:
+  3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69, 95, 1001, 1005,
+  1015 and 1045, and the ANSI modes 1 to 20 but 4, 6, 8, 9 and 12 (DEC13).
+  3 for 1035, since the keypad never takes the keypad mode. 0 for any other.
+
+Cursors and resets:
+
+- **VT24.** `DECSC`, `SCOSC` and setting 1048 save the cursor: its place and a
+  pending wrap, its colours and attributes, G0 and G1 and which is in use,
+  and origin mode. Each screen has its own. `DECRC`, `SCORC` and resetting
+  1048 bring back the one of the screen shown, into the screen; with none
+  saved the cursor goes home, as in a new terminal.
+- **VT25.** `RIS` (`ESC c`) makes the terminal as new, as RESIZE.md 2.10
+  says: the main screen shown, both erased, the modes, the cursor, its
+  shape, the saved cursors, the region, the tab stops and the character
+  sets. The history stays.
+- **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.10 says. The mouse
+  modes, focus reports, bracketed paste and the screen shown stay.
+- **VT27.** `DECSCUSR` (`CSI Ps SP q`): 0 to 2 a block, 3 and 4 an underline,
+  5 and 6 a bar; above 6 the shape stays. A new terminal's is a block.
+
+Replies, through `vt_callbacks.write`:
+
+- **VT28.** `DA` (`CSI c`, `CSI 0 c`) answers `CSI ? 62 ; 22 c`, `DA2` (`CSI >
+  c`, `CSI > 0 c`) `CSI > 1 ; 10 ; 0 c`, `XTVERSION` (`CSI > q`, `CSI > 0 q`)
+  `DCS > | mwt(` the version of `-v` `) ST`. `DSR 5` answers `CSI 0 n`. `DSR
+  6` answers `CSI Pr ; Pc R`, `CSI ? 6 n` `CSI ? Pr ; Pc R`: the cursor's row
+  and column, counted from 1, the row from the top margin in origin mode.
+  `CSI 18 t` answers `CSI 8 ; rows ; cols t`. The same with another
+  parameter answers nothing.
+- **VT29.** `DECRQCRA` (`CSI Pi ; Pg ; Pt ; Pl ; Pb ; Pr * y`) is answered
+  only where `allow_checksum` is set, with `DCS Pi ! ~ XXXX ST`: four hex
+  digits of the negated sum, modulo 65536, over the rectangle's cells, as
+  xterm counts them. A cell counts its character (a Latin-1 one as its low 7
+  bits, U+00FF as 0, the graphics as the byte they came in as, any
+  other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
+  0x80 bold. The rectangle is counted from 1, in origin mode from the top
+  margin and in the region, and kept on the screen; Pg is passed over, and
+  with fewer than three parameters the first ones are the rectangle's. One
+  with no cells sums to 0.
+- **VT30.** `OSC 4`, `OSC 10`, `OSC 11` and `OSC 12` ask for colours with `?`,
+  and are answered with what `vt_callbacks.color` gives, as
+  `OSC Ps ; rgb:RRRR/GGGG/BBBB` with each byte doubled, ended as the
+  question was, with BEL or ST. `OSC 4` takes pairs of an index from 0 to 255
+  and `?`; a pair with another is passed over. `OSC 10` to `OSC 12` take a
+  list whose next entry is the next number, up to 12. A colour that is not
+  `?` is not set. A string cut by VT9, or no callback, is not answered.
+- **VT31.** `OSC 0` and `OSC 2` give the window title, what follows their
+  first `;` as VT9 kept it, to `vt_callbacks.title`. Every other OSC does
+  nothing.
+
+The view and the display:
+
+- **VT32.** `vt_scroll_view()` moves the view back into the history by a
+  delta, or forward for a negative one: at most as far as the history has
+  rows, and not past the screen. On the
+  alternate screen it does nothing. While the view is back it stays on its
+  text as rows go into the history, until that reaches the history's oldest
+  row. Switching screens, `RIS`, `ED 3` and a resize bring it to the screen.
+- **VT33.** What the display shows after it drew the picture vt.dirty and
+  vt.shift_n told it of is the screen through the view: rows shift_top to
+  shift_bot of the old picture moved up by shift_n, and then each row marked
+  in vt.dirty drawn anew. `vt_mark_all()` marks every row. A change of the
+  cursor's shape marks its row.
+- **VT34.** `vt_new()` clamps its size to 1 to 4096 columns and 1 to 2048
+  rows, and a negative history to none; out of memory it gives NULL and has
+  nothing allocated. The terminal is as after `RIS`.
+
+Keys (`vt_key()`):
+
+- **VT35.** The modifier parameter m is 1, plus 1 for Shift, 2 for Alt and 4
+  for Ctrl. Up, Down, Right, Left, Home, End and the keypad's Begin send
+  `CSI A`, `B`, `C`, `D`, `H`, `F` and `E`, or `SS3` and the same letter with the cursor
+  keys mode set; with a modifier `CSI 1 ; m` and the letter in either mode.
+  F1 to F4 send `SS3 P` to `SS3 S`, with a modifier `CSI 1 ; m P` to `S`.
+  Insert, Delete, PgUp, PgDn, Menu and F5 to F12 send `CSI n ~` with n 2, 3,
+  5, 6, 29, 15, 17, 18, 19, 20, 21, 23 and 24, with a modifier `CSI n ; m ~`.
+  The keypad mode changes none of them.
+- **VT36.** Backspace sends DEL, with Ctrl BS. Enter sends CR, Tab HT, Tab
+  with Shift and the BackTab key `CSI Z`, Escape ESC. Alt puts ESC before
+  them, but before `CSI Z` of BackTab. Other modifiers change none of them.
+- **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
+  or where the bytes do not fit; 16 bytes always fit.
+
 
 ## 3. What the tests check
 
 - **CHECK1. Names.** Every rule of section 2 is named in a comment of its
-  module's `.c` or `.h` and in its module's test. `VT1` and `VT2` are named in
-  `vt.h` and in `test_reflow.c`, which checks them over every cell after each
-  resize and in a run over the controls and the code points without width.
+  module's `.c` or `.h` and in its module's test; the VT core's in `vt.c` or
+  `vt.h` and in `test_vt.c` or `test_reflow.c`. `test_reflow.c` checks `VT1`
+  and `VT2` over every cell after each resize and in a run over the controls
+  and the code points without width.
   `tests/fuzz_vt.c` checks them after each write too, but that counts only in
   `make fuzz`: the few kept findings `make check` plays have neither. `tests/a7.py` checks the
   names, for RESIZE.md and for this file.
@@ -503,7 +745,7 @@ The opener:
 
 ## 4. Decisions
 
-Decided on 2026-12-01.
+DEC1 to DEC10 decided on 2026-12-01; DEC11 to DEC13 open.
 
 | | Question | Decided |
 |---|---|---|
@@ -517,6 +759,9 @@ Decided on 2026-12-01.
 | DEC8 | What becomes of a key's text that does not fit? | Nothing is sent, INPUT14, where `input_key()` has the text, whichever gave it. Before, the first 63 bytes of 64 or more were sent, which could end inside a character. 63 bytes stay enough: a Compose line of the user's own that is longer sends nothing. |
 | DEC9 | Is VT2 the VT core's rule? | Yes, with its condition, checked with VT1. In the C locale `wcwidth()` knows no width and 258 440 of 1 022 137 cells held a character without one; so mwt does not start where neither the environment's locale nor `C.UTF-8` is UTF-8 (UTIL16). `url_char()` keeps its ranges. |
 | DEC10 | Does a blank in an app-id make a mwtrc line bad, though `-a` took one? | Yes, RC2, and `-a` takes none (UTIL17). Wayland app-ids are reverse-DNS names without blanks; before, `-a "my app"` and `Mwt*my app*foreground` matched, while the same line was skipped silently for every other window. |
+| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | Open. VT10 prints it in one cell (an unassigned code point, U+FFFF); `REP` repeats nothing (VT12), which COMPAT.md calls xterm's. |
+| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | Open. Today the value modulo 256 (VT20): 300 is 44. Ignoring the colour, or the whole `SGR`, are the other ways. |
+| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | Open. Today 0 (VT23); 0993bfc, which brought it, gives no reason. |
 
 
 ## 5. Results

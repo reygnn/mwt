@@ -3899,6 +3899,501 @@
   "new": "\treturn w <= 0 ? 1 : w;"
  },
  {
+  "name": "VT3 an overlong form is taken",
+  "old": "if (cp < vt->utf8_min || cp > 0x10ffff ||",
+  "new": "if (cp > 0x10ffff ||"
+ },
+ {
+  "name": "VT3 a cut sequence drops the byte that cut it",
+  "old": "\t\t\tfeed(vt, 0xfffd); /* truncated sequence; reprocess b (VT3) */\n\t\t}",
+  "new": "\t\t\tfeed(vt, 0xfffd);\n\t\t\tcontinue;\n\t\t}"
+ },
+ {
+  "name": "VT3 a surrogate is printed (put_utf8)",
+  "old": "if (cp < least[need] || cp < 0xa0 || cp > 0x10ffff || (cp >= 0xd800 && cp < 0xe000))",
+  "new": "if (cp < least[need] || cp < 0xa0 || cp > 0x10ffff)"
+ },
+ {
+  "name": "VT4 a C1 control from U+0085 on is printed",
+  "old": "\tif (cp >= 0x80 && cp < 0xa0)\n\t\treturn false;",
+  "new": "\tif (cp >= 0x80 && cp < 0x85)\n\t\treturn false;"
+ },
+ {
+  "name": "VT4 DEL is printed",
+  "old": "\t\tif (cp < 0x20 || cp == 0x7f)\n\t\t\tcontrol(vt, cp);",
+  "new": "\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp);"
+ },
+ {
+  "name": "VT5 LF returns the carriage",
+  "old": "\tcase 0x0a: case 0x0b: case 0x0c:\n\t\tindex_down(vt, false);",
+  "new": "\tcase 0x0a: case 0x0b: case 0x0c:\n\t\tindex_down(vt, false);\n\t\tvt->c.x = 0;"
+ },
+ {
+  "name": "VT5 BEL rings no bell",
+  "old": "\t\tif (vt->cb.bell)\n\t\t\tvt->cb.bell(vt->cb.ud);",
+  "new": "\t\tif (0)\n\t\t\tvt->cb.bell(vt->cb.ud);"
+ },
+ {
+  "name": "VT5 ENQ answers",
+  "old": "\tcase 0x0f:\n\t\tvt->c.gl = 0;\n\t\tbreak;\n\t}",
+  "new": "\tcase 0x0f:\n\t\tvt->c.gl = 0;\n\t\tbreak;\n\tcase 0x05:\n\t\treply(vt, \"mwt\");\n\t\tbreak;\n\t}"
+ },
+ {
+  "name": "VT5 BS goes back past the first column",
+  "old": "\t\tif (vt->c.x > 0)\n\t\t\tvt->c.x--;\n\t\tvt->c.wrapnext = false;\n\t\tbreak;",
+  "new": "\t\tvt->c.x = vt->c.x > 0 ? vt->c.x - 1 : vt->cols - 1;\n\t\tvt->c.wrapnext = false;\n\t\tbreak;"
+ },
+ {
+  "name": "VT6 ESC drops an OSC",
+  "old": "\t\tif (vt->state == ST_OSC) {\n\t\t\tvt->osc_bel = false;",
+  "new": "\t\tif (0) {\n\t\t\tvt->osc_bel = false;"
+ },
+ {
+  "name": "VT6 CAN does not end a sequence",
+  "old": "\tif (cp == 0x18 || cp == 0x1a) {",
+  "new": "\tif (cp == 0x1a) {"
+ },
+ {
+  "name": "VT7 a marker after a parameter is passed over",
+  "old": "\t\t\t} else {\n\t\t\t\tvt->state = ST_CSI_IGNORE;\n\t\t\t}",
+  "new": "\t\t\t} else {\n\t\t\t}"
+ },
+ {
+  "name": "VT7 a character not ASCII that ends a sequence is printed",
+  "old": "\t\t} else if (cp >= 0x80) {\n\t\t\tvt->state = ST_GROUND;\n\t\t}\n\t\tbreak;\n\tcase ST_CSI_INTER:",
+  "new": "\t\t} else if (cp >= 0x80) {\n\t\t\tvt->state = ST_GROUND;\n\t\t\tput(vt, cp);\n\t\t}\n\t\tbreak;\n\tcase ST_CSI_INTER:"
+ },
+ {
+  "name": "VT7 a control ends a control sequence",
+  "old": "\tcase ST_CSI_ENTRY:\n\tcase ST_CSI_PARAM:\n\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp);",
+  "new": "\tcase ST_CSI_ENTRY:\n\tcase ST_CSI_PARAM:\n\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp), vt->state = ST_GROUND;"
+ },
+ {
+  "name": "VT8 a parameter is held at 9999",
+  "old": "*p = MIN(*p * 10 + (int)(cp - '0'), 65535);",
+  "new": "*p = MIN(*p * 10 + (int)(cp - '0'), 9999);"
+ },
+ {
+  "name": "VT8 only 23 parameters are read",
+  "old": "\t\tif (vt->nparams < VT_MAX_PARAMS) {",
+  "new": "\t\tif (vt->nparams < VT_MAX_PARAMS - 1) {"
+ },
+ {
+  "name": "VT8 CUP takes sub-parameters",
+  "old": "if (vt->colon && (f != 'm' || vt->priv || vt->ninter))",
+  "new": "if (vt->colon && ((f != 'm' && f != 'H') || vt->priv || vt->ninter))"
+ },
+ {
+  "name": "VT9 a control in an OSC is kept",
+  "old": "} else if (cp >= 0x20 && cp != 0x7f && (cp < 0x80 || cp >= 0xa0)) {",
+  "new": "} else if (cp != 0x07 && cp != 0x7f && (cp < 0x80 || cp >= 0xa0)) {"
+ },
+ {
+  "name": "VT9 a shorter character after the cut is kept",
+  "old": "if (vt->osc_full || vt->osc_len + n >= VT_OSC_MAX) {",
+  "new": "if (vt->osc_len + n >= VT_OSC_MAX) {"
+ },
+ {
+  "name": "VT9 a BEL ends a DCS",
+  "old": "\tcase ST_STR_IGNORE: /* up to ESC, CAN or SUB, a BEL too (VT9) */\n\t\tbreak;",
+  "new": "\tcase ST_STR_IGNORE:\n\t\tif (cp == 0x07)\n\t\t\tvt->state = ST_GROUND;\n\t\tbreak;"
+ },
+ {
+  "name": "VT9 an OSC number takes what follows its digits",
+  "old": "\t\tif (*s < '0' || *s > '9' || (v = v * 10 + (*s - '0')) > max)\n\t\t\treturn false;",
+  "new": "\t\tif (*s < '0' || *s > '9')\n\t\t\tbreak;\n\t\tif ((v = v * 10 + (*s - '0')) > max)\n\t\t\treturn false;"
+ },
+ {
+  "name": "VT10 an unprintable character takes no cell",
+  "old": "\treturn w < 0 ? 1 : w;",
+  "new": "\treturn w < 0 ? 0 : w;"
+ },
+ {
+  "name": "VT10 no wrap waits at the last column",
+  "old": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = wrap;",
+  "new": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = false;"
+ },
+ {
+  "name": "VT11 another graphic for 0x7e",
+  "old": "0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x00b7,",
+  "new": "0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x2022,"
+ },
+ {
+  "name": "VT11 ESC ( A chooses the graphics",
+  "old": "\t\tvt->c.charset[0] = f == '0';",
+  "new": "\t\tvt->c.charset[0] = f == '0' || f == 'A';"
+ },
+ {
+  "name": "VT11 a second intermediate chooses",
+  "old": "\tif (vt->ninter != 1)\n\t\treturn;\n\tswitch (vt->inter[0]) {",
+  "new": "\tswitch (vt->inter[0]) {"
+ },
+ {
+  "name": "VT12 nothing ends what REP repeats",
+  "old": "\tif (vt->state == ST_GROUND && !keep)\n\t\tvt->lastcp = 0;",
+  "new": "\tif (vt->state == ST_GROUND && !keep && cp == 0x18)\n\t\tvt->lastcp = 0;"
+ },
+ {
+  "name": "VT12 a format character does not end it",
+  "old": "\t\treturn !format_char(cp);",
+  "new": "\t\treturn true;"
+ },
+ {
+  "name": "VT12 a combining mark ends it",
+  "old": "\tif (w == 0)\n\t\treturn !format_char(cp);",
+  "new": "\tif (w == 0)\n\t\treturn false;"
+ },
+ {
+  "name": "VT13 CUU passes the top margin",
+  "old": "case 'A': moveto(vt, c->x, MAX(c->y - n, c->y >= vt->top ? vt->top : 0)); break;",
+  "new": "case 'A': moveto(vt, c->x, MAX(c->y - n, 0)); break;"
+ },
+ {
+  "name": "VT13 CUD stops at the bottom margin from below it",
+  "old": "\t\tmoveto(vt, c->x, MIN(c->y + n, c->y <= vt->bot ? vt->bot : vt->rows - 1));\n\t\tbreak;",
+  "new": "\t\tmoveto(vt, c->x, MIN(c->y + n, vt->bot));\n\t\tbreak;"
+ },
+ {
+  "name": "VT13 origin mode lets the cursor below the region",
+  "old": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t\thi = vt->bot;\n\t}",
+  "new": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t}"
+ },
+ {
+  "name": "VT13 CHA counts from 0",
+  "old": "case 'G': case '`': moveto(vt, n - 1, c->y); break;",
+  "new": "case 'G': case '`': moveto(vt, n, c->y); break;"
+ },
+ {
+  "name": "VT14 LF in the last row below the region scrolls it",
+  "old": "\telse if (vt->c.y < vt->rows - 1)\n\t\tvt->c.y++;",
+  "new": "\telse if (vt->c.y < vt->rows - 1)\n\t\tvt->c.y++;\n\telse\n\t\tscroll_up(vt, vt->top, 1, false);"
+ },
+ {
+  "name": "VT14 RI at the top margin does not scroll",
+  "old": "\tif (vt->c.y == vt->top)\n\t\tscroll_down(vt, vt->top, 1);",
+  "new": "\tif (vt->c.y == vt->top && vt->top == 0)\n\t\tscroll_down(vt, vt->top, 1);"
+ },
+ {
+  "name": "VT14 NEL keeps the column",
+  "old": "case 'E': vt->c.x = 0; index_down(vt, false);",
+  "new": "case 'E': index_down(vt, false);"
+ },
+ {
+  "name": "VT15 a stop every ninth column",
+  "old": "\t\tvt->tabs[i] = i && i % 8 == 0;",
+  "new": "\t\tvt->tabs[i] = i && i % 9 == 0;"
+ },
+ {
+  "name": "VT15 TBC 0 clears them all",
+  "old": "\tcase 'g':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\tvt->tabs[c->x] = false;",
+  "new": "\tcase 'g':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\tmemset(vt->tabs, 0, VT_MAX_COLS * sizeof *vt->tabs);"
+ },
+ {
+  "name": "VT15 CBT stops one short of the stop",
+  "old": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x])\n\t\t\t\t;",
+  "new": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x - 1])\n\t\t\t\t;"
+ },
+ {
+  "name": "VT16 a region of one row is set",
+  "old": "\t\tif (t < b) {",
+  "new": "\t\tif (t <= b) {"
+ },
+ {
+  "name": "VT16 the region leaves the cursor",
+  "old": "\t\t\tvt->bot = b;\n\t\t\tmoveto_abs(vt, 0, 0);",
+  "new": "\t\t\tvt->bot = b;"
+ },
+ {
+  "name": "VT17 EL 1 leaves the cursor's cell",
+  "old": "case 1: clear_line(vt, c->y, 0, c->x); break;",
+  "new": "case 1: clear_line(vt, c->y, 0, c->x - 1); break;"
+ },
+ {
+  "name": "VT17 ECH erases one more",
+  "old": "\t\tclear_line(vt, c->y, c->x, c->x + n - 1);\n\t\tc->wrapnext = false;",
+  "new": "\t\tclear_line(vt, c->y, c->x, c->x + n);\n\t\tc->wrapnext = false;"
+ },
+ {
+  "name": "VT17 an erase keeps the foreground",
+  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0 };",
+  "new": "\treturn (struct cell){ ' ', vt->c.tmpl.fg, vt->c.tmpl.bg, 0 };"
+ },
+ {
+  "name": "VT18 IL above the region moves rows",
+  "old": "\tcase 'L': /* IL and DL only in the region (VT18) */\n\t\tif (c->y >= vt->top && c->y <= vt->bot) {",
+  "new": "\tcase 'L':\n\t\tif (c->y <= vt->bot) {"
+ },
+ {
+  "name": "VT18 SU from the cursor",
+  "old": "case 'S': scroll_up(vt, vt->top, n, false); break;",
+  "new": "case 'S': scroll_up(vt, c->y, n, false); break;"
+ },
+ {
+  "name": "VT19 SGR 22 leaves dim",
+  "old": "case 22: t->attr &= ~(ATTR_BOLD | ATTR_DIM); break;",
+  "new": "case 22: t->attr &= ~ATTR_BOLD; break;"
+ },
+ {
+  "name": "VT19 21 is no underline",
+  "old": "case 21: t->attr |= ATTR_UNDERLINE; break;",
+  "new": "case 21: break;"
+ },
+ {
+  "name": "VT19 the bright backgrounds one off",
+  "old": "\t\t\t\tt->bg = p - 100 + 8;",
+  "new": "\t\t\t\tt->bg = p - 100 + 9;"
+ },
+ {
+  "name": "VT19 4:0 begins underline",
+  "old": "\t\t\t\tif (vt->params[++i])\n\t\t\t\t\tt->attr |= ATTR_UNDERLINE;\n\t\t\t\telse\n\t\t\t\t\tt->attr &= ~ATTR_UNDERLINE;",
+  "new": "\t\t\t\t++i;\n\t\t\t\tt->attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "VT20 the colour space is read as red",
+  "old": "\t\t\tint o = cnt >= 5 ? j + 2 : j + 1;",
+  "new": "\t\t\tint o = j + 1;"
+ },
+ {
+  "name": "VT20 too few parameters go on",
+  "old": "\t\t*ip = n; /* malformed: ignore the rest */",
+  "new": "\t\t*ip = i;"
+ },
+ {
+  "name": "VT20 58 sets the foreground",
+  "old": "\t\tcase 58: /* underline color: parsed, not rendered */\n\t\t\tsgr_color(vt, &i, &ok);",
+  "new": "\t\tcase 58:\n\t\t\tt->fg = sgr_color(vt, &i, &ok);"
+ },
+ {
+  "name": "VT21 SM 20 sets insert mode",
+  "old": "\treturn m == 4 ? MODE_INSERT : 0;",
+  "new": "\treturn m == 4 || m == 20 ? MODE_INSERT : 0;"
+ },
+ {
+  "name": "VT21 two mouse modes at once",
+  "old": "\t\tif (bit & MODE_MOUSE) /* one mouse mode at a time, set or reset */\n\t\t\tvt->mode &= ~MODE_MOUSE;",
+  "new": "\t\tif (on && (bit & MODE_MOUSE))\n\t\t\tvt->mode &= ~MODE_MOUSE;"
+ },
+ {
+  "name": "VT21 origin mode leaves the cursor",
+  "old": "\t\tvt->c.origin = on;\n\t\tmoveto_abs(vt, 0, 0);",
+  "new": "\t\tvt->c.origin = on;"
+ },
+ {
+  "name": "VT21 DECNKM is not the keypad",
+  "old": "{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP }, { 66, MODE_APPKEYPAD },",
+  "new": "{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP },"
+ },
+ {
+  "name": "VT22 1047 does not erase on leaving",
+  "old": "\t\tif (!on && (vt->mode & MODE_ALTSCREEN))\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
+  "new": "\t\tif (0)\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
+ },
+ {
+  "name": "VT22 47 erases on entering",
+  "old": "\t\tset_altscreen(vt, on, false);\n\t\treturn;\n\tcase 1047:",
+  "new": "\t\tset_altscreen(vt, on, on);\n\t\treturn;\n\tcase 1047:"
+ },
+ {
+  "name": "VT22/VT32 a switch keeps the view",
+  "old": "\t\tvt->keep_cur = false;\n\t}\n\tvt->view = 0;",
+  "new": "\t\tvt->keep_cur = false;\n\t}"
+ },
+ {
+  "name": "VT22 1049 asked again erases",
+  "old": "\t\t\tsave_cursor(vt);\n\t\t\tset_altscreen(vt, true, true);",
+  "new": "\t\t\tsave_cursor(vt);\n\t\t\tif (vt->mode & MODE_ALTSCREEN)\n\t\t\t\tfor (int r = 0; r < vt->rows; r++)\n\t\t\t\t\tfill_row(vt->alt[r], 0, vt->cols, blank(vt), vt->cols);\n\t\t\tset_altscreen(vt, true, true);"
+ },
+ {
+  "name": "VT23 1035 answers 4",
+  "old": "\tcase 1035:\n\t\treturn 3;",
+  "new": "\tcase 1035:\n\t\treturn 4;"
+ },
+ {
+  "name": "VT23 the alternate screen's modes answer reset",
+  "old": "\tcase 47: case 1047: case 1049: bit = MODE_ALTSCREEN; break;",
+  "new": "\tcase 47: case 1047: case 1049: return 2;"
+ },
+ {
+  "name": "VT23 LNM is unknown",
+  "old": "\t\t\tbool never = (m >= 1 && m <= 20 && m != 4",
+  "new": "\t\t\tbool never = (m >= 1 && m <= 19 && m != 4"
+ },
+ {
+  "name": "VT23 a mode it lacks answers unknown",
+  "old": "\tcase 1005: case 1015: case 1045:\n\t\treturn 4;",
+  "new": "\tcase 1005: case 1015: case 1045:\n\t\treturn 0;"
+ },
+ {
+  "name": "VT24 the saved cursor without the set in use",
+  "old": "\t\tvt->saved_pri = vt->c;\n\t\tvt->pri_saved = true;",
+  "new": "\t\tvt->saved_pri = vt->c;\n\t\tvt->saved_pri.gl = 0;\n\t\tvt->pri_saved = true;"
+ },
+ {
+  "name": "VT24 one saved cursor for both screens",
+  "old": "\tvt->c = (vt->mode & MODE_ALTSCREEN) ? vt->saved_alt : vt->saved_pri;",
+  "new": "\tvt->c = vt->saved_pri;"
+ },
+ {
+  "name": "VT25 RIS empties the history",
+  "old": "\tvt->keep_cur = vt->keep_view = false;\n\tset_altscreen(vt, false, false);",
+  "new": "\tvt->keep_cur = vt->keep_view = false;\n\tset_altscreen(vt, false, false);\n\tvt->hist_count = 0;"
+ },
+ {
+  "name": "VT25 RIS keeps the cursor's shape",
+  "old": "\tvt->mode = MODE_AUTOWRAP;\n\tvt->cursor_style = CURSOR_BLOCK;",
+  "new": "\tvt->mode = MODE_AUTOWRAP;"
+ },
+ {
+  "name": "VT25 RIS keeps the tab stops",
+  "old": "\tvt->lastcp = 0;\n\treset_tabs(vt);",
+  "new": "\tvt->lastcp = 0;\n\tif (!vt->tabs[8])\n\t\treset_tabs(vt);"
+ },
+ {
+  "name": "VT26 DECSTR resets the mouse",
+  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);",
+  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOUSE);"
+ },
+ {
+  "name": "VT27 DECSCUSR 4 is a bar",
+  "old": "s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;",
+  "new": "s <= 3 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "name": "VT27 above 6 a block",
+  "old": "\t\t\tif (s > 6) /* xterm keeps the style (VT27) */\n\t\t\t\treturn;",
+  "new": "\t\t\tif (s > 6)\n\t\t\t\ts = 0;"
+ },
+ {
+  "name": "VT28 DA for any parameter",
+  "old": "\tcase 'c':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\treply(vt, DA1);",
+  "new": "\tcase 'c':\n\t\treply(vt, DA1);"
+ },
+ {
+  "name": "VT28 CPR not from the top margin",
+  "old": "\t\t\treply(vt, \"\\033[%d;%dR\", c->y + 1 - origin_row(vt), c->x + 1);\n\t\tbreak;",
+  "new": "\t\t\treply(vt, \"\\033[%d;%dR\", c->y + 1, c->x + 1);\n\t\tbreak;"
+ },
+ {
+  "name": "VT28 18t the columns first",
+  "old": "reply(vt, \"\\033[8;%d;%dt\", vt->rows, vt->cols);",
+  "new": "reply(vt, \"\\033[8;%d;%dt\", vt->cols, vt->rows);"
+ },
+ {
+  "name": "VT29 invisible counts nothing",
+  "old": "\tif (c->attr & ATTR_INVISIBLE)\n\t\tch += 0x08;",
+  "new": "\tif (c->attr & ATTR_INVISIBLE)\n\t\tch += 0;"
+ },
+ {
+  "name": "VT29 the page is the rectangle's top",
+  "old": "\tint off = vt->nparams > 2 ? 2 : 0, n = vt->nparams - off;",
+  "new": "\tint off = vt->nparams > 2 ? 1 : 0, n = vt->nparams - off;"
+ },
+ {
+  "name": "VT29 U+00FF counts its low bits",
+  "old": "\t} else if (cp == 0xff) { /* no cell holds DEL (VT2) */",
+  "new": "\t} else if (cp == 0x100) {"
+ },
+ {
+  "name": "VT30 OSC 4 answers a colour that is set",
+  "old": "\t\t\tif (strcmp(spec, \"?\") || !osc_number(n, 255, &idx))",
+  "new": "\t\t\tif (!osc_number(n, 255, &idx))"
+ },
+ {
+  "name": "VT30 the reply ends with ST always",
+  "old": "vt->osc_bel ? \"\\a\" : \"\\033\\\\\");",
+  "new": "0 ? \"\\a\" : \"\\033\\\\\");"
+ },
+ {
+  "name": "VT31 OSC 1 sets the title",
+  "old": "\tif ((num == 0 || num == 2) && vt->cb.title)",
+  "new": "\tif ((num == 0 || num == 1 || num == 2) && vt->cb.title)"
+ },
+ {
+  "name": "VT31 the title with its number",
+  "old": "\t\tvt->cb.title(vt->cb.ud, semi + 1);",
+  "new": "\t\tvt->cb.title(vt->cb.ud, vt->osc);"
+ },
+ {
+  "name": "VT32 the view past the history",
+  "old": "\tint v = CLAMP(vt->view + delta, 0, vt->hist_count);",
+  "new": "\tint v = CLAMP(vt->view + delta, 0, vt->hist_count + 1);"
+ },
+ {
+  "name": "VT32 the view leaves its text",
+  "old": "\tif (vt->view > 0) { /* keep the viewed text in place (VT32) */",
+  "new": "\tif (0) {"
+ },
+ {
+  "name": "VT32 the view moves on the alternate screen",
+  "old": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\treturn;\n\tint v = CLAMP",
+  "new": "\tint v = CLAMP"
+ },
+ {
+  "name": "VT33 a row written is not marked",
+  "old": "\tif (y + vt->view < vt->rows)\n\t\tvt->dirty[y + vt->view] = true;",
+  "new": "\tif (y + vt->view < vt->rows - 1)\n\t\tvt->dirty[y + vt->view] = true;"
+ },
+ {
+  "name": "VT33 a move leaves the marks",
+  "old": "\tmemmove(vt->dirty + top, vt->dirty + top + n, (size_t)(bot - top + 1 - n));",
+  "new": "\t(void)0;"
+ },
+ {
+  "name": "VT33 the cursor's shape marks no row",
+  "old": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;\n\t\t\tmark_row(vt, c->y);",
+  "new": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "name": "VT34 no row",
+  "old": "\tvt->rows = CLAMP(rows, 1, VT_MAX_ROWS);",
+  "new": "\tvt->rows = CLAMP(rows, 0, VT_MAX_ROWS);"
+ },
+ {
+  "name": "VT34 a negative history is one row",
+  "old": "\tvt->hist_cap = MAX(histsize, 0);",
+  "new": "\tvt->hist_cap = histsize < 0 ? 1 : histsize;"
+ },
+ {
+  "name": "VT34 out of memory leaks",
+  "old": "\t\tvt_free(vt);\n\t\treturn NULL;\n\t}\n\tif (cb)",
+  "new": "\t\treturn NULL;\n\t}\n\tif (cb)"
+ },
+ {
+  "name": "VT35 the modifier one less",
+  "old": "\tint m = 1 + shift + 2 * alt + 4 * ctrl;",
+  "new": "\tint m = shift + 2 * alt + 4 * ctrl;"
+ },
+ {
+  "name": "VT35 SS3 without the cursor keys mode",
+  "old": "(vt->mode & MODE_APPCURSOR) ? \"\\033O%c\" : \"\\033[%c\", c);",
+  "new": "\"\\033O%c\", c);"
+ },
+ {
+  "name": "VT35 F5 is 16",
+  "old": "[VT_KEY_F5] = 15,",
+  "new": "[VT_KEY_F5] = 16,"
+ },
+ {
+  "name": "VT36 Ctrl+Backspace sends DEL",
+  "old": "case VT_KEY_BACKSPACE: s = ctrl ? \"\\b\" : \"\\x7f\"; break;",
+  "new": "case VT_KEY_BACKSPACE: s = \"\\x7f\"; break;"
+ },
+ {
+  "name": "VT36 Alt before BackTab",
+  "old": "case VT_KEY_BACKTAB: s = \"\\033[Z\"; alt = false; break;",
+  "new": "case VT_KEY_BACKTAB: s = \"\\033[Z\"; break;"
+ },
+ {
+  "name": "VT37 bytes past the room",
+  "old": "\tif (n <= 0 || (size_t)n > cap)\n\t\treturn 0;",
+  "new": "\tif (n <= 0)\n\t\treturn 0;"
+ },
+ {
+  "name": "VT37 an unknown key",
+  "old": "\tif ((unsigned)key >= VT_KEY_COUNT)\n\t\treturn 0;",
+  "new": "\tif ((unsigned)key >= VT_KEY_COUNT)\n\t\treturn cap;"
+ },
+ {
   "file": "input.c",
   "name": "INPUT1 input_mods locked mods do not count",
   "old": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;",

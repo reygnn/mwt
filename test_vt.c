@@ -1088,8 +1088,8 @@ static void shift_frame(struct vt *vt, struct cell *pic)
 	vt->shift_n = 0;
 }
 
-/* Rows that only move up are no rows to draw: the display moves their pixels
- * (vt.shift_n) and draws what is marked. A picture kept that way is the screen,
+/* VT33: rows that only move up are no rows to draw: the display moves their
+ * pixels (vt.shift_n) and draws what is marked. A picture kept that way is the screen,
  * after any output, view and resize. */
 static void test_shift(void)
 {
@@ -1649,7 +1649,7 @@ static void test_replies(void)
 }
 
 /* vt_key: the bytes of the keys tests/keys.py checks under sway, here without a
- * display; plus DECCKM, all F keys and the edge cases. */
+ * display; plus DECCKM, all F keys and the edge cases (VT35 to VT37). */
 static const char *key(struct vt *vt, enum vt_key k, unsigned mods)
 {
 	static char buf[17];
@@ -1711,8 +1711,8 @@ static void test_keys(void)
 	vt_free(vt);
 }
 
-/* OSC 4, 10, 11 and 12 queries: answered with the colors as drawn, in xterm's
- * form, ended as the question was; setting a color is ignored. */
+/* VT30: OSC 4, 10, 11 and 12 queries: answered with the colors as drawn, in
+ * xterm's form, ended as the question was; setting a color is ignored. */
 static void test_color_queries(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -1753,8 +1753,8 @@ static void test_color_queries(void)
 	vt_free(vt);
 }
 
-/* DECRQCRA. Each sum worked out by hand: the codes of the cells plus their
- * attribute bits, negated, in 16 bits; an erased cell is a blank, 0x20. */
+/* VT29: DECRQCRA. Each sum worked out by hand: the codes of the cells plus
+ * their attribute bits, negated, in 16 bits; an erased cell is a blank, 0x20. */
 static void test_checksum(void)
 {
 	struct vt *vt = mk(10, 5, 0);
@@ -1797,6 +1797,12 @@ static void test_checksum(void)
 	replybuf[0] = 0;
 	w(vt, "\033[?6l\033[r\033[1;1;1;1;1;1*y"); /* row 1 holds a blank */
 	CHECK_STR(replybuf, "\033P1!~FFE0\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[2J\033[H\033[8mA\033[0m\xc3\xbf\033[1;9;1;1;1;2*y"); /* + 0x08; 0xFF is 0 */
+	CHECK_STR(replybuf, "\033P1!~FFB7\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[1;2*y"); /* two: the rectangle's top and left, 44 blanks and the 0xFF */
+	CHECK_STR(replybuf, "\033P1!~FA80\033\\");
 	vt_free(vt);
 }
 
@@ -3576,7 +3582,8 @@ static void test_index_and_charsets(void)
 	vt_free(vt);
 }
 
-/* the display draws dirty rows, and a new cursor shape must reach the screen */
+/* VT33: the display draws dirty rows, and a new cursor shape must reach the
+ * screen */
 static void test_cursor_style_redraw(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -3790,7 +3797,8 @@ static void test_width_table(void)
 	vt_free(vt);
 }
 
-/* Scrolled back, dirty marks the rows shown: screen row y is in row y + view */
+/* VT33: scrolled back, dirty marks the rows shown: screen row y is in row y +
+ * view */
 static void test_dirty_scrolled_back(void)
 {
 	struct vt *vt = mk(10, 4, 20);
@@ -5241,7 +5249,7 @@ static void test_abs_line_range(void)
 
 static void test_alloc_failures(void)
 {
-	/* vt_new: any one allocation failing gives NULL and leaks nothing */
+	/* vt_new: any one allocation failing gives NULL and leaks nothing (VT34) */
 	for (long n = 0;; n++) {
 		injected = false;
 		countdown = n;
@@ -5489,6 +5497,894 @@ static void test_renumber(void)
 	vt_free(vt);
 }
 
+/* ---- RULES.md 2.9: the VT core's rules, each as it says ------------------- */
+
+static int bells;
+static void on_bell(void *ud) { (void)ud; bells++; }
+
+/* mk() with a bell */
+static struct vt *mkb(int cols, int rows, int hist)
+{
+	struct vt *vt = mk(cols, rows, hist);
+	vt->cb.bell = on_bell;
+	bells = 0;
+	return vt;
+}
+
+static const struct cell *at(struct vt *vt, int y, int x)
+{
+	return &vt->line[y]->c[x];
+}
+
+/* VT3: UTF-8, split over calls; what is none is U+FFFD, and a byte that cut a
+ * sequence short is read anew */
+static void test_vt3_utf8(void)
+{
+	static const struct { const char *in; const char *want; } cases[] = {
+		{ "\x80", "\xef\xbf\xbd" },
+		{ "\xc0\x80", "\xef\xbf\xbd\xef\xbf\xbd" },
+		{ "\xc1\xbf", "\xef\xbf\xbd\xef\xbf\xbd" },
+		{ "\xf5\x80", "\xef\xbf\xbd\xef\xbf\xbd" },
+		{ "\xff", "\xef\xbf\xbd" },
+		{ "\xe2\x82" "A", "\xef\xbf\xbd" "A" },            /* cut short, A read anew */
+		{ "\xe0\x80\x9b" "[2J", "\xef\xbf\xbd[2J" },        /* overlong ESC: no ESC */
+		{ "\xed\xa0\x80", "\xef\xbf\xbd" },                 /* a surrogate */
+		{ "\xf4\x90\x80\x80", "\xef\xbf\xbd" },             /* past U+10FFFF */
+		{ "\xf4\x8f\xbf\xbf", "\xf4\x8f\xbf\xbf" },          /* U+10FFFF itself */
+		{ "a\xc3\xa4" "b", "a\xc3\xa4" "b" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(20, 2, 0);
+		w(vt, cases[i].in);
+		CHECK_STR(row(vt, 0), cases[i].want);
+		vt_free(vt);
+	}
+	/* a character split over two calls, in every place */
+	static const char *const chars[] = { "\xc3\xa4", "\xe4\xb8\xad", "\xf0\x9f\x98\x80" };
+	for (size_t c = 0; c < 3; c++) {
+		size_t n = strlen(chars[c]);
+		for (size_t cut = 1; cut < n; cut++) {
+			struct vt *vt = mk(10, 2, 0);
+			vt_write(vt, chars[c], cut);
+			vt_write(vt, chars[c] + cut, n - cut);
+			CHECK_STR(row(vt, 0), chars[c]);
+			vt_free(vt);
+		}
+	}
+}
+
+/* VT4: outside a sequence DEL and the C1 controls do nothing; U+009B is no CSI */
+static void test_vt4_ground(void)
+{
+	struct vt *vt = mk(10, 2, 0);
+	w(vt, "a\x7f" "b\xc2\x9b" "2Jc\xc2\x85" "d\xc2\x90" "e");
+	CHECK_STR(row(vt, 0), "ab2Jcde");
+	CHECK(vt->c.x == 7 && vt->c.y == 0);
+	vt_free(vt);
+}
+
+/* VT5: the C0 controls */
+static void test_vt5_controls(void)
+{
+	struct vt *vt = mkb(10, 4, 0);
+	w(vt, "a\a\a");
+	CHECK(bells == 2);
+	w(vt, "\r\b\b");
+	CHECK(vt->c.x == 0);
+	w(vt, "\033[1;5H\b");
+	CHECK(vt->c.x == 3);
+	w(vt, "\033[1;3H\nx\vy\fz");
+	CHECK_STR(row(vt, 1), "  x");
+	CHECK_STR(row(vt, 2), "   y");
+	CHECK_STR(row(vt, 3), "    z");
+	w(vt, "\r");
+	CHECK(vt->c.x == 0 && vt->c.y == 3);
+	w(vt, "\033)0\x0eq\x0fq");
+	CHECK(at(vt, 3, 0)->cp == 0x2500 && at(vt, 3, 1)->cp == 'q');
+	/* NUL, ENQ and the others: nothing, no answerback */
+	replybuf[0] = 0;
+	w(vt, "\033[1;1H\033[2K");
+	for (int c = 0; c < 0x20; c++)
+		if (c < 7 || (c > 0x0f && c != 0x18 && c != 0x1a && c != 0x1b)) {
+			char s[2] = { (char)c, 0 };
+			vt_write(vt, s, 1);
+		}
+	CHECK(vt->c.x == 0 && vt->c.y == 0);
+	CHECK_STR(row(vt, 0), "");
+	CHECK_STR(replybuf, "");
+	vt_free(vt);
+}
+
+/* VT6: ESC ends what was begun, an OSC as complete; CAN and SUB end anything */
+static void test_vt6_esc_can_sub(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033]2;T\033[1m");
+	CHECK_STR(titlebuf, "T");
+	CHECK(vt->c.tmpl.attr & ATTR_BOLD);
+	w(vt, "\033[m\033[2\033[3Cx");
+	CHECK_STR(row(vt, 0), "   x");
+	titlebuf[0] = 0;
+	w(vt, "\033]2;U\x18\033]2;V\x1a");
+	CHECK_STR(titlebuf, "");
+	w(vt, "\r\n\033[2\x18J\033[1\x1a" "C");
+	CHECK_STR(row(vt, 1), "JC");
+	w(vt, "\033P\x18" "d\033X\x1a" "e");
+	CHECK_STR(row(vt, 1), "JCde");
+	w(vt, "\x18\x1a");
+	CHECK(vt->c.x == 4);
+	vt_free(vt);
+}
+
+/* VT7: the form of a sequence */
+static void test_vt7_syntax(void)
+{
+	struct vt *vt = mkb(10, 3, 0);
+	w(vt, "\033[5?C");              /* a marker after a parameter */
+	CHECK(vt->c.x == 0);
+	w(vt, "\033[ 5q");              /* a parameter after an intermediate */
+	CHECK(vt->cursor_style == CURSOR_BLOCK);
+	w(vt, "\033[5 q");
+	CHECK(vt->cursor_style == CURSOR_BAR);
+	w(vt, "\033[1\xc3\xa4m");       /* not ASCII: ended, not printed */
+	CHECK_STR(row(vt, 0), "m");
+	CHECK(!(at(vt, 0, 0)->attr & ATTR_BOLD));
+	w(vt, "\033\xc3\xa4x\033(\xc3\xa4y");
+	CHECK_STR(row(vt, 0), "mxy");
+	w(vt, "\r\033[1\x7f" "C\033\x7f" "D");  /* DEL ignored */
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	w(vt, "\033[1;1H\033[2Kab\033[\r3Cx");   /* a control acts, the sequence goes on */
+	CHECK_STR(row(vt, 0), "ab x");
+	w(vt, "\033[\a1\aC\033(\a0q");
+	CHECK(bells == 3 && vt->c.x == 6 && at(vt, 0, 5)->cp == 0x2500);
+	vt_free(vt);
+}
+
+/* VT8: parameters */
+static void test_vt8_params(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033[?99999999999999999999$p");
+	CHECK_STR(replybuf, "\033[?65535;0$y");
+	w(vt, "\033[99999999999999999999C");
+	CHECK(vt->c.x == 9);
+	/* 24 read, the rest dropped, and the sequence acts */
+	char s[128] = "\033[";
+	for (int i = 0; i < 23; i++)
+		strcat(s, "0;");
+	strcat(s, "1;4m");
+	w(vt, s);
+	CHECK(vt->c.tmpl.attr == ATTR_BOLD);
+	/* sub-parameters only for SGR */
+	w(vt, "\033[m\033[1;1H\033[2:3H\033[4:1 m\033[?4:1m");
+	CHECK(vt->c.x == 0 && vt->c.y == 0 && !vt->c.tmpl.attr);
+	w(vt, "\033[4:1m");
+	CHECK(vt->c.tmpl.attr == ATTR_UNDERLINE);
+	/* what this section does not name does nothing */
+	w(vt, "\033[m\033[3;3H");
+	replybuf[0] = 0;
+	w(vt, "\033[5x\033[>5c\033[=c\033[<1m\033#8\033[2 c\033[?5n\033[1c\033[19t\033%G");
+	CHECK(vt->c.x == 2 && vt->c.y == 2 && !vt->c.tmpl.attr);
+	CHECK_STR(replybuf, "");
+	CHECK_STR(row(vt, 0), "");
+	vt_free(vt);
+}
+
+/* VT9: OSC strings, and the strings that are swallowed */
+static void test_vt9_strings(void)
+{
+	struct vt *vt = mkb(10, 3, 0);
+	w(vt, "\033]2;a\tb\x7f" "c\xc2\x85" "d\xc3\xa4\a");
+	CHECK_STR(titlebuf, "abcd\xc3\xa4");
+	/* a number of at most 999, nothing else before the ';' */
+	static const char *const none[] = { "\033]2\a", "\033];T\a", "\033]2x;T\a",
+					    "\033]1000;T\a", "\033] 2;T\a" };
+	for (size_t i = 0; i < sizeof none / sizeof *none; i++) {
+		titlebuf[0] = 0;
+		w(vt, none[i]);
+		CHECK_STR(titlebuf, "");
+	}
+	w(vt, "\033]002;T\a");
+	CHECK_STR(titlebuf, "T");
+	/* 1023 bytes, and none after the first that does not fit */
+	static char big[VT_OSC_MAX + 16];
+	strcpy(big, "\033]2;");
+	memset(big + 4, 'x', VT_OSC_MAX - 4);
+	strcpy(big + 4 + VT_OSC_MAX - 4, "\xc3\xa4y\a");
+	w(vt, big);
+	CHECK(strlen(titlebuf) == VT_OSC_MAX - 4);
+	/* DCS, SOS, PM and APC: swallowed, a BEL in them too */
+	bells = 0;
+	w(vt, "\033Pab\acd\033\\1\033Xe\af\033\\2\033^g\033\\3\033_h\a\033\\4");
+	CHECK_STR(row(vt, 0), "1234");
+	CHECK(bells == 0);
+	vt_free(vt);
+}
+
+/* VT10: what is printed, how wide, and where the cursor goes */
+static void test_vt10_print(void)
+{
+	struct vt *vt = mk(4, 3, 0);
+	w(vt, "\xe4\xb8\xad" "a");
+	CHECK(at(vt, 0, 0)->cp == 0x4e2d && at(vt, 0, 1)->cp == 0 && at(vt, 0, 2)->cp == 'a');
+	CHECK(vt->c.x == 3);
+	/* one wcwidth() calls unprintable: one cell */
+	if (wcwidth(0x378) < 0) {
+		w(vt, "\r\xcd\xb8" "b");
+		CHECK(at(vt, 0, 0)->cp == 0x378 && at(vt, 0, 1)->cp == 'b');
+	}
+	/* width 0 dropped, the cursor stays */
+	w(vt, "\r\xcc\x81");
+	CHECK(vt->c.x == 0 && at(vt, 0, 0)->cp == 0x378);
+	/* past the last column a wrap is pending; the next goes to the next row */
+	w(vt, "\033[2;1Habcd");
+	CHECK(vt->c.x == 3 && vt->c.wrapnext);
+	w(vt, "e");
+	CHECK_STR(row(vt, 2), "e");
+	CHECK(vt->c.x == 1 && vt->c.y == 2);
+	/* one that does not fit in the rest of the row */
+	w(vt, "\033[3;4H\xe4\xb8\xad");
+	CHECK_STR(row(vt, 0), "abcd");  /* scrolled: the region's bottom */
+	CHECK_STR(row(vt, 1), "e");
+	CHECK(at(vt, 2, 0)->cp == 0x4e2d && vt->c.x == 2 && vt->c.y == 2);
+	/* insert mode */
+	w(vt, "\033[1;1H\033[2Kabc\033[1G\033[4hX\033[4l");
+	CHECK_STR(row(vt, 0), "Xabc");
+	CHECK(vt->c.x == 1);
+	vt_free(vt);
+	vt = mk(1, 2, 0);
+	w(vt, "\xe4\xb8\xad");
+	CHECK(vt->c.x == 0 && !vt->c.wrapnext && at(vt, 0, 0)->cp == ' ');
+	vt_free(vt);
+}
+
+/* VT11: G0 and G1, and the DEC special graphics */
+static void test_vt11_charsets(void)
+{
+	struct vt *vt = mk(40, 3, 0);
+	w(vt, "\033(0");
+	for (int c = 0x5f; c <= 0x7e; c++) {
+		char s[2] = { (char)c, 0 };
+		w(vt, s);
+	}
+	static const uint32_t want[32] = {
+		0x00a0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0x00b0,
+		0x00b1, 0x2424, 0x240b, 0x2518, 0x2510, 0x250c, 0x2514, 0x253c,
+		0x23ba, 0x23bb, 0x2500, 0x23bc, 0x23bd, 0x251c, 0x2524, 0x2534,
+		0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x00b7,
+	};
+	for (int i = 0; i < 32; i++)
+		CHECK(at(vt, 0, i)->cp == want[i]);
+	w(vt, "\r\nA^\033(Aq#\033(0q\033(Bq\033(0\033(%0q\033(Bq");
+	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q");
+	w(vt, "\033)0\x0eq\x0fq\033)A\x0eq\x0f");
+	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q\xe2\x94\x80qq");
+	w(vt, "\033(%0q");                     /* a second intermediate: nothing */
+	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q\xe2\x94\x80qqq");
+	vt_free(vt);
+	vt = mk(10, 2, 0);
+	w(vt, "q\x0eq"); /* new: ASCII in both, G0 in use */
+	CHECK_STR(row(vt, 0), "qq");
+	vt_free(vt);
+}
+
+/* VT12: REP, and what ends what it repeats */
+static void test_vt12_rep(void)
+{
+	static const struct { const char *in; const char *want; } cases[] = {
+		{ "a\033[3b", "aaaa" },
+		{ "a\033[b", "aa" },
+		{ "a\033[0b", "aa" },
+		{ "a\a\033[3b", "a" },                    /* a control */
+		{ "a\033[m\033[3b", "a" },                /* a sequence that ends */
+		{ "a\033[2b\033[2b", "aaa" },             /* REP too */
+		{ "a\xc2\x85\033[2b", "a" },              /* not printed */
+		{ "a\xcc\x81\033[2b", "aaa" },            /* a mark: not an end */
+		{ "a\xe2\x80\x8b\033[2b", "a" },          /* a format character */
+		{ "a\xef\xbb\xbf\033[2b", "a" },
+		{ "a\033[\a2b", "aaa" },                  /* a control within it */
+		{ "\033(0q\033[2b", "\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80" },
+		{ "\033[2b", "" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(20, 2, 0);
+		w(vt, cases[i].in);
+		CHECK_STR(row(vt, 0), cases[i].want);
+		vt_free(vt);
+	}
+}
+
+/* VT13: cursor movement, its margins and origin mode */
+static void test_vt13_moves(void)
+{
+	struct vt *vt = mk(10, 6, 0);
+	w(vt, "\033[2;4r");                       /* rows 1 to 3 */
+	static const struct { const char *in; int x, y; } cases[] = {
+		{ "\033[4;3H\033[9A", 2, 1 },         /* CUU: the top margin */
+		{ "\033[1;3H\033[9A", 2, 0 },         /* from above it: the first row */
+		{ "\033[6;3H\033[2A", 2, 3 },
+		{ "\033[2;3H\033[9B", 2, 3 },         /* CUD: the bottom margin */
+		{ "\033[5;3H\033[9B", 2, 5 },         /* from below it: the last row */
+		{ "\033[2;3H\033[9e", 2, 3 },         /* VPR */
+		{ "\033[2;3H\033[9E", 0, 3 },         /* CNL */
+		{ "\033[4;3H\033[9F", 0, 1 },         /* CPL */
+		{ "\033[1;3H\033[F", 0, 0 },
+		{ "\033[1;3H\033[9C", 9, 0 },         /* CUF */
+		{ "\033[1;3H\033[0C", 3, 0 },
+		{ "\033[1;3H\033[2a", 4, 0 },         /* HPR */
+		{ "\033[1;3H\033[9D", 0, 0 },         /* CUB */
+		{ "\033[1;3H\033[D", 1, 0 },
+		{ "\033[1;3H\033[5G", 4, 0 },         /* CHA */
+		{ "\033[1;3H\033[50`", 9, 0 },        /* HPA */
+		{ "\033[1;3H\033[G", 0, 0 },
+		{ "\033[3;7H", 6, 2 },                /* CUP */
+		{ "\033[;7H", 6, 0 },
+		{ "\033[9;99f", 9, 5 },               /* HVP */
+		{ "\033[1;3H\033[5d", 2, 4 },         /* VPA */
+		/* origin mode: from the top margin, and in the region */
+		{ "\033[?6h\033[2;7H", 6, 2 },
+		{ "\033[?6h\033[9;1H", 0, 3 },
+		{ "\033[?6h\033[2d", 0, 2 },
+		{ "\033[?6h\033[9B", 0, 3 },
+		{ "\033[?6h\033[9A", 0, 1 },
+		{ "\033[?6h\033[3;1H\033[9E", 0, 3 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		w(vt, "\033[?6l");
+		w(vt, cases[i].in);
+		if (vt->c.x != cases[i].x || vt->c.y != cases[i].y) {
+			fprintf(stderr, "case %zu: at %d,%d\n", i, vt->c.x, vt->c.y);
+			CHECK(!"VT13");
+		}
+		CHECK(!vt->c.wrapnext);
+	}
+	vt_free(vt);
+}
+
+/* VT14: index, next line and reverse index */
+static void test_vt14_index(void)
+{
+	struct vt *vt = mk(4, 5, 0);
+	w(vt, "a\r\nb\r\nc\r\nd\r\ne\033[2;4r");      /* rows 1 to 3 */
+	w(vt, "\033[4;2H\n");                          /* at the bottom margin */
+	CHECK_STR(row(vt, 0), "a");
+	CHECK_STR(row(vt, 1), "c");
+	CHECK_STR(row(vt, 3), "");
+	CHECK_STR(row(vt, 4), "e");
+	CHECK(vt->c.x == 1 && vt->c.y == 3);
+	w(vt, "\033[5;2H\n\v\f\033D");                 /* the last row, below the region */
+	CHECK(vt->c.y == 4);
+	CHECK_STR(row(vt, 1), "c");
+	w(vt, "\033[3;3H\033E");                       /* NEL */
+	CHECK(vt->c.x == 0 && vt->c.y == 3);
+	w(vt, "\033[2;3H\033M");                       /* RI at the top margin */
+	CHECK_STR(row(vt, 0), "a");
+	CHECK_STR(row(vt, 1), "");
+	CHECK_STR(row(vt, 2), "c");
+	CHECK(vt->c.x == 2 && vt->c.y == 1);
+	w(vt, "\033[1;3H\033M");                       /* the first row, above it */
+	CHECK(vt->c.y == 0);
+	CHECK_STR(row(vt, 0), "a");
+	CHECK_STR(row(vt, 2), "c");
+	w(vt, "\033[3;3H\033M");
+	CHECK(vt->c.y == 1 && vt->c.x == 2);
+	/* the rows brought in are erased, in the background */
+	w(vt, "\033[44m\033[4;1H\n");
+	CHECK(at(vt, 3, 0)->bg == 4 && at(vt, 3, 3)->bg == 4);
+	vt_free(vt);
+}
+
+/* VT15: tab stops */
+static void test_vt15_tabs(void)
+{
+	struct vt *vt = mk(30, 2, 0);
+	w(vt, "\t");
+	CHECK(vt->c.x == 8);
+	w(vt, "\t\t\t");
+	CHECK(vt->c.x == 29);
+	w(vt, "\033[1;4H\033H\r\t");
+	CHECK(vt->c.x == 3);
+	w(vt, "\033[g\r\t");
+	CHECK(vt->c.x == 8);
+	w(vt, "\033[1g\033[2g\r\t");
+	CHECK(vt->c.x == 8);
+	w(vt, "\r\033[2I");
+	CHECK(vt->c.x == 16);
+	w(vt, "\033[1;21H\033[2Z");
+	CHECK(vt->c.x == 8);
+	w(vt, "\033[9Z");
+	CHECK(vt->c.x == 0);
+	w(vt, "\033[3g\r\t");
+	CHECK(vt->c.x == 29);
+	w(vt, "\033[1;29H\033[Z");
+	CHECK(vt->c.x == 0);
+	w(vt, "\033c\t");
+	CHECK(vt->c.x == 8);
+	vt_free(vt);
+}
+
+/* VT16: DECSTBM */
+static void test_vt16_region(void)
+{
+	struct vt *vt = mk(10, 6, 0);
+	CHECK(vt->top == 0 && vt->bot == 5);
+	w(vt, "\033[3;4H\033[2;4r");
+	CHECK(vt->top == 1 && vt->bot == 3 && vt->c.x == 0 && vt->c.y == 0);
+	w(vt, "\033[3;4H\033[3;3r");
+	CHECK(vt->top == 1 && vt->bot == 3 && vt->c.x == 3 && vt->c.y == 2);
+	w(vt, "\033[4;2r");
+	CHECK(vt->top == 1 && vt->bot == 3);
+	w(vt, "\033[3;99r");
+	CHECK(vt->top == 2 && vt->bot == 5);
+	w(vt, "\033[;3r");
+	CHECK(vt->top == 0 && vt->bot == 2);
+	w(vt, "\033[?6h\033[3;5r");
+	CHECK(vt->c.x == 0 && vt->c.y == 2);
+	w(vt, "\033[?6l\033[r");
+	CHECK(vt->top == 0 && vt->bot == 5 && vt->c.y == 0);
+	vt_free(vt);
+}
+
+/* VT17: ICH, DCH, ECH, EL and ED */
+static void test_vt17_edit(void)
+{
+	static const struct { const char *in; const char *r0, *r1, *r2; } cases[] = {
+		{ "\033[1;3H\033[2@", "ab  cdefgh", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[99@", "ab", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[@", "ab cdefghi", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[2P", "abefghij", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[99P", "ab", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[2X", "ab  efghij", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[99X", "ab", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[1;3H\033[X", "ab defghij", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[K", "abcdefghij", "01", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[1K", "abcdefghij", "   3456789", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[2K", "abcdefghij", "", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[3K", "abcdefghij", "0123456789", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[J", "abcdefghij", "01", "" },
+		{ "\033[2;3H\033[1J", "", "   3456789", "ABCDEFGHIJ" },
+		{ "\033[2;3H\033[2J", "", "", "" },
+		{ "\033[2;3H\033[4J", "abcdefghij", "0123456789", "ABCDEFGHIJ" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(10, 3, 0);
+		w(vt, "abcdefghij0123456789ABCDEFGHIJ");
+		w(vt, cases[i].in);
+		CHECK_STR(row(vt, 0), cases[i].r0);
+		CHECK_STR(row(vt, 1), cases[i].r1);
+		CHECK_STR(row(vt, 2), cases[i].r2);
+		vt_free(vt);
+	}
+	/* in the cursor's background, and nothing of its other attributes */
+	struct vt *vt = mk(10, 2, 0);
+	w(vt, "abcdef\033[1;7;4;33;42m\033[1;3H\033[2X");
+	const struct cell *c = at(vt, 0, 2);
+	CHECK(c->cp == ' ' && c->bg == 2 && c->fg == COL_DEFAULT_FG && !(c->attr & ~ATTR_TEXT));
+	vt_free(vt);
+}
+
+/* VT18: IL and DL in the region, SU and SD wherever the cursor is */
+static void test_vt18_rows(void)
+{
+	static const struct { const char *in; const char *rows[5]; } cases[] = {
+		{ "\033[3;1H\033[L", { "a", "b", "", "c", "e" } },
+		{ "\033[3;1H\033[9L", { "a", "b", "", "", "e" } },
+		{ "\033[3;1H\033[M", { "a", "b", "d", "", "e" } },
+		{ "\033[3;1H\033[9M", { "a", "b", "", "", "e" } },
+		{ "\033[1;1H\033[L", { "a", "b", "c", "d", "e" } },     /* outside: nothing */
+		{ "\033[5;1H\033[M", { "a", "b", "c", "d", "e" } },
+		{ "\033[1;1H\033[S", { "a", "c", "d", "", "e" } },
+		{ "\033[5;1H\033[2T", { "a", "", "", "b", "e" } },
+		{ "\033[1;1H\033[9S", { "a", "", "", "", "e" } },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(4, 5, 0);
+		w(vt, "a\r\nb\r\nc\r\nd\r\ne\033[2;4r");
+		w(vt, cases[i].in);
+		for (int r = 0; r < 5; r++)
+			CHECK_STR(row(vt, r), cases[i].rows[r]);
+		vt_free(vt);
+	}
+}
+
+/* VT19: SGR's attributes and the colours 0 to 15 */
+static void test_vt19_sgr(void)
+{
+	struct vt *vt = mk(10, 2, 0);
+	static const struct { const char *in; uint16_t attr; } on[] = {
+		{ "1", ATTR_BOLD }, { "2", ATTR_DIM }, { "3", ATTR_ITALIC }, { "4", ATTR_UNDERLINE },
+		{ "21", ATTR_UNDERLINE }, { "7", ATTR_REVERSE }, { "8", ATTR_INVISIBLE },
+		{ "9", ATTR_STRIKE }, { "4:1", ATTR_UNDERLINE }, { "4:3", ATTR_UNDERLINE },
+		{ "5", 0 }, { "6", 0 }, { "25", 0 }, { "99", 0 }, { "1:2:3", ATTR_BOLD },
+	};
+	char s[32];
+	for (size_t i = 0; i < sizeof on / sizeof *on; i++) {
+		snprintf(s, sizeof s, "\033[0;%sm", on[i].in);
+		w(vt, s);
+		CHECK(vt->c.tmpl.attr == on[i].attr);
+	}
+	static const struct { const char *in; uint16_t left; } off[] = {
+		{ "22", ATTR_ITALIC | ATTR_UNDERLINE | ATTR_REVERSE | ATTR_INVISIBLE | ATTR_STRIKE },
+		{ "23", ATTR_BOLD | ATTR_DIM | ATTR_UNDERLINE | ATTR_REVERSE | ATTR_INVISIBLE | ATTR_STRIKE },
+		{ "24", ATTR_BOLD | ATTR_DIM | ATTR_ITALIC | ATTR_REVERSE | ATTR_INVISIBLE | ATTR_STRIKE },
+		{ "4:0", ATTR_BOLD | ATTR_DIM | ATTR_ITALIC | ATTR_REVERSE | ATTR_INVISIBLE | ATTR_STRIKE },
+		{ "27", ATTR_BOLD | ATTR_DIM | ATTR_ITALIC | ATTR_UNDERLINE | ATTR_INVISIBLE | ATTR_STRIKE },
+		{ "28", ATTR_BOLD | ATTR_DIM | ATTR_ITALIC | ATTR_UNDERLINE | ATTR_REVERSE | ATTR_STRIKE },
+		{ "29", ATTR_BOLD | ATTR_DIM | ATTR_ITALIC | ATTR_UNDERLINE | ATTR_REVERSE | ATTR_INVISIBLE },
+	};
+	for (size_t i = 0; i < sizeof off / sizeof *off; i++) {
+		snprintf(s, sizeof s, "\033[1;2;3;4;7;8;9;%sm", off[i].in);
+		w(vt, s);
+		CHECK(vt->c.tmpl.attr == off[i].left);
+	}
+	for (int c = 0; c < 8; c++) {
+		snprintf(s, sizeof s, "\033[%d;%dm", 30 + c, 47 - c);
+		w(vt, s);
+		CHECK(vt->c.tmpl.fg == (uint32_t)c && vt->c.tmpl.bg == (uint32_t)(7 - c));
+		snprintf(s, sizeof s, "\033[%d;%dm", 90 + c, 107 - c);
+		w(vt, s);
+		CHECK(vt->c.tmpl.fg == (uint32_t)c + 8 && vt->c.tmpl.bg == (uint32_t)(15 - c));
+	}
+	w(vt, "\033[39m");
+	CHECK(vt->c.tmpl.fg == COL_DEFAULT_FG && vt->c.tmpl.bg == 8);
+	w(vt, "\033[49;1m");
+	CHECK(vt->c.tmpl.bg == COL_DEFAULT_BG);
+	w(vt, "\033[31;42m\033[m");
+	CHECK(!vt->c.tmpl.attr && vt->c.tmpl.fg == COL_DEFAULT_FG && vt->c.tmpl.bg == COL_DEFAULT_BG);
+	w(vt, "\033[1;31;42m\033[0m");
+	CHECK(!vt->c.tmpl.attr && vt->c.tmpl.fg == COL_DEFAULT_FG && vt->c.tmpl.bg == COL_DEFAULT_BG);
+	vt_free(vt);
+}
+
+/* VT20: the colours of 38, 48 and 58 */
+static void test_vt20_colors(void)
+{
+	struct vt *vt = mk(10, 2, 0);
+	static const struct { const char *in; uint32_t fg, bg; uint16_t attr; } cases[] = {
+		{ "38;5;123", 123, COL_DEFAULT_BG, 0 },
+		{ "48;5;7", COL_DEFAULT_FG, 7, 0 },
+		{ "38;2;1;2;3", COL_RGB | 0x010203, COL_DEFAULT_BG, 0 },
+		{ "48;2;255;0;16", COL_DEFAULT_FG, COL_RGB | 0xff0010, 0 },
+		{ "38:5:200", 200, COL_DEFAULT_BG, 0 },
+		{ "38:2:1:2:3", COL_RGB | 0x010203, COL_DEFAULT_BG, 0 },
+		{ "38:2:9:1:2:3", COL_RGB | 0x010203, COL_DEFAULT_BG, 0 },
+		{ "38:2::1:2:3;1", COL_RGB | 0x010203, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "48:5:9;4", COL_DEFAULT_FG, 9, ATTR_UNDERLINE },
+		{ "58;5;3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "58:2::1:2:3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* too few: ends there */
+		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "1;48;2;1;2", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "38;5;1;4", 1, COL_DEFAULT_BG, ATTR_UNDERLINE },
+	};
+	char s[48];
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		snprintf(s, sizeof s, "\033[0m\033[%sm", cases[i].in);
+		w(vt, s);
+		if (vt->c.tmpl.fg != cases[i].fg || vt->c.tmpl.bg != cases[i].bg ||
+		    vt->c.tmpl.attr != cases[i].attr) {
+			fprintf(stderr, "SGR %s: %x %x %x\n", cases[i].in, vt->c.tmpl.fg,
+				vt->c.tmpl.bg, vt->c.tmpl.attr);
+			CHECK(!"VT20");
+		}
+	}
+	vt_free(vt);
+}
+
+/* VT21: the modes, and those of a new terminal */
+static void test_vt21_modes(void)
+{
+	struct vt *vt = mk(10, 4, 0);
+	CHECK(vt->mode == MODE_AUTOWRAP && !vt->c.origin);
+	static const struct { const char *on, *off; unsigned bit; } modes[] = {
+		{ "\033[4h", "\033[4l", MODE_INSERT },
+		{ "\033[?1h", "\033[?1l", MODE_APPCURSOR },
+		{ "\033[?66h", "\033[?66l", MODE_APPKEYPAD },
+		{ "\033=", "\033>", MODE_APPKEYPAD },
+		{ "\033[?1004h", "\033[?1004l", MODE_FOCUS },
+		{ "\033[?1006h", "\033[?1006l", MODE_MOUSE_SGR },
+		{ "\033[?2004h", "\033[?2004l", MODE_BRACKETED },
+		{ "\033[?1000h", "\033[?1000l", MODE_MOUSE_BTN },
+		{ "\033[?1002h", "\033[?1002l", MODE_MOUSE_DRAG },
+		{ "\033[?1003h", "\033[?1003l", MODE_MOUSE_ANY },
+		{ "\033[?7l", "\033[?7h", 0 },
+	};
+	for (size_t i = 0; i < sizeof modes / sizeof *modes; i++) {
+		unsigned before = vt->mode;
+		w(vt, modes[i].on);
+		if (modes[i].bit)
+			CHECK(vt->mode == (before | modes[i].bit));
+		else
+			CHECK(vt->mode == (before & ~MODE_AUTOWRAP));
+		w(vt, modes[i].off);
+		CHECK(vt->mode == before);
+	}
+	w(vt, "\033[?25l");
+	CHECK(vt->mode & MODE_HIDECURSOR);
+	w(vt, "\033[?25h");
+	CHECK(!(vt->mode & MODE_HIDECURSOR));
+	/* SM and RM: IRM alone */
+	w(vt, "\033[1;2;3;5;12;20;34h");
+	CHECK(vt->mode == MODE_AUTOWRAP);
+	/* one mouse mode resets the other two; each parameter in turn */
+	w(vt, "\033[?1000;1002h");
+	CHECK((vt->mode & MODE_MOUSE) == MODE_MOUSE_DRAG);
+	w(vt, "\033[?1003;1006h");
+	CHECK((vt->mode & MODE_MOUSE) == MODE_MOUSE_ANY && (vt->mode & MODE_MOUSE_SGR));
+	w(vt, "\033[?1002l");
+	CHECK((vt->mode & MODE_MOUSE) == 0);
+	/* origin, set or reset: home */
+	w(vt, "\033[2;3r\033[4;4H\033[?6h");
+	CHECK(vt->c.origin && vt->c.x == 0 && vt->c.y == 1);
+	w(vt, "\033[2;2H\033[?6l");
+	CHECK(!vt->c.origin && vt->c.x == 0 && vt->c.y == 0);
+	vt_free(vt);
+}
+
+/* VT22: the alternate screen */
+static void test_vt22_altscreen(void)
+{
+	struct vt *vt = mk(10, 3, 10);
+	w(vt, "main\033[?47halt\033[?47l");
+	CHECK_STR(row(vt, 0), "main");
+	CHECK(vt->c.x == 7);                          /* the cursor goes as it is */
+	w(vt, "\033[?47h");
+	CHECK_STR(row(vt, 0), "    alt");             /* as it was */
+	w(vt, "\033[?1047l\033[?1047h");
+	CHECK_STR(row(vt, 0), "");                    /* 1047 erased it on leaving */
+	w(vt, "x\033[?1047l\033[2;2H\033[?1049h");
+	CHECK_STR(row(vt, 0), "");                    /* 1049 erases on entering */
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	w(vt, "y\033[?1049h");                        /* asked again: no screen changes */
+	CHECK_STR(row(vt, 1), " y");
+	w(vt, "\033[3;3H\033[?1049l");
+	CHECK_STR(row(vt, 0), "main");
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	w(vt, "\033[3;3H\033[?1049l");               /* still brings it back */
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	/* a switch ends a view scrolled back */
+	w(vt, "\r\n\n\n\n");
+	vt_scroll_view(vt, 2);
+	CHECK(vt->view == 2);
+	w(vt, "\033[?47h");
+	CHECK(vt->view == 0);
+	vt_free(vt);
+}
+
+/* VT23: DECRQM */
+static void test_vt23_decrqm(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	static const struct { const char *in, *want; } cases[] = {
+		{ "\033[?1$p", "\033[?1;2$y" }, { "\033[?7$p", "\033[?7;1$y" },
+		{ "\033[?6$p", "\033[?6;2$y" }, { "\033[?25$p", "\033[?25;1$y" },
+		{ "\033[?66$p", "\033[?66;2$y" }, { "\033[?1000$p", "\033[?1000;2$y" },
+		{ "\033[?1002$p", "\033[?1002;2$y" }, { "\033[?1003$p", "\033[?1003;2$y" },
+		{ "\033[?1004$p", "\033[?1004;2$y" }, { "\033[?1006$p", "\033[?1006;2$y" },
+		{ "\033[?2004$p", "\033[?2004;2$y" }, { "\033[?47$p", "\033[?47;2$y" },
+		{ "\033[?1047$p", "\033[?1047;2$y" }, { "\033[?1049$p", "\033[?1049;2$y" },
+		{ "\033[?1048$p", "\033[?1048;0$y" }, { "\033[?1035$p", "\033[?1035;3$y" },
+		{ "\033[?2027$p", "\033[?2027;0$y" }, { "\033[?2$p", "\033[?2;0$y" },
+		{ "\033[4$p", "\033[4;2$y" }, { "\033[20$p", "\033[20;4$y" },
+		{ "\033[12$p", "\033[12;0$y" }, { "\033[21$p", "\033[21;0$y" },
+		{ "\033[2$p", "\033[2;4$y" }, { "\033[1$p", "\033[1;4$y" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		replybuf[0] = 0;
+		w(vt, cases[i].in);
+		CHECK_STR(replybuf, cases[i].want);
+	}
+	static const int never[] = { 3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69,
+				     95, 1001, 1005, 1015, 1045 };
+	char s[32], want[32];
+	for (size_t i = 0; i < sizeof never / sizeof *never; i++) {
+		replybuf[0] = 0;
+		snprintf(s, sizeof s, "\033[?%d$p", never[i]);
+		snprintf(want, sizeof want, "\033[?%d;4$y", never[i]);
+		w(vt, s);
+		CHECK_STR(replybuf, want);
+	}
+	w(vt, "\033[?1;6;25l\033[?1003;1004;1006;2004;1049h\033[4h\033[2;3r\033[?6h");
+	static const struct { int m; const char *want; } set[] = {
+		{ 1, "2" }, { 6, "1" }, { 25, "2" }, { 1003, "1" }, { 1000, "2" }, { 1004, "1" },
+		{ 1006, "1" }, { 2004, "1" }, { 47, "1" }, { 1047, "1" }, { 1049, "1" },
+	};
+	for (size_t i = 0; i < sizeof set / sizeof *set; i++) {
+		replybuf[0] = 0;
+		snprintf(s, sizeof s, "\033[?%d$p", set[i].m);
+		snprintf(want, sizeof want, "\033[?%d;%s$y", set[i].m, set[i].want);
+		w(vt, s);
+		CHECK_STR(replybuf, want);
+	}
+	replybuf[0] = 0;
+	w(vt, "\033[4$p");
+	CHECK_STR(replybuf, "\033[4;1$y");
+	vt_free(vt);
+}
+
+/* VT24: the saved cursor */
+static void test_vt24_saved(void)
+{
+	struct vt *vt = mk(10, 4, 0);
+	w(vt, "\033[2;3r\033[?6h\033[1;31;42m\033)0\x0e\033[2;5H\0337");
+	w(vt, "\033[m\x0f\033)B\033[?6l\033[4;9H\0338");
+	CHECK(vt->c.x == 4 && vt->c.y == 2 && vt->c.origin && vt->c.gl == 1 &&
+	      vt->c.charset[1] == 1);
+	CHECK(vt->c.tmpl.attr == ATTR_BOLD && vt->c.tmpl.fg == 1 && vt->c.tmpl.bg == 2);
+	/* a pending wrap too */
+	w(vt, "\033[?6l\033[r\033[m\x0f\033(B\033[1;8Habc\033[s\033[1;1H\033[u");
+	CHECK(vt->c.x == 9 && vt->c.wrapnext);
+	w(vt, "\033[2;2H\033[?1048h\033[3;3H\033[?1048l");
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	/* each screen its own */
+	w(vt, "\033[?47h\033[3;4H\0337\033[?47l\0338");
+	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	w(vt, "\033[?47h\033[1;1H\0338");
+	CHECK(vt->c.x == 3 && vt->c.y == 2);
+	vt_free(vt);
+	/* none saved: home, as new */
+	vt = mk(10, 4, 0);
+	w(vt, "\033[1;4m\033[3;3H\0338");
+	CHECK(vt->c.x == 0 && vt->c.y == 0 && !vt->c.tmpl.attr);
+	vt_free(vt);
+}
+
+/* VT25: RIS makes it new, but for the history */
+static void test_vt25_ris(void)
+{
+	struct vt *vt = mk(10, 3, 10);
+	w(vt, "1\r\n2\r\n3\r\n4\r\n5");
+	CHECK(vt->hist_count == 2);
+	w(vt, "\033[?1;1000;2004;25l\033[4h\033=\033(0\033[5 q\033[1;31m\033[2;3r\033[1;4H\033H\0337\033[?1049h");
+	w(vt, "\033c");
+	CHECK(vt->mode == MODE_AUTOWRAP && vt->cursor_style == CURSOR_BLOCK);
+	CHECK(vt->top == 0 && vt->bot == 2 && vt->c.x == 0 && vt->c.y == 0);
+	CHECK(!vt->c.tmpl.attr && vt->c.tmpl.fg == COL_DEFAULT_FG && !vt->c.charset[0]);
+	CHECK(vt->hist_count == 2);
+	CHECK_STR(row(vt, 0), "");
+	w(vt, "\t");
+	CHECK(vt->c.x == 8);
+	w(vt, "\033[3;3H\0338");
+	CHECK(vt->c.x == 0 && vt->c.y == 0);
+	vt_free(vt);
+}
+
+/* VT26: what DECSTR leaves */
+static void test_vt26_decstr(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033[?1002;1004;1006;2004;1049h\033[!p");
+	CHECK((vt->mode & (MODE_MOUSE_DRAG | MODE_FOCUS | MODE_MOUSE_SGR | MODE_BRACKETED |
+			   MODE_ALTSCREEN)) ==
+	      (MODE_MOUSE_DRAG | MODE_FOCUS | MODE_MOUSE_SGR | MODE_BRACKETED | MODE_ALTSCREEN));
+	vt_free(vt);
+}
+
+/* VT27: DECSCUSR */
+static void test_vt27_cursor_style(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	CHECK(vt->cursor_style == CURSOR_BLOCK);
+	static const enum cursor_style want[] = { CURSOR_BLOCK, CURSOR_BLOCK, CURSOR_BLOCK,
+		CURSOR_UNDERLINE, CURSOR_UNDERLINE, CURSOR_BAR, CURSOR_BAR };
+	char s[16];
+	for (int i = 0; i <= 6; i++) {
+		w(vt, "\033[4 q");
+		snprintf(s, sizeof s, "\033[%d q", i);
+		w(vt, s);
+		CHECK(vt->cursor_style == want[i]);
+	}
+	w(vt, "\033[ q\033[5 q\033[7 q");
+	CHECK(vt->cursor_style == CURSOR_BAR);
+	w(vt, "\033[99 q");
+	CHECK(vt->cursor_style == CURSOR_BAR);
+	vt_free(vt);
+}
+
+/* VT28: the replies, and none for another parameter */
+static void test_vt28_replies(void)
+{
+	struct vt *vt = mk(10, 5, 0);
+	static const struct { const char *in, *want; } cases[] = {
+		{ "\033[c", "\033[?62;22c" }, { "\033[0c", "\033[?62;22c" }, { "\033[1c", "" },
+		{ "\033[>c", "\033[>1;10;0c" }, { "\033[>0c", "\033[>1;10;0c" }, { "\033[>1c", "" },
+		{ "\033[>q", "\033P>|mwt(" MWT_VERSION ")\033\\" }, { "\033[>1q", "" },
+		{ "\033[5n", "\033[0n" }, { "\033[4n", "" },
+		{ "\033[3;4H\033[6n", "\033[3;4R" }, { "\033[3;4H\033[?6n", "\033[?3;4R" },
+		{ "\033[?5n", "" },
+		{ "\033[18t", "\033[8;5;10t" }, { "\033[19t", "" }, { "\033[14t", "" },
+		{ "\033[2;4r\033[?6h\033[2;3H\033[6n", "\033[2;3R" },
+		{ "\033[?6h\033[?6n", "\033[?1;1R" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		replybuf[0] = 0;
+		w(vt, "\033[?6l\033[r");
+		w(vt, cases[i].in);
+		CHECK_STR(replybuf, cases[i].want);
+	}
+	/* without a write callback: none, and nothing else either */
+	vt->cb.write = NULL;
+	replybuf[0] = 0;
+	w(vt, "\033[c\033[6n");
+	CHECK_STR(replybuf, "");
+	vt_free(vt);
+}
+
+/* VT31: the title, OSC 0 and 2 alone */
+static void test_vt31_title(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033]0;zero\a");
+	CHECK_STR(titlebuf, "zero");
+	w(vt, "\033]2;two;and more\033\\");
+	CHECK_STR(titlebuf, "two;and more");
+	w(vt, "\033]2;\a");
+	CHECK_STR(titlebuf, "");
+	strcpy(titlebuf, "kept");
+	w(vt, "\033]1;icon\a\033]3;x\a\033]7;file:///\a\033]8;;u\a\033]52;c;eA==\a");
+	CHECK_STR(titlebuf, "kept");
+	vt_free(vt);
+}
+
+/* VT32: the view */
+static void test_vt32_view(void)
+{
+	struct vt *vt = mk(10, 3, 5);
+	w(vt, "1\r\n2\r\n3\r\n4\r\n5");
+	CHECK(vt->hist_count == 2);
+	vt_scroll_view(vt, 1);
+	CHECK(vt->view == 1);
+	vt_scroll_view(vt, 9);
+	CHECK(vt->view == 2);
+	CHECK_STR(row(vt, 0), "1");
+	vt_scroll_view(vt, -1);
+	CHECK(vt->view == 1);
+	vt_scroll_view(vt, -9);
+	CHECK(vt->view == 0);
+	/* it stays on its text, until the history's oldest row */
+	vt_scroll_view(vt, 2);
+	w(vt, "\r\n6\r\n7\r\n8");
+	CHECK(vt->view == 5 && vt->hist_count == 5);
+	CHECK_STR(row(vt, 0), "1");
+	w(vt, "\r\n9");
+	CHECK(vt->view == 5);
+	CHECK_STR(row(vt, 0), "2");
+	/* ED 3 and RIS bring it to the screen */
+	w(vt, "\033[3J");
+	CHECK(vt->view == 0);
+	w(vt, "\r\n\n\n");
+	vt_scroll_view(vt, 1);
+	w(vt, "\033c");
+	CHECK(vt->view == 0);
+	/* the alternate screen: nothing */
+	w(vt, "\r\n\n\n\n\033[?47h");
+	vt_scroll_view(vt, 1);
+	CHECK(vt->view == 0);
+	vt_free(vt);
+	vt = mk(10, 3, 0);
+	vt_scroll_view(vt, 1);
+	CHECK(vt->view == 0);
+	vt_free(vt);
+}
+
+/* VT34: vt_new()'s size, and a terminal as new */
+static void test_vt34_new(void)
+{
+	static const struct { int c, r, h, wc, wr, wh; } cases[] = {
+		{ 0, 0, -5, 1, 1, 0 }, { -3, 9, 0, 1, 9, 0 }, { 5000, 2, 7, VT_MAX_COLS, 2, 7 },
+		{ 2, 3000, 0, 2, VT_MAX_ROWS, 0 },
+		{ 80, 24, 100, 80, 24, 100 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(cases[i].c, cases[i].r, cases[i].h);
+		CHECK(vt && vt->cols == cases[i].wc && vt->rows == cases[i].wr &&
+		      vt->hist_cap == cases[i].wh);
+		CHECK(vt->mode == MODE_AUTOWRAP && vt->c.x == 0 && vt->c.y == 0 &&
+		      vt->top == 0 && vt->bot == vt->rows - 1 && vt->view == 0);
+		vt_free(vt);
+	}
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
@@ -5548,6 +6444,35 @@ int main(void)
 	test_hist_unjoined();
 	test_rules_text();
 	test_rep_cut();
+	test_vt3_utf8();
+	test_vt4_ground();
+	test_vt5_controls();
+	test_vt6_esc_can_sub();
+	test_vt7_syntax();
+	test_vt8_params();
+	test_vt9_strings();
+	test_vt10_print();
+	test_vt11_charsets();
+	test_vt12_rep();
+	test_vt13_moves();
+	test_vt14_index();
+	test_vt15_tabs();
+	test_vt16_region();
+	test_vt17_edit();
+	test_vt18_rows();
+	test_vt19_sgr();
+	test_vt20_colors();
+	test_vt21_modes();
+	test_vt22_altscreen();
+	test_vt23_decrqm();
+	test_vt24_saved();
+	test_vt25_ris();
+	test_vt26_decstr();
+	test_vt27_cursor_style();
+	test_vt28_replies();
+	test_vt31_title();
+	test_vt32_view();
+	test_vt34_new();
 	printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

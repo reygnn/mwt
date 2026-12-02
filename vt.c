@@ -21,7 +21,8 @@ enum {
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(v, lo, hi) MIN(MAX(v, lo), hi)
 
-static const uint16_t dec_graphics[32] = { /* 0x5f .. 0x7e */
+/* the DEC special graphics for 0x5f to 0x7e, as on the VT100 (RULES.md VT11) */
+static const uint16_t dec_graphics[32] = {
 	0x00a0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0x00b0,
 	0x00b1, 0x2424, 0x240b, 0x2518, 0x2510, 0x250c, 0x2514, 0x253c,
 	0x23ba, 0x23bb, 0x2500, 0x23bc, 0x23bd, 0x251c, 0x2524, 0x2534,
@@ -30,6 +31,7 @@ static const uint16_t dec_graphics[32] = { /* 0x5f .. 0x7e */
 
 /* ---- helpers ---------------------------------------------------------- */
 
+/* a reply to the program, none without the callback (VT28) */
 __attribute__((format(printf, 2, 3)))
 static void reply(struct vt *vt, const char *fmt, ...)
 {
@@ -48,7 +50,10 @@ static int charwidth_libc(uint32_t cp)
 	return w < 0 ? 1 : w;
 }
 
-/* The BMP's widths, two bits a code point, a block of 256 filled from wcwidth()
+/* A character's width: wcwidth()'s, one cell below U+0300 and where it says
+ * the character cannot be printed (VT10).
+ *
+ * The BMP's widths, two bits a code point, a block of 256 filled from wcwidth()
  * when first asked: wcwidth for every code point from U+0300 cost CJK text a
  * fifth. Filled after mwt's setlocale, as wcwidth answers for the locale. */
 static uint8_t width_tab[0x10000 / 4];
@@ -215,6 +220,7 @@ static void mark_row(struct vt *vt, int y)
 		vt->dirty[y + vt->view] = true;
 }
 
+/* every row drawn anew (VT33) */
 void vt_mark_all(struct vt *vt)
 {
 	memset(vt->dirty, true, (size_t)vt->rows);
@@ -436,7 +442,7 @@ static void push_hist(struct vt *vt, const struct row *row)
 	if (vt->hist_count < vt->hist_cap)
 		vt->hist_count++;
 	vt->scrolled++;
-	if (vt->view > 0) { /* keep the viewed text in place */
+	if (vt->view > 0) { /* keep the viewed text in place (VT32) */
 		int v = vt->view;
 		vt->view = MIN(v + 1, vt->hist_count);
 		if (vt->view == v) /* at the top of a full history: it moves */
@@ -504,6 +510,8 @@ int64_t vt_abs_first(const struct vt *vt)
 	return (int64_t)vt->scrolled - vt->hist_count;
 }
 
+/* VT32: back by delta, as far as the history goes; nothing on the alternate
+ * screen */
 void vt_scroll_view(struct vt *vt, int delta)
 {
 	if (vt->mode & MODE_ALTSCREEN)
@@ -518,7 +526,8 @@ void vt_scroll_view(struct vt *vt, int delta)
 /* ---- scrolling -------------------------------------------------------- */
 
 /* Rows orig to vt.bot move up by n; the first n go, into the history from
- * the top of the main screen, and n new ones come in below.
+ * the top of the main screen, and n new ones come in below. orig is in the
+ * region: the top, or the cursor's row there (VT18).
  *
  * A row goes on only in the row that followed it before (RESIZE.md J5). The
  * last that moves is followed by a new row: its line ends there, unless
@@ -558,8 +567,6 @@ static inline void renumber_below(struct vt *vt, int n)
 
 static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
-	if (orig < vt->top || orig > vt->bot)
-		return;
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (!n)
 		return;
@@ -595,14 +602,12 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 		shift_rows(vt, orig, vt->bot, n, hist && vt->hist_cap > 0);
 }
 
-/* Rows orig to vt.bot move down by n; the last n go, and n new ones come in
- * above. The row above them is followed by a new one then, and so is the
+/* Rows orig to vt.bot move down by n, orig in the region as for scroll_up();
+ * the last n go, and n new ones come in above. The row above them is followed by a new one then, and so is the
  * history's newest above the first row; the last that stays by what is
  * below the region, or by nothing: their lines end (RESIZE.md J5). */
 static void scroll_down(struct vt *vt, int orig, int n)
 {
-	if (orig < vt->top || orig > vt->bot)
-		return;
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (!n)
 		return;
@@ -624,8 +629,9 @@ static void scroll_down(struct vt *vt, int orig, int n)
 	dirty_range(vt, orig, vt->bot);
 }
 
-/* wrapped: put() has set the wrap of the cursor's row and writes on in the
- * row this gives it */
+/* LF, VT, FF, IND: down a row, or the region scrolls at its bottom; nothing in
+ * the last row below it (VT14). wrapped: put() has set the wrap of the
+ * cursor's row and writes on in the row this gives it */
 static void index_down(struct vt *vt, bool wrapped)
 {
 	if (vt->c.y == vt->bot)
@@ -634,6 +640,7 @@ static void index_down(struct vt *vt, bool wrapped)
 		vt->c.y++;
 }
 
+/* RI: as index_down() upwards (VT14) */
 static void reverse_index(struct vt *vt)
 {
 	if (vt->c.y == vt->top)
@@ -644,6 +651,7 @@ static void reverse_index(struct vt *vt)
 
 /* ---- cursor ----------------------------------------------------------- */
 
+/* in origin mode no move leaves the region (VT13) */
 static void moveto(struct vt *vt, int x, int y)
 {
 	int lo = 0, hi = vt->rows - 1;
@@ -679,6 +687,8 @@ static void advance(struct vt *vt, int x, bool wrap)
 	}
 }
 
+/* VT24: place, pending wrap, attributes, character sets and origin mode, one
+ * for each screen */
 static void save_cursor(struct vt *vt)
 {
 	if (vt->mode & MODE_ALTSCREEN) {
@@ -704,13 +714,14 @@ static void default_cursor(struct vt_cursor *c)
 
 /* The tab stops are kept for the widest screen there can be, as xterm keeps
  * them: a resize leaves them alone, and a narrower window and back loses
- * none (RESIZE.md 2.10). */
+ * none (RESIZE.md 2.10). Every eighth column (VT15). */
 static void reset_tabs(struct vt *vt)
 {
 	for (int i = 0; i < VT_MAX_COLS; i++)
 		vt->tabs[i] = i && i % 8 == 0;
 }
 
+/* HT and CHT forward, CBT back, n stops, the edge at most (VT15) */
 static void tab(struct vt *vt, int n)
 {
 	int x = vt->c.x;
@@ -731,6 +742,8 @@ static void tab(struct vt *vt, int n)
 
 /* ---- screens and reset ------------------------------------------------ */
 
+/* the screen shown asked for again: no change (VT22); a switch ends the view
+ * scrolled back (VT32) */
 static void set_altscreen(struct vt *vt, bool on, bool clear)
 {
 	if (!!(vt->mode & MODE_ALTSCREEN) == on)
@@ -756,6 +769,8 @@ static void set_altscreen(struct vt *vt, bool on, bool clear)
 	vt_mark_all(vt);
 }
 
+/* DECSTR, as RESIZE.md 2.10 says; mouse, focus, bracketed paste and the
+ * screen shown stay (VT26) */
 static void soft_reset(struct vt *vt)
 {
 	vt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |
@@ -782,6 +797,7 @@ static void soft_reset(struct vt *vt)
 		vt->pri_saved = false;
 }
 
+/* RIS: as new, but for the history (VT25) */
 void vt_reset(struct vt *vt)
 {
 	vt->keep_cur = vt->keep_view = false;
@@ -806,6 +822,7 @@ void vt_reset(struct vt *vt)
 	vt_mark_all(vt);
 }
 
+/* the size clamped; NULL with nothing allocated; as after RIS (VT34) */
 struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *cb)
 {
 	struct vt *vt = calloc(1, sizeof *vt);
@@ -1636,7 +1653,7 @@ static bool put(struct vt *vt, uint32_t cp)
 {
 	struct vt_cursor *c = &vt->c;
 	if (cp >= 0x80 && cp < 0xa0)
-		return false; /* C1 controls are not supported in UTF-8 mode */
+		return false; /* a C1 control is none, and is not printed (VT4) */
 	uint32_t orig = cp; /* for REP, which goes through DEC graphics again */
 	uint16_t gfx = 0;
 	if (c->charset[c->gl] && cp >= 0x5f && cp <= 0x7e) {
@@ -1645,7 +1662,7 @@ static bool put(struct vt *vt, uint32_t cp)
 	}
 	int w = charwidth(cp);
 	/* combining characters are dropped, and one wider than the screen
-	 * (RESIZE.md W4) */
+	 * (RESIZE.md W4); a format character ends what REP repeats (VT12) */
 	if (w == 0)
 		return !format_char(cp);
 	if (w > vt->cols)
@@ -1698,7 +1715,7 @@ static bool put(struct vt *vt, uint32_t cp)
 		row_changed(vt, c->y);
 	mark_row(vt, c->y);
 	vt->lastcp = orig;
-	advance(vt, c->x + w, wrap);
+	advance(vt, c->x + w, wrap); /* behind it, or a wrap pending (VT10) */
 	return true;
 }
 
@@ -1738,6 +1755,7 @@ static void rep_row(struct vt *vt, uint32_t cp, int w, int n)
 	}
 }
 
+/* the C0 controls (VT5); the others do nothing */
 static void control(struct vt *vt, uint32_t cp)
 {
 	switch (cp) {
@@ -1793,7 +1811,8 @@ static void esc_dispatch(struct vt *vt, uint32_t f)
 		}
 		return;
 	}
-	/* one intermediate and no more: ESC ( % 0 is DEC Turkish, not the graphics */
+	/* G0 and G1 (VT11). One intermediate and no more: ESC ( % 0 is DEC
+	 * Turkish, not the graphics */
 	if (vt->ninter != 1)
 		return;
 	switch (vt->inter[0]) {
@@ -1811,6 +1830,8 @@ static int arg(const struct vt *vt, int i, int def)
 	return i < vt->nparams && vt->params[i] ? vt->params[i] : def;
 }
 
+/* 38, 48 and 58: a colour by 5 or 2, with semicolons or colons; too few
+ * parameters end the SGR (VT20) */
 static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 {
 	int i = *ip, n = vt->nparams;
@@ -1848,6 +1869,7 @@ static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 	return col;
 }
 
+/* VT19 */
 static void sgr(struct vt *vt)
 {
 	struct cell *t = &vt->c.tmpl;
@@ -1942,6 +1964,7 @@ static unsigned ansi_bit(int m)
 	return m == 4 ? MODE_INSERT : 0;
 }
 
+/* DECSET and DECRST (VT21); 47, 1047 and 1049 (VT22), 1048 (VT24) */
 static void set_private_mode(struct vt *vt, int m, bool on)
 {
 	unsigned bit = 0;
@@ -1983,7 +2006,7 @@ static void set_private_mode(struct vt *vt, int m, bool on)
 	default:
 		/* 66 is DECNKM, the same as ESC = and ESC > */
 		bit = private_bit(m);
-		if (bit & MODE_MOUSE) /* one mouse mode at a time */
+		if (bit & MODE_MOUSE) /* one mouse mode at a time, set or reset */
 			vt->mode &= ~MODE_MOUSE;
 		break;
 	}
@@ -1999,7 +2022,7 @@ static void set_private_mode(struct vt *vt, int m, bool on)
  * margins, other mouse encodings...). 3 is for 1035, xterm's "ignore the keypad
  * mode with NumLock": mwt's keypad always sends what it sends without that mode,
  * see CAVEATS.md. 2027 stays unknown until grapheme clusters are in: see TODO. */
-static int private_mode_state(const struct vt *vt, int m)
+static int private_mode_state(const struct vt *vt, int m) /* VT23 */
 {
 	unsigned bit;
 	switch (m) {
@@ -2027,7 +2050,7 @@ static int private_mode_state(const struct vt *vt, int m)
  * erased one as a blank: that is what esctest expects of xterm by default. Current
  * xterm skips cells never written to unless checksumExtension says otherwise, and
  * mwt does not tell them apart. */
-static int checksum_cell(const struct cell *c)
+static int checksum_cell(const struct cell *c) /* VT29 */
 {
 	uint32_t cp = c->cp;
 	int ch = 0x1b;
@@ -2035,7 +2058,7 @@ static int checksum_cell(const struct cell *c)
 		for (int i = 0; i < 32; i++)
 			if (dec_graphics[i] == cp)
 				ch = 0x5f + i;
-	} else if (cp == 0x7f || cp == 0xff) {
+	} else if (cp == 0xff) { /* no cell holds DEL (VT2) */
 		ch = 0;
 	} else if (cp >= 0x20 && cp <= 0xff && cp != 0xa0) {
 		ch = (int)(cp & 0x7f);
@@ -2094,11 +2117,12 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 	int n = arg(vt, 0, 1);
 	uint32_t rep_cp = vt->lastcp; /* for REP; feed() forgets it after this */
 
-	/* sub-parameters are SGR's alone: CSI 1:5 H is no CUP to row 1, column 5 */
+	/* sub-parameters are SGR's alone: CSI 1:5 H is no CUP to row 1, column 5
+	 * (VT8); what this does not name does nothing */
 	if (vt->colon && (f != 'm' || vt->priv || vt->ninter))
 		return;
 	if (vt->priv == '?') {
-		if (vt->ninter == 1 && vt->inter[0] == '$' && f == 'p') { /* DECRQM */
+		if (vt->ninter == 1 && vt->inter[0] == '$' && f == 'p') { /* DECRQM, VT23 */
 			int m = arg(vt, 0, 0);
 			reply(vt, "\033[?%d;%d$y", m, private_mode_state(vt, m));
 		} else if (vt->ninter) {
@@ -2106,7 +2130,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		} else if (f == 'h' || f == 'l')
 			for (int i = 0; i < vt->nparams; i++)
 				set_private_mode(vt, vt->params[i], f == 'h');
-		else if (f == 'n' && arg(vt, 0, 0) == 6)
+		else if (f == 'n' && arg(vt, 0, 0) == 6) /* DECXCPR, VT28 */
 			reply(vt, "\033[?%d;%dR", c->y + 1 - origin_row(vt), c->x + 1);
 		return;
 	}
@@ -2128,7 +2152,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 			return;
 		if (vt->inter[0] == ' ' && f == 'q') { /* DECSCUSR */
 			int s = arg(vt, 0, 0);
-			if (s > 6) /* xterm keeps the style */
+			if (s > 6) /* xterm keeps the style (VT27) */
 				return;
 			vt->cursor_style = s <= 2 ? CURSOR_BLOCK :
 					   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;
@@ -2151,6 +2175,8 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		return;
 	}
 
+	/* the cursor (VT13), editing (VT17), rows (VT18), the region (VT16),
+	 * tabs (VT15), REP (VT12), replies (VT28) */
 	struct row *l = vt->line[c->y];
 	switch (f) {
 	case '@': /* ICH */
@@ -2211,7 +2237,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		}
 		c->wrapnext = false; /* as xterm: nothing left to wrap onto */
 		break;
-	case 'L':
+	case 'L': /* IL and DL only in the region (VT18) */
 		if (c->y >= vt->top && c->y <= vt->bot) {
 			scroll_down(vt, c->y, n);
 			c->x = 0;
@@ -2257,7 +2283,8 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		 * few: from a lower row an old row and its tail stayed (RESIZE.md
 		 * W1). */
 		/* what has no width to wcwidth() is printed once but not repeated, as
-		 * xterm; DEC graphics are all one cell, as what they stand for */
+		 * xterm; DEC graphics are all one cell, as what they stand for
+		 * (VT12, DEC11) */
 		int w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);
 		if (w < 1 || w > vt->cols)
 			break;
@@ -2294,7 +2321,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		else if (arg(vt, 0, 0) == 6)
 			reply(vt, "\033[%d;%dR", c->y + 1 - origin_row(vt), c->x + 1);
 		break;
-	case 'r': { /* DECSTBM */
+	case 'r': { /* DECSTBM, VT16 */
 		int t = arg(vt, 0, 1) - 1, b = arg(vt, 1, vt->rows) - 1;
 		b = MIN(b, vt->rows - 1);
 		if (t < b) {
@@ -2354,7 +2381,7 @@ static char *osc_field(char **s)
  * mwtrc, a program setting one would not get it. OSC 4 takes pairs "N;spec"; OSC 10 to 12
  * take a list in which each further entry is the next number, as in xterm, so
  * "10;?;?" asks for the foreground and the background. */
-static void osc_colors(struct vt *vt, int num, char *args)
+static void osc_colors(struct vt *vt, int num, char *args) /* VT30 */
 {
 	if (!vt->cb.color)
 		return;
@@ -2395,7 +2422,8 @@ static void osc_dispatch(struct vt *vt)
 	int num;
 	if (!osc_number(vt->osc, 999, &num))
 		return;
-	/* a title that did not fit is cut; a query is not answered in part */
+	/* a title that did not fit is cut (VT31); a query is not answered in
+	 * part (VT30). A number of at most 999 before the ';' (VT9) */
 	if ((num == 0 || num == 2) && vt->cb.title)
 		vt->cb.title(vt->cb.ud, semi + 1);
 	else if (vt->osc_full)
@@ -2423,6 +2451,7 @@ static void collect(struct vt *vt, uint32_t cp)
 		vt->inter[vt->ninter++] = (char)cp;
 }
 
+/* to 65535, the first 24 (VT8) */
 static void param(struct vt *vt, uint32_t cp)
 {
 	if (vt->nparams == 0) {
@@ -2464,7 +2493,7 @@ static void osc_put(struct vt *vt, uint32_t cp)
 		buf[2] = 0x80 | (cp >> 6 & 0x3f); buf[3] = 0x80 | (cp & 0x3f); n = 4;
 	}
 	/* cut for good at the first one that does not fit: a shorter one after it
-	 * would leave a title with a hole */
+	 * would leave a title with a hole (VT9) */
 	if (vt->osc_full || vt->osc_len + n >= VT_OSC_MAX) {
 		vt->osc_full = true;
 		return;
@@ -2475,7 +2504,8 @@ static void osc_put(struct vt *vt, uint32_t cp)
 
 static void feed(struct vt *vt, uint32_t cp)
 {
-	/* "anywhere" transitions */
+	/* "anywhere" transitions: CAN, SUB and ESC end what was begun, an OSC as
+	 * complete (VT6) */
 	if (cp == 0x18 || cp == 0x1a) {
 		vt->state = ST_GROUND;
 		vt->lastcp = 0;
@@ -2495,8 +2525,10 @@ static void feed(struct vt *vt, uint32_t cp)
 	 * the ground state without being printed ends that, as in xterm 407; a
 	 * control within a sequence, or one cut off by ESC, does not */
 	bool keep = false;
+	/* a C0 control acts in a sequence, DEL is ignored, and what is not ASCII
+	 * ends one (VT7) */
 	switch (vt->state) {
-	case ST_GROUND:
+	case ST_GROUND: /* VT4 */
 		if (cp < 0x20 || cp == 0x7f)
 			control(vt, cp);
 		else
@@ -2585,11 +2617,12 @@ static void feed(struct vt *vt, uint32_t cp)
 			osc_dispatch(vt);
 			vt->state = ST_GROUND;
 		} else if (cp >= 0x20 && cp != 0x7f && (cp < 0x80 || cp >= 0xa0)) {
-			/* titles go on to the compositor and its bars: no controls */
+			/* titles go on to the compositor and its bars: no controls
+			 * (VT9) */
 			osc_put(vt, cp);
 		}
 		break;
-	case ST_STR_IGNORE:
+	case ST_STR_IGNORE: /* up to ESC, CAN or SUB, a BEL too (VT9) */
 		break;
 	}
 	if (vt->state == ST_GROUND && !keep)
@@ -2748,7 +2781,8 @@ void vt_write(struct vt *vt, const char *buf, size_t len)
 				if (--vt->utf8_need == 0) {
 					uint32_t cp = vt->utf8_cp;
 					/* an overlong form is refused too: E0 80 9B would
-					 * be ESC, past a filter that drops the byte 0x1B */
+					 * be ESC, past a filter that drops the byte 0x1B
+					 * (VT3) */
 					if (cp < vt->utf8_min || cp > 0x10ffff ||
 					    (cp >= 0xd800 && cp < 0xe000))
 						cp = 0xfffd;
@@ -2757,7 +2791,7 @@ void vt_write(struct vt *vt, const char *buf, size_t len)
 				continue;
 			}
 			vt->utf8_need = 0;
-			feed(vt, 0xfffd); /* truncated sequence; reprocess b */
+			feed(vt, 0xfffd); /* truncated sequence; reprocess b (VT3) */
 		}
 		if (b < 0x80) {
 			feed(vt, b);
@@ -2786,7 +2820,8 @@ void vt_write(struct vt *vt, const char *buf, size_t len)
 /* The xterm way: with modifiers, the parameter 1 + Shift + 2 Alt + 4 Ctrl goes
  * into the sequence (CSI 1 ; m A, CSI n ; m ~); without, cursor keys follow
  * DECCKM and F1 to F4 are SS3 P to S. Keys that send a byte get Alt as an ESC in
- * front instead. The keypad mode changes nothing, see CAVEATS.md. */
+ * front instead. The keypad mode changes nothing, see CAVEATS.md.
+ * VT35 to VT37. */
 size_t vt_key(const struct vt *vt, enum vt_key key, unsigned mods, char *buf, size_t cap)
 {
 	static const char cursor[] = "BCDHFE"; /* after A for VT_KEY_UP */
