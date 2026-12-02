@@ -27,6 +27,18 @@ TODO
   oder eine Farbe erst beim Nachschlagen auf, -t braucht einen Durchgang,
   der jede Regel gleich prüft.
 
+* fix/keyboard-compose: Unter sway 1.9 (Ubuntu 24.04) scheitern in
+  tests/keyboard.py drei Compose-Fälle. Zwischen zwei wtype-Aufrufen
+  schickt sway 1.9 leave und enter, und mwt beendet beim leave ein totes
+  Zeichen, wie es soll; sway 1.11 (26.04) und 1.12 schicken nur die neue
+  Keymap. „a shifted letter after a dead key“ und „what the table does not
+  have sends nothing“ gehen um Compose: in einen wtype-Aufruf, wie
+  tests/notice.py. „dead key, then a letter, in two calls“ prüft, dass eine
+  neue Keymap allein die Folge nicht beendet: bleibt, mit einem Kommentar,
+  dass sie einen Compositor braucht, der die Tastatur ohne leave wechselt,
+  und unter sway 1.9 deshalb scheitert. Prüfen in tests/Containerfile.2404
+  und .2604.
+
 Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
 
 * Scrollt der ganze Schirm, beginnt das Bild in seinem Pool weiter hinten, in
