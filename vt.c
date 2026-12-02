@@ -2172,10 +2172,12 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		} else if (vt->inter[0] == '$' && f == 'p') { /* DECRQM, ANSI modes */
 			int m = arg(vt, 0, 0);
 			unsigned bit = ansi_bit(m);
-			/* the ECMA-48 modes of a terminal mwt is not (guarded areas,
-			 * a locked keyboard, editing extents...) are permanently reset,
-			 * and so is LNM (20), which mwt does not have; SRM (12) stays
-			 * unknown, terminals disagree on what reset means */
+			/* the ANSI modes of DEC's table (DEC13) that belong to a
+			 * terminal mwt is not (guarded areas, a locked keyboard,
+			 * editing extents...) are permanently reset, and so is LNM
+			 * (20), which mwt does not have; SRM (12) stays unknown,
+			 * terminals disagree on what reset means; 6, 8 and 9 are not
+			 * in the table */
 			bool never = (m >= 1 && m <= 20 && m != 4 && m != 6 && m != 8 &&
 				      m != 9 && m != 12);
 			reply(vt, "\033[%d;%d$y", m, bit ? (vt->mode & bit ? 1 : 2) : never ? 4 : 0);
