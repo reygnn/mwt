@@ -4149,6 +4149,11 @@
   "new": "\t\t\t\t++i;\n\t\t\t\tt->attr |= ATTR_UNDERLINE;"
  },
  {
+  "name": "VT20 another kind with colons ends the SGR",
+  "old": "\t\t*ip = end - 1;",
+  "new": "\t\t*ip = *ok ? end - 1 : n;"
+ },
+ {
   "name": "VT20 the colour space is read as red",
   "old": "\t\t\tint o = cnt >= 5 ? j + 2 : j + 1;",
   "new": "\t\t\tint o = j + 1;"
@@ -4287,6 +4292,11 @@
   "name": "VT29 the page is the rectangle's top",
   "old": "\tint off = vt->nparams > 2 ? 2 : 0, n = vt->nparams - off;",
   "new": "\tint off = vt->nparams > 2 ? 1 : 0, n = vt->nparams - off;"
+ },
+ {
+  "name": "VT29 a right half counts as ESC",
+  "old": "\t} else if (cp == 0) { /* a right half (VT1) */\n\t\tch = 0x20;",
+  "new": "\t} else if (cp == 0) {\n\t\tch = 0x1b;"
  },
  {
   "name": "VT29 U+00FF counts its low bits",

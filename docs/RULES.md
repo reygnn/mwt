@@ -533,10 +533,10 @@ Bytes and sequences:
 - **VT9.** An OSC string is `ESC ]` up to BEL or ESC (VT6). It holds the
   characters from U+0020 on but DEL and the C1 controls; the others are left
   out. It keeps 1023 bytes of UTF-8: from the first character that does not
-  fit on, none is kept. It does something only with a number of at most three
-  digits and nothing else before its first `;`. DCS, SOS, PM and APC (`ESC
-  P`, `ESC X`, `ESC ^`, `ESC _`) are swallowed up to ESC, CAN or SUB, a BEL
-  in them too, and do nothing.
+  fit on, none is kept. It does something only with a number of at most 999,
+  however many zeros lead it, and nothing else before its first `;`. DCS,
+  SOS, PM and APC (`ESC P`, `ESC X`, `ESC ^`, `ESC _`) are swallowed up to
+  ESC, CAN or SUB, a BEL in them too, and do nothing.
 
 Printing:
 
@@ -617,8 +617,9 @@ Attributes:
 - **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
   colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
   space that is passed over. A value is taken modulo 256 (DEC12). 58 takes
-  one too and drops it. A 38 or 48 with too few parameters ends the SGR there,
-  what came before it stays.
+  one too and drops it. A 38 or 48 with another kind than 5 or 2, or too few
+  parameters, ends the SGR there, what came before it stays; with colons only
+  its sub-parameters are passed over and the SGR goes on.
 
 Modes:
 
@@ -674,8 +675,8 @@ Replies, through `vt_callbacks.write`:
   only where `allow_checksum` is set, with `DCS Pi ! ~ XXXX ST`: four hex
   digits of the negated sum, modulo 65536, over the rectangle's cells, as
   xterm counts them. A cell counts its character (a Latin-1 one as its low 7
-  bits, U+00FF as 0, the graphics as the byte they came in as, any
-  other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
+  bits, U+00FF as 0, the graphics as the byte they came in as, the right
+  half of a wide one as a blank, any other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
   0x80 bold. The rectangle is counted from 1, in origin mode from the top
   margin and in the region, and kept on the screen; Pg is passed over, and
   with fewer than three parameters the first ones are the rectangle's. One
@@ -802,9 +803,9 @@ DEC1 to DEC10 decided on 2026-12-01; DEC11 to DEC13 open.
 | DEC8 | What becomes of a key's text that does not fit? | Nothing is sent, INPUT14, where `input_key()` has the text, whichever gave it. Before, the first 63 bytes of 64 or more were sent, which could end inside a character. 63 bytes stay enough: a Compose line of the user's own that is longer sends nothing. |
 | DEC9 | Is VT2 the VT core's rule? | Yes, with its condition, checked with VT1. In the C locale `wcwidth()` knows no width and 258 440 of 1 022 137 cells held a character without one; so mwt does not start where neither the environment's locale nor `C.UTF-8` is UTF-8 (UTIL16). `url_char()` keeps its ranges. |
 | DEC10 | Does a blank in an app-id make a mwtrc line bad, though `-a` took one? | Yes, RC2, and `-a` takes none (UTIL17). Wayland app-ids are reverse-DNS names without blanks; before, `-a "my app"` and `Mwt*my app*foreground` matched, while the same line was skipped silently for every other window. |
-| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | Open. VT10 prints it in one cell (an unassigned code point, U+FFFF); `REP` repeats nothing (VT12), which COMPAT.md calls xterm's. |
-| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | Open. Today the value modulo 256 (VT20): 300 is 44. Ignoring the colour, or the whole `SGR`, are the other ways. |
-| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | Open. Today 0 (VT23); 0993bfc, which brought it, gives no reason. |
+| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | Open. VT10 prints it in one cell (an unassigned code point, U+FFFF); `REP` repeats nothing (VT12). COMPAT.md says "as xterm", but xterm 390 repeats it, and so does Alacritty; kitty and foot do not print it at all. |
+| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | Open. Today the value modulo 256 (VT20): 300 is 44, as kitty. xterm 390 ignores the colour and keeps the rest of the `SGR`; foot takes 255. |
+| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | Open. Today 0 (VT23); 0993bfc, which brought it, gives no reason. It is xterm 390's answer for each of 1 to 20, and kitty's and Alacritty's for 6, 8 and 9; foot does not answer. |
 
 
 ## 5. Results

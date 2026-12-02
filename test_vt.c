@@ -1785,8 +1785,11 @@ static void test_checksum(void)
 	w(vt, "\033[2J\033[H\033(0q\033(B\033[1;1;1;1;1;1*y"); /* DEC graphics: 'q' */
 	CHECK_STR(replybuf, "\033P1!~FF8F\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[2J\033[H\xe6\xbc\xa2\033[1;1;1;1;1;2*y"); /* wide: ESC for each half */
-	CHECK_STR(replybuf, "\033P1!~FFCA\033\\");
+	w(vt, "\033[2J\033[H\xe6\xbc\xa2\033[1;1;1;1;1;2*y"); /* wide: ESC, a blank */
+	CHECK_STR(replybuf, "\033P1!~FFC5\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[2J\033[H\xe4\xb8\xadq\033[1;1;1;1;1;3*y"); /* xterm 390: FF54 */
+	CHECK_STR(replybuf, "\033P1!~FF54\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[2J\033[H\xc3\xa4\033[1;1;1;1;1;1*y"); /* Latin-1 cut to 7 bits: 0x64 */
 	CHECK_STR(replybuf, "\033P1!~FF9C\033\\");
@@ -5686,6 +5689,8 @@ static void test_vt9_strings(void)
 	}
 	w(vt, "\033]002;T\a");
 	CHECK_STR(titlebuf, "T");
+	w(vt, "\033]00000000000000000002;U\a"); /* the value, not the digits */
+	CHECK_STR(titlebuf, "U");
 	/* 1023 bytes, and none after the first that does not fit */
 	static char big[VT_OSC_MAX + 16];
 	strcpy(big, "\033]2;");
@@ -6052,7 +6057,10 @@ static void test_vt20_colors(void)
 		{ "48:5:9;4", COL_DEFAULT_FG, 9, ATTR_UNDERLINE },
 		{ "58;5;3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "58:2::1:2:3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
-		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* too few: ends there */
+		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* another kind: ends there */
+		{ "38;7;1", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
+		{ "38:7:1;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* with colons: goes on */
+		{ "38:5;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "1;48;2;1;2", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "38;5;1;4", 1, COL_DEFAULT_BG, ATTR_UNDERLINE },
