@@ -16,6 +16,7 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -1412,6 +1413,31 @@ static int64_t mono_us(void)
 	return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
 
+/* Until fd has n bytes to read, polled, 5 s at most: a pty passes what the
+ * slave wrote on to the master later, not within the write. */
+static void wait_count(int fd, int n)
+{
+	for (int64_t end = mono_us() + 5000000; mono_us() < end;) {
+		int k = 0;
+		if (ioctl(fd, FIONREAD, &k) == 0 && k >= n)
+			return;
+		poll(NULL, 0, 1);
+	}
+}
+
+/* count_got, and while refills last, 16 more bytes on the slave (fds[1]),
+ * there on the master (fds[0]) before the turn reads on */
+static int refills;
+static void refill_got(void *ud, const char *str, size_t n)
+{
+	const int *fds = ud;
+	count_got(NULL, str, n);
+	if (refills-- <= 0)
+		return;
+	CHECK(write(fds[1], "0123456789abcdef", 16) == 16);
+	wait_count(fds[0], 16);
+}
+
 static void wait_readable(int fd, int ms)
 {
 	struct pollfd p = { fd, POLLIN, 0 };
@@ -1450,8 +1476,8 @@ static void read_bounds(void)
 	close(p[1]);
 }
 
-/* A turn of reading: a flood in small pieces is read in larger ones after a
- * pause, a readable stop fd ends it, EOF or EIO tell the program has gone (SHELL9 to SHELL11) */
+/* A turn of reading: a short read waits, what comes meanwhile is read in the
+ * same turn, a readable stop fd ends it, EOF or EIO tell the program has gone (SHELL9 to SHELL11) */
 static void test_read_turn(void)
 {
 	static char buf[65536];
@@ -1483,47 +1509,39 @@ static void test_read_turn(void)
 	close(e[0]);
 	read_bounds();
 
-	/* 16 bytes every 100 µs: each short read waits 2 ms, and the turn reads
-	 * on for its 100 ms rather than ending at the first EAGAIN, also when the
-	 * writer shares the reader's CPU */
-	pid_t pid = fork();
-	if (pid == 0) {
-		fcntl(s, F_SETFL, 0);
-		int64_t end = mono_us() + 300000;
-		while (mono_us() < end) {
-			if (write(s, "0123456789abcdef", 16) != 16)
-				_exit(1);
-			struct timespec ts = { 0, 100000 };
-			nanosleep(&ts, NULL);
-		}
-		_exit(0);
-	}
+	/* a short read waits pause_us before the next: the turn takes that long at
+	 * least, however loaded the machine (SHELL10) */
+	CHECK(write(s, "hello", 5) == 5);
 	wait_readable(m, 5000);
-	turn.pause_us = 2000;
+	turn.pause_us = 100000;
+	int64_t t0 = mono_us();
+	CHECK(shell_read(m, &turn, &gone) == 5 && !gone);
+	CHECK(mono_us() - t0 >= 100000);
+	/* what comes during the pause is read in the same turn: each read here
+	 * writes the next 16 bytes and waits until the master has them all, so
+	 * no scheduler decides (SHELL9) */
+	int fds[2] = { m, s };
+	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 10000, 1000, -1, refill_got, fds };
+	refills = 20;
 	got_calls = got_bytes = 0;
-	shell_read(m, &turn, &gone);
-	CHECK(!gone && got_calls > 2 && got_bytes >= 2048);
-	if (got_bytes < 2048)
-		fprintf(stderr, "  %zu reads, %zu bytes in the turn\n", got_calls, got_bytes);
+	CHECK(write(s, "0123456789abcdef", 16) == 16);
+	wait_count(m, 16);
+	CHECK(shell_read(m, &turn, &gone) == 21 * 16 && !gone && got_bytes == 21 * 16);
 	/* the stop fd readable, as the compositor's with a frame callback: the
-	 * turn ends after one read, flood or not */
+	 * turn ends after one read, though more has come */
 	int p[2];
 	small_pipe(p);
 	CHECK(write(p[1], "x", 1) == 1);
 	turn.stop_fd = p[0];
-	wait_readable(m, 5000);
+	refills = 5;
 	got_calls = 0;
+	CHECK(write(s, "0123456789abcdef", 16) == 16);
+	wait_count(m, 16);
 	shell_read(m, &turn, &gone);
-	CHECK(got_calls == 1);
-	turn.stop_fd = -1;
+	CHECK(got_calls == 1 && !gone);
+	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 100, 0, -1, count_got, NULL };
 	close(p[0]);
 	close(p[1]);
-	/* drain, or the writer blocks on a full pty and never ends */
-	turn.pause_us = 0;
-	while (waitpid(pid, NULL, WNOHANG) == 0) {
-		shell_read(m, &turn, &gone);
-		wait_readable(m, 50);
-	}
 	while (shell_read(m, &turn, &gone) > 0)
 		;
 	/* the slave closed: EIO, the program has gone */
