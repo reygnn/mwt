@@ -5790,6 +5790,7 @@ static void test_vt12_rep(void)
 		{ "a\033[\a2b", "aaa" },                  /* a control within it */
 		{ "\033(0q\033[2b", "\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80" },
 		{ "\033[2b", "" },
+		{ "\xef\xbf\xbf\033[2b", "\xef\xbf\xbf" },             /* unprintable: once */
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
 		struct vt *vt = mk(20, 2, 0);
@@ -6057,8 +6058,17 @@ static void test_vt20_colors(void)
 		{ "48:5:9;4", COL_DEFAULT_FG, 9, ATTR_UNDERLINE },
 		{ "58;5;3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "58:2::1:2:3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
-		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* another kind: ends there */
-		{ "38;7;1", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
+		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD | ATTR_UNDERLINE }, /* another kind: no value */
+		{ "38;7;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "38;5;255;48;2;255;255;255", 255, COL_RGB | 0xffffff, 0 },
+		{ "38;5;256;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* past 255: no colour */
+		{ "38;5;3;38;5;300", 3, COL_DEFAULT_BG, 0 },                  /* the one before stays */
+		{ "48;2;300;0;0;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
+		{ "48;2;0;0;256", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
+		{ "38:5:300;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
+		{ "48:2:1:2:256;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
+		{ "48:2:9:256:2:3", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
+		{ "48:2:256:1:2:3", COL_DEFAULT_FG, COL_RGB | 0x010203, 0 },  /* the colour space */
 		{ "38:7:1;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* with colons: goes on */
 		{ "38:5;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },

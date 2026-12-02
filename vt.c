@@ -1830,8 +1830,23 @@ static int arg(const struct vt *vt, int i, int def)
 	return i < vt->nparams && vt->params[i] ? vt->params[i] : def;
 }
 
-/* 38, 48 and 58: a colour by 5 or 2, with semicolons or colons; too few
- * parameters end the SGR (VT20) */
+/* The colour of 5;N or 2;R;G;B from v, the values after the kind; none past
+ * 255 (VT20, DEC12) */
+static bool sgr_value(int kind, const int *v, uint32_t *col)
+{
+	if (kind == 5 && v[0] <= 255) {
+		*col = (uint32_t)v[0];
+		return true;
+	}
+	if (kind == 2 && v[0] <= 255 && v[1] <= 255 && v[2] <= 255) {
+		*col = COL_RGB | (uint32_t)v[0] << 16 | (uint32_t)v[1] << 8 | (uint32_t)v[2];
+		return true;
+	}
+	return false;
+}
+
+/* 38, 48 and 58: the kind and the values it takes, with semicolons or colons,
+ * as xterm reads them (VT20) */
 static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 {
 	int i = *ip, n = vt->nparams;
@@ -1844,27 +1859,18 @@ static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 		while (end < n && vt->subparam[end])
 			end++;
 		int cnt = end - j;
-		if (p[j] == 5 && cnt >= 2) {
-			col = p[j + 1] & 0xff;
-			*ok = true;
-		} else if (p[j] == 2 && cnt >= 4) {
-			int o = cnt >= 5 ? j + 2 : j + 1;
-			col = COL_RGB | (p[o] & 0xff) << 16 | (p[o + 1] & 0xff) << 8 |
-			      (p[o + 2] & 0xff);
-			*ok = true;
-		}
+		if (p[j] == 5 && cnt >= 2)
+			*ok = sgr_value(5, p + j + 1, &col);
+		else if (p[j] == 2 && cnt >= 4)
+			*ok = sgr_value(2, p + (cnt >= 5 ? j + 2 : j + 1), &col);
 		*ip = end - 1;
-	} else if (i + 2 < n && p[i + 1] == 5) {
-		col = p[i + 2] & 0xff;
-		*ok = true;
-		*ip = i + 2;
-	} else if (i + 4 < n && p[i + 1] == 2) {
-		col = COL_RGB | (p[i + 2] & 0xff) << 16 | (p[i + 3] & 0xff) << 8 |
-		      (p[i + 4] & 0xff);
-		*ok = true;
-		*ip = i + 4;
-	} else {
-		*ip = n; /* malformed: ignore the rest */
+	} else if (i + 1 < n) {
+		/* the kind, then one value for 5, three for 2, none for another;
+		 * past the parameters there are no more to read */
+		int need = p[i + 1] == 5 ? 1 : p[i + 1] == 2 ? 3 : 0;
+		if (need && i + 1 + need < n)
+			*ok = sgr_value(p[i + 1], p + i + 2, &col);
+		*ip = i + 1 + need;
 	}
 	return col;
 }
@@ -2285,8 +2291,8 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		 * few: from a lower row an old row and its tail stayed (RESIZE.md
 		 * W1). */
 		/* what has no width to wcwidth() is printed once but not repeated, as
-		 * xterm; DEC graphics are all one cell, as what they stand for
-		 * (VT12, DEC11) */
+		 * xterm, whose CASE_REP asks the width too; DEC graphics are all one
+		 * cell, as what they stand for (VT12, DEC11) */
 		int w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);
 		if (w < 1 || w > vt->cols)
 			break;

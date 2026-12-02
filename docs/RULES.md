@@ -616,10 +616,12 @@ Attributes:
   too, and so do sub-parameters SGR does not read.
 - **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
   colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
-  space that is passed over. A value is taken modulo 256 (DEC12). 58 takes
-  one too and drops it. A 38 or 48 with another kind than 5 or 2, or too few
-  parameters, ends the SGR there, what came before it stays; with colons only
-  its sub-parameters are passed over and the SGR goes on.
+  space that is passed over. 58 takes one too and drops it. After 38, 48 or
+  58 come the kind and the values it takes, one for 5, three for 2 and none
+  for another, and the SGR goes on after them; with colons they are its
+  sub-parameters. The colour is taken only with all its values there and
+  none past 255; otherwise the one before stays (DEC12). This is how xterm
+  reads them.
 
 Modes:
 
@@ -789,7 +791,7 @@ contrast of colours is rc's (RC7 to RC9).
 
 ## 4. Decisions
 
-DEC1 to DEC10 decided on 2026-12-01; DEC11 to DEC13 open.
+DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02.
 
 | | Question | Decided |
 |---|---|---|
@@ -803,9 +805,9 @@ DEC1 to DEC10 decided on 2026-12-01; DEC11 to DEC13 open.
 | DEC8 | What becomes of a key's text that does not fit? | Nothing is sent, INPUT14, where `input_key()` has the text, whichever gave it. Before, the first 63 bytes of 64 or more were sent, which could end inside a character. 63 bytes stay enough: a Compose line of the user's own that is longer sends nothing. |
 | DEC9 | Is VT2 the VT core's rule? | Yes, with its condition, checked with VT1. In the C locale `wcwidth()` knows no width and 258 440 of 1 022 137 cells held a character without one; so mwt does not start where neither the environment's locale nor `C.UTF-8` is UTF-8 (UTIL16). `url_char()` keeps its ranges. |
 | DEC10 | Does a blank in an app-id make a mwtrc line bad, though `-a` took one? | Yes, RC2, and `-a` takes none (UTIL17). Wayland app-ids are reverse-DNS names without blanks; before, `-a "my app"` and `Mwt*my app*foreground` matched, while the same line was skipped silently for every other window. |
-| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | Open. VT10 prints it in one cell (an unassigned code point, U+FFFF); `REP` repeats nothing (VT12). COMPAT.md says "as xterm", but xterm 390 repeats it, and so does Alacritty; kitty and foot do not print it at all. |
-| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | Open. Today the value modulo 256 (VT20): 300 is 44, as kitty. xterm 390 ignores the colour and keeps the rest of the `SGR`; foot takes 255. |
-| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | Open. Today 0 (VT23); 0993bfc, which brought it, gives no reason. It is xterm 390's answer for each of 1 to 20, and kitty's and Alacritty's for 6, 8 and 9; foot does not answer. |
+| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | No, VT12, as xterm: its `CASE_REP` repeats only a character of a width above 0, and an unassigned one such as U+0378 has none. VT10 prints it in one cell. xterm 390 did repeat U+FFFF in a measurement, because its UTF-8 decoder makes U+FFFE, U+FFFF and surrogates U+FFFD, which has a width; mwt keeps U+FFFF. Alacritty repeats it, kitty and foot do not print it. |
+| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | No colour, VT20, the rest of the `SGR` still acts, as xterm's `parse_extended_colors` (390 and 413). Before, the value was taken modulo 256, an `& 0xff` rather than a decision: 256 was black, 300 the palette's 44, as kitty; foot takes 255. With it a 38 or 48 of another kind than 5 or 2 no longer ends the `SGR`: xterm reads the kind, no values, and goes on. |
+| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | As xterm: its `do_ansi_rqm` (390 and 413) has a case for each of 1 to 20 but 6, 8 and 9, which answer 0, unknown; 1, 5, 7, 10, 11 and 13 to 19 are permanently reset, 4; 2, 3, 4, 12 and 20 it has. VT23 stays. kitty and Alacritty answer 0 for 6, 8 and 9 too, foot does not answer. |
 
 
 ## 5. Results

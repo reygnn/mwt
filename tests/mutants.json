@@ -4029,6 +4029,11 @@
   "new": "\tswitch (vt->inter[0]) {"
  },
  {
+  "name": "VT12 an unprintable one is repeated",
+  "old": "\tint w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);",
+  "new": "\tint w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : charwidth(rep_cp);"
+ },
+ {
   "name": "VT12 nothing ends what REP repeats",
   "old": "\tif (vt->state == ST_GROUND && !keep)\n\t\tvt->lastcp = 0;",
   "new": "\tif (vt->state == ST_GROUND && !keep && cp == 0x18)\n\t\tvt->lastcp = 0;"
@@ -4155,13 +4160,33 @@
  },
  {
   "name": "VT20 the colour space is read as red",
-  "old": "\t\t\tint o = cnt >= 5 ? j + 2 : j + 1;",
-  "new": "\t\t\tint o = j + 1;"
+  "old": "p + (cnt >= 5 ? j + 2 : j + 1)",
+  "new": "p + j + 1"
  },
  {
-  "name": "VT20 too few parameters go on",
-  "old": "\t\t*ip = n; /* malformed: ignore the rest */",
-  "new": "\t\t*ip = i;"
+  "name": "VT20 too few parameters take one past them",
+  "old": "\t\tif (need && i + 1 + need < n)",
+  "new": "\t\tif (need && i + need < n)"
+ },
+ {
+  "name": "VT20 the values are read as SGR",
+  "old": "\t\t*ip = i + 1 + need;",
+  "new": "\t\t*ip = i + 1;"
+ },
+ {
+  "name": "VT20 another kind ends the SGR",
+  "old": "\t\t*ip = i + 1 + need;",
+  "new": "\t\t*ip = need ? i + 1 + need : n;"
+ },
+ {
+  "name": "VT20 a palette index past 255 is taken",
+  "old": "\tif (kind == 5 && v[0] <= 255) {",
+  "new": "\tif (kind == 5) {"
+ },
+ {
+  "name": "VT20 a blue past 255 is taken",
+  "old": "\tif (kind == 2 && v[0] <= 255 && v[1] <= 255 && v[2] <= 255) {",
+  "new": "\tif (kind == 2 && v[0] <= 255 && v[1] <= 255) {"
  },
  {
   "name": "VT20 58 sets the foreground",

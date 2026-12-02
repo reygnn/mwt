@@ -198,8 +198,8 @@ are left out is in CAVEATS.md.
 | 22 to 29 | reset bold and dim, italic, underline, reverse, invisible, strike | ✅ | 25 has nothing to reset |
 | 30–37, 40–47, 39, 49 | 8 colors, default colors | ✅ | |
 | 90–97, 100–107 | bright colors | ✅ | |
-| `38;5;n`, `48;5;n` | 256 colors | ✅ | also with colons |
-| `38;2;r;g;b`, `48;2;r;g;b` | truecolor | ✅ | also with colons, with or without the color space |
+| `38;5;n`, `48;5;n` | 256 colors | ✅ | also with colons; past 255 no color, as xterm |
+| `38;2;r;g;b`, `48;2;r;g;b` | truecolor | ✅ | also with colons, with or without the color space; a value past 255 no color, as xterm |
 | `58:…` | underline color | 🟡 | parsed, not drawn |
 
 ### OSC
