@@ -70,10 +70,12 @@ did not. Not found reported upstream.
 
 sway 1.9 leaves mwt's toast on the screen after it went. At three seconds mwt attaches
 nothing to the toast's subsurface and commits the window, without damage where the cells
-did not change; sway releases the toast's buffer, so it took the change, but does not
-draw the output anew until something else changes, such as the pointer. Seen with sway
-1.9 (Ubuntu 24.04) in `make ubuntu`, `tests/links.py`; 1.11 and 1.12 draw it at once.
-Not looked up upstream.
+did not change; sway releases the toast's buffer, so it took the change, but the toast
+stays whole until the rows under it change. Typing in a lower row, a key without output
+or a hidden pointer leave it; a pointer shown over it or a cell written in its rows
+tear it; a scroll or an erase takes it away. In a fresh window or in vim it can stay
+for good. Seen with sway 1.9 (Ubuntu 24.04) in `make ubuntu`, `tests/links.py`, and by
+screenshots; 1.11 and 1.12 draw it at once. Not looked up upstream.
 
 sway 1.9 takes the virtual pointer and keyboard (wlr-virtual-pointer, virtual-keyboard)
 off the seat at any `swaymsg seat` command, and they do not come back; the seat then

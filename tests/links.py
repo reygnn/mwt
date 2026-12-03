@@ -353,9 +353,9 @@ def test_missing_opener():
             # The toast goes with the window's next commit, without damage where
             # the cells did not change. sway 1.9 (Ubuntu 24.04) takes the
             # subsurface off then, it releases its buffer, but grim shows the
-            # toast until the pointer moves: there these three checks fail, and
-            # "and then it goes" with its time and "and goes in time". 1.11 and
-            # 1.12 draw the output anew.
+            # toast until the rows under it change: there these three checks
+            # fail, and "and then it goes" with its time and "and goes in
+            # time". 1.11 and 1.12 draw the output anew.
             check(wait(lambda: toast_edges(mwtlib.shot()) is None, 6.0), "the toast goes")
             gone = time.time() - t0
             check(2.5 <= gone <= 4.5, "after three seconds", f"{gone:.1f} s")
