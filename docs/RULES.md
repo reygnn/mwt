@@ -268,8 +268,9 @@ The mouse:
   other than two digits is scaled to 8 bits, rounded.
 - **RC2.** A line is `Mwt*resource: value` or `Mwt*app-id*resource: value`.
   `*` and `.` both separate, `Mwt`, the app-id and the resource are read in
-  any case. Blanks before the line, before the colon and around the value do
-  not count; one inside the name makes a bad line. A line that begins with `!`
+  any case of their ASCII letters, in every locale. Blanks (space, tab and
+  the other ASCII ones) before the line, before the colon and around the
+  value do not count; one inside the name makes a bad line. A line that begins with `!`
   and an empty one are skipped.
 - **RC3.** The resources are `foreground`, `background`, `cursorColor`,
   `selectionForeground`, `selectionBackground`, `color0` to `color15`,
@@ -278,9 +279,10 @@ The mouse:
   over earlier ones, for every resource. A line for another app-id does not
   count.
 - **RC5.** A bad line changes nothing and is named on stderr with path and
-  line: a NUL byte in it, no colon, no `Mwt`, an unknown resource, a value
-  that is not a color, a `minimumContrast` that is not a number from 0 to 21,
-  with a point in every locale, a `urlLauncher` that is empty or does not
+  line: a NUL byte anywhere in it, also in a comment or a line for another
+  app-id; no colon, no `Mwt`, an unknown resource, a value that is not a
+  color, a `minimumContrast` that is not digits with at most one point, as
+  `4.5` or `.5`, from 0 to 21; a `urlLauncher` that is empty or does not
   fit. Their count and the first one's line come back,
   for the toast mwt shows.
 - **RC6.** The cursor's color is the first of: a `cursorColor` line, the
@@ -308,15 +310,19 @@ The mouse:
   exit 1; with none, exit 0 and `no mwtrc at PATH` where it is not there
   (ENOENT, also a symlink to nothing), `no mwtrc: XDG_CONFIG_HOME and HOME
   are not set` or `no mwtrc: its path is too long` where RC10 gives none.
-  Where RC13 cannot open it or a read fails, the path and the error on
-  stderr, nothing on stdout, and 125; also 125 where stdout cannot be
-  written. With any other option or a command beside it (UTIL19), before
-  any of them acts, the usage and 125.
+  Where RC13 cannot open it or a read fails, `mwt: PATH: ` and the error in
+  the C locale's words on stderr, nothing on stdout, and 125. Where stdout
+  cannot be written, `mwt: stdout: ` and the error on stderr and 125; a
+  closed stdout is `/dev/null` (UTIL10), and the exit code alone tells. With
+  anything beside it (UTIL19), before any of it acts, `mwt: -t takes no
+  other option or command` and the usage on stderr, and 125.
 - **RC13.** The mwtrc is read only as a regular file, also through a
-  symlink; opening it does not wait on a FIFO. One that is not there is
+  symlink; opening it does not wait on a FIFO and makes no terminal mwt's. One that is not there is
   none. One that is not regular, cannot be opened or fails while read is
-  named with its path and the error, at startup in a toast; the lines read
-  before a read that failed stand.
+  named with its path and the error in the C locale's words (UTIL12), at
+  startup in a toast; the lines read before a read that failed stand, and a
+  line the failure cut off is none. With bad lines too, the startup's one
+  toast names both: the lines of RC5, `; then `, the path and the error.
 
 ### 2.6 sel: the selection
 
@@ -499,7 +505,7 @@ The opener:
 - **UTIL19.** `-t` is among mwt's options as getopt reads them: also in a
   cluster, not as the argument of `-f`, `-a`, `-T` or `-g`, not after `-e`,
   `--` or the first word that is no option. Alone it is `mwt -t` (RC12);
-  with another option or a command beside it, so said.
+  with anything beside it, also `-t` again or `--`, so said.
 
 ### 2.9 vt: the VT core
 
@@ -818,7 +824,7 @@ contrast of colours is rc's (RC7 to RC9).
 
 ## 4. Decisions
 
-DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC20 on
+DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC23 on
 2026-12-03.
 
 | | Question | Decided |
@@ -838,11 +844,14 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC2
 | DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | They are no ANSI modes: table 5-7 of the VT510 manual, the ANSI modes for `DECRQM`, `DECRPM`, `SM` and `RM` (vt100.net/docs/vt510-rm/DECRQM.html), has 17, 1 to 5, 7 and 10 to 20; 6 and 8 are DEC modes only (DECOM, DECARM, table 5-8). So 0, unknown (VT23). The twelve it marks permanently reset, 1, 5, 7, 10, 11 and 13 to 19, answer 4, as in xterm's `do_ansi_rqm` (390 and 413), which follows the table. 2, 3 and 20, which mwt does not have, answer 4 too; xterm has them and reports their state. 12, SRM, answers 3, permanently set: set is local echo off and the default (vt100.net/docs/vt510-rm/SRM.html), and mwt never echoes; 4 would say it always does, the polarity the name "local echo" invites to get wrong (VTE had a bug "SRM comments inverted"). Before, it answered 0; xterm 390 has the mode, starts with it set and answers 1, Alacritty answers 0. kitty and Alacritty answer 0 for 6, 8 and 9 too, foot does not answer. |
 | DEC14 | Does `mwt -t` take other options, such as `-a`? | No, RC12 and UTIL19: with any other option or a command beside it, the usage and 125, also with `-v` or `-h` before it, which do not act then. It checks every line, also those for another app-id (RC11), so `-a` would change nothing. |
 | DEC15 | What does `mwt -t` do where RC10 gives no path? | Exit 0 with `no mwtrc: XDG_CONFIG_HOME and HOME are not set` or `no mwtrc: its path is too long`, RC12: as at startup, which then takes `config.h`'s colours, there is no mwtrc and so no bad one. |
-| DEC16 | Does a read of the mwtrc that fails at startup show? | Yes, RC13, in a toast as one that cannot be opened; the lines read before it stand. Before, a directory as mwtrc gave no toast and no line on stderr. |
+| DEC16 | Does a read of the mwtrc that fails at startup show? | Yes, RC13, in a toast as one that cannot be opened; the lines read before it stand. Before, a file whose read failed, as one on a disk with errors, gave no toast and no line on stderr, and a cut line was taken. |
 | DEC17 | What of a mwtrc that is a FIFO or a device? | It is read only as a regular file, RC13; another is named as not one, at startup in a toast, under `-t` with 125. Before, a FIFO without a writer held mwt before its window. |
 | DEC18 | Does `mwt -t` fail where stdout cannot be written? | Yes, 125, RC12: its exit code stands for what it said, and `PATH: ok` that never arrived is no answer. |
 | DEC19 | What is a line with a NUL byte? | A bad line, RC5. Before, the line ended at the NUL: `Mwt*foreground: #fff` followed by a NUL and anything was good, a line starting with a NUL empty. |
-| DEC20 | In which locale is `minimumContrast` read? | With a point in every locale, RC5. Before, `strtod()` read it in the locale mwt sets for the character type and the rest (UTIL16): under `de_DE.UTF-8` `4.5` was bad and `4,5` good, while `mwt -t`, before the locale, said the opposite. |
+| DEC20 | Does the locale change how the mwtrc is read? | No, RC2 and RC5. Before, `strtod()` and `strcasecmp()` read it in the locale mwt sets (UTIL16): under `de_DE.UTF-8` a `minimumContrast` of `4.5` was bad and `4,5` good, under `tr_TR.UTF-8` `MWT*MINIMUMCONTRAST` an unknown resource and `-a INDIGO` no match for `Mwt*indigo*`. `mwt -t`, which runs before the locale is set, would have said otherwise. |
+| DEC21 | What is a number for `minimumContrast`? | Digits with at most one point, RC5: `4.5`, `21`, `.5`. Not a sign, an exponent or hex, which `strtod()` took (`+4.5`, `0x1p2`, `4.5e0`); none is needed for a ratio from 0 to 21, and README shows `4.5`. |
+| DEC22 | Which lines does a NUL byte make bad? | Every one, RC5, also a comment and a line for another app-id, at startup as under `-t`: such a file is damaged, which a toast should say. |
+| DEC23 | Which toast shows at startup when there are bad lines and a read fails? | One that names both, RC13: before the first frame mwt keeps one toast, and the bad lines would else be on stderr only. |
 
 
 ## 5. Results

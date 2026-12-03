@@ -247,7 +247,7 @@ int option_t(int argc, char *const argv[]) /* UTIL19 */
 				t = true;
 			else if (*c == 'e')
 				goto done;
-			if (o && *c != ':' && o[1] == ':') {
+			if (o && o[1] == ':') {
 				if (!c[1])
 					i++; /* the next word is its argument */
 				break;

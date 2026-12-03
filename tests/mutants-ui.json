@@ -158,9 +158,9 @@
  },
  {
   "file": "mwt.c",
-  "name": "RC13 a read that fails at startup only on stderr",
-  "old": "\tif (e) /* the last toast: what was read before it stands (RC13) */\n\t\tnotice(\"%s: %s\", path, rc_error(e));",
-  "new": "\tif (e) /* the last toast: what was read before it stands (RC13) */\n\t\tfprintf(stderr, \"mwt: %s: %s\\n\", path, rc_error(e));",
+  "name": "RC13 the startup's mwtrc toast only on stderr",
+  "old": "\tif (rc_toast(msg, sizeof msg, path, bad, first, e))\n\t\tnotice(\"%s\", msg);",
+  "new": "\tif (rc_toast(msg, sizeof msg, path, bad, first, e))\n\t\tfprintf(stderr, \"mwt: %s\\n\", msg);",
   "run": [
    "tests/headless.sh tests/notice.py"
   ]

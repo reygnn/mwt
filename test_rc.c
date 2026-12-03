@@ -1,5 +1,6 @@
 /* test_rc.c - mwtrc parsing, without a window: make check */
 #define _XOPEN_SOURCE 700
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
@@ -7,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "rc.h"
@@ -389,6 +392,23 @@ static int check_text(const char *text, int *first, char *err, size_t errsize)
 	return bad;
 }
 
+/* A stream whose reads give text and then EIO: a pty whose other side went */
+static FILE *pty_with(const char *text)
+{
+	int m = posix_openpt(O_RDWR | O_NOCTTY);
+	CHECK(m >= 0 && grantpt(m) == 0 && unlockpt(m) == 0);
+	int sl = m >= 0 ? open(ptsname(m), O_RDWR | O_NOCTTY) : -1;
+	CHECK(sl >= 0);
+	if (sl < 0) {
+		if (m >= 0)
+			close(m);
+		return NULL;
+	}
+	CHECK(write(sl, text, strlen(text)) == (ssize_t)strlen(text));
+	close(sl);
+	return fdopen(m, "r");
+}
+
 /* RC11 */
 static void test_check(void)
 {
@@ -414,49 +434,112 @@ static void test_check(void)
 			 sizeof err) == 0 && first == 0 && !*err);
 	CHECK(check_text("", &first, err, sizeof err) == 0 && first == 0);
 
-	/* a read that fails after a bad line: a pty whose other side went */
-	int m = posix_openpt(O_RDWR | O_NOCTTY);
-	CHECK(m >= 0 && grantpt(m) == 0 && unlockpt(m) == 0);
-	int sl = m >= 0 ? open(ptsname(m), O_RDWR | O_NOCTTY) : -1;
-	CHECK(sl >= 0);
-	if (sl >= 0) {
-		CHECK(write(sl, "nocolon\n", 8) == 8);
-		close(sl);
-		FILE *f = fdopen(m, "r");
+	/* a read that fails: what came before it stands, a line it cut is none */
+	FILE *f = pty_with("nocolon\nMwt*foreground: #e5e5e5\nMwt*background: #123");
+	if (f) {
 		struct grab g = grab_begin(2);
 		int bad = rc_check(f, "pty", &first, &e);
 		grab_end(g, err, sizeof err);
 		CHECK(bad == 1 && first == 1 && e == EIO && strstr(err, "mwt: pty:1: expected"));
+		fclose(f);
+	}
+	f = pty_with("Mwt*foreground: #e5e5e5\nMwt*background: #123");
+	if (f) {
 		struct rc_colors c = defaults;
-		rewind(f);
-		CHECK(rc_read(f, "pty", "mwt", &c, &first, &e) == 0 && e == EIO);
+		CHECK(rc_read(f, "pty", "mwt", &c, &first, &e) == 0 && e == EIO &&
+		      c.fg == 0xe5e5e5 && c.bg == defaults.bg);
+		fclose(f);
+	}
+	/* the read's own error: a directory read as a file */
+	int fd = open(".", O_RDONLY);
+	f = fd >= 0 ? fdopen(fd, "r") : NULL;
+	CHECK(f);
+	if (f) {
+		CHECK(rc_check(f, ".", &first, &e) == 0 && e == EISDIR);
 		fclose(f);
 	}
 }
 
-/* RC5: a NUL byte, and the number in a locale with a decimal comma */
+/* RC13: the startup's toast */
+static void test_toast(void)
+{
+	char buf[256];
+	CHECK(!rc_toast(buf, sizeof buf, "/rc", 0, 0, 0));
+	CHECK(rc_toast(buf, sizeof buf, "/rc", 1, 4, 0) &&
+	      !strcmp(buf, "mwtrc: line 4 is bad and skipped"));
+	CHECK(rc_toast(buf, sizeof buf, "/rc", 3, 2, 0) &&
+	      !strcmp(buf, "mwtrc: 3 bad lines skipped, the first is line 2"));
+	char want[160];
+	snprintf(want, sizeof want, "/rc: %s", strerror(EIO));
+	CHECK(rc_toast(buf, sizeof buf, "/rc", 0, 0, EIO) && !strcmp(buf, want));
+	snprintf(want, sizeof want, "mwtrc: 2 bad lines skipped, the first is line 1; then /rc: %s",
+		 strerror(EIO));
+	CHECK(rc_toast(buf, sizeof buf, "/rc", 2, 1, EIO) && !strcmp(buf, want));
+	CHECK(rc_toast(buf, sizeof buf, "/rc", 0, 0, RC_NOT_REGULAR) &&
+	      !strcmp(buf, "/rc: not a regular file"));
+}
+
+/* localedef of source into dir/name, LOCPATH set to dir; false if it failed */
+static bool make_locale(const char *dir, const char *name, const char *source)
+{
+	char src[256], out[256], cmd[1024];
+	snprintf(src, sizeof src, "%s/%s.src", dir, name);
+	snprintf(out, sizeof out, "%s/%s", dir, name);
+	FILE *f = fopen(src, "w");
+	if (!f)
+		return false;
+	fputs(source, f);
+	fclose(f);
+	/* -c: it warns of the categories left out */
+	snprintf(cmd, sizeof cmd, "localedef -c -f UTF-8 -i '%s' '%s' >/dev/null 2>&1", src, out);
+	(void)!system(cmd);
+	unlink(src);
+	setenv("LOCPATH", dir, 1);
+	return true;
+}
+
+static void drop_locale(const char *dir, const char *name)
+{
+	char cmd[512];
+	snprintf(cmd, sizeof cmd, "rm -r '%s/%s'", dir, name); /* localedef writes a directory */
+	(void)!system(cmd);
+	unsetenv("LOCPATH");
+}
+
+/* RC5: a NUL byte, the number; RC2 and RC5 in locales that read otherwise */
 static void test_nul_locale(char *dir)
 {
 	char err[1024];
-	static const char nul[] = "Mwt*foreground: #fff\0junk\n\0Mwt*bogus: x\nMwt*background: #000\n";
+	static const char nul[] = "Mwt*foreground: #fff\0junk\n\0Mwt*bogus: x\n! c\0x\n"
+				  "Mwt*other*foreground: #fff\0\nMwt*background: #000\nMwt*cursorColor: #fff\0";
 	struct rc_colors c = run_n(nul, sizeof nul - 1, "mwt", err, sizeof err);
-	CHECK(last_bad == 2 && last_first == 1 && c.fg == defaults.fg && c.bg == 0 &&
-	      strstr(err, "mwtrc:1: a NUL byte") && strstr(err, "mwtrc:2: a NUL byte"));
+	CHECK(last_bad == 5 && last_first == 1 && c.fg == defaults.fg && c.bg == 0 &&
+	      c.cursor == defaults.cursor && strstr(err, "mwtrc:1: a NUL byte") &&
+	      strstr(err, "mwtrc:2: a NUL byte") && strstr(err, "mwtrc:3: a NUL byte") &&
+	      strstr(err, "mwtrc:4: a NUL byte") && strstr(err, "mwtrc:6: a NUL byte"));
 
-	/* a locale of our own: LC_NUMERIC with a comma, the rest POSIX's */
-	char src[256], out[256], cmd[1024];
-	snprintf(src, sizeof src, "%s/comma", dir);
-	snprintf(out, sizeof out, "%s/comma.UTF-8", dir);
-	FILE *f = fopen(src, "w");
-	CHECK(f);
-	if (!f)
-		return;
-	fputs("LC_CTYPE\ncopy \"POSIX\"\nEND LC_CTYPE\nLC_NUMERIC\ndecimal_point \"<U002C>\"\n"
-	      "thousands_sep \"\"\ngrouping -1\nEND LC_NUMERIC\n", f);
-	fclose(f);
-	snprintf(cmd, sizeof cmd, "localedef -c -f UTF-8 -i '%s' '%s' >/dev/null 2>&1", src, out);
-	(void)!system(cmd); /* -c: it warns of the categories left out */
-	setenv("LOCPATH", dir, 1);
+	/* digits with at most one point */
+	static const struct { const char *v; float want; } nums[] = {
+		{ "4.5", 4.5f }, { "21", 21 }, { ".5", 0.5f }, { "4.", 4 }, { "0", 0 }, { "007", 7 },
+		{ "+4.5", -1 }, { "-0", -1 }, { "0x1p2", -1 }, { "4.5e0", -1 }, { "4.5.1", -1 },
+		{ ".", -1 }, { "21.01", -1 }, { "4,5", -1 }, { "inf", -1 }, { "1 2", -1 },
+	};
+	char line[64];
+	for (size_t i = 0; i < sizeof nums / sizeof *nums; i++) {
+		snprintf(line, sizeof line, "Mwt*minimumContrast: %s\n", nums[i].v);
+		c = run(line, "mwt", err, sizeof err);
+		bool good = nums[i].want >= 0;
+		if (last_bad != !good || c.min_contrast != (good ? nums[i].want : defaults.min_contrast)) {
+			fprintf(stderr, "minimumContrast %s: %d bad, %g\n", nums[i].v, last_bad,
+				c.min_contrast);
+			CHECK(!"RC5 number");
+		}
+	}
+
+	/* LC_NUMERIC with a comma, the rest POSIX's */
+	CHECK(make_locale(dir, "comma.UTF-8", "LC_CTYPE\ncopy \"POSIX\"\nEND LC_CTYPE\n"
+			  "LC_NUMERIC\ndecimal_point \"<U002C>\"\nthousands_sep \"\"\n"
+			  "grouping -1\nEND LC_NUMERIC\n"));
 	bool in = setlocale(LC_NUMERIC, "comma.UTF-8") != NULL;
 	CHECK(in && strtod("4,5", NULL) == 4.5);
 	if (in) {
@@ -466,10 +549,28 @@ static void test_nul_locale(char *dir)
 		CHECK(last_bad == 1 && c.min_contrast == defaults.min_contrast);
 	}
 	setlocale(LC_NUMERIC, "C");
-	unsetenv("LOCPATH");
-	snprintf(cmd, sizeof cmd, "rm -r '%s'", out); /* localedef writes a directory */
-	(void)!system(cmd);
-	unlink(src);
+	drop_locale(dir, "comma.UTF-8");
+
+	/* LC_CTYPE where I is no capital i, as in Turkish */
+	char src[4096] = "LC_CTYPE\nupper <U0041>..<U005A>\nlower <U0061>..<U007A>;<U0131>\n"
+			 "alpha <U0041>..<U005A>;<U0061>..<U007A>;<U0131>\ndigit <U0030>..<U0039>\n"
+			 "space <U0020>;<U0009>;<U000A>;<U000B>;<U000C>;<U000D>\ntolower ";
+	for (char u = 'A'; u <= 'Z'; u++) {
+		size_t n = strlen(src);
+		snprintf(src + n, sizeof src - n, "(<U%04X>,<U%04X>)%s", (unsigned)u,
+			 u == 'I' ? 0x131u : (unsigned)(u - 'A' + 'a'), u < 'Z' ? ";" : "\nEND LC_CTYPE\n");
+	}
+	CHECK(make_locale(dir, "dotless.UTF-8", src));
+	in = setlocale(LC_CTYPE, "dotless.UTF-8") != NULL;
+	/* tolower(): ASan reads strcasecmp() as ASCII itself */
+	CHECK(in && tolower('I') != 'i');
+	if (in) {
+		c = run("MWT*MINIMUMCONTRAST: 7\nMwt*INDIGO*foreground: #010203\n", "indigo", err,
+			sizeof err);
+		CHECK(last_bad == 0 && c.min_contrast == 7 && c.fg == 0x010203);
+	}
+	setlocale(LC_CTYPE, "C");
+	drop_locale(dir, "dotless.UTF-8");
 }
 
 /* rc_test(), its exit code; stdout and stderr in out and err */
@@ -507,7 +608,7 @@ static void test_fails(const char *rc, const char *what, const char *label)
 /* RC12, RC13 */
 static void test_test(char *dir)
 {
-	char sub[64], rc[96], want[256], out[1024], err[1024];
+	char sub[64], rc[96], want[256], out[8192], err[8192];
 	snprintf(sub, sizeof sub, "%s/mwt", dir);
 	snprintf(rc, sizeof rc, "%s/mwtrc", sub);
 	setenv("XDG_CONFIG_HOME", dir, 1);
@@ -557,7 +658,42 @@ static void test_test(char *dir)
 		snprintf(want, sizeof want, "mwt: stdout: %s\n", strerror(ENOSPC));
 		CHECK(code == 125 && !strcmp(err, want));
 	}
+	/* a pipe nobody reads: 125, not SIGPIPE, which would end this test */
+	int p[2];
+	CHECK(pipe(p) == 0);
+	close(p[0]);
+	signal(SIGPIPE, SIG_DFL);
+	struct grab ge = grab_begin(2);
+	fflush(stdout);
+	int saved = dup(1);
+	dup2(p[1], 1);
+	close(p[1]);
+	int code = rc_test();
+	dup2(saved, 1);
+	close(saved);
+	clearerr(stdout);
+	grab_end(ge, err, sizeof err);
+	snprintf(want, sizeof want, "mwt: stdout: %s\n", strerror(EPIPE));
+	CHECK(code == 125 && !strcmp(err, want));
 	unlink(rc);
+
+	/* a terminal as mwtrc: refused, and not made the session's terminal */
+	int m = posix_openpt(O_RDWR | O_NOCTTY);
+	CHECK(m >= 0 && grantpt(m) == 0 && unlockpt(m) == 0);
+	if (m >= 0) {
+		CHECK(symlink(ptsname(m), rc) == 0);
+		pid_t pid = fork();
+		if (!pid) {
+			FILE *f;
+			setsid(); /* a session without a terminal, as mwt started so */
+			int e = rc_open(rc, &f);
+			_exit(e == RC_NOT_REGULAR && open("/dev/tty", O_RDWR) < 0 ? 0 : 1);
+		}
+		int st;
+		CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && !WEXITSTATUS(st));
+		close(m);
+		unlink(rc);
+	}
 
 	/* not regular: a directory, a FIFO (without a writer), a device */
 	CHECK(mkdir(rc, 0700) == 0);
@@ -585,11 +721,22 @@ static void test_test(char *dir)
 	unlink(rc);
 	rmdir(sub);
 
-	/* RC10 gives none */
+	/* RC10: a path of 4095 bytes is one, of 4096 none; components that open() takes */
 	char longer[RC_PATH_MAX + 8];
-	memset(longer, 'x', sizeof longer - 1);
-	longer[0] = '/';
-	longer[sizeof longer - 1] = '\0';
+	size_t n = strlen("/mwt/mwtrc"), want_len = RC_PATH_MAX - 1 - n;
+	strcpy(longer, "/nonexistent");
+	while (strlen(longer) < want_len) {
+		size_t at = strlen(longer), part = want_len - at - 1 > 200 ? 200 : want_len - at - 1;
+		longer[at] = '/';
+		memset(longer + at + 1, 'x', part);
+		longer[at + 1 + part] = '\0';
+	}
+	CHECK(strlen(longer) + n == RC_PATH_MAX - 1);
+	setenv("XDG_CONFIG_HOME", longer, 1);
+	snprintf(want, sizeof want, "no mwtrc at %.20s", longer);
+	CHECK(test_run(out, err, sizeof out) == 0 && !strncmp(out, want, strlen(want)) &&
+	      strlen(out) == strlen("no mwtrc at \n") + RC_PATH_MAX - 1 && !*err);
+	strcat(longer, "x");
 	setenv("XDG_CONFIG_HOME", longer, 1);
 	CHECK(test_run(out, err, sizeof out) == 0 && !strcmp(out, "no mwtrc: its path is too long\n") &&
 	      !*err);
@@ -601,6 +748,8 @@ static void test_test(char *dir)
 
 int main(void)
 {
+	/* a FIFO that held an open would hang the test: it fails instead (RC13) */
+	alarm(120);
 	test_color();
 	test_read();
 	test_contrast();
@@ -608,21 +757,13 @@ int main(void)
 	test_path();
 	test_launcher();
 	test_check();
-	/* in a directory of their own, the environment as it was afterwards */
-	char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
-	home = home ? strdup(home) : NULL;
-	xdg = xdg ? strdup(xdg) : NULL;
+	test_toast();
+	/* last, as they change the environment: in a directory of their own */
 	char dir[] = "/tmp/test_rc.XXXXXX";
 	CHECK(mkdtemp(dir));
 	test_nul_locale(dir);
 	test_test(dir);
 	CHECK(rmdir(dir) == 0);
-	if (home)
-		setenv("HOME", home, 1);
-	if (xdg)
-		setenv("XDG_CONFIG_HOME", xdg, 1);
-	free(home);
-	free(xdg);
 	if (fails) {
 		fprintf(stderr, "test_rc: %d failed\n", fails);
 		return 1;

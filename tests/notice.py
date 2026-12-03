@@ -7,6 +7,7 @@ goes through tests/headless.sh."""
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import mwtlib
@@ -33,6 +34,14 @@ def rc(text):
         f.write(text)
 
 
+def release_fifo():
+    """A writer that comes and goes, for an open of the FIFO that waits."""
+    try:
+        os.close(os.open(RC, os.O_WRONLY | os.O_NONBLOCK))
+    except OSError:
+        pass  # no reader waits, or no FIFO
+
+
 def test_mwtrc():
     rc("Mwt*foreground: #ffffff\n")
     with Window():
@@ -52,11 +61,18 @@ def test_mwtrc():
             ("a read that fails", lambda: os.symlink("/proc/self/mem", RC), "Input/output error")):
         os.unlink(RC)
         make()
+        # an open that waits on the FIFO is let go after a while, so the
+        # test fails rather than hangs
+        let_go = threading.Timer(8.0, release_fifo)
+        let_go.start()
         err = os.path.join(mwtlib.DIR, "mwtrc-open.log")
+        t0 = time.time()
         with Window(stderr=err):
+            check(time.time() - t0 < 6.0, f"a mwtrc that is {what}: the window does not wait")
             check(wait(lambda: toast_edges(mwtlib.shot())), f"a mwtrc that is {what}: a toast")
             log = open(err, errors="replace").read()
             check(f"{RC}: {said}" in log, f"and stderr says {said}", log[-200:])
+        let_go.cancel()
         os.rmdir(RC) if os.path.isdir(RC) and not os.path.islink(RC) else os.unlink(RC)
         rc("")
     rc("")

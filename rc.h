@@ -41,8 +41,14 @@ int rc_check(FILE *f, const char *path, int *first, int *err);
  * another errno or RC_NOT_REGULAR (RC13). */
 int rc_open(const char *path, FILE **f);
 
-/* rc_open()'s or a read's code as text */
+/* rc_open()'s or a read's code as text, in the C locale's words; the next
+ * call overwrites it */
 const char *rc_error(int e);
+
+/* The text of the startup's one toast for what rc_read() said: the bad lines
+ * (RC5), then the path and the read's error (RC13); false when there is none
+ * to show. */
+bool rc_toast(char *buf, size_t size, const char *path, int bad, int first, int err);
 
 /* mwt -t: checks the mwtrc of rc_path() with rc_check(). On stdout
  * "PATH: ok", "PATH: N bad lines" or that there is none; 0, 1 with bad

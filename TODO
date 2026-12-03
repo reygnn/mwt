@@ -16,6 +16,11 @@ TODO
   minimumContrast und urlLauncher. Wenn nötig die Schrift und padding;
   Farbnamen wie in mwc nur mit einer eigenen Tabelle, mwt hat kein pango.
 
+* -e in einem Cluster: `mwt -evim x` startet heute das Kommando `-evim`
+  mit `x`, getopt rückt optind nach `e` mitten im Wort nicht weiter. Ohne
+  Regel; zu entscheiden: Usage und 125, oder `vim x` als Kommando. Aus der
+  Review von feature/check-rc.
+
 * mwc -t: wie `mwt -t` (RC11, RC12) für die mwmrc (und die outputrc?), in
   einem Worktree von mwc: dort fallen ein unbekannter Name oder eine Farbe
   erst beim Nachschlagen auf, -t braucht einen Durchgang, der jede Regel

@@ -770,12 +770,9 @@ static void load_colors(const char *app_id)
 	}
 	int first, bad = rc_read(f, path, app_id, &t.col, &first, &e);
 	fclose(f);
-	if (bad == 1)
-		notice("mwtrc: line %d is bad and skipped", first);
-	else if (bad)
-		notice("mwtrc: %d bad lines skipped, the first is line %d", bad, first);
-	if (e) /* the last toast: what was read before it stands (RC13) */
-		notice("%s: %s", path, rc_error(e));
+	char msg[RC_PATH_MAX + 256];
+	if (rc_toast(msg, sizeof msg, path, bad, first, e))
+		notice("%s", msg);
 }
 
 /* What OSC 4, 10, 11 and 12 queries answer: the colors as drawn. */

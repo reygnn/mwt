@@ -2469,7 +2469,7 @@
  {
   "file": "rc.c",
   "name": "RC1 rc_color rgb: case-sensitive",
-  "old": "if (strncasecmp(s, \"rgb:\", 4))",
+  "old": "if (!same_n(s, \"rgb:\", 4))",
   "new": "if (strncmp(s, \"rgb:\", 4))"
  },
  {
@@ -2505,7 +2505,7 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read app_id case-sensitive",
-  "old": "if (!app_id || strcasecmp(name, app_id))",
+  "old": "if (!app_id || !same(name, app_id))",
   "new": "if (!app_id || strcmp(name, app_id))"
  },
  {
@@ -2517,19 +2517,19 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read Mwt case-sensitive",
-  "old": "strncasecmp(key, \"mwt\", 3)",
+  "old": "!same_n(key, \"mwt\", 3)",
   "new": "strncmp(key, \"Mwt\", 3)"
  },
  {
   "file": "rc.c",
   "name": "RC2 rc_read takes any prefix starting mwt",
-  "old": "if (prefix != 3 || strncasecmp",
-  "new": "if (strncasecmp"
+  "old": "if (prefix != 3 || !same_n",
+  "new": "if (!same_n"
  },
  {
   "file": "rc.c",
   "name": "RC2 rc_read names case-sensitive",
-  "old": "while (r < N_RES && strcasecmp(res, names[r]))",
+  "old": "while (r < N_RES && !same(res, names[r]))",
   "new": "while (r < N_RES && strcmp(res, names[r]))"
  },
  {
@@ -2547,20 +2547,14 @@
  {
   "file": "rc.c",
   "name": "RC5 rc_read minimumContrast over 21",
-  "old": "!(v >= 0 && v <= 21)",
-  "new": "!(v >= 0)"
- },
- {
-  "file": "rc.c",
-  "name": "RC5 rc_read minimumContrast negative",
-  "old": "!(v >= 0 && v <= 21)",
-  "new": "!(v <= 21)"
+  "old": "\tif (!digit || v > 21)",
+  "new": "\tif (!digit)"
  },
  {
   "file": "rc.c",
   "name": "RC5 rc_read minimumContrast junk after",
-  "old": "if (end == value || *end ||",
-  "new": "if (end == value ||"
+  "old": "\t\t} else {\n\t\t\treturn false;\n\t\t}",
+  "new": "\t\t} else {\n\t\t\tbreak;\n\t\t}"
  },
  {
   "file": "rc.c",
@@ -2631,8 +2625,8 @@
  {
   "file": "rc.c",
   "name": "RC2 trim keeps trailing blanks",
-  "old": "while (e > s && isspace((unsigned char)e[-1]))",
-  "new": "while (0)"
+  "old": "\twhile (e > s && blank(e[-1]))",
+  "new": "\twhile (0)"
  },
  {
   "file": "rc.c",
@@ -2751,8 +2745,8 @@
  {
   "file": "rc.c",
   "name": "RC11 rc_check misses a read error",
-  "old": "\t*err = ferror(f) ? errno : 0;",
-  "new": "\t*err = 0;"
+  "old": "\t\t\t*err = errno;\n\t\t\tbreak;",
+  "new": "\t\t\tbreak;"
  },
  {
   "file": "rc.c",
@@ -4823,12 +4817,6 @@
  },
  {
   "file": "rc.c",
-  "name": "RC5 rc_read minimumContrast in the locale",
-  "old": "\tdouble v = strtod(s, end);\n\tif (old)",
-  "new": "\tuselocale(old ? old : LC_GLOBAL_LOCALE);\n\tdouble v = strtod(s, end);\n\tif (old)"
- },
- {
-  "file": "rc.c",
   "name": "RC10 rc_path a cut path is none",
   "old": "(size_t)n < size ? RC_PATH_OK : RC_PATH_LONG;",
   "new": "(size_t)n < size ? RC_PATH_OK : RC_PATH_NONE;"
@@ -4866,8 +4854,8 @@
  {
   "file": "rc.c",
   "name": "RC13 rc_error says the errno for not regular",
-  "old": "\treturn e == RC_NOT_REGULAR ? \"not a regular file\" : strerror(e);",
-  "new": "\treturn strerror(e < 0 ? EINVAL : e);"
+  "old": "\tsnprintf(buf, sizeof buf, \"%s\", e == RC_NOT_REGULAR ? \"not a regular file\" :",
+  "new": "\tsnprintf(buf, sizeof buf, \"%s\", 0 ? \"not a regular file\" :"
  },
  {
   "file": "rc.c",
@@ -4916,5 +4904,83 @@
   "name": "UTIL19 option_t -t with others is alone",
   "old": "\treturn argc == 2 && !strcmp(argv[1], \"-t\") ? 1 : -1;",
   "new": "\treturn 1;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast takes two points",
+  "old": "\t\tif (*s == '.' && !scale) {",
+  "new": "\t\tif (*s == '.') {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast takes a point alone",
+  "old": "\tif (!digit || v > 21)",
+  "new": "\tif (v > 21)"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read compares with the locale's tolower",
+  "old": "\treturn c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;",
+  "new": "\textern int tolower(int);\n\treturn tolower(c);"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 trim takes only a space",
+  "old": "\treturn c && strchr(\" \\t\\n\\v\\f\\r\", c);",
+  "new": "\treturn c == ' ';"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_read takes a line the error cut",
+  "old": "\t\tif (ferror(f)) { /* a line cut by the error is none (RC13) */",
+  "new": "\t\tif (ferror(f) && len == -1) { /* a line cut by the error is none (RC13) */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC11 rc_check gives EIO for any read error",
+  "old": "\t\t\t*err = errno;\n\t\t\tbreak;",
+  "new": "\t\t\t*err = EIO;\n\t\t\tbreak;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_read drops what came before a read error",
+  "old": "\tfree(line);\n\n\t/* the app_id's lines",
+  "new": "\tfree(line);\n\tif (*err)\n\t\treturn bad;\n\n\t/* the app_id's lines"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_open makes a terminal mwt's",
+  "old": "O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NONBLOCK",
+  "new": "O_RDONLY | O_CLOEXEC | O_NONBLOCK"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test killed by SIGPIPE",
+  "old": "\tsignal(SIGPIPE, SIG_IGN); /* a write that fails is told, not a kill */",
+  "new": "\t/* none */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_toast the bad lines dropped for an error",
+  "old": "\tif (err) /* one toast for both (RC13) */",
+  "new": "\tif (err && !bad) /* one toast for both (RC13) */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_toast without the joint",
+  "old": "*lines ? \"; then \" : \"\"",
+  "new": "\"\""
+ },
+ {
+  "file": "rc.c",
+  "name": "RC10 rc_test a path buffer a byte short",
+  "old": "\tchar path[RC_PATH_MAX];\n\tint rc = 0;",
+  "new": "\tchar path[RC_PATH_MAX - 1];\n\tint rc = 0;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read a NUL at the end of a line",
+  "old": "\t\tif (strlen(line) != (size_t)len) { /* RC5 */",
+  "new": "\t\tif (strlen(line) + 1 < (size_t)len) { /* RC5 */"
  }
 ]

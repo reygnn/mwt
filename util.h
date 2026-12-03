@@ -127,8 +127,9 @@ bool app_id_ok(const char *s);
 int pointer_size(const char *xcursor_size);
 
 
-/* mwt's options for getopt; -e ends them, the rest is the command */
-#define MWT_OPTS "+f:a:T:g:ehtv"
+/* mwt's options for getopt; -e ends them, the rest is the command. -t is
+ * option_t()'s, which runs first. */
+#define MWT_OPTS "+f:a:T:g:ehv"
 
 /* UTIL19: whether argv has -t among its options, read as getopt reads
  * MWT_OPTS: in a cluster, not as the argument of an option that takes one, not

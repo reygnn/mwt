@@ -17,15 +17,14 @@
  * Names and the app_id are compared ignoring case. Lines starting with ! are
  * comments; there are no comments after a value. */
 #define _POSIX_C_SOURCE 200809L
-#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
 #include <math.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -43,12 +42,40 @@ static const char *const names[N_RES] = {
 	"color14", "color15", "minimumContrast", "urlLauncher",
 };
 
+/* ASCII only, the same in every locale (RC2) */
+static bool blank(char c)
+{
+	return c && strchr(" \t\n\v\f\r", c);
+}
+
+static int lower(int c)
+{
+	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
+/* the first n bytes of a and b alike in any case, ASCII only (RC2) */
+static bool same_n(const char *a, const char *b, size_t n)
+{
+	for (size_t i = 0; i < n; i++, a++, b++) {
+		if (lower((unsigned char)*a) != lower((unsigned char)*b))
+			return false;
+		if (!*a)
+			return true;
+	}
+	return true;
+}
+
+static bool same(const char *a, const char *b)
+{
+	return same_n(a, b, (size_t)-1);
+}
+
 static char *trim(char *s)
 {
-	while (isspace((unsigned char)*s))
+	while (blank(*s))
 		s++;
 	char *e = s + strlen(s);
-	while (e > s && isspace((unsigned char)e[-1]))
+	while (e > s && blank(e[-1]))
 		*--e = '\0';
 	return s;
 }
@@ -56,7 +83,7 @@ static char *trim(char *s)
 static bool hex_digits(const char *s, size_t n)
 {
 	for (size_t i = 0; i < n; i++)
-		if (!isxdigit((unsigned char)s[i]))
+		if (!strchr("0123456789abcdefABCDEF", s[i]) || !s[i])
 			return false;
 	return true;
 }
@@ -80,7 +107,7 @@ bool rc_color(const char *s, uint32_t *out)
 		       channel(s + 1 + 2 * n, n);
 		return true;
 	}
-	if (strncasecmp(s, "rgb:", 4)) /* in any case (RC1) */
+	if (!same_n(s, "rgb:", 4)) /* in any case (RC1) */
 		return false;
 	s += 4;
 	uint32_t v = 0;
@@ -95,17 +122,29 @@ bool rc_color(const char *s, uint32_t *out)
 	return true;
 }
 
-/* strtod() in the C locale: a point whatever LC_NUMERIC says (RC5). */
-static double number(const char *s, char **end)
+/* Digits with at most one point, as 4.5 or .5, from 0 to 21: nothing else,
+ * in every locale (RC5). */
+static bool number(const char *s, float *out)
 {
-	static locale_t c_locale;
-	if (!c_locale)
-		c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
-	locale_t old = c_locale ? uselocale(c_locale) : (locale_t)0;
-	double v = strtod(s, end);
-	if (old)
-		uselocale(old);
-	return v;
+	double v = 0, scale = 0;
+	bool digit = false;
+	for (; *s; s++) {
+		if (*s == '.' && !scale) {
+			scale = 1;
+		} else if (*s >= '0' && *s <= '9') {
+			digit = true;
+			if (scale)
+				v += (*s - '0') * (scale /= 10);
+			else
+				v = v * 10 + (*s - '0');
+		} else {
+			return false;
+		}
+	}
+	if (!digit || v > 21)
+		return false;
+	*out = (float)v;
+	return true;
 }
 
 /* rc_read() and, with all, rc_check(): lines for another app-id are checked
@@ -124,8 +163,16 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 	char *line = NULL;
 	size_t cap = 0;
 	int no = 0;
-	ssize_t len;
-	while ((len = getline(&line, &cap, f)) != -1) {
+	*err = 0;
+	for (;;) {
+		errno = 0;
+		ssize_t len = getline(&line, &cap, f);
+		if (ferror(f)) { /* a line cut by the error is none (RC13) */
+			*err = errno;
+			break;
+		}
+		if (len == -1)
+			break;
 		no++;
 		if (strlen(line) != (size_t)len) { /* RC5 */
 			bad++, *first = *first ? *first : no;
@@ -151,7 +198,7 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		while (res > key && res[-1] != '*' && res[-1] != '.')
 			res--;
 		/* a blank inside the name, also in the app_id, is a bad line (RC2) */
-		if (prefix != 3 || strncasecmp(key, "mwt", 3) || !key[prefix] || !*res ||
+		if (prefix != 3 || !same_n(key, "mwt", 3) || !key[prefix] || !*res ||
 		    strpbrk(key, " \t")) {
 			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: expected Mwt*resource or "
@@ -162,7 +209,7 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		if (res - key > (ptrdiff_t)prefix + 1) {
 			char *name = key + prefix + 1;
 			res[-1] = '\0';
-			if (!app_id || strcasecmp(name, app_id)) {
+			if (!app_id || !same(name, app_id)) {
 				if (!all)
 					continue; /* for another window (RC4) */
 				lvl = 2;
@@ -171,7 +218,7 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 			}
 		}
 		int r = 0;
-		while (r < N_RES && strcasecmp(res, names[r]))
+		while (r < N_RES && !same(res, names[r]))
 			r++;
 		if (r == N_RES) {
 			bad++, *first = *first ? *first : no; /* RC5 */
@@ -188,15 +235,12 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 			}
 			memcpy(str[lvl], value, n + 1);
 		} else if (r == MIN_CONTRAST) {
-			char *end;
-			double v = number(value, &end);
-			if (end == value || *end || !(v >= 0 && v <= 21)) {
+			if (!number(value, &num[lvl])) {
 				bad++, *first = *first ? *first : no; /* RC5 */
 				fprintf(stderr, "mwt: %s:%d: minimumContrast: not a number "
 					"from 0 to 21: \"%s\"\n", path, no, value);
 				continue;
 			}
-			num[lvl] = (float)v;
 		} else if (!rc_color(value, &val[lvl][r])) {
 			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: %s: not a color: \"%s\" "
@@ -205,7 +249,6 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		}
 		set[lvl][r] = true;
 	}
-	*err = ferror(f) ? errno : 0;
 	free(line);
 
 	/* the app_id's lines over the global ones, as read in order (RC4) */
@@ -248,7 +291,7 @@ int rc_check(FILE *f, const char *path, int *first, int *err)
 int rc_open(const char *path, FILE **f)
 {
 	/* not blocking: a FIFO without a writer would hold the open */
-	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NONBLOCK);
 	if (fd < 0)
 		return errno;
 	struct stat st;
@@ -262,12 +305,35 @@ int rc_open(const char *path, FILE **f)
 
 const char *rc_error(int e)
 {
-	return e == RC_NOT_REGULAR ? "not a regular file" : strerror(e);
+	static char buf[128];
+	/* the C locale's words, as UTIL12's toasts */
+	locale_t c = e == RC_NOT_REGULAR ? (locale_t)0 : newlocale(LC_ALL_MASK, "C", (locale_t)0);
+	snprintf(buf, sizeof buf, "%s", e == RC_NOT_REGULAR ? "not a regular file" :
+		 c ? strerror_l(e, c) : strerror(e));
+	if (c)
+		freelocale(c);
+	return buf;
+}
+
+bool rc_toast(char *buf, size_t size, const char *path, int bad, int first, int err)
+{
+	char lines[96] = "";
+	if (bad == 1)
+		snprintf(lines, sizeof lines, "mwtrc: line %d is bad and skipped", first);
+	else if (bad)
+		snprintf(lines, sizeof lines, "mwtrc: %d bad lines skipped, the first is line %d",
+			 bad, first);
+	if (err) /* one toast for both (RC13) */
+		snprintf(buf, size, "%s%s%s: %s", lines, *lines ? "; then " : "", path, rc_error(err));
+	else
+		snprintf(buf, size, "%s", lines);
+	return bad || err;
 }
 
 /* RC12 */
 int rc_test(void)
 {
+	signal(SIGPIPE, SIG_IGN); /* a write that fails is told, not a kill */
 	char path[RC_PATH_MAX];
 	int rc = 0;
 	FILE *f;
