@@ -26,7 +26,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make pixel` | what mwt draws, by screenshot, under headless sway |
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
-| `make notice` | what mwt refuses or drops of what the user did shows in a toast: bad mwtrc lines, a paste over 64 MiB, a key's text of 64 bytes, under headless sway |
+| `make notice` | what mwt refuses or drops of what the user did shows in a toast: bad mwtrc lines, a mwtrc that is no regular file or cannot be read, a paste over 64 MiB, a key's text of 64 bytes, under headless sway |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make roundtrip` | how often a way through other sizes leaves a trace (RESIZE.md A1, M3); a report |
@@ -67,7 +67,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; the opener of a link |
 | `util.c` | `-g`, the context menu's keys, the first size within the compositor's bounds, cutting `-T` and `-a`, the token mwt was started with, the toast's text and place, the mouse pointer's size, the size of a buffer's pool, where a scroll starts the picture in it and when the whole picture moves |
 | `look.c` | what a cell looks like: the palette, its colours, reverse, the selection, dim, readable text, its style and lines, the cursor's shape and colour on it; no Wayland, no FreeType |
-| `rc.c` | the mwtrc, the minimum contrast, the cursor's color on a cell, the URL launcher; no Wayland |
+| `rc.c` | the mwtrc, the minimum contrast, the cursor's color on a cell, the URL launcher, the check of `mwt -t`; no Wayland |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
 | `test_vt.c`, `test_rc.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_sel.c`, `test_link.c`, `test_shell.c`, `test_util.c`, `test_box.c` | unit tests; `test_vt`, `test_paste`, `test_sel` and `test_link` fail each allocation once through `--wrap`, `test_input` compiles keymaps from layout names, `test_shell` runs real ptys, pipes and processes |

@@ -516,9 +516,35 @@ static void test_pointer_size(void)
 		CHECK(pointer_size(cases[i].in) == cases[i].want);
 }
 
+/* UTIL19: each case is mwt's words after its name, split at blanks */
+static void test_option_t(void)
+{
+	static const struct { const char *args; int want; } cases[] = {
+		{ "", 0 }, { "-t", 1 }, { "-v", 0 }, { "-a x -g 1x1", 0 },
+		{ "-v -t", -1 }, { "-h -t", -1 }, { "-t -v", -1 }, { "-vt", -1 }, { "-tv", -1 },
+		{ "-tt", -1 }, { "-t -t", -1 }, { "-t true", -1 }, { "-t --", -1 }, { "-x -t", -1 },
+		{ "-g 1x1 -t", -1 }, { "-Tt", 0 }, { "-gt", 0 }, { "-a -t", 0 }, { "-f -t -v", 0 },
+		{ "-e -t", 0 }, { "-ve -t", 0 }, { "-- -t", 0 }, { "true -t", 0 }, { "- -t", 0 },
+		{ "-a", 0 }, { "-g", 0 }, { "-a x -t", -1 }, { "-et", 0 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		char buf[64], *argv[16] = { "mwt" };
+		int argc = 1;
+		snprintf(buf, sizeof buf, "%s", cases[i].args);
+		for (char *w = strtok(buf, " "); w && argc < 15; w = strtok(NULL, " "))
+			argv[argc++] = w;
+		argv[argc] = NULL;
+		int got = option_t(argc, argv);
+		if (got != cases[i].want)
+			fprintf(stderr, "option_t \"%s\": %d, not %d\n", cases[i].args, got, cases[i].want);
+		CHECK(got == cases[i].want);
+	}
+}
+
 int main(void)
 {
 	test_geometry();
+	test_option_t();
 	test_menu();
 	test_clip();
 	test_bounds();

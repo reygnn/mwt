@@ -40,7 +40,8 @@ makes it one.
 * `-t` checks the mwtrc and opens no window: every line, also those for other
   app_ids. Bad lines go to stderr, `PATH: ok` or `PATH: N bad lines` to stdout; it
   exits with 0, with 1 for bad lines and with 125 when the file cannot be read. No
-  mwtrc is no error. `-t` takes no other option.
+  mwtrc is no error. With another option or a command beside it, mwt prints the
+  usage and exits with 125.
 * `-f "JetBrains Mono:size=12"` takes a fontconfig pattern.
 * `-a` sets the app_id, default `mwt`. mwc's mwmrc and the mwtrc match on it.
 * `-T` sets the window title, default `mwt`, until a program sets its own.
@@ -92,7 +93,9 @@ and 255 bytes:
 Colors are `#rrggbb`, `#rgb` or `rgb:rr/gg/bb`, without names. A line with an app_id
 wins over a global one, and later lines win over earlier ones; names and app_ids
 ignore case. Lines starting with `!` are comments; there are none after a value. A bad
-line is skipped and named on stderr; a missing file is no error. On a light
+line is skipped and named on stderr; a missing file is no error. The mwtrc is read
+only as a regular file; one that is not, or cannot be read, shows in a toast.
+`minimumContrast` takes a point, as `4.5`, in every locale. On a light
 background, set `color7` and `color15` too.
 
 `docs/mwtrc` has four complete color sets: `indigo3` after the SGI IRIS Indigo winterm,

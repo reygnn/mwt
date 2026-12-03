@@ -2733,14 +2733,14 @@
  {
   "file": "rc.c",
   "name": "RC10 rc_path a cut path fits",
-  "old": "(size_t)n < size;",
-  "new": "(size_t)n <= size;"
+  "old": "(size_t)n < size ?",
+  "new": "(size_t)n <= size ?"
  },
  {
   "file": "rc.c",
   "name": "RC4 rc_read counts another app-id's bad lines",
-  "old": "\tint err;\n\treturn scan(f, path, app_id, c, first, false, &err);",
-  "new": "\tint err;\n\treturn scan(f, path, app_id, c, first, true, &err);"
+  "old": "\treturn scan(f, path, app_id, c, first, false, err);",
+  "new": "\treturn scan(f, path, app_id, c, first, true, err);"
  },
  {
   "file": "rc.c",
@@ -2757,32 +2757,32 @@
  {
   "file": "rc.c",
   "name": "RC12 rc_test no path is an error",
-  "old": "give no path\");\n\t\treturn 0;",
-  "new": "give no path\");\n\t\treturn 125;"
+  "old": "\t\tputs(\"no mwtrc: XDG_CONFIG_HOME and HOME are not set\");\n\t\tbreak;",
+  "new": "\t\tputs(\"no mwtrc: XDG_CONFIG_HOME and HOME are not set\");\n\t\treturn 125;"
  },
  {
   "file": "rc.c",
   "name": "RC12 rc_test a missing mwtrc is an error",
-  "old": "printf(\"no mwtrc at %s\\n\", path);\n\t\t\treturn 0;",
-  "new": "printf(\"no mwtrc at %s\\n\", path);\n\t\t\treturn 125;"
+  "old": "\t\t\tprintf(\"no mwtrc at %s\\n\", path);\n\t\t\tbreak;",
+  "new": "\t\t\tprintf(\"no mwtrc at %s\\n\", path);\n\t\t\treturn 125;"
  },
  {
   "file": "rc.c",
   "name": "RC12 rc_test one it cannot open is missing",
-  "old": "\t\tif (errno == ENOENT) {",
-  "new": "\t\tif (errno == ENOENT || errno == ENOTDIR) {"
+  "old": "\t\tif ((e = rc_open(path, &f)) == ENOENT) {",
+  "new": "\t\tif ((e = rc_open(path, &f)) == ENOENT || e == ELOOP) {"
  },
  {
   "file": "rc.c",
   "name": "RC12 rc_test a read error is ok",
-  "old": "\tif (bad < 0) {",
-  "new": "\tif (bad < -1) {"
+  "old": "\t\tfclose(f);\n\t\tif (e) {",
+  "new": "\t\tfclose(f);\n\t\tif (0) {"
  },
  {
   "file": "rc.c",
   "name": "RC12 rc_test bad lines exit 0",
-  "old": "\treturn bad ? 1 : 0;",
-  "new": "\treturn 0;"
+  "old": "\t\trc = bad ? 1 : 0;",
+  "new": "\t\trc = 0;"
  },
  {
   "file": "rc.c",
@@ -4813,6 +4813,108 @@
   "name": "LOOK10 lines not by the scale",
   "file": "look.c",
   "old": "\treturn MAX(1, scale);",
+  "new": "\treturn 1;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read a NUL ends the line",
+  "old": "\t\tif (strlen(line) != (size_t)len) { /* RC5 */",
+  "new": "\t\tif (0) { /* RC5 */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast in the locale",
+  "old": "\tdouble v = strtod(s, end);\n\tif (old)",
+  "new": "\tuselocale(old ? old : LC_GLOBAL_LOCALE);\n\tdouble v = strtod(s, end);\n\tif (old)"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC10 rc_path a cut path is none",
+  "old": "(size_t)n < size ? RC_PATH_OK : RC_PATH_LONG;",
+  "new": "(size_t)n < size ? RC_PATH_OK : RC_PATH_NONE;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test a write error on stdout is ok",
+  "old": "\tif (fflush(stdout) || ferror(stdout)) {",
+  "new": "\tif (0) {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test the long path said as unset",
+  "old": "\t\tputs(\"no mwtrc: its path is too long\");",
+  "new": "\t\tputs(\"no mwtrc: XDG_CONFIG_HOME and HOME are not set\");"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test an open error on stdout",
+  "old": "\t\tif (e) {\n\t\t\tfprintf(stderr, \"mwt: %s: %s\\n\", path, rc_error(e));\n\t\t\treturn 125;\n\t\t}\n\t\tint first",
+  "new": "\t\tif (e) {\n\t\t\tprintf(\"mwt: %s: %s\\n\", path, rc_error(e));\n\t\t\treturn 125;\n\t\t}\n\t\tint first"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_open takes any file",
+  "old": "!S_ISREG(st.st_mode) ? RC_NOT_REGULAR : 0;",
+  "new": "0 ? RC_NOT_REGULAR : 0;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_open takes a directory only as not regular",
+  "old": "!S_ISREG(st.st_mode) ? RC_NOT_REGULAR : 0;",
+  "new": "S_ISDIR(st.st_mode) ? RC_NOT_REGULAR : 0;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_error says the errno for not regular",
+  "old": "\treturn e == RC_NOT_REGULAR ? \"not a regular file\" : strerror(e);",
+  "new": "\treturn strerror(e < 0 ? EINVAL : e);"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC11 rc_check reads only to the first bad line",
+  "old": "\t\t\tfprintf(stderr, \"mwt: %s:%d: expected resource: value\\n\", path, no);\n\t\t\tcontinue;",
+  "new": "\t\t\tfprintf(stderr, \"mwt: %s:%d: expected resource: value\\n\", path, no);\n\t\t\tbreak;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t only the first letter of a cluster",
+  "old": "\t\tfor (const char *c = a + 1; *c; c++) {",
+  "new": "\t\tfor (const char *c = a + 1; *c; c = \"\") {"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t an argument is an option",
+  "old": "\t\t\t\tif (!c[1])\n\t\t\t\t\ti++; /* the next word is its argument */",
+  "new": "\t\t\t\tif (0)\n\t\t\t\t\ti++; /* the next word is its argument */"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t the rest of a cluster is an option",
+  "old": "\t\t\t\t\ti++; /* the next word is its argument */\n\t\t\t\tbreak;",
+  "new": "\t\t\t\t\ti++; /* the next word is its argument */\n\t\t\t\tcontinue;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t goes on after -e",
+  "old": "\t\t\telse if (*c == 'e')\n\t\t\t\tgoto done;",
+  "new": "\t\t\telse if (*c == 'e')\n\t\t\t\tcontinue;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t goes on after --",
+  "old": "\t\tif (a[0] != '-' || !a[1] || !strcmp(a, \"--\"))",
+  "new": "\t\tif (a[0] != '-' || !a[1])"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t goes on after a command",
+  "old": "\t\tif (a[0] != '-' || !a[1] || !strcmp(a, \"--\"))\n\t\t\tbreak;",
+  "new": "\t\tif (a[0] != '-' || !a[1] || !strcmp(a, \"--\"))\n\t\t\tcontinue;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL19 option_t -t with others is alone",
+  "old": "\treturn argc == 2 && !strcmp(argv[1], \"-t\") ? 1 : -1;",
   "new": "\treturn 1;"
  }
 ]

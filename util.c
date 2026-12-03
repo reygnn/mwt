@@ -234,6 +234,32 @@ bool app_id_ok(const char *s)
 	return true;
 }
 
+int option_t(int argc, char *const argv[]) /* UTIL19 */
+{
+	bool t = false;
+	for (int i = 1; i < argc; i++) {
+		const char *a = argv[i];
+		if (a[0] != '-' || !a[1] || !strcmp(a, "--"))
+			break;
+		for (const char *c = a + 1; *c; c++) {
+			const char *o = strchr(MWT_OPTS + 1, *c);
+			if (*c == 't')
+				t = true;
+			else if (*c == 'e')
+				goto done;
+			if (o && *c != ':' && o[1] == ':') {
+				if (!c[1])
+					i++; /* the next word is its argument */
+				break;
+			}
+		}
+	}
+done:
+	if (!t)
+		return 0;
+	return argc == 2 && !strcmp(argv[1], "-t") ? 1 : -1;
+}
+
 int pointer_size(const char *s) /* UTIL18 */
 {
 	char *end;

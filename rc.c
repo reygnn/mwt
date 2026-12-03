@@ -19,11 +19,15 @@
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <locale.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "rc.h"
 
@@ -91,6 +95,19 @@ bool rc_color(const char *s, uint32_t *out)
 	return true;
 }
 
+/* strtod() in the C locale: a point whatever LC_NUMERIC says (RC5). */
+static double number(const char *s, char **end)
+{
+	static locale_t c_locale;
+	if (!c_locale)
+		c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+	locale_t old = c_locale ? uselocale(c_locale) : (locale_t)0;
+	double v = strtod(s, end);
+	if (old)
+		uselocale(old);
+	return v;
+}
+
 /* rc_read() and, with all, rc_check(): lines for another app-id are checked
  * too then, into a level of their own that changes nothing (RC11). The errno
  * of a read that failed in err, else 0. */
@@ -107,8 +124,14 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 	char *line = NULL;
 	size_t cap = 0;
 	int no = 0;
-	while (getline(&line, &cap, f) != -1) {
+	ssize_t len;
+	while ((len = getline(&line, &cap, f)) != -1) {
 		no++;
+		if (strlen(line) != (size_t)len) { /* RC5 */
+			bad++, *first = *first ? *first : no;
+			fprintf(stderr, "mwt: %s:%d: a NUL byte\n", path, no);
+			continue;
+		}
 		char *s = trim(line);
 		if (!*s || *s == '!') /* RC2 */
 			continue;
@@ -166,7 +189,7 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 			memcpy(str[lvl], value, n + 1);
 		} else if (r == MIN_CONTRAST) {
 			char *end;
-			double v = strtod(value, &end);
+			double v = number(value, &end);
 			if (end == value || *end || !(v >= 0 && v <= 21)) {
 				bad++, *first = *first ? *first : no; /* RC5 */
 				fprintf(stderr, "mwt: %s:%d: minimumContrast: not a number "
@@ -209,52 +232,81 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 	return bad;
 }
 
-int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first)
+int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first,
+	    int *err)
 {
-	int err;
-	return scan(f, path, app_id, c, first, false, &err);
+	return scan(f, path, app_id, c, first, false, err);
 }
 
-int rc_check(FILE *f, const char *path, int *first)
+int rc_check(FILE *f, const char *path, int *first, int *err)
 {
 	struct rc_colors scratch = { 0 };
-	int err, bad = scan(f, path, NULL, &scratch, first, true, &err);
-	if (err) {
-		errno = err;
-		return -1;
-	}
-	return bad;
+	return scan(f, path, NULL, &scratch, first, true, err);
+}
+
+/* RC13 */
+int rc_open(const char *path, FILE **f)
+{
+	/* not blocking: a FIFO without a writer would hold the open */
+	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	if (fd < 0)
+		return errno;
+	struct stat st;
+	int e = fstat(fd, &st) ? errno : !S_ISREG(st.st_mode) ? RC_NOT_REGULAR : 0;
+	if (!e && !(*f = fdopen(fd, "r")))
+		e = errno;
+	if (e)
+		close(fd);
+	return e;
+}
+
+const char *rc_error(int e)
+{
+	return e == RC_NOT_REGULAR ? "not a regular file" : strerror(e);
 }
 
 /* RC12 */
 int rc_test(void)
 {
-	char path[4096];
-	if (!rc_path(path, sizeof path)) {
-		puts("no mwtrc: XDG_CONFIG_HOME and HOME give no path");
-		return 0;
-	}
-	FILE *f = fopen(path, "r");
-	if (!f) {
-		if (errno == ENOENT) {
+	char path[RC_PATH_MAX];
+	int rc = 0;
+	FILE *f;
+	int e;
+	switch (rc_path(path, sizeof path)) {
+	case RC_PATH_NONE:
+		puts("no mwtrc: XDG_CONFIG_HOME and HOME are not set");
+		break;
+	case RC_PATH_LONG:
+		puts("no mwtrc: its path is too long");
+		break;
+	case RC_PATH_OK:
+		if ((e = rc_open(path, &f)) == ENOENT) {
 			printf("no mwtrc at %s\n", path);
-			return 0;
+			break;
 		}
-		fprintf(stderr, "mwt: %s: %s\n", path, strerror(errno));
+		if (e) {
+			fprintf(stderr, "mwt: %s: %s\n", path, rc_error(e));
+			return 125;
+		}
+		int first, bad = rc_check(f, path, &first, &e);
+		fclose(f);
+		if (e) {
+			fprintf(stderr, "mwt: %s: %s\n", path, rc_error(e));
+			return 125;
+		}
+		if (!bad)
+			printf("%s: ok\n", path);
+		else
+			printf("%s: %d bad line%s\n", path, bad, bad == 1 ? "" : "s");
+		rc = bad ? 1 : 0;
+		break;
+	}
+	/* what was said must have reached stdout */
+	if (fflush(stdout) || ferror(stdout)) {
+		fprintf(stderr, "mwt: stdout: %s\n", strerror(errno));
 		return 125;
 	}
-	int first, bad = rc_check(f, path, &first);
-	int err = errno;
-	fclose(f);
-	if (bad < 0) {
-		fprintf(stderr, "mwt: %s: %s\n", path, strerror(err));
-		return 125;
-	}
-	if (!bad)
-		printf("%s: ok\n", path);
-	else
-		printf("%s: %d bad line%s\n", path, bad, bad == 1 ? "" : "s");
-	return bad ? 1 : 0;
+	return rc;
 }
 
 /* One 8-bit sRGB channel, linearized; a table, as truecolor text can change
@@ -320,7 +372,7 @@ uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_co
 }
 
 /* RC10 */
-bool rc_path(char *buf, size_t size)
+enum rc_path rc_path(char *buf, size_t size)
 {
 	const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
 	int n;
@@ -329,6 +381,6 @@ bool rc_path(char *buf, size_t size)
 	else if (home && *home)
 		n = snprintf(buf, size, "%s/.config/mwt/mwtrc", home);
 	else
-		return false;
-	return n > 0 && (size_t)n < size;
+		return RC_PATH_NONE;
+	return n > 0 && (size_t)n < size ? RC_PATH_OK : RC_PATH_LONG;
 }

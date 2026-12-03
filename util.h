@@ -126,4 +126,14 @@ bool app_id_ok(const char *s);
 #define POINTER_SIZE_MAX 256
 int pointer_size(const char *xcursor_size);
 
+
+/* mwt's options for getopt; -e ends them, the rest is the command */
+#define MWT_OPTS "+f:a:T:g:ehtv"
+
+/* UTIL19: whether argv has -t among its options, read as getopt reads
+ * MWT_OPTS: in a cluster, not as the argument of an option that takes one, not
+ * after -e, -- or the first word that is no option. 0 without, 1 for -t alone,
+ * -1 for -t with another option or a command. */
+int option_t(int argc, char *const argv[]);
+
 #endif

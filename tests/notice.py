@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What mwt refuses or drops of what the user did shows in a toast, not only
 on stderr, which a window started from a compositor's key has nowhere to be
-seen: bad mwtrc lines (RC5), a paste over 64 MiB (PASTE4), a key's text of 64
+seen: bad mwtrc lines (RC5), a mwtrc that cannot be read (RC13), a paste over 64 MiB (PASTE4), a key's text of 64
 bytes or more (INPUT14). A good mwtrc shows none. Run with `make notice`, which
 goes through tests/headless.sh."""
 import os
@@ -44,6 +44,21 @@ def test_mwtrc():
         log = open(err, errors="replace").read()
         check("line 1 is bad" in log and "not a color" in log,
               "and stderr has the line and the toast's words", log[-200:])
+    # RC13: no regular file, or a read that fails, a toast too; a FIFO
+    # without a writer does not hold the window
+    for what, make, said in (
+            ("a directory", lambda: os.mkdir(RC), "not a regular file"),
+            ("a FIFO", lambda: os.mkfifo(RC), "not a regular file"),
+            ("a read that fails", lambda: os.symlink("/proc/self/mem", RC), "Input/output error")):
+        os.unlink(RC)
+        make()
+        err = os.path.join(mwtlib.DIR, "mwtrc-open.log")
+        with Window(stderr=err):
+            check(wait(lambda: toast_edges(mwtlib.shot())), f"a mwtrc that is {what}: a toast")
+            log = open(err, errors="replace").read()
+            check(f"{RC}: {said}" in log, f"and stderr says {said}", log[-200:])
+        os.rmdir(RC) if os.path.isdir(RC) and not os.path.islink(RC) else os.unlink(RC)
+        rc("")
     rc("")
 
 

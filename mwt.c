@@ -758,21 +758,24 @@ static void load_colors(const char *app_id)
 		.min_contrast = min_contrast };
 	memcpy(t.col.palette, colors16, sizeof(t.col.palette));
 	snprintf(t.col.launcher, sizeof t.col.launcher, "%s", url_launcher);
-	char path[4096];
-	if (!rc_path(path, sizeof(path)))
+	char path[RC_PATH_MAX];
+	if (rc_path(path, sizeof(path)) != RC_PATH_OK)
 		return;
-	FILE *f = fopen(path, "r");
-	if (!f) {
-		if (errno != ENOENT)
-			notice("%s: %s", path, strerror(errno));
+	FILE *f;
+	int e = rc_open(path, &f);
+	if (e) {
+		if (e != ENOENT)
+			notice("%s: %s", path, rc_error(e));
 		return;
 	}
-	int first, bad = rc_read(f, path, app_id, &t.col, &first);
+	int first, bad = rc_read(f, path, app_id, &t.col, &first, &e);
 	fclose(f);
 	if (bad == 1)
 		notice("mwtrc: line %d is bad and skipped", first);
 	else if (bad)
 		notice("mwtrc: %d bad lines skipped, the first is line %d", bad, first);
+	if (e) /* the last toast: what was read before it stands (RC13) */
+		notice("%s: %s", path, rc_error(e));
 }
 
 /* What OSC 4, 10, 11 and 12 queries answer: the colors as drawn. */
@@ -2683,15 +2686,20 @@ _Noreturn static void usage(bool asked)
 int main(int argc, char **argv)
 {
 	stdio_fill(); /* before anything is opened or printed */
-	if (argc == 2 && !strcmp(argv[1], "-t"))
-		return rc_test(); /* the mwtrc checked, no window (RC12) */
+	switch (option_t(argc, argv)) { /* before any other option acts (RC12) */
+	case 1:
+		return rc_test(); /* the mwtrc checked, no window */
+	case -1:
+		fprintf(stderr, "mwt: -t takes no other option or command\n");
+		usage(false);
+	}
 	t.start_token = startup_token(); /* before the shell or an opener starts */
 	const char *app_id = default_app_id, *title = default_title;
 	t.font_spec = font_spec;
 	t.init_cols = default_cols;
 	t.init_rows = default_rows;
 	int opt;
-	while ((opt = getopt(argc, argv, "+f:a:T:g:ehtv")) != -1) {
+	while ((opt = getopt(argc, argv, MWT_OPTS)) != -1) {
 		switch (opt) {
 		case 'v':
 			puts("mwt " MWT_VERSION);
@@ -2720,9 +2728,6 @@ int main(int argc, char **argv)
 			break;
 		case 'e': goto done; /* the rest is the command */
 		case 'h': usage(true);
-		case 't':
-			fprintf(stderr, "mwt: -t takes no other option\n");
-			usage(false);
 		default: usage(false);
 		}
 	}

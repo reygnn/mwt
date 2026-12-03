@@ -102,10 +102,25 @@ printf 'Mwt*other*background: nocolor\nnocolon\n' >"$rcfile"
 run 1 ':1: background: not a color' -t
 out "$rcfile: 2 bad lines"
 rm "$rcfile" && mkdir "$rcfile"
-run 125 "$rcfile: " -t
+run 125 "^mwt: $rcfile: not a regular file" -t
+out ""
 rmdir "$rcfile"
-run 125 'takes no other option' -t -a x
-run 125 'takes no other option' -a x -t
-run 125 'takes no other option' -t true
+n=$((n + 1))
+"$MWT" -t >/dev/full 2>"$DIR/err"
+rc=$?
+if [ "$rc" != 125 ] || ! grep -q '^mwt: stdout: ' "$DIR/err"; then
+	echo "args: FAIL mwt -t >/dev/full: exit $rc, '$(head -1 "$DIR/err")', expected 125"
+	fails=$((fails + 1))
+fi
+# with anything beside it: the usage and 125, before -v or -h acts (UTIL19)
+for a in "-t -a x" "-a x -t" "-t true" "-v -t" "-h -t" "-vt"; do
+	# shellcheck disable=SC2086 # the words of each case
+	run 125 'takes no other option or command' $a
+	grep -q '^usage: mwt' "$DIR/err" || {
+		echo "args: FAIL mwt $a: no usage on stderr"
+		fails=$((fails + 1))
+	}
+	out ""
+done
 [ "$fails" = 0 ] && echo "args: all $n passed"
 [ "$fails" = 0 ]

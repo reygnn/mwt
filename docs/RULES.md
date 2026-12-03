@@ -278,9 +278,10 @@ The mouse:
   over earlier ones, for every resource. A line for another app-id does not
   count.
 - **RC5.** A bad line changes nothing and is named on stderr with path and
-  line: no colon, no `Mwt`, an unknown resource, a value that is not a color,
-  a `minimumContrast` that is not a number from 0 to 21, a `urlLauncher` that
-  is empty or does not fit. Their count and the first one's line come back,
+  line: a NUL byte in it, no colon, no `Mwt`, an unknown resource, a value
+  that is not a color, a `minimumContrast` that is not a number from 0 to 21,
+  with a point in every locale, a `urlLauncher` that is empty or does not
+  fit. Their count and the first one's line come back,
   for the toast mwt shows.
 - **RC6.** The cursor's color is the first of: a `cursorColor` line, the
   color of a `foreground` line, `config.h`'s `color_cursor`.
@@ -296,18 +297,26 @@ The mouse:
   of the cursor's color, the cell's foreground and the theme's foreground and
   background.
 - **RC10.** The mwtrc is `$XDG_CONFIG_HOME/mwt/mwtrc`, or with that unset or
-  empty `$HOME/.config/mwt/mwtrc`. None when neither is set and not empty,
-  or the path does not fit.
+  empty `$HOME/.config/mwt/mwtrc`, of at most 4095 bytes. None when neither
+  is set and not empty, or the path does not fit, which is told apart.
 - **RC11.** A check of the mwtrc takes every line by RC2, RC3 and RC5, also
-  one for another app-id, and names each bad one on stderr as RC5 does. Their
-  count and the first one's line come back, or that the file could not be
-  read to its end.
+  one for another app-id, and names each bad one on stderr as RC5 does, also
+  those before a read that fails. Their count and the first one's line come
+  back, and the error of a read that failed.
 - **RC12.** `mwt -t` checks the mwtrc of RC10 by RC11 and opens no window.
   On stdout `PATH: ok` and exit 0; `PATH: N bad lines` (`1 bad line`) and
-  exit 1; `no mwtrc at PATH` and 0 where there is none, `no mwtrc:
-  XDG_CONFIG_HOME and HOME give no path` and 0 where RC10 gives none. Where
-  it cannot be opened or read, the path and the error on stderr and 125.
-  With any other option or a command beside it, the usage and 125.
+  exit 1; with none, exit 0 and `no mwtrc at PATH` where it is not there
+  (ENOENT, also a symlink to nothing), `no mwtrc: XDG_CONFIG_HOME and HOME
+  are not set` or `no mwtrc: its path is too long` where RC10 gives none.
+  Where RC13 cannot open it or a read fails, the path and the error on
+  stderr, nothing on stdout, and 125; also 125 where stdout cannot be
+  written. With any other option or a command beside it (UTIL19), before
+  any of them acts, the usage and 125.
+- **RC13.** The mwtrc is read only as a regular file, also through a
+  symlink; opening it does not wait on a FIFO. One that is not there is
+  none. One that is not regular, cannot be opened or fails while read is
+  named with its path and the error, at startup in a toast; the lines read
+  before a read that failed stand.
 
 ### 2.6 sel: the selection
 
@@ -487,6 +496,10 @@ The opener:
 - **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
   `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
   it, or with anything else, 24.
+- **UTIL19.** `-t` is among mwt's options as getopt reads them: also in a
+  cluster, not as the argument of `-f`, `-a`, `-T` or `-g`, not after `-e`,
+  `--` or the first word that is no option. Alone it is `mwt -t` (RC12);
+  with another option or a command beside it, so said.
 
 ### 2.9 vt: the VT core
 
@@ -805,7 +818,7 @@ contrast of colours is rc's (RC7 to RC9).
 
 ## 4. Decisions
 
-DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 and DEC15 on
+DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC20 on
 2026-12-03.
 
 | | Question | Decided |
@@ -823,8 +836,13 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 and DEC
 | DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | No, VT12, as xterm: its `CASE_REP` repeats only a character of a width above 0, and an unassigned one such as U+0378 has none. VT10 prints it in one cell. xterm 390 did repeat U+FFFF in a measurement, because its UTF-8 decoder makes U+FFFE, U+FFFF and surrogates U+FFFD, which has a width; mwt keeps U+FFFF. Alacritty repeats it, kitty and foot do not print it. |
 | DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | No colour, VT20, the rest of the `SGR` still acts, as xterm's `parse_extended_colors` (390 and 413). Before, the value was taken modulo 256, an `& 0xff` rather than a decision: 256 was black, 300 the palette's 44, as kitty; foot takes 255. With it a 38 or 48 of another kind than 5 or 2 no longer ends the `SGR`: xterm reads the kind, no values, and goes on. |
 | DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | They are no ANSI modes: table 5-7 of the VT510 manual, the ANSI modes for `DECRQM`, `DECRPM`, `SM` and `RM` (vt100.net/docs/vt510-rm/DECRQM.html), has 17, 1 to 5, 7 and 10 to 20; 6 and 8 are DEC modes only (DECOM, DECARM, table 5-8). So 0, unknown (VT23). The twelve it marks permanently reset, 1, 5, 7, 10, 11 and 13 to 19, answer 4, as in xterm's `do_ansi_rqm` (390 and 413), which follows the table. 2, 3 and 20, which mwt does not have, answer 4 too; xterm has them and reports their state. 12, SRM, answers 3, permanently set: set is local echo off and the default (vt100.net/docs/vt510-rm/SRM.html), and mwt never echoes; 4 would say it always does, the polarity the name "local echo" invites to get wrong (VTE had a bug "SRM comments inverted"). Before, it answered 0; xterm 390 has the mode, starts with it set and answers 1, Alacritty answers 0. kitty and Alacritty answer 0 for 6, 8 and 9 too, foot does not answer. |
-| DEC14 | Does `mwt -t` take other options, such as `-a`? | No, RC12: with any other option or a command beside it, the usage and 125. It checks every line, also those for another app-id (RC11), so `-a` would change nothing. |
-| DEC15 | What does `mwt -t` do where RC10 gives no path? | Exit 0 with `no mwtrc: XDG_CONFIG_HOME and HOME give no path`, RC12: as at startup, which then takes `config.h`'s colours, there is no mwtrc and so no bad one. |
+| DEC14 | Does `mwt -t` take other options, such as `-a`? | No, RC12 and UTIL19: with any other option or a command beside it, the usage and 125, also with `-v` or `-h` before it, which do not act then. It checks every line, also those for another app-id (RC11), so `-a` would change nothing. |
+| DEC15 | What does `mwt -t` do where RC10 gives no path? | Exit 0 with `no mwtrc: XDG_CONFIG_HOME and HOME are not set` or `no mwtrc: its path is too long`, RC12: as at startup, which then takes `config.h`'s colours, there is no mwtrc and so no bad one. |
+| DEC16 | Does a read of the mwtrc that fails at startup show? | Yes, RC13, in a toast as one that cannot be opened; the lines read before it stand. Before, a directory as mwtrc gave no toast and no line on stderr. |
+| DEC17 | What of a mwtrc that is a FIFO or a device? | It is read only as a regular file, RC13; another is named as not one, at startup in a toast, under `-t` with 125. Before, a FIFO without a writer held mwt before its window. |
+| DEC18 | Does `mwt -t` fail where stdout cannot be written? | Yes, 125, RC12: its exit code stands for what it said, and `PATH: ok` that never arrived is no answer. |
+| DEC19 | What is a line with a NUL byte? | A bad line, RC5. Before, the line ended at the NUL: `Mwt*foreground: #fff` followed by a NUL and anything was good, a line starting with a NUL empty. |
+| DEC20 | In which locale is `minimumContrast` read? | With a point in every locale, RC5. Before, `strtod()` read it in the locale mwt sets for the character type and the rest (UTIL16): under `de_DE.UTF-8` `4.5` was bad and `4,5` good, while `mwt -t`, before the locale, said the opposite. |
 
 
 ## 5. Results

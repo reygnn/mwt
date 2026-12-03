@@ -23,18 +23,30 @@ bool rc_color(const char *s, uint32_t *out);
  * cursor takes the color of a foreground line unless a cursorColor line is
  * there; without either it keeps config.h's color_cursor. Bad lines
  * are skipped with a message on stderr naming path and line (RC2 to RC6);
- * their count, the first one's number in first, 0 without (RC5). */
-int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first);
+ * their count, the first one's number in first, 0 without (RC5). The errno
+ * of a read that failed in err, else 0; what was read before it stands. */
+int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first,
+	    int *err);
 
 /* Checks every line of f as rc_read() does, also those for any app-id, and
  * changes nothing: the count of bad lines, named on stderr, and the first
- * one's number in first; -1 with errno when f cannot be read to its end
- * (RC11). */
-int rc_check(FILE *f, const char *path, int *first);
+ * one's number in first (RC11). err as for rc_read(). */
+int rc_check(FILE *f, const char *path, int *first, int *err);
+
+/* rc_open()'s code for a path that is no regular file */
+#define RC_NOT_REGULAR (-1)
+
+/* Opens path for rc_read() into f, a regular file only, also through a
+ * symlink, without waiting on a FIFO: 0, ENOENT where there is none,
+ * another errno or RC_NOT_REGULAR (RC13). */
+int rc_open(const char *path, FILE **f);
+
+/* rc_open()'s or a read's code as text */
+const char *rc_error(int e);
 
 /* mwt -t: checks the mwtrc of rc_path() with rc_check(). On stdout
  * "PATH: ok", "PATH: N bad lines" or that there is none; 0, 1 with bad
- * lines, 125 when it cannot be read (RC12). */
+ * lines, 125 when it cannot be opened or read, or stdout not written (RC12). */
 int rc_test(void);
 
 /* WCAG contrast ratio of two 0xrrggbb colors, 1 to 21 (RC7). */
@@ -53,8 +65,13 @@ uint32_t rc_readable(uint32_t fg, uint32_t bg, const struct rc_colors *c);
  * theme's foreground and background stands out most (RC9). */
 uint32_t rc_cursor(uint32_t cursor, uint32_t fg, uint32_t bg, const struct rc_colors *c);
 
-/* $XDG_CONFIG_HOME/mwt/mwtrc or ~/.config/mwt/mwtrc, into buf; false if
- * neither variable is set or the path does not fit (RC10). */
-bool rc_path(char *buf, size_t size);
+/* What mwt -t and the start take for the mwtrc's path */
+#define RC_PATH_MAX 4096
+
+enum rc_path { RC_PATH_NONE, RC_PATH_OK, RC_PATH_LONG };
+
+/* $XDG_CONFIG_HOME/mwt/mwtrc or ~/.config/mwt/mwtrc, into buf; NONE if
+ * neither variable is set, LONG if the path does not fit (RC10). */
+enum rc_path rc_path(char *buf, size_t size);
 
 #endif
