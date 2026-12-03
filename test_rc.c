@@ -3,8 +3,10 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <libintl.h>
 #include <locale.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -506,6 +508,55 @@ static void drop_locale(const char *dir, const char *name)
 	unsetenv("LOCPATH");
 }
 
+/* A catalog for gettext at path: its header and one message id as str */
+static bool write_mo(const char *path, const char *id, const char *str)
+{
+	const char *ids[2] = { "", id }, *strs[2] = { "Content-Type: text/plain; charset=UTF-8\n", str };
+	uint32_t head[7] = { 0x950412de, 0, 2, 28, 28 + 16, 0, 28 + 32 }, at = head[6];
+	FILE *f = fopen(path, "wb");
+	if (!f)
+		return false;
+	fwrite(head, 4, 7, f);
+	for (int k = 0; k < 4; k++) {
+		const char *s = k < 2 ? ids[k] : strs[k - 2];
+		uint32_t e[2] = { (uint32_t)strlen(s), at };
+		fwrite(e, 4, 2, f);
+		at += e[0] + 1;
+	}
+	for (int k = 0; k < 4; k++) {
+		const char *s = k < 2 ? ids[k] : strs[k - 2];
+		fwrite(s, 1, strlen(s) + 1, f);
+	}
+	return fclose(f) == 0;
+}
+
+/* RC12, RC13: the errors in the C locale's words, also where libc's messages
+ * are translated: a locale of our own and a libc.mo for EIO */
+static void test_words(char *dir)
+{
+	CHECK(make_locale(dir, "msgs.UTF-8", "LC_CTYPE\ncopy \"POSIX\"\nEND LC_CTYPE\n"
+			  "LC_MESSAGES\ncopy \"POSIX\"\nEND LC_MESSAGES\n"));
+	char mo[256];
+	snprintf(mo, sizeof mo, "%s/msgs.UTF-8/LC_MESSAGES/libc.mo", dir);
+	CHECK(write_mo(mo, "Input/output error", "Lesen ging schief"));
+	bindtextdomain("libc", dir);
+	bool in = setlocale(LC_MESSAGES, "msgs.UTF-8") != NULL;
+	CHECK(in && !strcmp(strerror(EIO), "Lesen ging schief"));
+	if (in) {
+		locale_t c = newlocale(LC_ALL_MASK, "C", (locale_t)0);
+		CHECK(c);
+		if (c) {
+			char want[256], buf[256];
+			CHECK(!strcmp(rc_error(EIO), strerror_l(EIO, c)));
+			snprintf(want, sizeof want, "/rc: %s", strerror_l(EIO, c));
+			CHECK(rc_toast(buf, sizeof buf, "/rc", 0, 0, EIO) && !strcmp(buf, want));
+			freelocale(c);
+		}
+	}
+	setlocale(LC_MESSAGES, "C");
+	drop_locale(dir, "msgs.UTF-8");
+}
+
 /* RC5: a NUL byte, the number; RC2 and RC5 in locales that read otherwise */
 static void test_nul_locale(char *dir)
 {
@@ -658,23 +709,24 @@ static void test_test(char *dir)
 		snprintf(want, sizeof want, "mwt: stdout: %s\n", strerror(ENOSPC));
 		CHECK(code == 125 && !strcmp(err, want));
 	}
-	/* a pipe nobody reads: 125, not SIGPIPE, which would end this test */
+	/* a pipe nobody reads: 125, not SIGPIPE; in a child, which that would end */
 	int p[2];
 	CHECK(pipe(p) == 0);
 	close(p[0]);
-	signal(SIGPIPE, SIG_DFL);
 	struct grab ge = grab_begin(2);
 	fflush(stdout);
-	int saved = dup(1);
-	dup2(p[1], 1);
+	pid_t kid = fork();
+	if (!kid) {
+		signal(SIGPIPE, SIG_DFL);
+		dup2(p[1], 1);
+		_exit(rc_test());
+	}
 	close(p[1]);
-	int code = rc_test();
-	dup2(saved, 1);
-	close(saved);
-	clearerr(stdout);
+	int st = 0;
+	CHECK(kid > 0 && waitpid(kid, &st, 0) == kid);
 	grab_end(ge, err, sizeof err);
 	snprintf(want, sizeof want, "mwt: stdout: %s\n", strerror(EPIPE));
-	CHECK(code == 125 && !strcmp(err, want));
+	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 125 && !strcmp(err, want));
 	unlink(rc);
 
 	/* a terminal as mwtrc: refused, and not made the session's terminal */
@@ -762,6 +814,7 @@ int main(void)
 	char dir[] = "/tmp/test_rc.XXXXXX";
 	CHECK(mkdtemp(dir));
 	test_nul_locale(dir);
+	test_words(dir);
 	test_test(dir);
 	CHECK(rmdir(dir) == 0);
 	if (fails) {

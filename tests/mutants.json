@@ -4982,5 +4982,11 @@
   "name": "RC5 rc_read a NUL at the end of a line",
   "old": "\t\tif (strlen(line) != (size_t)len) { /* RC5 */",
   "new": "\t\tif (strlen(line) + 1 < (size_t)len) { /* RC5 */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC13 rc_error in the locale's words",
+  "old": "\t\t c ? strerror_l(e, c) : strerror(e));\n\tif (c)\n\t\tfreelocale(c);\n\treturn buf;",
+  "new": "\t\t strerror(e));\n\tif (c)\n\t\tfreelocale(c);\n\treturn buf;"
  }
 ]
