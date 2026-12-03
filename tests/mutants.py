@@ -65,18 +65,34 @@ TESTS = {
 ARGS = {'fuzz_regress': REGRESS}
 
 
+BASE = None  # the sources with every test built once, which each mutant copies
+
+
+def build_base(tests):
+    """A copy of the sources with tests built by the Makefile, as make check
+    builds them: a mutant's copy then builds only the objects its change
+    touches, and links."""
+    global BASE
+    BASE = tempfile.mkdtemp(prefix='mwt-mutant-base-')
+    os.makedirs(BASE + '/tests')
+    os.makedirs(BASE + '/build')
+    for p in glob.glob(SRC + '/*.[ch]') + [SRC + '/Makefile', SRC + '/tests/fuzz_vt.c']:
+        shutil.copy2(p, BASE + p[len(SRC):])
+    r = subprocess.run(['make', '-s'] + sorted(tests), cwd=BASE, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('mutants: the tests do not build without a change:\n' + r.stdout + r.stderr)
+
+
 def run(m, src):
     """One mutant: 'caught', 'SURVIVES', or why it could not be tried. Built by
-    the Makefile in a copy of the sources, so the flags are make check's."""
+    the Makefile in a copy of BASE, so the flags are make check's; the changed
+    file is newer than the objects there, so make builds what it touches."""
     f = m.get('file', 'vt.c')
     if 'run' in m:
         return run_ui(m, src)
     work = tempfile.mkdtemp(prefix='mwt-mutant-')
     try:
-        os.makedirs(work + '/tests')
-        os.makedirs(work + '/build')
-        for p in glob.glob(SRC + '/*.[ch]') + [SRC + '/Makefile', SRC + '/tests/fuzz_vt.c']:
-            shutil.copy(p, work + p[len(SRC):])
+        shutil.copytree(BASE, work, dirs_exist_ok=True)  # copy2: times kept
         open(os.path.join(work, f), 'w').write(src.replace(m['old'], m['new']))
         r = subprocess.run(['make', '-s'] + TESTS[f], cwd=work, capture_output=True, text=True)
         if r.returncode:
@@ -376,6 +392,9 @@ def main():
 
     caught = 0
     took = {}  # seconds a module's mutants took, one job's worth each
+    heads = {t for m in todo if 'run' not in m for t in TESTS[m.get('file', 'vt.c')]}
+    if heads:
+        build_base(heads)
 
     def timed(m):
         t = time.monotonic()
@@ -393,6 +412,8 @@ def main():
                 how = errs[0][:200]
             print('%-8s %s: %s' % (verdict, name, how), flush=True)
             caught += verdict == 'caught'
+    if BASE:
+        shutil.rmtree(BASE, ignore_errors=True)
     bad += len(todo) - caught
     if took:  # where the time goes, for make evil's shards
         print('mutants: seconds of one job: ' + ', '.join(

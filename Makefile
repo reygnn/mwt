@@ -73,53 +73,67 @@ util.o: util.c util.h
 %-protocol.c: $$($$*_XML)
 	$(SCANNER) private-code $< $@
 
-test_vt: test_vt.c vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -o $@ test_vt.c vt.c
+# The unit tests are linked from objects in build/t (build/t1 for -O1), each
+# file built once: tests/mutants.py builds them all once and then only what a
+# mutant changes. A test's rule names its sources too, which tests/mutants.py
+# reads to know which modules a change takes (modules_for).
+TEST_XKB = $(shell pkg-config --cflags xkbcommon)
+build/t/%.o: %.c | build/gitversion.h
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
+build/t1/%.o: %.c | build/gitversion.h
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
+build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
+-include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
+TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
 
-test_rc: test_rc.c rc.c rc.h
-	$(CC) $(TEST_CFLAGS) -o $@ test_rc.c rc.c -lm
+test_vt: build/t/test_vt.o build/t/vt.o test_vt.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
+
+test_rc: build/t/test_rc.o build/t/rc.o test_rc.c rc.c rc.h
+	$(TEST_LINK) -lm
 
 # What a cell looks like, with rc.c's contrast and box.c's blocks
-test_look: test_look.c look.c look.h rc.c rc.h box.c box.h vt.h
-	$(CC) $(TEST_CFLAGS) -o $@ test_look.c look.c rc.c box.c -lm
+test_look: build/t/test_look.o build/t/look.o build/t/rc.o build/t/box.o test_look.c look.c look.h rc.c rc.h box.c box.h vt.h
+	$(TEST_LINK) -lm
 
 # Keys and the mouse with keymaps compiled here: xkbcommon and its layouts, no
 # compositor.
-test_input: test_input.c input.c input.h vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) $(shell pkg-config --cflags xkbcommon) -o $@ test_input.c input.c vt.c \
-		$(shell pkg-config --libs xkbcommon) -lm
+test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input.c input.h vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) $(shell pkg-config --libs xkbcommon) -lm
 
 # What a paste becomes, and the clipboard's Latin-1; each allocation fails once
 # through --wrap.
-test_paste: test_paste.c paste.c paste.h
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=malloc,--wrap=realloc -o $@ test_paste.c paste.c
+test_paste: build/t/test_paste.o build/t/paste.o test_paste.c paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=realloc
 
 # The selection over lines the VT core holds; each allocation fails once through
 # --wrap.
-test_sel: test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -o $@ test_sel.c sel.c paste.c vt.c
+test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # URLs over lines the VT core holds, and the opener's words; each allocation
 # fails once through --wrap.
-test_link: test_link.c link.c link.h paste.c paste.h vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -o $@ test_link.c link.c paste.c vt.c
+test_link: build/t/test_link.o build/t/link.o build/t/paste.o build/t/vt.o test_link.c link.c link.h paste.c paste.h vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
 # by seccomp; kill, realloc, opendir, fork and dup3 through --wrap, as small working fakes.
-test_shell: test_shell.c shell.c shell.h paste.c paste.h
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty,--wrap=close,--wrap=fcntl \
-		-o $@ test_shell.c shell.c paste.c -lutil
+test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c shell.c shell.h paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty,--wrap=close,--wrap=fcntl \
+		-lutil
 
-test_util: test_util.c util.c util.h
-	$(CC) $(TEST_CFLAGS) -Wl,--wrap=setlocale -o $@ test_util.c util.c
+test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
+	$(TEST_LINK) -Wl,--wrap=setlocale
 
 # Box drawing and block elements at many cell sizes: where lines meet the edges,
 # how thick they are, how blocks tile; no font.
-test_box: test_box.c box.c box.h
-	$(CC) $(TEST_CFLAGS) -o $@ test_box.c box.c -lm
+test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
+	$(TEST_LINK) -lm
 
-test_reflow: test_reflow.c vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) -O1 -o $@ test_reflow.c vt.c
+test_reflow: build/t1/test_reflow.o build/t1/vt.o test_reflow.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_rc, test_input, test_paste, test_sel,
 # test_link, test_shell, test_util, test_box, test_reflow), mwt's command line without a compositor (tests/args.sh),
@@ -180,8 +194,8 @@ font_fallback: tests/font_fallback.c font.c font.h box.c box.h
 	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_New_Face -Wl,--wrap=strdup -o $@ tests/font_fallback.c \
 		box.c $(FONT_LIBS)
 
-fuzz_regress: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
-	$(CC) $(TEST_CFLAGS) -O1 -I. -DFUZZ_STANDALONE -o $@ tests/fuzz_vt.c vt.c
+fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -O1
 
 test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -O1 -I. -o $@ tests/replay.c vt.c
@@ -331,6 +345,7 @@ uninstall:
 clean:
 	rm -f mwt mwt-esctest test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
+	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
 .PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland ubuntu width roundtrip esctest profile terms gles install uninstall clean
