@@ -68,6 +68,10 @@ bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
 void sel_renumber(struct sel *s, int64_t from, int64_t n);
 
+/* Whether output that changed lines lo to hi (vt_take_changed) ends s: one
+ * that is done, not one being dragged, with a line of it among them (SEL18). */
+bool sel_overwritten(const struct sel *s, int64_t lo, int64_t hi);
+
 /* Everything down to the last line with text, the scrollback and the screen,
  * on the alternate screen only that; false when there is no text (SEL17). */
 bool sel_all(const struct vt *vt, struct sel *s);

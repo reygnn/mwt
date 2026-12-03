@@ -173,5 +173,14 @@
   "run": [
    "tests/headless.sh tests/notice.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "SEL18 output into a selected line leaves the selection",
+  "old": "\tif (vt_take_changed(t.vt, &lo, &hi) && sel_overwritten(&t.sel, lo, hi))\n\t\tsel_clear();",
+  "new": "\tvt_take_changed(t.vt, &lo, &hi);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
  }
 ]

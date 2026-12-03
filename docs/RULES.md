@@ -373,6 +373,10 @@ The mouse:
   the last row with a character that is not a blank, and no drag. On the
   alternate screen the first row is the screen's. Without such a row nothing
   is selected.
+- **SEL18.** A selection that is done ends where output changed one of its
+  lines (VT38), from its first to its last, also beside the columns
+  selected. One being dragged does not: its text is taken when it is let go.
+  The primary selection keeps the text it took (DEC24 to DEC26).
 
 ### 2.7 shell: the pty and the child
 
@@ -759,6 +763,16 @@ Keys (`vt_key()`):
   them, but before `CSI Z` of BackTab. Other modifiers change none of them.
 - **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
   or where the bytes do not fit; 16 bytes always fit.
+- **VT38.** `vt_take_changed()` gives the absolute lines of the screen shown
+  whose cells output changed since it was last asked, as one range, and
+  starts both screens anew. A character written, an erase (EL, ED, ECH; ED 3
+  the history's lines, of the main screen), a character or a line inserted
+  or deleted, a region scrolled in place, also one from the first row
+  without a history to take its rows, and RIS, which erases both screens.
+  Not a scroll into the history: its lines keep their text and their count
+  moves on, and a changed line below the region goes with its text as a
+  renumber says. Not a move of the cursor nor what only draws anew
+  (DECSCUSR, a soft reset). A resize starts it anew.
 
 
 ### 2.10 look: what a cell looks like
@@ -824,7 +838,7 @@ contrast of colours is rc's (RC7 to RC9).
 
 ## 4. Decisions
 
-DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC23 on
+DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC26 on
 2026-12-03.
 
 | | Question | Decided |
@@ -852,6 +866,9 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC2
 | DEC21 | What is a number for `minimumContrast`? | Digits with at most one point, RC5: `4.5`, `21`, `.5`. Not a sign, an exponent or hex, which `strtod()` took (`+4.5`, `0x1p2`, `4.5e0`); none is needed for a ratio from 0 to 21, and README shows `4.5`. |
 | DEC22 | Which lines does a NUL byte make bad? | Every one, RC5, also a comment and a line for another app-id, at startup as under `-t`: such a file is damaged, which a toast should say. |
 | DEC23 | Which toast shows at startup when there are bad lines and a read fails? | One that names both, RC13: before the first frame mwt keeps one toast, and the bad lines would else be on stderr only. |
+| DEC24 | Does a selection stay on text the program overwrites? | No, SEL18: it ends. Before, it stayed on the new text, a middle click pasted the old one, taken when it was let go, and Ctrl+Shift+C the new one, which nobody selected. xterm 390 and kitty 0.32.2 end it on a character or an erase in a selected line, Alacritty 0.13.2 on an erase only (their sources, read). |
+| DEC25 | What counts as overwriting? | Output into a selected line, VT38, whatever it writes and in whichever column: as xterm and kitty, by the line. Comparing the cells would cost a look at every character and not save top, whose numbers change anyway; curses programs write only cells that change. A scroll into the history moves the selection along (SEL16). |
+| DEC26 | What of the primary selection and of a drag? | The primary selection keeps what was selected, as xterm's default (keepSelection) and kitty: in top, select and middle click still works. A drag goes on: the text is taken when it is let go, and then the selection is ended by what comes after. Ctrl+Shift+C after an overwrite copies nothing (CAVEATS.md). |
 
 
 ## 5. Results

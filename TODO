@@ -87,9 +87,6 @@ Resize, aus der Review vom 2026-11-29 (docs/history/Review-2026-11-29.md, Abschn
 
 Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
 
-* Eine Selektion bleibt auf Text stehen, den das Programm überschreibt, und
-  Kopieren liefert den neuen Text. xterm hebt die Selektion dann auf; mwt nur
-  bei einem Resize und beim Wechsel in den oder aus dem Alternate Screen.
 * Ziehen über den oberen oder unteren Rand scrollt die Historie nur, solange
   die Maus sich bewegt; kein Timer scrollt weiter.
 

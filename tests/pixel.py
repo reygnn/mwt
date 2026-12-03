@@ -268,6 +268,65 @@ def test_selection(win, mouse):
     check(settle() == before, "selection: a click takes it back, pixel for pixel")
 
 
+def test_selection_overwritten(win, mouse):
+    """SEL18: output into another line leaves the selection, into one of its lines
+    it ends it, also beside the columns selected; the primary selection keeps
+    what was selected, Ctrl+Shift+C copies nothing after. A drag goes on while
+    output comes; the text is taken when it is let go."""
+    win.feed(RESET + b"zeile eins\r\nzeile zwei\r\n")
+    g = Grid(settle(), 80, 24)
+    x, y, _, _ = rect()
+
+    def at(col, row):
+        x0, y0, x1, y1 = g.box(col, row)
+        mouse.send("move", x + (x0 + x1) // 2, y + (y0 + y1) // 2)
+
+    def paste(primary):
+        got, end = None, time.time() + 3
+        while time.time() < end:
+            got = subprocess.run(["wl-paste", "-n"] + (["-p"] if primary else []),
+                                 capture_output=True, text=True, timeout=5).stdout
+            if got:
+                return got
+            time.sleep(0.1)
+        return got
+
+    time.sleep(0.5)
+    at(2, 0)
+    mouse.send("down", "left")
+    at(7, 0)
+    mouse.send("up", "left")
+    check(Grid(settle(), 80, 24).corner(4, 0) == SEL_BG, "overwritten: (selected)")
+    win.feed(b"\033[2;1HX")
+    check(Grid(settle(), 80, 24).corner(4, 0) == SEL_BG, "output into another line: the selection stays")
+    subprocess.run(["wl-copy", "vorher"], check=True)
+    win.feed(b"\033[1;21HY")
+    g2 = Grid(settle(), 80, 24)
+    check(all(g2.corner(c, 0) != SEL_BG for c in range(80)),
+          "output into its line beside it: the selection ends")
+    check(paste(True) == "ile ei", "and the primary selection keeps what was selected", paste(True))
+    combo("c", "ctrl", "shift")
+    time.sleep(0.3)
+    check(paste(False) == "vorher", "and Ctrl+Shift+C copies nothing", paste(False))
+
+    # a drag goes on while output changes its line
+    win.feed(RESET + b"zeile eins\r\n")
+    settle()
+    at(0, 0)
+    mouse.send("down", "left")
+    at(4, 0)
+    settle()
+    win.feed(b"\033[1;1HZEILE")
+    settle()
+    at(5, 0)
+    mouse.send("up", "left")
+    check(Grid(settle(), 80, 24).corner(2, 0) == SEL_BG, "a drag over output: selected when let go")
+    check(paste(True) == "ZEILE ", "and its text is the one shown then", paste(True))
+    at(40, 10)
+    mouse.send("click", "left")
+    settle()
+
+
 def test_scrollback(win):
     lines = b"".join(b"\033[3%dmzeile %d\033[0m\r\n" % (i % 8, i) for i in range(300))
     win.feed(RESET + lines)
@@ -478,13 +537,13 @@ def test_partial_redraw():
 
 def test_selection_scrolls(mouse):
     """A selection is by line: where rows move without going into the history (the
-    alternate screen, a region below the first row, DL), its lines keep their
-    numbers and the highlight stays on its row while the text moves. Moved with
-    the pixels, it went up with the text. Into the history it goes up with it."""
+    alternate screen, a region below the first row, DL), its lines show other
+    text, which ends it (SEL18), and no highlight is left where the pixels moved.
+    Into the history it goes up with its text (SEL16)."""
     cases = (
-        (b"\033[?1049h", b"\033[24;1H\n", 0, "the alternate screen, a line feed at the bottom"),
-        (b"", b"\033[5;20r\033[20;1H\n", 0, "a region from row 5, a line feed at its bottom"),
-        (b"", b"\033[5;1H\033[M", 0, "DL in row 5"),
+        (b"\033[?1049h", b"\033[24;1H\n", None, "the alternate screen, a line feed at the bottom"),
+        (b"", b"\033[5;20r\033[20;1H\n", None, "a region from row 5, a line feed at its bottom"),
+        (b"", b"\033[5;1H\033[M", None, "DL in row 5"),
         (b"", b"\033[24;1H\n", -1, "the screen into the history"),
     )
     for setup, scroll, moved, name in cases:
@@ -506,7 +565,7 @@ def test_selection_scrolls(mouse):
             before = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
             win.feed(scroll)
             after = [r for r in range(24) if Grid(settle(), 80, 24).corner(5, r) == SEL_BG]
-            check(before == [10] and after == [10 + moved],
+            check(before == [10] and after == ([] if moved is None else [10 + moved]),
                   f"a selection while rows move, {name}", f"rows {before}, then {after}")
             at(40, 20)
             mouse.send("click", "left")
@@ -1191,6 +1250,7 @@ def main():
         test_box(win)
         test_cursor(win)
         test_selection(win, mouse)
+        test_selection_overwritten(win, mouse)
         test_scrollback(win)
         test_scrolled_back_output(win, mouse)
         test_scrolled_back_footer(win, mouse)

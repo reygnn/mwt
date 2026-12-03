@@ -189,6 +189,15 @@ void sel_renumber(struct sel *s, int64_t from, int64_t n)
 	sel_renumber_line(&s->ea, from, n);
 }
 
+/* SEL18 */
+bool sel_overwritten(const struct sel *s, int64_t lo, int64_t hi)
+{
+	if (!s->active || s->dragging)
+		return false;
+	int64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);
+	return lo <= b && hi >= a;
+}
+
 /* SEL17: on the alternate screen from the screen's first row */
 bool sel_all(const struct vt *vt, struct sel *s)
 {

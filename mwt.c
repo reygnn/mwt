@@ -2666,6 +2666,11 @@ static void read_pty(void)
 	if (alt != t.was_alt)
 		sel_clear();
 	t.was_alt = alt;
+	/* the program wrote into a selected line: the selection goes, the
+	 * primary selection keeps what was selected (SEL18, DEC24) */
+	int64_t lo, hi;
+	if (vt_take_changed(t.vt, &lo, &hi) && sel_overwritten(&t.sel, lo, hi))
+		sel_clear();
 	t.need_redraw = true;
 }
 

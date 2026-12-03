@@ -11,8 +11,8 @@
  },
  {
   "name": "W2 a character in the last column sets the tail",
-  "old": "\twrote(row, c->x, c->x + w);\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\tvt->lastcp = orig;",
-  "new": "\twrote(row, c->x, c->x + w);\n\tif (c->x + w == vt->cols && c->tmpl.bg != COL_DEFAULT_BG) { row->tail = c->tmpl.bg; }\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\tvt->lastcp = orig;"
+  "old": "\twrote(row, c->x, c->x + w);\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;",
+  "new": "\twrote(row, c->x, c->x + w);\n\tif (c->x + w == vt->cols && c->tmpl.bg != COL_DEFAULT_BG) { row->tail = c->tmpl.bg; }\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;"
  },
  {
   "name": "W3 without autowrap a wide glyph that does not fit is dropped",
@@ -211,8 +211,8 @@
  },
  {
   "name": "H4 ED 3 leaves the history",
-  "old": "\t\tcase 3: /* from either screen (RESIZE.md H4) */\n\t\t\tvt->hist_count = 0;",
-  "new": "\t\tcase 3: /* from either screen (RESIZE.md H4) */"
+  "old": "\t\t\tvt->hist_count = 0;\n\t\t\tvt->view = 0;\n\t\t\tvt_mark_all(vt);",
+  "new": "\t\t\tvt->view = 0;\n\t\t\tvt_mark_all(vt);"
  },
  {
   "name": "H5 a resize renumbers from the rows it kept",
@@ -276,8 +276,8 @@
  },
  {
   "name": "E1 a new row from scrolling up does not take the cursor's background as its tail",
-  "old": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
-  "new": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
+  "old": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++) {\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
+  "new": "\tfor (int r = vt->bot - n + 1; r <= vt->bot; r++) {\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
  },
  {
   "name": "E1 a new row from scrolling down does not take it",
@@ -4988,5 +4988,149 @@
   "name": "RC13 rc_error in the locale's words",
   "old": "\t\t c ? strerror_l(e, c) : strerror(e));\n\tif (c)\n\t\tfreelocale(c);\n\treturn buf;",
   "new": "\t\t strerror(e));\n\tif (c)\n\t\tfreelocale(c);\n\treturn buf;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 an erase is no change",
+  "old": "\trow_changed(vt, y);\n\tmark_row(vt, y);\n\tvt->line[y]->changed = true;\n}",
+  "new": "\trow_changed(vt, y);\n\tmark_row(vt, y);\n}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a character is no change",
+  "old": "\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;",
+  "new": "\tmark_row(vt, c->y);\n\tvt->lastcp = orig;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a run of ASCII is no change",
+  "old": "\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = s[k - 1];",
+  "new": "\tmark_row(vt, c->y);\n\tvt->lastcp = s[k - 1];"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ICH is no change",
+  "old": "\t\tfill_row(l, c->x, c->x + n, blank(vt), vt->cols);\n\t\trow_changed(vt, c->y);\n\t\tmark_row(vt, c->y);\n\t\tl->changed = true;",
+  "new": "\t\tfill_row(l, c->x, c->x + n, blank(vt), vt->cols);\n\t\trow_changed(vt, c->y);\n\t\tmark_row(vt, c->y);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 DCH is no change",
+  "old": "/* E4, E1 */\n\t\trow_changed(vt, c->y);\n\t\tmark_row(vt, c->y);\n\t\tl->changed = true;",
+  "new": "/* E4, E1 */\n\t\trow_changed(vt, c->y);\n\t\tmark_row(vt, c->y);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a scroll without a history is none",
+  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
+  "new": "\tif (!hist)\n\t\tchanged(vt, orig, vt->bot);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a scroll into the history changes its rows",
+  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
+  "new": "\tchanged(vt, orig, vt->bot);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a scroll in place changes nothing",
+  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
+  "new": "\tif (vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 SD is no change",
+  "old": "\tdirty_range(vt, orig, vt->bot);\n\tchanged(vt, orig, vt->bot);\n}",
+  "new": "\tdirty_range(vt, orig, vt->bot);\n}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a change below the region does not follow a renumber",
+  "old": "\t\t\tif (vt->hist_cap > 0 && vt->chg_hi[0] >= from) {",
+  "new": "\t\t\tif (0) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 leaves the history's lines",
+  "old": "\t\t\tif (vt->hist_count) { /* the history's lines are the main screen's (VT38) */",
+  "new": "\t\t\tif (0) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 RIS is no change",
+  "old": "\tfor (int s = 0; s < 2; s++) { /* both screens erased (VT38) */",
+  "new": "\tfor (int s = 0; s < 0; s++) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a resize keeps what changed",
+  "old": "\tchanged_none(vt); /* the lines are laid out anew: counted from here (VT38) */",
+  "new": "\t/* none */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_take_changed does not start anew",
+  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}\n\tchanged_none(vt);",
+  "new": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 one range for both screens",
+  "old": "\tint s = !!(vt->mode & MODE_ALTSCREEN);\n\tint64_t lo = (int64_t)vt->scrolled + a",
+  "new": "\tint s = 0;\n\tint64_t lo = (int64_t)vt->scrolled + a"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 DECSCUSR changes its row",
+  "old": "\t\t\tmark_row(vt, c->y);\n\t\t} else if (vt->inter[0] == '!' && f == 'p') {",
+  "new": "\t\t\tmark_row(vt, c->y);\n\t\t\tvt->line[c->y]->changed = true;\n\t\t} else if (vt->inter[0] == '!' && f == 'p') {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one being dragged",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\tint64_t a",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\tint64_t a"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one not active",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\tint64_t a",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\tint64_t a"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten misses its last line",
+  "old": "\treturn lo <= b && hi >= a;",
+  "new": "\treturn lo < b && hi >= a;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten only its anchor's line",
+  "old": "\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);",
+  "new": "\tint64_t a = s->aa, b = s->aa;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a changed line into the history is forgotten",
+  "old": "\tif (__builtin_expect(row->changed, 0)) { /* its line in the history (VT38) */",
+  "new": "\tif (0) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a new row of a scroll keeps the byte of the line it was",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line, or in the range below */",
+  "new": "\t\t/* kept */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_take_changed misses the rows' bytes",
+  "old": "\t\tif (vt->line[y]->changed) {\n\t\t\t*lo = MIN(",
+  "new": "\t\tif (0) {\n\t\t\t*lo = MIN("
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_take_changed keeps the rows' bytes",
+  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}\n\tchanged_none(vt);",
+  "new": "\t}\n\tchanged_none(vt);"
  }
 ]

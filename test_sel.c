@@ -666,6 +666,36 @@ static void test_drag_marks(void)
 	CHECK(missed == 0);
 }
 
+/* SEL18 */
+static void test_overwritten(void)
+{
+	/* lines 10 to 12, either way round */
+	struct sel s = { .active = true, .mode = SEL_CHAR, .aa = 12, .ac = 3, .ea = 10, .ec = 1 };
+	CHECK(sel_overwritten(&s, 10, 10) && sel_overwritten(&s, 12, 12) && sel_overwritten(&s, 11, 11));
+	CHECK(sel_overwritten(&s, 0, 100) && sel_overwritten(&s, 12, 20) && sel_overwritten(&s, 5, 10));
+	CHECK(!sel_overwritten(&s, 13, 20) && !sel_overwritten(&s, 0, 9));
+	s.aa = 10, s.ea = 12;
+	CHECK(sel_overwritten(&s, 12, 12) && !sel_overwritten(&s, 9, 9) && !sel_overwritten(&s, 13, 13));
+	/* being dragged, or none: nothing ends */
+	s.dragging = true;
+	CHECK(!sel_overwritten(&s, 11, 11));
+	s.dragging = false;
+	s.active = false;
+	CHECK(!sel_overwritten(&s, 11, 11));
+	/* in mwt: lines from vt_take_changed() against a selection made there */
+	struct vt *vt = vt_new(20, 4, 100, NULL);
+	vt_write(vt, "one\r\ntwo\r\nthree", 15);
+	struct sel t = { .active = true, .mode = SEL_CHAR };
+	t.aa = t.ea = (int64_t)vt->scrolled + 1, t.ac = 0, t.ec = 2; /* "two" */
+	int64_t lo, hi;
+	vt_take_changed(vt, &lo, &hi);
+	vt_write(vt, "\033[1;10Hx", 8); /* another line */
+	CHECK(vt_take_changed(vt, &lo, &hi) && !sel_overwritten(&t, lo, hi));
+	vt_write(vt, "\033[2;15Hx", 8); /* its line, beside the columns selected */
+	CHECK(vt_take_changed(vt, &lo, &hi) && sel_overwritten(&t, lo, hi));
+	vt_free(vt);
+}
+
 /* SEL17 */
 static void test_all(void)
 {
@@ -1188,6 +1218,7 @@ int main(void)
 		setlocale(LC_CTYPE, "");
 	test_range();
 	test_range_wide();
+	test_overwritten();
 	test_covers();
 	test_text();
 	test_text_blanks();

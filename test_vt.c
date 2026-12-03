@@ -6390,6 +6390,92 @@ static void test_vt32_view(void)
 }
 
 /* VT34: vt_new()'s size, and a terminal as new */
+/* VT38: after setup, what output changed; want_lo > want_hi for none, rows of
+ * the screen counted from vt->scrolled as it is afterwards */
+static void changed_case(const char *what, int hist, const char *setup, const char *out,
+			 int want_lo, int want_hi)
+{
+	struct vt *vt = mk(10, 5, hist);
+	int64_t lo, hi;
+	w(vt, setup);
+	vt_take_changed(vt, &lo, &hi);
+	w(vt, out);
+	bool any = vt_take_changed(vt, &lo, &hi);
+	int64_t s = (int64_t)vt->scrolled;
+	bool ok = want_lo > want_hi ? !any : any && lo == s + want_lo && hi == s + want_hi;
+	if (!ok) {
+		fprintf(stderr, "VT38 %s: %s %lld..%lld, expected %d..%d\n", what, any ? "" : "none",
+			(long long)(lo - s), (long long)(hi - s), want_lo, want_hi);
+		CHECK(!"VT38");
+	}
+	CHECK(!vt_take_changed(vt, &lo, &hi)); /* taken: none until more output */
+	vt_free(vt);
+}
+
+static void test_vt38_changed(void)
+{
+	changed_case("a character", 100, "", "x", 0, 0);
+	changed_case("REP", 100, "\033[3;1H", "a\033[3b", 2, 2);
+	changed_case("REP alone", 100, "\033[3;1Ha", "\033[3b", 2, 2);
+	changed_case("DEC graphics", 100, "\033(0\033[4;1H", "q", 3, 3);
+	changed_case("a line that wraps", 100, "\033[2;8H", "abcdef", 1, 2);
+	changed_case("a move of the cursor", 100, "x", "\033[3;4H\r\b\t", 1, 0);
+	changed_case("DECSCUSR", 100, "x", "\033[4 q", 1, 0);
+	changed_case("a soft reset", 100, "x", "\033[!p", 1, 0);
+	changed_case("EL", 100, "\033[2;3H", "\033[K", 1, 1);
+	changed_case("ECH", 100, "\033[3;1H", "\033[2X", 2, 2);
+	changed_case("ICH", 100, "\033[4;1H", "\033[@", 3, 3);
+	changed_case("DCH", 100, "\033[4;1H", "\033[P", 3, 3);
+	changed_case("ED 0", 100, "\033[3;2H", "\033[J", 2, 4);
+	changed_case("ED 1", 100, "\033[2;2H", "\033[1J", 0, 1);
+	changed_case("ED 2", 100, "", "\033[2J", 0, 4);
+	changed_case("IL", 100, "\033[3;1H", "\033[L", 2, 4);
+	changed_case("DL", 100, "\033[2;1H", "\033[M", 1, 4);
+	changed_case("SU in a region", 100, "\033[2;4r", "\033[S", 1, 3);
+	changed_case("SD in a region", 100, "\033[2;4r", "\033[T", 1, 3);
+	changed_case("a region below the first row", 100, "\033[2;4r\033[4;1H", "\n", 1, 3);
+	changed_case("the screen into the history", 100, "\033[5;1H", "\n\n", 1, 0);
+	changed_case("SU into the history", 100, "", "\033[2S", 1, 0);
+	changed_case("the screen without a history", 0, "\033[5;1H", "\n", 0, 4);
+	changed_case("RIS", 100, "\033[3;3H", "\033c", 0, 4);
+	changed_case("the alternate screen", 100, "", "\033[?1049hx", 0, 0);
+	changed_case("the alternate screen scrolls", 100, "\033[?1049h\033[5;1H", "\n", 0, 4);
+	changed_case("a line changed, then into the history", 100, "", "x\033[5;1H\n", -1, -1);
+	changed_case("a region in place, then one into the history", 100, "",
+		     "\033[4;5r\033[5;1H\n\033[1;3r\033[3;1H\n", 3, 4);
+	changed_case("on the alternate screen and back", 100, "",
+		     "a\033[?1049h\033[3;1Hb\033[?1049l", 0, 0);
+
+	struct vt *vt = mk(10, 5, 100);
+	int64_t lo, hi;
+	/* a region from the first row into the history: a line changed below it
+	 * goes with its text, the region's lines keep theirs */
+	w(vt, "\033[1;3r\033[5;1Hy");
+	int64_t y = (int64_t)vt->scrolled + 4;
+	w(vt, "\033[3;1H\n\n");
+	CHECK(vt->scrolled == (uint64_t)(y - 4 + 2) && renum_rows == 2);
+	CHECK(vt_take_changed(vt, &lo, &hi) && lo == y + 2 && hi == y + 2);
+	vt_free(vt);
+
+	/* ED 3: the history's lines */
+	vt = mk(10, 5, 100);
+	w(vt, "\033[5;1H\n\n\n");
+	int64_t first = (int64_t)vt->scrolled - vt->hist_count, last = (int64_t)vt->scrolled - 1;
+	CHECK(vt->hist_count == 3);
+	vt_take_changed(vt, &lo, &hi);
+	w(vt, "\033[3J");
+	CHECK(vt_take_changed(vt, &lo, &hi) && lo == first && hi == last);
+	vt_free(vt);
+
+	/* a resize starts anew, a row written as a region scrolled */
+	vt = mk(10, 5, 100);
+	w(vt, "x");
+	CHECK(vt_resize(vt, 12, 6) && !vt_take_changed(vt, &lo, &hi));
+	w(vt, "\033[2;4r\033[4;1H\n");
+	CHECK(vt_resize(vt, 10, 5) && !vt_take_changed(vt, &lo, &hi));
+	vt_free(vt);
+}
+
 static void test_vt34_new(void)
 {
 	static const struct { int c, r, h, wc, wr, wh; } cases[] = {
@@ -6490,6 +6576,7 @@ int main(void)
 	test_vt31_title();
 	test_vt32_view();
 	test_vt34_new();
+	test_vt38_changed();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_places();
