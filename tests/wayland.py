@@ -232,7 +232,7 @@ def test_startup_token(mouse):
         mouse.send("click", "left")
         wait(lambda: focused("launcher"))
         env = {"XDG_ACTIVATION_TOKEN": token, "DESKTOP_STARTUP_ID": token} if token else None
-        return Window("sh", "-c", f"env | grep -E 'ACTIVATION|STARTUP' >'{envfile}'; "
+        return Window("sh", "-c", f"env | grep -E '^(XDG_ACTIVATION_TOKEN|DESKTOP_STARTUP_ID)=' >'{envfile}'; "
                       "echo done >>'{envfile}'; exec sleep 100".replace("{envfile}", envfile),
                       app_id="mwt-token", env=env)
 
