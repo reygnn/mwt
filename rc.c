@@ -18,6 +18,7 @@
  * comments; there are no comments after a value. */
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -90,15 +91,19 @@ bool rc_color(const char *s, uint32_t *out)
 	return true;
 }
 
-int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first)
+/* rc_read() and, with all, rc_check(): lines for another app-id are checked
+ * too then, into a level of their own that changes nothing (RC11). The errno
+ * of a read that failed in err, else 0. */
+static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first,
+		bool all, int *err)
 {
 	int bad = 0;
 	*first = 0;
-	/* [0] from global lines, [1] from lines for app_id */
-	uint32_t val[2][N_RES];
-	float num[2]; /* minimumContrast */
-	char str[2][sizeof c->launcher]; /* urlLauncher */
-	bool set[2][N_RES] = { { false } };
+	/* [0] from global lines, [1] from lines for app_id, [2] for another */
+	uint32_t val[3][N_RES];
+	float num[3]; /* minimumContrast */
+	char str[3][sizeof c->launcher]; /* urlLauncher */
+	bool set[3][N_RES] = { { false } };
 	char *line = NULL;
 	size_t cap = 0;
 	int no = 0;
@@ -134,9 +139,13 @@ int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, 
 		if (res - key > (ptrdiff_t)prefix + 1) {
 			char *name = key + prefix + 1;
 			res[-1] = '\0';
-			if (!app_id || strcasecmp(name, app_id))
-				continue; /* for another window (RC4) */
-			lvl = 1;
+			if (!app_id || strcasecmp(name, app_id)) {
+				if (!all)
+					continue; /* for another window (RC4) */
+				lvl = 2;
+			} else {
+				lvl = 1;
+			}
 		}
 		int r = 0;
 		while (r < N_RES && strcasecmp(res, names[r]))
@@ -173,6 +182,7 @@ int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, 
 		}
 		set[lvl][r] = true;
 	}
+	*err = ferror(f) ? errno : 0;
 	free(line);
 
 	/* the app_id's lines over the global ones, as read in order (RC4) */
@@ -197,6 +207,54 @@ int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, 
 	if (!cursor_set && (set[0][FG] || set[1][FG]))
 		c->cursor = c->fg;
 	return bad;
+}
+
+int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first)
+{
+	int err;
+	return scan(f, path, app_id, c, first, false, &err);
+}
+
+int rc_check(FILE *f, const char *path, int *first)
+{
+	struct rc_colors scratch = { 0 };
+	int err, bad = scan(f, path, NULL, &scratch, first, true, &err);
+	if (err) {
+		errno = err;
+		return -1;
+	}
+	return bad;
+}
+
+/* RC12 */
+int rc_test(void)
+{
+	char path[4096];
+	if (!rc_path(path, sizeof path)) {
+		puts("no mwtrc: XDG_CONFIG_HOME and HOME give no path");
+		return 0;
+	}
+	FILE *f = fopen(path, "r");
+	if (!f) {
+		if (errno == ENOENT) {
+			printf("no mwtrc at %s\n", path);
+			return 0;
+		}
+		fprintf(stderr, "mwt: %s: %s\n", path, strerror(errno));
+		return 125;
+	}
+	int first, bad = rc_check(f, path, &first);
+	int err = errno;
+	fclose(f);
+	if (bad < 0) {
+		fprintf(stderr, "mwt: %s: %s\n", path, strerror(err));
+		return 125;
+	}
+	if (!bad)
+		printf("%s: ok\n", path);
+	else
+		printf("%s: %d bad line%s\n", path, bad, bad == 1 ? "" : "s");
+	return bad ? 1 : 0;
 }
 
 /* One 8-bit sRGB channel, linearized; a table, as truecolor text can change

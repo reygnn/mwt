@@ -82,5 +82,30 @@ if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 else
 	echo "args: no font, the checks that need one are skipped"
 fi
+# RC12: mwt -t checks the mwtrc and opens no window, and takes no other option
+# out <text>: what the last run() printed on stdout
+out() {
+	if [ "$(cat "$DIR/out")" != "$1" ]; then
+		echo "args: FAIL mwt -t: stdout '$(head -1 "$DIR/out")', expected '$1'"
+		fails=$((fails + 1))
+	fi
+}
+export XDG_CONFIG_HOME="$DIR/cfg"
+rcfile=$XDG_CONFIG_HOME/mwt/mwtrc
+run 0 - -t
+out "no mwtrc at $rcfile"
+mkdir -p "$XDG_CONFIG_HOME/mwt"
+printf 'Mwt*foreground: #e5e5e5\nMwt*other*background: #000\n' >"$rcfile"
+run 0 - -t
+out "$rcfile: ok"
+printf 'Mwt*other*background: nocolor\nnocolon\n' >"$rcfile"
+run 1 ':1: background: not a color' -t
+out "$rcfile: 2 bad lines"
+rm "$rcfile" && mkdir "$rcfile"
+run 125 "$rcfile: " -t
+rmdir "$rcfile"
+run 125 'takes no other option' -t -a x
+run 125 'takes no other option' -a x -t
+run 125 'takes no other option' -t true
 [ "$fails" = 0 ] && echo "args: all $n passed"
 [ "$fails" = 0 ]

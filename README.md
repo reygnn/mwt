@@ -31,11 +31,16 @@ makes it one.
 ## Usage
 
     mwt [-v] [-h] [-f font] [-a app-id] [-T title] [-g COLSxROWS] [-e] [command [args...]]
+    mwt -t
 
 * `-v` prints the version, set in `version.h`, and the commit built, as
   `0.3.5+DATE.TIME.HASH` with its commit time in UTC and `.dirty` for changes not
   committed. XTVERSION reports the same.
 * `-h` prints the usage on stdout and exits with code 0.
+* `-t` checks the mwtrc and opens no window: every line, also those for other
+  app_ids. Bad lines go to stderr, `PATH: ok` or `PATH: N bad lines` to stdout; it
+  exits with 0, with 1 for bad lines and with 125 when the file cannot be read. No
+  mwtrc is no error. `-t` takes no other option.
 * `-f "JetBrains Mono:size=12"` takes a fontconfig pattern.
 * `-a` sets the app_id, default `mwt`. mwc's mwmrc and the mwtrc match on it.
 * `-T` sets the window title, default `mwt`, until a program sets its own.

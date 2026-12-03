@@ -2675,20 +2675,23 @@ static void read_pty(void)
 _Noreturn static void usage(bool asked)
 {
 	fprintf(asked ? stdout : stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] "
-		"[-g COLSxROWS] [-e] [command [args...]]\n");
+		"[-g COLSxROWS] [-e] [command [args...]]\n"
+		"       mwt -t\n");
 	exit(asked ? 0 : EXIT_MWT);
 }
 
 int main(int argc, char **argv)
 {
 	stdio_fill(); /* before anything is opened or printed */
+	if (argc == 2 && !strcmp(argv[1], "-t"))
+		return rc_test(); /* the mwtrc checked, no window (RC12) */
 	t.start_token = startup_token(); /* before the shell or an opener starts */
 	const char *app_id = default_app_id, *title = default_title;
 	t.font_spec = font_spec;
 	t.init_cols = default_cols;
 	t.init_rows = default_rows;
 	int opt;
-	while ((opt = getopt(argc, argv, "+f:a:T:g:ehv")) != -1) {
+	while ((opt = getopt(argc, argv, "+f:a:T:g:ehtv")) != -1) {
 		switch (opt) {
 		case 'v':
 			puts("mwt " MWT_VERSION);
@@ -2717,6 +2720,9 @@ int main(int argc, char **argv)
 			break;
 		case 'e': goto done; /* the rest is the command */
 		case 'h': usage(true);
+		case 't':
+			fprintf(stderr, "mwt: -t takes no other option\n");
+			usage(false);
 		default: usage(false);
 		}
 	}

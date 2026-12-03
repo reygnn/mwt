@@ -298,6 +298,16 @@ The mouse:
 - **RC10.** The mwtrc is `$XDG_CONFIG_HOME/mwt/mwtrc`, or with that unset or
   empty `$HOME/.config/mwt/mwtrc`. None when neither is set and not empty,
   or the path does not fit.
+- **RC11.** A check of the mwtrc takes every line by RC2, RC3 and RC5, also
+  one for another app-id, and names each bad one on stderr as RC5 does. Their
+  count and the first one's line come back, or that the file could not be
+  read to its end.
+- **RC12.** `mwt -t` checks the mwtrc of RC10 by RC11 and opens no window.
+  On stdout `PATH: ok` and exit 0; `PATH: N bad lines` (`1 bad line`) and
+  exit 1; `no mwtrc at PATH` and 0 where there is none, `no mwtrc:
+  XDG_CONFIG_HOME and HOME give no path` and 0 where RC10 gives none. Where
+  it cannot be opened or read, the path and the error on stderr and 125.
+  With any other option or a command beside it, the usage and 125.
 
 ### 2.6 sel: the selection
 
@@ -795,7 +805,8 @@ contrast of colours is rc's (RC7 to RC9).
 
 ## 4. Decisions
 
-DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02.
+DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 and DEC15 on
+2026-12-03.
 
 | | Question | Decided |
 |---|---|---|
@@ -812,6 +823,8 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02.
 | DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | No, VT12, as xterm: its `CASE_REP` repeats only a character of a width above 0, and an unassigned one such as U+0378 has none. VT10 prints it in one cell. xterm 390 did repeat U+FFFF in a measurement, because its UTF-8 decoder makes U+FFFE, U+FFFF and surrogates U+FFFD, which has a width; mwt keeps U+FFFF. Alacritty repeats it, kitty and foot do not print it. |
 | DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | No colour, VT20, the rest of the `SGR` still acts, as xterm's `parse_extended_colors` (390 and 413). Before, the value was taken modulo 256, an `& 0xff` rather than a decision: 256 was black, 300 the palette's 44, as kitty; foot takes 255. With it a 38 or 48 of another kind than 5 or 2 no longer ends the `SGR`: xterm reads the kind, no values, and goes on. |
 | DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | They are no ANSI modes: table 5-7 of the VT510 manual, the ANSI modes for `DECRQM`, `DECRPM`, `SM` and `RM` (vt100.net/docs/vt510-rm/DECRQM.html), has 17, 1 to 5, 7 and 10 to 20; 6 and 8 are DEC modes only (DECOM, DECARM, table 5-8). So 0, unknown (VT23). The twelve it marks permanently reset, 1, 5, 7, 10, 11 and 13 to 19, answer 4, as in xterm's `do_ansi_rqm` (390 and 413), which follows the table. 2, 3 and 20, which mwt does not have, answer 4 too; xterm has them and reports their state. 12, SRM, answers 3, permanently set: set is local echo off and the default (vt100.net/docs/vt510-rm/SRM.html), and mwt never echoes; 4 would say it always does, the polarity the name "local echo" invites to get wrong (VTE had a bug "SRM comments inverted"). Before, it answered 0; xterm 390 has the mode, starts with it set and answers 1, Alacritty answers 0. kitty and Alacritty answer 0 for 6, 8 and 9 too, foot does not answer. |
+| DEC14 | Does `mwt -t` take other options, such as `-a`? | No, RC12: with any other option or a command beside it, the usage and 125. It checks every line, also those for another app-id (RC11), so `-a` would change nothing. |
+| DEC15 | What does `mwt -t` do where RC10 gives no path? | Exit 0 with `no mwtrc: XDG_CONFIG_HOME and HOME give no path`, RC12: as at startup, which then takes `config.h`'s colours, there is no mwtrc and so no bad one. |
 
 
 ## 5. Results

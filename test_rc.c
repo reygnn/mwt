@@ -1,9 +1,11 @@
 /* test_rc.c - mwtrc parsing, without a window: make check */
 #define _POSIX_C_SOURCE 200809L
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "rc.h"
@@ -345,6 +347,136 @@ static void test_launcher(void)
 	CHECK(c.fg == defaults.fg && c.cursor == defaults.cursor);
 }
 
+/* What goes to fd between begin and end, into buf. */
+struct grab { FILE *tmp; int saved, fd; };
+
+static struct grab grab_begin(int fd)
+{
+	fflush(fd == 1 ? stdout : stderr);
+	struct grab g = { tmpfile(), dup(fd), fd };
+	dup2(fileno(g.tmp), fd);
+	return g;
+}
+
+static void grab_end(struct grab g, char *buf, size_t size)
+{
+	fflush(g.fd == 1 ? stdout : stderr);
+	dup2(g.saved, g.fd);
+	close(g.saved);
+	rewind(g.tmp);
+	size_t n = fread(buf, 1, size - 1, g.tmp);
+	buf[n] = '\0';
+	fclose(g.tmp);
+}
+
+/* rc_check() of text, its stderr in err */
+static int check_text(const char *text, int *first, char *err, size_t errsize)
+{
+	FILE *f = fmemopen((void *)text, strlen(text), "r");
+	struct grab g = grab_begin(2);
+	int bad = rc_check(f, "mwtrc", first);
+	grab_end(g, err, errsize);
+	fclose(f);
+	return bad;
+}
+
+/* RC11 */
+static void test_check(void)
+{
+	char err[2048];
+	int first;
+	/* lines for other app-ids are checked too; rc_read() passes them over */
+	const char *text = "Mwt*foreground: #e5e5e5\n"
+			   "Mwt*other*background: nocolor\n"
+			   "Mwt*x*bogus: #000000\n"
+			   "! comment\n"
+			   "Mwt*other*minimumContrast: 30\n"
+			   "Mwt*web*urlLauncher:\n"
+			   "nocolon\n";
+	CHECK(check_text(text, &first, err, sizeof err) == 5 && first == 2);
+	CHECK(strstr(err, "mwtrc:2: background: not a color") &&
+	      strstr(err, "mwtrc:3: unknown resource bogus") &&
+	      strstr(err, "mwtrc:5: minimumContrast") && strstr(err, "mwtrc:6: urlLauncher: empty") &&
+	      strstr(err, "mwtrc:7: expected resource: value"));
+	run(text, "mwt", err, sizeof err);
+	CHECK(last_bad == 1 && last_first == 7);
+	/* good lines for any app-id: none bad */
+	CHECK(check_text("Mwt*a*foreground: #fff\nMwt*b.c*color4: rgb:1/2/3\n", &first, err,
+			 sizeof err) == 0 && first == 0 && !*err);
+	CHECK(check_text("", &first, err, sizeof err) == 0 && first == 0);
+	/* a file that cannot be read to its end */
+	FILE *d = fopen(".", "r");
+	if (d) {
+		errno = 0;
+		CHECK(rc_check(d, ".", &first) == -1 && errno == EISDIR);
+		fclose(d);
+	}
+}
+
+/* rc_test(), its exit code; stdout and stderr in out and err */
+static int test_run(char *out, char *err, size_t size)
+{
+	struct grab go = grab_begin(1), ge = grab_begin(2);
+	int rc = rc_test();
+	grab_end(ge, err, size);
+	grab_end(go, out, size);
+	return rc;
+}
+
+static void put_file(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "w");
+	CHECK(f);
+	if (f) {
+		fputs(text, f);
+		fclose(f);
+	}
+}
+
+/* RC12 */
+static void test_test(void)
+{
+	char dir[] = "/tmp/test_rc.XXXXXX", sub[64], rc[96], want[256], out[1024], err[1024];
+	CHECK(mkdtemp(dir));
+	snprintf(sub, sizeof sub, "%s/mwt", dir);
+	snprintf(rc, sizeof rc, "%s/mwtrc", sub);
+	setenv("XDG_CONFIG_HOME", dir, 1);
+	setenv("HOME", "/nonexistent", 1);
+
+	snprintf(want, sizeof want, "no mwtrc at %s\n", rc);
+	CHECK(test_run(out, err, sizeof out) == 0 && !strcmp(out, want) && !*err);
+	CHECK(mkdir(sub, 0700) == 0);
+	put_file(rc, "! all good\nMwt*foreground: #e5e5e5\nMwt*other*background: #000\n");
+	snprintf(want, sizeof want, "%s: ok\n", rc);
+	CHECK(test_run(out, err, sizeof out) == 0 && !strcmp(out, want) && !*err);
+	put_file(rc, "Mwt*foreground: #e5e5e5\nMwt*other*background: nocolor\n");
+	snprintf(want, sizeof want, "%s: 1 bad line\n", rc);
+	CHECK(test_run(out, err, sizeof out) == 1 && !strcmp(out, want) &&
+	      strstr(err, ":2: background: not a color"));
+	put_file(rc, "nocolon\nMwt*x*bogus: 1\n");
+	snprintf(want, sizeof want, "%s: 2 bad lines\n", rc);
+	CHECK(test_run(out, err, sizeof out) == 1 && !strcmp(out, want));
+	/* cannot be read: a directory */
+	CHECK(unlink(rc) == 0 && mkdir(rc, 0700) == 0);
+	snprintf(want, sizeof want, "mwt: %s: %s\n", rc, strerror(EISDIR));
+	CHECK(test_run(out, err, sizeof out) == 125 && !*out && !strcmp(err, want));
+	rmdir(rc);
+	/* cannot be opened: a file where a directory should be */
+	put_file(rc, "");
+	setenv("XDG_CONFIG_HOME", rc, 1);
+	snprintf(want, sizeof want, "mwt: %s/mwt/mwtrc: %s\n", rc, strerror(ENOTDIR));
+	CHECK(test_run(out, err, sizeof out) == 125 && !*out && !strcmp(err, want));
+	unlink(rc);
+	snprintf(sub, sizeof sub, "%s/mwt", dir);
+	rmdir(sub);
+	rmdir(dir);
+	/* RC10 gives no path */
+	unsetenv("XDG_CONFIG_HOME");
+	unsetenv("HOME");
+	CHECK(test_run(out, err, sizeof out) == 0 &&
+	      !strcmp(out, "no mwtrc: XDG_CONFIG_HOME and HOME give no path\n") && !*err);
+}
+
 int main(void)
 {
 	test_color();
@@ -353,6 +485,8 @@ int main(void)
 	test_cursor();
 	test_path();
 	test_launcher();
+	test_check();
+	test_test();
 	if (fails) {
 		fprintf(stderr, "test_rc: %d failed\n", fails);
 		return 1;

@@ -26,6 +26,17 @@ bool rc_color(const char *s, uint32_t *out);
  * their count, the first one's number in first, 0 without (RC5). */
 int rc_read(FILE *f, const char *path, const char *app_id, struct rc_colors *c, int *first);
 
+/* Checks every line of f as rc_read() does, also those for any app-id, and
+ * changes nothing: the count of bad lines, named on stderr, and the first
+ * one's number in first; -1 with errno when f cannot be read to its end
+ * (RC11). */
+int rc_check(FILE *f, const char *path, int *first);
+
+/* mwt -t: checks the mwtrc of rc_path() with rc_check(). On stdout
+ * "PATH: ok", "PATH: N bad lines" or that there is none; 0, 1 with bad
+ * lines, 125 when it cannot be read (RC12). */
+int rc_test(void);
+
 /* WCAG contrast ratio of two 0xrrggbb colors, 1 to 21 (RC7). */
 double rc_contrast(uint32_t a, uint32_t b);
 

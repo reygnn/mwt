@@ -2738,6 +2738,60 @@
  },
  {
   "file": "rc.c",
+  "name": "RC4 rc_read counts another app-id's bad lines",
+  "old": "\tint err;\n\treturn scan(f, path, app_id, c, first, false, &err);",
+  "new": "\tint err;\n\treturn scan(f, path, app_id, c, first, true, &err);"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC11 rc_check passes over another app-id's lines",
+  "old": "\t\t\t\tif (!all)\n\t\t\t\t\tcontinue; /* for another window (RC4) */",
+  "new": "\t\t\t\tif (1)\n\t\t\t\t\tcontinue; /* for another window (RC4) */"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC11 rc_check misses a read error",
+  "old": "\t*err = ferror(f) ? errno : 0;",
+  "new": "\t*err = 0;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test no path is an error",
+  "old": "give no path\");\n\t\treturn 0;",
+  "new": "give no path\");\n\t\treturn 125;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test a missing mwtrc is an error",
+  "old": "printf(\"no mwtrc at %s\\n\", path);\n\t\t\treturn 0;",
+  "new": "printf(\"no mwtrc at %s\\n\", path);\n\t\t\treturn 125;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test one it cannot open is missing",
+  "old": "\t\tif (errno == ENOENT) {",
+  "new": "\t\tif (errno == ENOENT || errno == ENOTDIR) {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test a read error is ok",
+  "old": "\tif (bad < 0) {",
+  "new": "\tif (bad < -1) {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test bad lines exit 0",
+  "old": "\treturn bad ? 1 : 0;",
+  "new": "\treturn 0;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC12 rc_test 1 bad lines",
+  "old": "bad == 1 ? \"\" : \"s\"",
+  "new": "\"s\""
+ },
+ {
+  "file": "rc.c",
   "name": "RC10 rc_path HOME without .config",
   "old": "\"%s/.config/mwt/mwtrc\", home",
   "new": "\"%s/mwt/mwtrc\", home"

@@ -16,16 +16,10 @@ TODO
   minimumContrast und urlLauncher. Wenn nötig die Schrift und padding;
   Farbnamen wie in mwc nur mit einer eigenen Tabelle, mwt hat kein pango.
 
-* feature/check-rc: `mwt -t [-a app-id]` prüft die mwtrc, ohne ein Fenster
-  zu öffnen. Jede Zeile, auch die anderer App-IDs, die rc_read() heute
-  ungeprüft übergeht; fehlerhafte Zeilen auf stderr wie jetzt, auf stdout
-  `PATH: ok` oder `PATH: N bad lines`. Exit 0 ohne Fehler oder ohne mwtrc
-  (`no mwtrc at PATH`), 1 mit fehlerhaften Zeilen, 125 wenn sie nicht zu
-  lesen ist. rc_check() teilt die Prüfung mit rc_read(), als RC11, in
-  test_rc und tests/args.sh. Danach dasselbe in mwc für die mwmrc (und die
-  outputrc?), in einem Worktree von mwc: dort fallen ein unbekannter Name
-  oder eine Farbe erst beim Nachschlagen auf, -t braucht einen Durchgang,
-  der jede Regel gleich prüft.
+* mwc -t: wie `mwt -t` (RC11, RC12) für die mwmrc (und die outputrc?), in
+  einem Worktree von mwc: dort fallen ein unbekannter Name oder eine Farbe
+  erst beim Nachschlagen auf, -t braucht einen Durchgang, der jede Regel
+  gleich prüft.
 
 Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
 
