@@ -92,15 +92,6 @@ Zu entscheiden, aus der dritten Review (docs/history/Review-2026-11-08.md):
   bei einem Resize und beim Wechsel in den oder aus dem Alternate Screen.
 * Ziehen über den oberen oder unteren Rand scrollt die Historie nur, solange
   die Maus sich bewegt; kein Timer scrollt weiter.
-* Die reine Logik aus mwt.c in Module ohne Wayland, die make check testet.
-  Tasten und Maus sind in input.c (test_input), der Paste in paste.c
-  (test_paste, mit Zufallseingaben statt eines Fuzz-Harness), die Selektion
-  in sel.c (test_sel), Shell und pty in shell.c (test_shell, mit echten
-  ptys, Pipes und Prozessen), die URLs in link.c (test_link),
-  parse_geometry, menu_key und snap_size in util.c (test_util), mime_rank in
-  paste.c, buffer_fits als pool_rows in util.c, cursor_size als
-  pointer_size in util.c, wie eine Zelle aussieht in look.c (test_look).
-  Die Wayland-Callbacks bleiben bei den Black-Box-Tests unter sway.
 
 Tests, die nicht mehr nur Beispiele prüfen (2026-11-29, in dieser Reihenfolge):
 Die Fehler der letzten Reviews lagen in Kombinationen, die kein Test
@@ -110,9 +101,6 @@ in docs/RESIZE.md (test_reflow, RESIZE.md A11) und die Fixes, die es fand,
 sind gemacht, ebenso zufällige Szenen unter MWT_CHECK_REDRAW (make redraw)
 und die Selektion über zufällige Ströme (test_property in test_sel).
 
-* make mutants auch für die anderen headless Module (input.c, paste.c,
-  sel.c, link.c, shell.c, util.c, rc.c, box.c); bisher nur vt.c gegen die
-  Regeln von RESIZE.md.
 * Der Reflow gegen andere Terminals, als Bericht wie make width und make
   terms: dieselben Bytes an xterm, st, foot, Alacritty und kitty (die Images
   xterm-probe, st-probe, mwt-terms), Resize, den Schirm zurücklesen, und
