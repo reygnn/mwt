@@ -4179,6 +4179,11 @@
   "new": "\t\t*ip = need ? i + 1 + need : n;"
  },
  {
+  "name": "VT20 an empty value gives no colour",
+  "old": "\tif (kind == 5 && v[0] <= 255) {",
+  "new": "\tif (kind == 5 && v[0] && v[0] <= 255) {"
+ },
+ {
   "name": "VT20 a palette index past 255 is taken",
   "old": "\tif (kind == 5 && v[0] <= 255) {",
   "new": "\tif (kind == 5) {"

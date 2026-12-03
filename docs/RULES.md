@@ -620,8 +620,10 @@ Attributes:
   58 come the kind and the values it takes, one for 5, three for 2 and none
   for another, and the SGR goes on after them; with colons they are its
   sub-parameters. The colour is taken only with all its values there and
-  none past 255; otherwise the one before stays (DEC12). This is how xterm
-  reads them.
+  none past 255; otherwise the one before stays (DEC12). An empty value is
+  0, as everywhere in CSI; a missing one leaves the colour. xterm reads both
+  the other way with semicolons, `38;5` as colour 0 and `38;5;` as none;
+  with colons as mwt.
 
 Modes:
 

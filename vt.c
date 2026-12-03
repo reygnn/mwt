@@ -1845,8 +1845,8 @@ static bool sgr_value(int kind, const int *v, uint32_t *col)
 	return false;
 }
 
-/* 38, 48 and 58: the kind and the values it takes, with semicolons or colons,
- * as xterm reads them (VT20) */
+/* 38, 48 and 58: the kind and the values it takes, with semicolons or colons
+ * (VT20) */
 static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 {
 	int i = *ip, n = vt->nparams;

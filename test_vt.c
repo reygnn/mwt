@@ -6074,6 +6074,10 @@ static void test_vt20_colors(void)
 		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "1;48;2;1;2", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "38;5;1;4", 1, COL_DEFAULT_BG, ATTR_UNDERLINE },
+		{ "38;5;", 0, COL_DEFAULT_BG, 0 },                             /* empty: 0 */
+		{ "38:5:", 0, COL_DEFAULT_BG, 0 },
+		{ "48;2;;;", COL_DEFAULT_FG, COL_RGB, 0 },
+		{ "48:2:::", COL_DEFAULT_FG, COL_RGB, 0 },
 	};
 	char s[48];
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
