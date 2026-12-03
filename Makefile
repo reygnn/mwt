@@ -269,6 +269,12 @@ fonts:
 oldwayland:
 	tests/oldwayland.sh
 
+# The tests of tests/headless.sh under the sway of Ubuntu 24.04 (1.9) and 26.04
+# (1.11) in Podman, with sanitizers; UBUNTU=2604 for one. What fails there because
+# of that sway is said at the test.
+ubuntu:
+	tests/ubuntu.sh $(UBUNTU)
+
 # Where mwt and bash, vim or tmux count a character's width differently.
 # Needs what `make test` needs plus vim and tmux.
 width: mwt
@@ -325,4 +331,4 @@ clean:
 	rm -f build/gitversion.h
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland width roundtrip esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland ubuntu width roundtrip esctest profile terms gles install uninstall clean

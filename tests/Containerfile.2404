@@ -1,7 +1,8 @@
 # What `make oldwayland` runs in: Ubuntu 24.04, for its libwayland 1.22. Before
 # 1.23 libwayland ends the connection when its buffer of requests is full, where
 # 1.24 (the image of `make evil`) grows the buffer; a flood of requests that 1.24
-# takes shows only here. Only what mwt, vinput and evil.sh's title cases need.
+# takes shows only here. `make ubuntu` runs the tests of tests/headless.sh in
+# it, for its sway 1.9. Only what mwt, vinput and those tests need.
 FROM docker.io/library/ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \

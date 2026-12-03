@@ -139,7 +139,7 @@ def test_zoom(win):
     """A zoom with the pointer still: the URL under it now is the one opened.
     With the pointer shown, or sway's hide_cursor sends a leave, and the enter
     of the click would work the cell out anew without the fix."""
-    mwtlib.swaymsg("seat", "*", "hide_cursor", "0")
+    mwtlib.hide_cursor(0)
     win.feed(b"\033[2J\033[H" + b"".join(b"http://row%d.example/\r\n" % r for r in range(20)))
     settle()
     at(5, 12)
@@ -158,7 +158,7 @@ def test_zoom(win):
           "after a zoom Ctrl+click opens the URL now under the pointer", f"row {row}: {got!r}")
     combo("0", "ctrl", "shift")
     settle()
-    mwtlib.swaymsg("seat", "*", "hide_cursor", "100")
+    mwtlib.hide_cursor(100)
 
 
 def underlined(g, col, row):
@@ -169,7 +169,7 @@ def test_hover(win, log):
     """With the pointer shown: sway's hide_cursor of the harness ends in a leave,
     and the hover with it. It is drawn into the screenshot, so the cells near it
     are not looked at."""
-    mwtlib.swaymsg("seat", "*", "hide_cursor", "0")
+    mwtlib.hide_cursor(0)
     at(30, 1)
     near = lambda c, r, pc, pr: pc - 3 <= c <= pc + 3 and pr <= r <= pr + 2
     g = Grid(settle(), 80, 24)
@@ -190,11 +190,13 @@ def test_hover(win, log):
     mouse.send("release", "ctrl")
     g = Grid(settle(), 80, 24)
     check(not underlined(g, 0, 4), "Ctrl let go: no underline")
-    mwtlib.swaymsg("seat", "*", "hide_cursor", "100")
+    mwtlib.hide_cursor(100)
     # the pointer: a hand with Ctrl over a URL, the text cursor again without
+    # libwayland before 1.23 (Ubuntu 24.04) logs wl_surface@N, later ones
+    # wl_surface#N.
     surfaces = []
     for line in open(log, errors="replace"):
-        if " -> " in line and (m := re.search(r"set_cursor\(\d+, wl_surface#(\d+),", line)):
+        if " -> " in line and (m := re.search(r"set_cursor\(\d+, wl_surface[@#](\d+),", line)):
             surfaces.append(m[1])
     # the image has no cursor theme: libwayland-cursor's own cursors have a hand
     check(len(set(surfaces)) == 2, "a hand over the URL with Ctrl", repr(surfaces))
@@ -203,7 +205,7 @@ def test_hover(win, log):
 
 def sizes(log):
     return [(int(m[1]), int(m[2])) for line in open(log, errors="replace")
-            if " -> " in line and (m := re.search(r"xdg_positioner#\d+\.set_size\((\d+), (\d+)\)", line))]
+            if " -> " in line and (m := re.search(r"xdg_positioner[@#]\d+\.set_size\((\d+), (\d+)\)", line))]
 
 
 def menu_up(log, before):
@@ -348,6 +350,12 @@ def test_missing_opener():
                 mouse.send("release", "ctrl")
                 t0 = time.time()  # its toast starts the time anew
                 check(wait(lambda: starts() == 2), "a Ctrl+click under the toast reaches the URL")
+            # The toast goes with the window's next commit, without damage where
+            # the cells did not change. sway 1.9 (Ubuntu 24.04) takes the
+            # subsurface off then, it releases its buffer, but grim shows the
+            # toast until the pointer moves: there these three checks fail, and
+            # "and then it goes" with its time and "and goes in time". 1.11 and
+            # 1.12 draw the output anew.
             check(wait(lambda: toast_edges(mwtlib.shot()) is None, 6.0), "the toast goes")
             gone = time.time() - t0
             check(2.5 <= gone <= 4.5, "after three seconds", f"{gone:.1f} s")

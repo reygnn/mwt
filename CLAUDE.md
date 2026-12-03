@@ -34,6 +34,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, and all mutants: the timing cases first and alone, then the rest in four containers at once (`EVIL_JOBS=1` for one, in order); `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
+| `make ubuntu` | the tests of `tests/headless.sh` under the sway of Ubuntu 24.04 (1.9) and 26.04 (1.11) in Podman, with sanitizers; `UBUNTU=2604` for one. What fails under 1.9 because of sway is said at its test and in BUGS.md |
 | `make profile` | where mwt spends its time, in the `make evil` container; measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
 | `make redraw` | random scenes of output, resizes, zoom, selections, the pointer over URLs and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120), also in `make evil` and `make gles` |

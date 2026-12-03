@@ -16,6 +16,8 @@ from mwtlib import Mouse, Window, check, finish, node, rect, swaymsg
 
 
 def requests(log):
+    """The requests of a WAYLAND_DEBUG log. libwayland before 1.23 (Ubuntu 24.04)
+    logs wl_surface@N, later ones wl_surface#N."""
     with open(log) as f:
         return [line for line in f if " -> " in line]
 
@@ -31,7 +33,7 @@ def committed_after_ack(log, before):
     at = [i for i, line in enumerate(lines) if ".ack_configure(" in line]
     if len(at) <= before:
         return False
-    return any(re.search(r"wl_surface#\d+\.commit\(", line) for line in lines[at[-1]:])
+    return any(re.search(r"wl_surface[@#]\d+\.commit\(", line) for line in lines[at[-1]:])
 
 
 def test_hidden(log):
@@ -66,7 +68,7 @@ def test_min_size(log):
 
 def main_surface(lines):
     for line in lines:
-        if m := re.search(r"get_xdg_surface\(new id xdg_surface#\d+, wl_surface#(\d+)\)", line):
+        if m := re.search(r"get_xdg_surface\(new id xdg_surface[@#]\d+, wl_surface[@#](\d+)\)", line):
             return m.group(1)
     return None
 
@@ -74,7 +76,7 @@ def main_surface(lines):
 def surface_requests(log, since, what):
     lines = requests(log)
     sid = main_surface(lines)
-    return [line for line in lines[since:] if f"wl_surface#{sid}.{what}(" in line]
+    return [line for line in lines[since:] if re.search(rf"wl_surface[@#]{sid}\.{what}\(", line)]
 
 
 def damages(log, since):
@@ -153,11 +155,11 @@ def test_flood_frames(log):
 
     frames, waits, done = set(), [], None
     for line in lines:
-        if m := re.search(rf"wl_surface#{sid}\.frame\(new id wl_callback#(\d+)\)", line):
+        if m := re.search(rf"wl_surface[@#]{sid}\.frame\(new id wl_callback[@#](\d+)\)", line):
             frames.add(m.group(1))
-        elif (m := re.search(r" -> wl_callback#(\d+)\.done\(", line)) and m.group(1) in frames:
+        elif (m := re.search(r" -> wl_callback[@#](\d+)\.done\(", line)) and m.group(1) in frames:
             done = stamp(line)
-        elif done is not None and f"wl_surface#{sid}.commit(" in line and " -> " not in line:
+        elif done is not None and re.search(rf"wl_surface[@#]{sid}\.commit\(", line) and " -> " not in line:
             waits.append(stamp(line) - done)
             done = None
     waits.sort()

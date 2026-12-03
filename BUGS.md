@@ -68,6 +68,19 @@ them. `r` draws them in colour. The bytes are the same in every terminal. Seen w
 less 710 on the VT core, without any resize, at 60x20, 80x24 and 100x30; less 590
 did not. Not found reported upstream.
 
+sway 1.9 leaves mwt's toast on the screen after it went. At three seconds mwt attaches
+nothing to the toast's subsurface and commits the window, without damage where the cells
+did not change; sway releases the toast's buffer, so it took the change, but does not
+draw the output anew until something else changes, such as the pointer. Seen with sway
+1.9 (Ubuntu 24.04) in `make ubuntu`, `tests/links.py`; 1.11 and 1.12 draw it at once.
+Not looked up upstream.
+
+sway 1.9 takes the virtual pointer and keyboard (wlr-virtual-pointer, virtual-keyboard)
+off the seat at any `swaymsg seat` command, and they do not come back; the seat then
+has no keyboard and a window gets no keyboard enter. Seen with sway 1.9 (Ubuntu 24.04)
+and `seat * hide_cursor`; 1.11 keeps them. The tests start vinput anew after such a
+command (`hide_cursor()` in `tests/mwtlib.py`). Not looked up upstream.
+
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
 anything wrong, so there is nothing to report.

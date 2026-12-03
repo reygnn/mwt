@@ -1,10 +1,8 @@
 # Ubuntu 26.04, for its sway 1.11: what a distribution's sway of today does
 # beside the image of `make evil` (1.12) and tests/Containerfile.2404 (1.9).
 # sway 1.9 ends the focus when the seat's keyboard changes, a wtype call
-# after another; 1.11 and 1.12 only send the new keymap. No make target;
-# a test of tests/headless.sh runs in it by hand, with vinput built as
-# tests/oldwayland-run.sh does:
-#   podman build -t mwt-test-2604 -f tests/Containerfile.2604 tests
+# after another; 1.11 and 1.12 only send the new keymap. `make ubuntu`
+# runs the tests of tests/headless.sh in it (tests/ubuntu-run.sh).
 FROM docker.io/library/ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \

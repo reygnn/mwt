@@ -1,5 +1,6 @@
 """What tests/pixel.py and tests/keys.py share, under tests/headless.sh: windows,
 keys, the mouse, screenshots and the reporting of results."""
+import json
 import os
 import re
 import subprocess
@@ -54,6 +55,28 @@ def finish():
 
 def swaymsg(*args):
     subprocess.run(["swaymsg", "-q", *args], check=False)
+
+
+def virtual_pointers():
+    out = subprocess.run(["swaymsg", "-r", "-t", "get_seats"], capture_output=True, text=True).stdout
+    return sum(d["name"] == "wlr_virtual_pointer_v1" for s in json.loads(out) for d in s["devices"])
+
+
+def hide_cursor(ms):
+    """sway's hide_cursor for the seat. sway 1.9 (Ubuntu 24.04) takes the virtual
+    devices off the seat at any seat command, and they do not come back: no
+    pointer, no keyboard and so no focus enter for mwt. 1.11 keeps them. Each
+    vinput that is gone then starts anew."""
+    deadline = time.time() + 3
+    while virtual_pointers() < len(Mouse.live) and time.time() < deadline:
+        time.sleep(0.05)
+    swaymsg("seat", "*", "hide_cursor", str(ms))
+    if virtual_pointers() < len(Mouse.live):
+        for m in list(Mouse.live):
+            m.restart()
+        deadline = time.time() + 3
+        while virtual_pointers() < len(Mouse.live) and time.time() < deadline:
+            time.sleep(0.05)
 
 
 def rect(app_id="mwt"):
@@ -189,9 +212,19 @@ def combo(key, *mods):
 
 
 class Mouse:
+    live = []
+
     def __init__(self):
+        self.start()
+
+    def start(self):
         self.p = subprocess.Popen([os.environ["VINPUT"], "1000", "700"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True, bufsize=1)
+        Mouse.live.append(self)
+
+    def restart(self):
+        self.close()
+        self.start()
 
     def send(self, *cmd):
         self.p.stdin.write(" ".join(map(str, cmd)) + "\n")
@@ -199,6 +232,7 @@ class Mouse:
         self.p.stdout.readline()
 
     def close(self):
+        Mouse.live.remove(self)
         self.p.stdin.close()
         self.p.terminate()
         self.p.wait()

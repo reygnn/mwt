@@ -950,47 +950,48 @@ def cursor_state(log):
     set_cursor with its hotspot, and each commit of the cursor surface (the last one
     given to set_cursor) with what it holds: buffer size, buffer scale, viewport
     destination. Also a buffer destroyed while the cursor surface holds it, and a
-    NULL attached to it."""
+    NULL attached to it. libwayland before 1.23 (Ubuntu 24.04) logs wl_surface@N,
+    later ones wl_surface#N."""
     lines = open(log, errors="replace").read().splitlines()
     cursor = None
     for line in lines:
-        if " -> " in line and (m := re.search(r"set_cursor\(\d+, wl_surface#(\d+),", line)):
+        if " -> " in line and (m := re.search(r"set_cursor\(\d+, wl_surface[@#](\d+),", line)):
             cursor = m[1]
     bufs, scale, view, surf_of_view = {}, 1, None, {}
     held, states = None, []
     for line in lines:
         if " -> " not in line:
             # the window's: sway 1.12 tells the cursor surface its scale too
-            if m := re.search(r"wl_surface#(\d+)\.preferred_buffer_scale\((\d+)\)", line):
+            if m := re.search(r"wl_surface[@#](\d+)\.preferred_buffer_scale\((\d+)\)", line):
                 if m[1] != cursor:
                     states.append(("scale", int(m[2])))
-            elif m := re.search(r"wl_pointer#\d+\.(enter|leave)\(", line):
+            elif m := re.search(r"wl_pointer[@#]\d+\.(enter|leave)\(", line):
                 states.append((m[1],))
             continue
-        if m := re.search(r"create_buffer\(new id wl_buffer#(\d+), -?\d+, (\d+), (\d+),", line):
+        if m := re.search(r"create_buffer\(new id wl_buffer[@#](\d+), -?\d+, (\d+), (\d+),", line):
             bufs[m[1]] = (int(m[2]), int(m[3]))
-        elif m := re.search(r"wl_buffer#(\d+)\.destroy\(\)", line):
+        elif m := re.search(r"wl_buffer[@#](\d+)\.destroy\(\)", line):
             if m[1] == held:
                 states.append(("destroyed_held", bufs.get(m[1])))
-        elif m := re.search(r"wl_surface#(\d+)\.set_buffer_scale\((\d+)\)", line):
+        elif m := re.search(r"wl_surface[@#](\d+)\.set_buffer_scale\((\d+)\)", line):
             if m[1] == cursor:
                 scale = int(m[2])
-        elif m := re.search(r"get_viewport\(new id wp_viewport#(\d+), wl_surface#(\d+)\)", line):
+        elif m := re.search(r"get_viewport\(new id wp_viewport[@#](\d+), wl_surface[@#](\d+)\)", line):
             surf_of_view[m[1]] = m[2]
-        elif m := re.search(r"wp_viewport#(\d+)\.set_destination\((-?\d+), (-?\d+)\)", line):
+        elif m := re.search(r"wp_viewport[@#](\d+)\.set_destination\((-?\d+), (-?\d+)\)", line):
             if surf_of_view.get(m[1]) == cursor:
                 view = (int(m[2]), int(m[3]))
-        elif m := re.search(r"wp_viewport#(\d+)\.destroy\(\)", line):
+        elif m := re.search(r"wp_viewport[@#](\d+)\.destroy\(\)", line):
             if surf_of_view.pop(m[1], None) == cursor:
                 view = None
-        elif m := re.search(r"wl_surface#(\d+)\.attach\((nil|wl_buffer#(\d+))", line):
+        elif m := re.search(r"wl_surface[@#](\d+)\.attach\((nil|wl_buffer[@#](\d+))", line):
             if m[1] == cursor:
                 held = m[3]
                 if m[2] == "nil":
                     states.append(("attach_nil",))
-        elif m := re.search(r"set_cursor\(\d+, wl_surface#\d+, (-?\d+), (-?\d+)\)", line):
+        elif m := re.search(r"set_cursor\(\d+, wl_surface[@#]\d+, (-?\d+), (-?\d+)\)", line):
             states.append(("set_cursor", (int(m[1]), int(m[2]))))
-        elif (m := re.search(r"wl_surface#(\d+)\.commit\(\)", line)) and m[1] == cursor:
+        elif (m := re.search(r"wl_surface[@#](\d+)\.commit\(\)", line)) and m[1] == cursor:
             states.append(("commit", bufs.get(held), scale, view))
     return states
 
@@ -1006,7 +1007,7 @@ def test_cursor_scale():
     mouse = Mouse()
     # sway 1.12 sends a leave when it hides the cursor, as headless.sh has it
     # do after 100 ms, and no enter until it moves: here the pointer stays inside
-    swaymsg("seat", "*", "hide_cursor", "0")
+    mwtlib.hide_cursor(0)
     with Window(geometry="30x8", env=cursor_env("squares"), stderr=log):
         x, y, w, h = rect()
         mouse.send("move", x + w // 2, y + h // 2)
@@ -1022,7 +1023,7 @@ def test_cursor_scale():
         settle()
     mouse.close()
     swaymsg("output", "HEADLESS-1", "scale", "1")
-    swaymsg("seat", "*", "hide_cursor", "100")
+    mwtlib.hide_cursor(100)
     states = cursor_state(log)
     commits = [st for st in states if st[0] == "commit"]
     bad = [st for st in commits if st[1] and st[3] is None and (st[1][0] % st[2] or st[1][1] % st[2])]
