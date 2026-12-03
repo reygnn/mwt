@@ -4,8 +4,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <langinfo.h>
+#include <libintl.h>
 #include <limits.h>
 #include <locale.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,15 +18,6 @@
 #include "util.h"
 
 static int failures, checks;
-
-/* strerror as in a locale whose libc messages are translated, when asked: few
- * systems have them installed */
-char *__real_strerror(int err);
-static bool strerror_german;
-char *__wrap_strerror(int err)
-{
-	return strerror_german ? (char *)"Keine Berechtigung" : __real_strerror(err);
-}
 
 /* setlocale that cannot set C.UTF-8, when asked: glibc has it built in */
 char *__real_setlocale(int cat, const char *name);
@@ -355,6 +348,63 @@ static void test_token(void)
 	free(tok);
 }
 
+/* A locale of our own whose libc messages say EACCES in German: localedef of a
+ * small source, a libc.mo written here, bindtextdomain() to it. Few systems,
+ * and none of the test images, have translated messages installed. */
+static char msgs_dir[] = "/tmp/test_util.XXXXXX";
+
+static bool write_mo(const char *path, const char *id, const char *str)
+{
+	const char *s[4] = { "", id, "Content-Type: text/plain; charset=UTF-8\n", str };
+	uint32_t head[7] = { 0x950412de, 0, 2, 28, 28 + 16, 0, 28 + 32 }, at = head[6];
+	FILE *f = fopen(path, "wb");
+	if (!f)
+		return false;
+	fwrite(head, 4, 7, f);
+	for (int k = 0; k < 4; k++) {
+		uint32_t e[2] = { (uint32_t)strlen(s[k]), at };
+		fwrite(e, 4, 2, f);
+		at += e[0] + 1;
+	}
+	for (int k = 0; k < 4; k++)
+		fwrite(s[k], 1, strlen(s[k]) + 1, f);
+	return fclose(f) == 0;
+}
+
+static bool translated_begin(void)
+{
+	char src[128], cmd[512], mo[160];
+	CHECK(mkdtemp(msgs_dir));
+	snprintf(src, sizeof src, "%s/msgs.src", msgs_dir);
+	FILE *f = fopen(src, "w");
+	CHECK(f);
+	if (!f)
+		return false;
+	fputs("LC_CTYPE\ncopy \"POSIX\"\nEND LC_CTYPE\nLC_MESSAGES\ncopy \"POSIX\"\nEND LC_MESSAGES\n", f);
+	fclose(f);
+	/* -c: it warns of the categories left out */
+	snprintf(cmd, sizeof cmd, "localedef -c -f UTF-8 -i '%s' '%s/msgs.UTF-8' >/dev/null 2>&1",
+		 src, msgs_dir);
+	(void)!system(cmd);
+	unlink(src);
+	snprintf(mo, sizeof mo, "%s/msgs.UTF-8/LC_MESSAGES/libc.mo", msgs_dir);
+	CHECK(write_mo(mo, "Permission denied", "Keine Berechtigung"));
+	setenv("LOCPATH", msgs_dir, 1);
+	bindtextdomain("libc", msgs_dir);
+	bool in = setlocale(LC_MESSAGES, "msgs.UTF-8") != NULL;
+	CHECK(in && !strcmp(strerror(EACCES), "Keine Berechtigung"));
+	return in;
+}
+
+static void translated_end(void)
+{
+	char cmd[256];
+	setlocale(LC_MESSAGES, "C");
+	unsetenv("LOCPATH");
+	snprintf(cmd, sizeof cmd, "rm -r '%s'", msgs_dir); /* localedef writes a directory */
+	(void)!system(cmd);
+}
+
 /* UTIL12 to UTIL15 */
 static void test_toast(void)
 {
@@ -365,11 +415,12 @@ static void test_toast(void)
 	CHECK(!strcmp(buf, "/tmp: Permission denied"));
 	toast_text(buf, 8, "xdg-open", ENOENT); /* cut, not past the end */
 	CHECK(!strcmp(buf, "xdg-ope"));
-	/* English whatever the locale: strerror as a translated one says it */
-	strerror_german = true;
-	toast_text(buf, sizeof buf, "/tmp", EACCES);
-	strerror_german = false;
-	CHECK(!strcmp(buf, "/tmp: Permission denied"));
+	/* English whatever the locale: in one whose libc messages are translated */
+	if (translated_begin()) {
+		toast_text(buf, sizeof buf, "/tmp", EACCES);
+		CHECK(!strcmp(buf, "/tmp: Permission denied"));
+	}
+	translated_end();
 
 	/* cut from the left, the end kept (UTIL14) */
 	uint32_t f[6] = { 'a', 'b', 'c', 'd', 'e', 'f' };
