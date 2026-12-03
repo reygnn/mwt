@@ -155,7 +155,9 @@ section() {
 # width before redraw: it takes the sanitizer build the sections before have
 [ $# = 0 ] && set -- check mutants replay test timing test_san evil_san evil_mwc headless width redraw esctest
 for s in "$@"; do
+	t=$SECONDS
 	section "$s"
+	echo "--- $s: $((SECONDS - t)) s" # where the time of make evil goes
 done
 [ "$fail" = 0 ] && echo "ALL PASS" || echo "SOMETHING FAILED"
 exit "$fail"
