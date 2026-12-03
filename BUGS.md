@@ -75,13 +75,16 @@ stays whole until the rows under it change. Typing in a lower row, a key without
 or a hidden pointer leave it; a pointer shown over it or a cell written in its rows
 tear it; a scroll or an erase takes it away. In a fresh window or in vim it can stay
 for good. Seen with sway 1.9 (Ubuntu 24.04) in `make ubuntu`, `tests/links.py`, and by
-screenshots; 1.11 and 1.12 draw it at once. Not looked up upstream.
+screenshots; 1.11 and 1.12 draw it at once. Reported for foot's search box as sway
+#6960 (https://github.com/swaywm/sway/issues/6960), closed with the move to wlroots'
+scene graph (#6844), which came with sway 1.10. foot 1.12.1 damages its whole window as
+a workaround; mwt does not.
 
 sway 1.9 takes the virtual pointer and keyboard (wlr-virtual-pointer, virtual-keyboard)
 off the seat at any `swaymsg seat` command, and they do not come back; the seat then
 has no keyboard and a window gets no keyboard enter. Seen with sway 1.9 (Ubuntu 24.04)
 and `seat * hide_cursor`; 1.11 keeps them. The tests start vinput anew after such a
-command (`hide_cursor()` in `tests/mwtlib.py`). Not looked up upstream.
+command (`hide_cursor()` in `tests/mwtlib.py`). Not found reported upstream.
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
