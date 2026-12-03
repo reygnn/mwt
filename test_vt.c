@@ -6432,8 +6432,6 @@ int main(void)
 	test_unsupported_vt100();
 	test_resize();
 	test_resize_back();
-	test_reflow();
-	test_plain_output();
 	test_reflow_ends();
 	test_origin();
 	test_xterm_details();
@@ -6446,10 +6444,8 @@ int main(void)
 	test_index_and_charsets();
 	test_wrap_flag_esc();
 	test_wrap_row();
-	test_joins();
 	test_rows_move();
 	test_height();
-	test_places();
 	test_row_align();
 	test_saved_none();
 	test_resize_alt_and_view();
@@ -6460,7 +6456,6 @@ int main(void)
 	test_history_slots();
 	test_rep();
 	test_xterm_resets();
-	test_fuzz();
 	test_utf8_runs();
 	test_shift();
 	test_hist_unjoined();
@@ -6495,6 +6490,13 @@ int main(void)
 	test_vt31_title();
 	test_vt32_view();
 	test_vt34_new();
+	/* the slow ones last: a change they and others catch is caught sooner
+	 * (tests/mutants.py ends a test at its first FAIL line) */
+	test_places();
+	test_joins();
+	test_plain_output();
+	test_reflow();
+	test_fuzz();
 	printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }
