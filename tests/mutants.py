@@ -25,9 +25,11 @@ module (CHECK3).
     tests/mutants.py J7 "2.10"    only those whose name starts so
     tests/mutants.py -f sel.c     only those of a file (twice for more)
     tests/mutants.py -c           only those of the modules changed since the
-                                  branch left main, committed or not (make
-                                  mutants; ALL=1 for all, as make evil runs);
-                                  MUTANTS_BASE for another branch than main
+                                  branch left main, committed or not, and of
+                                  tests/mutants-ui.json those ui_selected()
+                                  takes (make mutants, make mutants-ui, make
+                                  evil; ALL=1 for all); MUTANTS_BASE for
+                                  another branch than main
     tests/mutants.py -d J7        print their diffs, run nothing
     MUTANTS_JSON=x.json ...       another list; the coverage then only for its files
 
@@ -36,7 +38,8 @@ make mutants-ui): mwt is built, with "cflags" if given, in a copy of the whole
 tree, and each command of "run" is run there by the shell; one must fail. It
 names no rule and counts for no coverage. Each command is first run once
 without a change, with each "cflags" used, and must pass: else every mutant
-would look caught."""
+would look caught. Those runs go through; a mutant's test ends at its first
+failed check (MWT_FAIL_FAST)."""
 import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,9 +97,11 @@ def run(m, src):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def run_ui(m, src):
+def run_ui(m, src, fast=True):
     """A mutant for the black-box tests: the tree copied, mwt built, the
-    commands of "run" run until one fails."""
+    commands of "run" run until one fails. With fast, MWT_FAIL_FAST ends a
+    test at its first failed check: a mutant is caught by one. The run
+    without a change goes through, to show every check passes."""
     f = m['file']
     work = tempfile.mkdtemp(prefix='mwt-mutant-ui-')
     try:
@@ -105,6 +110,7 @@ def run_ui(m, src):
                         ignore=shutil.ignore_patterns('.git', 'build', '*.o'))
         open(os.path.join(tree, f), 'w').write(src.replace(m['old'], m['new']))
         env = dict(os.environ)
+        env.pop('MWT_FAIL_FAST', None)
         if m.get('cflags'):
             env['CFLAGS'] = m['cflags']
         subprocess.run(['make', '-s', 'clean'], cwd=tree, capture_output=True)
@@ -114,7 +120,8 @@ def run_ui(m, src):
         res = []
         for cmd in m['run']:
             try:
-                r = subprocess.run(cmd, shell=True, cwd=tree, capture_output=True, timeout=900)
+                r = subprocess.run(cmd, shell=True, cwd=tree, capture_output=True, timeout=900,
+                                   env=dict(env, MWT_FAIL_FAST='1') if fast else env)
                 res.append('%s %s' % (cmd, 'fails' if r.returncode else 'passes'))
                 if r.returncode:
                     break
@@ -187,6 +194,67 @@ def changed_files():
     return sorted(out & set(TESTS))
 
 
+# What every black-box test runs through: a change to one of them takes all
+# the mutants of tests/mutants-ui.json.
+UI_HARNESS = {'Makefile', 'tests/mutants.py', 'tests/mwtlib.py', 'tests/headless.sh',
+              'tests/lib.sh', 'tests/swaytree.py', 'tests/container-run.sh',
+              'tests/container.sh', 'tests/Containerfile'}
+
+
+def ui_selected(M, was, names, hunks, srcs):
+    """The entries of tests/mutants-ui.json a change takes: all when the
+    harness changed (UI_HARNESS); else those new or changed in the list (was
+    holds the old entries as JSON), those whose text in their file lies on or
+    next to a changed line (hunks: file -> [(first, last)] of the new side,
+    last < first for lines only removed there), and those that run a changed
+    file of tests/."""
+    if names & UI_HARNESS:
+        return list(M)
+    out = []
+    for m in M:
+        if json.dumps(m, sort_keys=True) not in was:
+            out.append(m)
+            continue
+        if any(n.startswith('tests/') and os.path.basename(n) in cmd for n in names
+               for cmd in m['run']):
+            out.append(m)
+            continue
+        src = srcs.get(m['file'], '')
+        at = src.find(m['old'])
+        if at < 0:
+            out.append(m)  # it no longer applies: run, to say so
+            continue
+        first = src.count('\n', 0, at) + 1
+        last = first + m['old'].count('\n')
+        if any(a <= last + 1 and b >= first - 1 for a, b in hunks.get(m['file'], [])):
+            out.append(m)
+    return out
+
+
+def changed_ui(M, srcs):
+    """ui_selected() for the change since HEAD left main, the working tree
+    included; all of them without git."""
+    def git(*a):
+        r = subprocess.run(['git'] + list(a), cwd=SRC, capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+    base = git('merge-base', os.environ.get('MUTANTS_BASE') or 'main', 'HEAD')
+    names = base is not None and git('diff', '--name-only', base.strip())
+    if names is None or names is False:
+        return list(M)
+    base = base.strip()
+    names = set(names.split()) | set((git('ls-files', '--others', '--exclude-standard') or '').split())
+    path = os.path.relpath(os.environ.get('MUTANTS_JSON') or os.path.join(HERE, 'mutants.json'), SRC)
+    old = git('show', base + ':' + path)
+    was = {json.dumps(m, sort_keys=True) for m in json.loads(old)} if old else set()
+    hunks = {}
+    for f in {m['file'] for m in M}:
+        for h in re.findall(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', git('diff', '-U0', base, '--', f) or '',
+                            re.M):
+            first, n = int(h[0]), int(h[1] or 1)
+            hunks.setdefault(f, []).append((first, first + n - 1) if n else (first + 1, first))
+    return ui_selected(M, was, names, hunks, srcs)
+
+
 def main():
     args = sys.argv[1:]
     diff_only = bool(args) and args[0] == '-d'
@@ -238,10 +306,13 @@ def main():
             print('mutants: %s: %s names no rule of %s (CHECK3)' % (f, m['name'], f[:-2]))
             bad += 1
 
+    ui = {id(m) for m in changed_ui([m for m in M if 'run' in m], srcs)} if changed else None
     todo = []
     for m in M:
         f = m.get('file', 'vt.c')
-        if files and f not in files:
+        if files and f not in files and not ('run' in m and ui is not None):
+            continue
+        if 'run' in m and ui is not None and id(m) not in ui:
             continue
         if only and not any(m['name'].startswith(o) for o in only):
             continue
@@ -260,20 +331,26 @@ def main():
     if diff_only:
         sys.exit(1 if bad else 0)
 
+    jobs = int(os.environ.get('MUTANTS_JOBS') or max(1, (os.cpu_count() or 2) // 2))
     base = sorted(set((cmd, m.get('cflags', '')) for m in todo if 'run' in m for cmd in m['run']))
-    for cmd, cflags in base:
-        f = next(m['file'] for m in todo if 'run' in m)
-        verdict, how = run_ui({'file': f, 'old': '', 'new': '', 'run': [cmd], 'cflags': cflags}, srcs[f])
-        print('%-8s without a change%s: %s' % ('ok' if verdict == 'SURVIVES' else 'BASELINE',
-                                               ' (%s)' % cflags if cflags else '', how), flush=True)
-        if verdict != 'SURVIVES':
-            bad += 1
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        futs = {}
+        for cmd, cflags in base:
+            f = next(m['file'] for m in todo if 'run' in m)
+            futs[ex.submit(run_ui, {'file': f, 'old': '', 'new': '', 'run': [cmd], 'cflags': cflags},
+                           srcs[f], False)] = cflags
+        for fut in concurrent.futures.as_completed(futs):
+            verdict, how = fut.result()
+            cflags = futs[fut]
+            print('%-8s without a change%s: %s' % ('ok' if verdict == 'SURVIVES' else 'BASELINE',
+                                                   ' (%s)' % cflags if cflags else '', how), flush=True)
+            if verdict != 'SURVIVES':
+                bad += 1
     if bad and base:
         print('mutants: a test fails without a change, so its mutants prove nothing')
         sys.exit(1)
 
     caught = 0
-    jobs = int(os.environ.get('MUTANTS_JOBS') or max(1, (os.cpu_count() or 2) // 2))
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         futs = {ex.submit(run, m, srcs[m.get('file', 'vt.c')]): m for m in todo}
         for fut in concurrent.futures.as_completed(futs):

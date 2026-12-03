@@ -49,6 +49,8 @@ fail() {
 	FAILS=$((FAILS + 1))
 	echo "FAIL: $1"
 	tail -4 "$DIR/shown" 2>/dev/null | cut -c1-100 | sed 's/^/  shown: /'
+	# tests/mutants.py for a mutant: one failed check is enough
+	[ -z "${MWT_FAIL_FAST:-}" ] || exit 1
 }
 
 sway_start || die "sway did not start"

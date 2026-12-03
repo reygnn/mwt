@@ -249,14 +249,15 @@ test: mwt
 	tests/run.sh
 
 # The tests and the adversarial cases in a Podman container, with sanitizers too;
-# needs no compositor or tools on the host, and takes about 20 minutes.
+# needs no compositor or tools on the host. The mutants of what changed since
+# the branch left main, ALL=1 all of them.
 evil:
-	tests/container.sh
+	ALL=$(ALL) tests/container.sh
 
 # The mutants of mwt.c in tests/mutants-ui.json against the black-box tests, in
-# the image of `make evil`.
+# the image of `make evil`: those a change takes, ALL=1 all of them.
 mutants-ui:
-	tests/container.sh mutants-ui
+	ALL=$(ALL) tests/container.sh mutants-ui
 
 # Glyphs from fallback faces (CJK, emoji, many scripts) in an image with more
 # fonts than the one of `make evil`; see tests/Containerfile.fonts.

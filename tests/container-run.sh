@@ -54,12 +54,18 @@ section() {
 		st "${PIPESTATUS[0]}"
 		built=check ;;
 	mutants)
-		echo "=== mutants, all ==="
-		make mutants ALL=1 2>&1 | grep -vE '^caught'
+		# those of the modules changed since the branch left main, all with ALL=1
+		echo "=== mutants${ALL:+, all} ==="
+		make mutants ${ALL:+ALL=1} 2>&1 | grep -vE '^caught'
 		st "${PIPESTATUS[0]}" ;;
 	mutants-ui)
-		echo "=== mutants of mwt.c against the black-box tests ==="
-		MUTANTS_JSON=tests/mutants-ui.json MUTANTS_JOBS=${MUTANTS_JOBS:-2} python3 tests/mutants.py
+		# those a change takes (ui_selected in tests/mutants.py), all with ALL=1
+		echo "=== mutants of mwt.c against the black-box tests${ALL:+, all} ==="
+		changed=-c
+		[ -n "${ALL:-}" ] && changed=
+		# shellcheck disable=SC2086 # no word when all
+		MUTANTS_JSON=tests/mutants-ui.json MUTANTS_JOBS=${MUTANTS_JOBS:-4} \
+			python3 tests/mutants.py $changed
 		st $? ;;
 	replay)
 		# No network in here: the files come with the sources if
