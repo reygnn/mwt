@@ -13,7 +13,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), and which modules `make mutants` takes for a change (`tests/mutants_select.py`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), which modules `make mutants` takes for a change (`tests/mutants_select.py`), and what `tests/container.sh` hands to the container (`tests/container_env.sh`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
 | `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or of RULES.md 2.9 (`VT`), against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, as `make evil` does, `ALL=1` all of them, about 11 minutes |
@@ -37,7 +37,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make ubuntu` | the tests of `tests/headless.sh` under the sway of Ubuntu 24.04 (1.9) and 26.04 (1.11) in Podman, with sanitizers; `UBUNTU=2604` for one. What fails under 1.9 because of sway is said at its test and in BUGS.md |
 | `make profile` | where mwt spends its time, in the `make evil` container; measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
-| `make redraw` | random scenes of output, resizes, zoom, selections, the pointer over URLs and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120), also in `make evil` and `make gles` |
+| `make redraw` | random scenes of output, resizes, zoom, selections, the pointer over URLs and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and it go into the container, and in `make gles` |
 | `make terms` | mwt against foot, Alacritty, kitty, xterm and urxvt: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 

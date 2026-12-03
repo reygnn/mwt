@@ -19,9 +19,13 @@ box() {
 LOGS=$(mktemp -d /tmp/mwt-evil.XXXXXX) || exit 1
 trap 'rm -rf "$LOGS"' EXIT
 cp tests/container-run.sh "$LOGS/run.sh"
-# ALL=1: all the mutants, not those of the change only
-ALLENV=(${ALL:+-e ALL=1})
-ENVS=("${ALLENV[@]}")
+# What container-run.sh reads goes in where it is set here: ALL=1 for all the
+# mutants, MUTANTS_JOBS, MUTANTS_BASE, REDRAW_SECONDS.
+PASS=()
+for v in ALL MUTANTS_JOBS MUTANTS_BASE REDRAW_SECONDS; do
+	[ -n "${!v:-}" ] && PASS+=(-e "$v=${!v}")
+done
+ENVS=("${PASS[@]}")
 in_box_copy() {
 	box -v "$PWD:/src/mwt:ro" -v "$MWC_DIR:/src/mwc:ro" -v "$LOGS/run.sh:/run.sh:ro" \
 		"${ENVS[@]}" mwt-test bash /run.sh "$@"
@@ -38,7 +42,7 @@ fail=$?
 SHARDS=("check mutants replay" "test test_san evil_san=0/2" "evil_san=1/2 evil_mwc" "headless width redraw esctest")
 pids=()
 for i in "${!SHARDS[@]}"; do
-	ENVS=(-e MUTANTS_JOBS=3 "${ALLENV[@]}")
+	ENVS=(-e MUTANTS_JOBS=3 "${PASS[@]}") # a MUTANTS_JOBS set here comes later and wins
 	# shellcheck disable=SC2086 # the sections are words
 	in_box_copy ${SHARDS[$i]} >"$LOGS/$i.log" 2>&1 &
 	pids+=($!)

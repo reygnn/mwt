@@ -40,7 +40,7 @@ names no rule and counts for no coverage. Each command is first run once
 without a change, with each "cflags" used, and must pass: else every mutant
 would look caught. Those runs go through; a mutant's test ends at its first
 failed check (MWT_FAIL_FAST)."""
-import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys, tempfile
+import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
@@ -351,11 +351,18 @@ def main():
         sys.exit(1)
 
     caught = 0
+    took = {}  # seconds a module's mutants took, one job's worth each
+
+    def timed(m):
+        t = time.monotonic()
+        r = run(m, srcs[m.get('file', 'vt.c')])
+        return r, time.monotonic() - t
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        futs = {ex.submit(run, m, srcs[m.get('file', 'vt.c')]): m for m in todo}
+        futs = {ex.submit(timed, m): m for m in todo}
         for fut in concurrent.futures.as_completed(futs):
-            verdict, how = fut.result()
+            (verdict, how), secs = fut.result()
             m = futs[fut]
+            took[m.get('file', 'vt.c')] = took.get(m.get('file', 'vt.c'), 0) + secs
             name = m['name'] if m.get('file', 'vt.c') == 'vt.c' else '%s: %s' % (m['file'], m['name'])
             if verdict == 'DOES NOT BUILD':
                 errs = [l for l in how.split('\n') if 'error' in l] or how.strip().split('\n')
@@ -363,6 +370,9 @@ def main():
             print('%-8s %s: %s' % (verdict, name, how), flush=True)
             caught += verdict == 'caught'
     bad += len(todo) - caught
+    if took:  # where the time goes, for make evil's shards
+        print('mutants: seconds of one job: ' + ', '.join(
+            '%s %d' % (f, s) for f, s in sorted(took.items(), key=lambda x: -x[1])))
     print('mutants: %d of %d caught%s' % (caught, len(todo), ', failed' if bad else ''))
     sys.exit(1 if bad else 0)
 

@@ -141,6 +141,7 @@ check: test_vt test_rc test_look test_input test_paste test_sel test_link test_s
 	tests/args.sh
 	tests/a7.py
 	tests/mutants_select.py
+	tests/container_env.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@rm -f fuzz_regress.log
 
