@@ -25,20 +25,23 @@ def test_compose():
     log = session(b"")
     combo("dead_acute")
     combo("a")
+    # Each wtype call is a new keyboard on the seat. sway 1.11 and 1.12 then
+    # send only its keymap, which must not end the dead key. sway 1.9 (Ubuntu
+    # 24.04) sends leave and enter, and the leave ends it, as it should: there
+    # this fails. The other sequences go in one call.
     expect(log, "dead key, then a letter, in two calls", "á".encode())
     keys("-k", "dead_diaeresis", "-k", "a")
     expect(log, "dead key, then a letter, in one call", "ä".encode())
-    combo("dead_acute")
-    keys("A")  # as text: wtype -k takes names without regard to case
+    keys("-k", "dead_acute", "A")  # as text: wtype -k takes names without regard to case
     expect(log, "a shifted letter after a dead key", "Á".encode())
     keys("-k", "Multi_key", "-k", "a", "-k", "e")
     expect(log, "Multi_key with two letters", "æ".encode())
-    combo("dead_acute")
-    expect(log, "a dead key alone sends nothing", b"")
-    combo("q")
+    keys("-k", "dead_acute", "-k", "q")
     expect(log, "what the table does not have sends nothing", b"")
     combo("a")
     expect(log, "and the next letter is a plain one", b"a")
+    combo("dead_acute")  # last: it ends with the window
+    expect(log, "a dead key alone sends nothing", b"")
     log.close()
 
 
