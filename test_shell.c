@@ -964,6 +964,14 @@ static void no_close_range(char **fds, char *out, size_t cap)
 static char *cat_argv[] = { "cat", NULL };
 
 /* SHELL12 to SHELL16 */
+
+/* dir/base.XXXXXX, dir $TMPDIR (tests/mutants.py's, which it removes) or /tmp */
+static void tmp_template(char *buf, size_t size, const char *base)
+{
+	const char *t = getenv("TMPDIR");
+	snprintf(buf, size, "%s/%s.XXXXXX", t && *t ? t : "/tmp", base);
+}
+
 static void test_spawn(void)
 {
 	static char out[8192];
@@ -1099,7 +1107,8 @@ static void test_spawn(void)
 	CHECK(strstr(err, "mwt: /nicht/da: No such file or directory\n"));
 
 	/* one that is there but may not be run: 126 */
-	char path[] = "/tmp/test_shell.XXXXXX";
+	char path[512];
+	tmp_template(path, sizeof path, "test_shell");
 	int nfd = mkstemp(path);
 	CHECK(nfd >= 0 && write(nfd, "#!/bin/sh\n", 10) == 10 && fchmod(nfd, 0644) == 0);
 	close(nfd);
@@ -1591,12 +1600,13 @@ static char **none_args(void)
 /* SHELL21 to SHELL24 */
 static void test_opener(void)
 {
-	char dir[] = "/tmp/test_shell.XXXXXX";
+	char dir[512];
+	tmp_template(dir, sizeof dir, "test_shell");
 	if (!mkdtemp(dir)) {
 		perror("mkdtemp");
 		exit(1);
 	}
-	char out[256], tmp[256], script[2048];
+	char out[600], tmp[600], script[2400];
 	snprintf(out, sizeof out, "%s/out", dir);
 	snprintf(tmp, sizeof tmp, "%s/tmp", dir);
 	/* stdout on the file for good: a redirection of each command would keep
@@ -1798,7 +1808,8 @@ int main(void)
 	/* The shells started here are the user's (the passwd entry's for a bad
 	 * $SHELL), interactive on a pty: in an empty home they read no rc file,
 	 * which may start another shell (a ~/.bashrc that execs fish) or print. */
-	char home[] = "/tmp/test_shell-home.XXXXXX";
+	char home[512];
+	tmp_template(home, sizeof home, "test_shell-home");
 	if (!mkdtemp(home)) {
 		perror("mkdtemp");
 		return 1;
@@ -1825,7 +1836,7 @@ int main(void)
 	test_opener();
 	test_opener_eintr();
 	/* bash leaves its history there */
-	char rm[64];
+	char rm[600];
 	snprintf(rm, sizeof rm, "rm -rf %s", home);
 	if (system(rm) != 0)
 		fprintf(stderr, "test_shell: %s left behind\n", home);

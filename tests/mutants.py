@@ -40,7 +40,7 @@ names no rule and counts for no coverage. Each command is first run once
 without a change, with each "cflags" used, and must pass: else every mutant
 would look caught. Those runs go through; a mutant's test ends at its first
 failed check (MWT_FAIL_FAST)."""
-import concurrent.futures, difflib, glob, json, os, re, shutil, subprocess, sys, tempfile, time
+import concurrent.futures, difflib, glob, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
@@ -82,19 +82,43 @@ def run(m, src):
         if r.returncode:
             return 'DOES NOT BUILD', r.stdout + r.stderr
         res = []
+        os.makedirs(work + '/tmp')
+        env = dict(os.environ, TMPDIR=work + '/tmp')  # what a test ended early leaves goes too
         for t in TESTS[f]:
-            try:
-                r = subprocess.run(['./' + t] + ARGS.get(t, []), cwd=work, capture_output=True,
-                                   timeout=600)
-                res.append('%s %s' % (t, 'fails' if r.returncode else 'passes'))
-                if r.returncode:
-                    break  # caught: the rest need not run
-            except subprocess.TimeoutExpired:
-                res.append(t + ' times out')
-                break
+            rc = first_fail(['./' + t] + ARGS.get(t, []), work, env, 600)
+            res.append('%s %s' % (t, 'times out' if rc is None else 'fails' if rc else 'passes'))
+            if rc != 0:
+                break  # caught: the rest need not run
         return ('SURVIVES' if all(x.endswith('passes') for x in res) else 'caught'), ', '.join(res)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def first_fail(cmd, cwd, env, timeout):
+    """Runs cmd to its end, or until a line of its output says FAIL, as every
+    test of make check writes one for a check that fails: a mutant is caught
+    by one. 1 then, else its exit status; None when it times out."""
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+
+    def kill():
+        try:
+            os.killpg(p.pid, signal.SIGKILL)  # with what it started
+        except ProcessLookupError:
+            pass
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    try:
+        for line in p.stdout:
+            if b'FAIL' in line:
+                kill()
+                p.wait()
+                return 1
+        rc = p.wait()
+        return None if rc == -signal.SIGKILL and not timer.is_alive() else rc
+    finally:
+        timer.cancel()
+        p.stdout.close()
 
 
 def run_ui(m, src, fast=True):

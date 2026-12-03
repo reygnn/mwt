@@ -484,7 +484,7 @@ static void test_toast(void)
 /* localedef of source into dir/name, LOCPATH set to dir; false if it failed */
 static bool make_locale(const char *dir, const char *name, const char *source)
 {
-	char src[256], out[256], cmd[1024];
+	char src[600], out[600], cmd[1600];
 	snprintf(src, sizeof src, "%s/%s.src", dir, name);
 	snprintf(out, sizeof out, "%s/%s", dir, name);
 	FILE *f = fopen(src, "w");
@@ -502,7 +502,7 @@ static bool make_locale(const char *dir, const char *name, const char *source)
 
 static void drop_locale(const char *dir, const char *name)
 {
-	char cmd[512];
+	char cmd[1200];
 	snprintf(cmd, sizeof cmd, "rm -r '%s/%s'", dir, name); /* localedef writes a directory */
 	(void)!system(cmd);
 	unsetenv("LOCPATH");
@@ -536,7 +536,7 @@ static void test_words(char *dir)
 {
 	CHECK(make_locale(dir, "msgs.UTF-8", "LC_CTYPE\ncopy \"POSIX\"\nEND LC_CTYPE\n"
 			  "LC_MESSAGES\ncopy \"POSIX\"\nEND LC_MESSAGES\n"));
-	char mo[256];
+	char mo[700];
 	snprintf(mo, sizeof mo, "%s/msgs.UTF-8/LC_MESSAGES/libc.mo", dir);
 	CHECK(write_mo(mo, "Input/output error", "Lesen ging schief"));
 	bindtextdomain("libc", dir);
@@ -647,7 +647,7 @@ static void put_file(const char *path, const char *text)
 /* rc_test() with path as the mwtrc: its code, on stderr "mwt: PATH: what", nothing on stdout */
 static void test_fails(const char *rc, const char *what, const char *label)
 {
-	char want[512], out[1024], err[1024];
+	char want[1200], out[1024], err[1200];
 	snprintf(want, sizeof want, "mwt: %s: %s\n", rc, what);
 	int code = test_run(out, err, sizeof out);
 	if (code != 125 || *out || strcmp(err, want)) {
@@ -659,7 +659,7 @@ static void test_fails(const char *rc, const char *what, const char *label)
 /* RC12, RC13 */
 static void test_test(char *dir)
 {
-	char sub[64], rc[96], want[256], out[8192], err[8192];
+	char sub[560], rc[600], want[1200], out[8192], err[8192];
 	snprintf(sub, sizeof sub, "%s/mwt", dir);
 	snprintf(rc, sizeof rc, "%s/mwtrc", sub);
 	setenv("XDG_CONFIG_HOME", dir, 1);
@@ -684,7 +684,7 @@ static void test_test(char *dir)
 	snprintf(want, sizeof want, "%s: 2 bad lines\n", rc);
 	CHECK(test_run(out, err, sizeof out) == 1 && !strcmp(out, want));
 	/* through a symlink to a regular file */
-	char real[128];
+	char real[600];
 	snprintf(real, sizeof real, "%s/real", dir);
 	CHECK(rename(rc, real) == 0 && symlink(real, rc) == 0);
 	CHECK(test_run(out, err, sizeof out) == 1 && !strcmp(out, want));
@@ -767,7 +767,7 @@ static void test_test(char *dir)
 	unlink(rc);
 	put_file(rc, "");
 	setenv("XDG_CONFIG_HOME", rc, 1);
-	char under[160];
+	char under[700];
 	snprintf(under, sizeof under, "%s/mwt/mwtrc", rc);
 	test_fails(under, strerror(ENOTDIR), "ENOTDIR");
 	unlink(rc);
@@ -811,7 +811,9 @@ int main(void)
 	test_check();
 	test_toast();
 	/* last, as they change the environment: in a directory of their own */
-	char dir[] = "/tmp/test_rc.XXXXXX";
+	char dir[512];
+	const char *tmp = getenv("TMPDIR"); /* tests/mutants.py's, which it removes */
+	snprintf(dir, sizeof dir, "%s/test_rc.XXXXXX", tmp && *tmp ? tmp : "/tmp");
 	CHECK(mkdtemp(dir));
 	test_nul_locale(dir);
 	test_words(dir);

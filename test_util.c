@@ -351,7 +351,7 @@ static void test_token(void)
 /* A locale of our own whose libc messages say EACCES in German: localedef of a
  * small source, a libc.mo written here, bindtextdomain() to it. Few systems,
  * and none of the test images, have translated messages installed. */
-static char msgs_dir[] = "/tmp/test_util.XXXXXX";
+static char msgs_dir[512];
 
 static bool write_mo(const char *path, const char *id, const char *str)
 {
@@ -373,7 +373,9 @@ static bool write_mo(const char *path, const char *id, const char *str)
 
 static bool translated_begin(void)
 {
-	char src[128], cmd[512], mo[160];
+	char src[600], cmd[1400], mo[700];
+	const char *tmp = getenv("TMPDIR"); /* tests/mutants.py's, which it removes */
+	snprintf(msgs_dir, sizeof msgs_dir, "%s/test_util.XXXXXX", tmp && *tmp ? tmp : "/tmp");
 	CHECK(mkdtemp(msgs_dir));
 	snprintf(src, sizeof src, "%s/msgs.src", msgs_dir);
 	FILE *f = fopen(src, "w");
@@ -398,7 +400,7 @@ static bool translated_begin(void)
 
 static void translated_end(void)
 {
-	char cmd[256];
+	char cmd[600];
 	setlocale(LC_MESSAGES, "C");
 	unsetenv("LOCPATH");
 	snprintf(cmd, sizeof cmd, "rm -r '%s'", msgs_dir); /* localedef writes a directory */
