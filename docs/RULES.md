@@ -396,10 +396,10 @@ The mouse:
   selected (CAVEATS.md).
 - **SEL19.** A selection goes where its text goes, as in xterm, kitty and
   Alacritty: in less, a line further does not end it. Rows `lo` to `hi`
-  scrolled in place by `n` (VT39), by a scroll or by `IL` and `DL`, which
-  xterm and Alacritty take it along for and kitty does not: one that is done
-  and lies in the rows that stayed moves with them. Rows of it that went are
-  no longer part of it, as where rows fall out of the history (SEL6): it
+  scrolled in place by `n` (VT39), by a scroll or by `IL` and `DL`, where
+  Alacritty takes it along, kitty does not and xterm only in part: one that is
+  done and lies in the rows that stayed moves with them. Rows of it that went
+  are no longer part of it, as where rows fall out of the history (SEL6): it
   begins in column 0 of the first that stayed, or ends with the last; the
   primary selection keeps all it took. Outside `lo` to `hi` it is not touched.
   It ends when it lies across `lo` or `hi`, where other rows come in between
