@@ -4908,7 +4908,7 @@
  {
   "file": "rc.c",
   "name": "RC5 rc_read minimumContrast takes two points",
-  "old": "\t\tif (*s == '.' && !scale) {",
+  "old": "\t\tif (*s == '.' && after < 0) {",
   "new": "\t\tif (*s == '.') {"
  },
  {
@@ -4916,6 +4916,24 @@
   "name": "RC5 rc_read minimumContrast takes a point alone",
   "old": "\tif (!digit || v > 21)",
   "new": "\tif (v > 21)"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast takes three digits after the point",
+  "old": "&& *s <= '9' && after < 2) {",
+  "new": "&& *s <= '9' && after < 3) {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast one digit after the point as two",
+  "old": "\tv /= after == 2 ? 100 : after == 1 ? 10 : 1;",
+  "new": "\tv /= after >= 1 ? 100 : 1;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read minimumContrast two digits after the point as one",
+  "old": "\tv /= after == 2 ? 100 : after == 1 ? 10 : 1;",
+  "new": "\tv /= after >= 1 ? 10 : 1;"
  },
  {
   "file": "rc.c",

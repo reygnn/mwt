@@ -569,9 +569,11 @@ static void test_nul_locale(char *dir)
 	      strstr(err, "mwtrc:2: a NUL byte") && strstr(err, "mwtrc:3: a NUL byte") &&
 	      strstr(err, "mwtrc:4: a NUL byte") && strstr(err, "mwtrc:6: a NUL byte"));
 
-	/* digits with at most one point */
+	/* digits with at most one point and at most two after it */
 	static const struct { const char *v; float want; } nums[] = {
 		{ "4.5", 4.5f }, { "21", 21 }, { ".5", 0.5f }, { "4.", 4 }, { "0", 0 }, { "007", 7 },
+		{ "0.25", 0.25f }, { "4.50", 4.5f }, { ".05", 0.05f }, { "21.00", 21 },
+		{ "4.555", -1 }, { "0.001", -1 }, { "1.000", -1 }, { "0.00.", -1 }, { "1.00.5", -1 },
 		{ "+4.5", -1 }, { "-0", -1 }, { "0x1p2", -1 }, { "4.5e0", -1 }, { "4.5.1", -1 },
 		{ ".", -1 }, { "21.01", -1 }, { "4,5", -1 }, { "inf", -1 }, { "1 2", -1 },
 	};

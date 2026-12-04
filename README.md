@@ -95,8 +95,8 @@ wins over a global one, and later lines win over earlier ones; names and app_ids
 ignore case. Lines starting with `!` are comments; there are none after a value. A bad
 line is skipped and named on stderr; a missing file is no error. The mwtrc is read
 only as a regular file; one that is not, or cannot be read, shows in a toast.
-`minimumContrast` takes digits with at most one point, as `4.5`, in every locale. On a light
-background, set `color7` and `color15` too.
+`minimumContrast` takes digits with at most one point and at most two after it, as `4.5`, in
+every locale. On a light background, set `color7` and `color15` too.
 
 `docs/mwtrc` has four complete color sets: `indigo3` after the SGI IRIS Indigo winterm,
 `dracula`, `paper` (dark on cream) and `amber`. Copy it to `~/.config/mwt/mwtrc` and try

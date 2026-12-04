@@ -281,10 +281,10 @@ The mouse:
 - **RC5.** A bad line changes nothing and is named on stderr with path and
   line: a NUL byte anywhere in it, also in a comment or a line for another
   app-id; no colon, no `Mwt`, an unknown resource, a value that is not a
-  color, a `minimumContrast` that is not digits with at most one point, as
-  `4.5` or `.5`, from 0 to 21; a `urlLauncher` that is empty or does not
-  fit. Their count and the first one's line come back,
-  for the toast mwt shows.
+  color, a `minimumContrast` that is not digits with at most one point and
+  at most two after it, as `4.5` or `.5`, from 0 to 21; a `urlLauncher`
+  that is empty or does not fit. Their count and the first one's line come
+  back, for the toast mwt shows.
 - **RC6.** The cursor's color is the first of: a `cursorColor` line, the
   color of a `foreground` line, `config.h`'s `color_cursor`.
 - **RC7.** The contrast of two colors is WCAG's ratio, 1 to 21, the same
@@ -839,7 +839,7 @@ contrast of colours is rc's (RC7 to RC9).
 ## 4. Decisions
 
 DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC26 on
-2026-12-03.
+2026-12-03, DEC27 on 2026-12-04.
 
 | | Question | Decided |
 |---|---|---|
@@ -869,6 +869,7 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC2
 | DEC24 | Does a selection stay on text the program overwrites? | No, SEL18: it ends. Before, it stayed on the new text, a middle click pasted the old one, taken when it was let go, and Ctrl+Shift+C the new one, which nobody selected. xterm 390 and kitty 0.32.2 end it on a character or an erase in a selected line, Alacritty 0.13.2 on an erase only (their sources, read). |
 | DEC25 | What counts as overwriting? | Output into a selected line, VT38, whatever it writes and in whichever column: as xterm and kitty, by the line. Comparing the cells would cost a look at every character and not save top, whose numbers change anyway; curses programs write only cells that change. A scroll into the history moves the selection along (SEL16). |
 | DEC26 | What of the primary selection and of a drag? | The primary selection keeps what was selected, as xterm's default (keepSelection) and kitty: in top, select and middle click still works. A drag goes on: the text is taken when it is let go, and then the selection is ended by what comes after. Ctrl+Shift+C after an overwrite copies nothing (CAVEATS.md). |
+| DEC27 | How many digits after the point does `minimumContrast` take? | Two, RC5: `4.5`, `0.25`, not `4.555`. A third changes nothing one can see in a ratio from 0 to 21. Before, any count was read, and from the 325th on wrongly: `1.` with 325 zeros was 10, and a second point after 324 digits was taken. |
 
 
 ## 5. Results

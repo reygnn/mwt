@@ -122,25 +122,25 @@ bool rc_color(const char *s, uint32_t *out)
 	return true;
 }
 
-/* Digits with at most one point, as 4.5 or .5, from 0 to 21: nothing else,
- * in every locale (RC5). */
+/* Digits with at most one point and at most two after it, as 4.5 or .5, from
+ * 0 to 21: nothing else, in every locale (RC5). */
 static bool number(const char *s, float *out)
 {
-	double v = 0, scale = 0;
+	double v = 0;
+	int after = -1; /* digits after the point, -1 before it */
 	bool digit = false;
 	for (; *s; s++) {
-		if (*s == '.' && !scale) {
-			scale = 1;
-		} else if (*s >= '0' && *s <= '9') {
+		if (*s == '.' && after < 0) {
+			after = 0;
+		} else if (*s >= '0' && *s <= '9' && after < 2) {
 			digit = true;
-			if (scale)
-				v += (*s - '0') * (scale /= 10);
-			else
-				v = v * 10 + (*s - '0');
+			v = v * 10 + (*s - '0');
+			after += after >= 0;
 		} else {
 			return false;
 		}
 	}
+	v /= after == 2 ? 100 : after == 1 ? 10 : 1;
 	if (!digit || v > 21)
 		return false;
 	*out = (float)v;
@@ -237,8 +237,9 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		} else if (r == MIN_CONTRAST) {
 			if (!number(value, &num[lvl])) {
 				bad++, *first = *first ? *first : no; /* RC5 */
-				fprintf(stderr, "mwt: %s:%d: minimumContrast: not a number "
-					"from 0 to 21: \"%s\"\n", path, no, value);
+				fprintf(stderr, "mwt: %s:%d: minimumContrast: not a number from 0 "
+					"to 21 with at most two digits after the point: \"%s\"\n",
+					path, no, value);
 				continue;
 			}
 		} else if (!rc_color(value, &val[lvl][r])) {
