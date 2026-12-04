@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """make bench: the VT core of the working tree against BASE (main), fed from
-memory (tests/profbench.c mem), as RESIZE.md M7 measures: five loads of 4 MB,
+memory (tests/profbench.c mem), as RESIZE.md M7 measures: seven loads of 4 MB,
 each build at four code offsets, the median of ROUNDS runs at each offset,
 their mean compared. Builds and loads go to a directory of their own, removed
 at the end. Measures only: whether a difference is more than placement is the
@@ -24,7 +24,8 @@ SIZE = 4 << 20
 
 
 def loads(d):
-    """ASCII lines, numbers, colored words, a scrolling region, CJK"""
+    """ASCII lines, numbers, colored words, a scrolling region, CJK, the
+    alternate screen scrolling in place, IL and DL in turn"""
     r = random.Random(1)
     out = {
         'ascii': b''.join(b'%s\n' % bytes(r.choice(b'abcdefghij klmnopqrstuvwxyz')
@@ -36,6 +37,10 @@ def loads(d):
         'region': b'\033[2;50r\033[50;1H' + b''.join(b'%s\n' % (b'x' * r.randrange(10, 150))
                                                       for _ in range(60000)),
         'cjk': (''.join('漢字かなカナ한국어'[r.randrange(9)] for _ in range(60)) + '\n').encode() * 40000,
+        'altscreen': b'\033[?1049h\033[55;1H' + b''.join(b'%s\n' % (b'y' * r.randrange(10, 150))
+                                                         for _ in range(60000)),
+        'ildl': b''.join(b'\033[20;1H\033[L%s\033[30;1H\033[M' % (b'z' * r.randrange(10, 150))
+                         for _ in range(60000)),
     }
     for name, data in out.items():
         with open(os.path.join(d, name + '.in'), 'wb') as f:
