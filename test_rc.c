@@ -178,16 +178,24 @@ static void test_read(void)
 		"Mwt*fore ground: #ffffff\n"
 		"Mwt*my\tapp*background: #ffffff\n", "my app", err, sizeof(err));
 	CHECK(!memcmp(&c, &defaults, sizeof(c)));
-	CHECK(strstr(err, "mwtrc:1: ") && strstr(err, "mwtrc:2: ") && strstr(err, "mwtrc:3: "));
+	CHECK(strstr(err, "mwtrc:1: a blank or control character in the name: 0x20") &&
+	      strstr(err, "mwtrc:2: a blank or control character in the name: 0x20") &&
+	      strstr(err, "mwtrc:3: a blank or control character in the name: 0x09"));
 	/* a control or DEL inside the name as well, as no app-id holds one: the
 	 * line names no window, yet it is bad for every one (RC2, UTIL17) */
 	c = run(controls, "mwt", err, sizeof(err));
 	CHECK(!memcmp(&c, &defaults, sizeof(c)) && last_bad == 6 && last_first == 1);
-	for (int i = 1; i <= 6; i++) {
-		char want[64];
-		snprintf(want, sizeof want, "mwtrc:%d: expected Mwt*resource or Mwt*app-id*resource", i);
+	/* named with the byte, as an editor may not show it (RC5) */
+	static const unsigned char bytes[] = { 0x0b, 0x0c, 0x0d, 0x01, 0x7f, 0x0c };
+	for (int i = 0; i < 6; i++) {
+		char want[80];
+		snprintf(want, sizeof want, "mwtrc:%d: a blank or control character in the name: 0x%02x\n",
+			 i + 1, bytes[i]);
 		CHECK(strstr(err, want));
 	}
+	/* the first of several */
+	run("Mwt*a\vb\fc*foreground: #ffffff\n", "mwt", err, sizeof(err));
+	CHECK(strstr(err, "mwtrc:1: a blank or control character in the name: 0x0b\n"));
 	/* bytes from 0x80 on are no controls: an app-id in UTF-8 has its lines */
 	c = run("Mwt*\xc3\xa4pp*foreground: #ffffff\n", "\xc3\xa4pp", err, sizeof(err));
 	CHECK(c.fg == 0xffffff && !*err && last_bad == 0);

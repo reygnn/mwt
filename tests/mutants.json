@@ -2619,8 +2619,8 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read Mwt* alone counts",
-  "old": "|| !key[prefix] || !*res ||",
-  "new": "|| !key[prefix] ||"
+  "old": "|| !key[prefix] || !*res) {",
+  "new": "|| !key[prefix]) {"
  },
  {
   "file": "rc.c",
@@ -4512,14 +4512,26 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read a blank inside the name is no bad line",
-  "old": " ||\n\t\t    !name_ok(key)) {",
-  "new": ") {"
+  "old": "\t\tif (b) {",
+  "new": "\t\tif (0) {"
  },
  {
   "file": "rc.c",
   "name": "RC2 rc_read a blank or tab only inside the name makes a bad line",
-  "old": "\t\tif ((unsigned char)*s <= ' ' || *s == 0x7f)\n\t\t\treturn false;",
-  "new": "\t\tif (*s == ' ' || *s == '\\t')\n\t\t\treturn false;"
+  "old": "\t\tif ((unsigned char)*s <= ' ' || *s == 0x7f)\n\t\t\treturn (unsigned char)*s;",
+  "new": "\t\tif (*s == ' ' || *s == '\\t')\n\t\t\treturn (unsigned char)*s;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read names no byte of a blank or control in the name",
+  "old": "\"name: 0x%02x\\n\", path, no, b);",
+  "new": "\"name: 0x%02x\\n\", path, no, key[0]);"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC5 rc_read names the last blank or control in the name",
+  "old": "\tfor (; *s; s++)\n\t\tif ((unsigned char)*s <= ' ' || *s == 0x7f)\n\t\t\treturn (unsigned char)*s;\n\treturn 0;",
+  "new": "\tunsigned char last = 0;\n\tfor (; *s; s++)\n\t\tif ((unsigned char)*s <= ' ' || *s == 0x7f)\n\t\t\tlast = (unsigned char)*s;\n\treturn last;"
  },
  {
   "file": "rc.c",

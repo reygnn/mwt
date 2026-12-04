@@ -48,14 +48,14 @@ static bool blank(char c)
 	return c && strchr(" \t\n\v\f\r", c);
 }
 
-/* A blank, a control or DEL in the name makes a bad line, as -a refuses them
- * in an app-id (RC2, UTIL17); a colon ends the name. */
-static bool name_ok(const char *s)
+/* The first blank, control or DEL in the name, 0 for none: each makes a bad
+ * line, as -a refuses them in an app-id (RC2, UTIL17); a colon ends the name. */
+static unsigned char name_bad(const char *s)
 {
 	for (; *s; s++)
 		if ((unsigned char)*s <= ' ' || *s == 0x7f)
-			return false;
-	return true;
+			return (unsigned char)*s;
+	return 0;
 }
 
 static int lower(int c)
@@ -207,13 +207,19 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		char *res = key + strlen(key);
 		while (res > key && res[-1] != '*' && res[-1] != '.')
 			res--;
-		/* a blank or control inside the name, also in the app_id, is a bad
-		 * line (RC2) */
-		if (prefix != 3 || !same_n(key, "mwt", 3) || !key[prefix] || !*res ||
-		    !name_ok(key)) {
+		if (prefix != 3 || !same_n(key, "mwt", 3) || !key[prefix] || !*res) {
 			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: expected Mwt*resource or "
 				"Mwt*app-id*resource\n", path, no);
+			continue;
+		}
+		/* a blank or control inside the name, also in the app_id, is a bad
+		 * line, named with its byte: an editor may not show it (RC2, RC5) */
+		unsigned char b = name_bad(key);
+		if (b) {
+			bad++, *first = *first ? *first : no; /* RC5 */
+			fprintf(stderr, "mwt: %s:%d: a blank or control character in the "
+				"name: 0x%02x\n", path, no, b);
 			continue;
 		}
 		int lvl = 0;

@@ -36,6 +36,10 @@ drawn, what is read from a file. How it is done inside has none.
   full stop.
 - A rule's words may be made clearer under its name. When what holds changes,
   the rule keeps its name and section 4 says what changed, and since when.
+- A word a rule makes clearer is followed to every place that does what it
+  says, in the code and in the tests, not only to the one that led to it:
+  RC2's blanks were defined for the edges of a line, while the name was
+  still checked for a space and a tab only (DEC28).
 - The VT core's rules are `VT1` and on (2.9). A terminal's name is none:
   `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420` and `VT520` are the
   terminals, and the number 52 is not given. Questions are
@@ -284,8 +288,10 @@ The mouse:
   app-id; no colon, no `Mwt`, an unknown resource, a value that is not a
   color, a `minimumContrast` that is not digits with at most one point and
   at most two after it, as `4.5` or `.5`, from 0 to 21; a `urlLauncher`
-  that is empty or does not fit. Their count and the first one's line come
-  back, for the toast mwt shows.
+  that is empty or does not fit. A blank, a control or DEL inside the name
+  (RC2) is named with the first such byte in hex, as an editor may not show
+  it. Their count and the first one's line come back, for the toast mwt
+  shows.
 - **RC6.** The cursor's color is the first of: a `cursorColor` line, the
   color of a `foreground` line, `config.h`'s `color_cursor`.
 - **RC7.** The contrast of two colors is WCAG's ratio, 1 to 21, the same
@@ -836,6 +842,10 @@ contrast of colours is rc's (RC7 to RC9).
   it cannot, the rule says what the case is for (SHELL6).
 - **CHECK5. Whoever runs them.** The tests and the mutants give the same
   answer for root and for any other user.
+- **CHECK6. Each case.** Where a rule lists cases, a test holds each one, and
+  each that code of its own handles has a mutant that breaks it alone. One
+  mutant for the rule is caught by its first case and says nothing of the
+  others (DEC28).
 
 
 ## 4. Decisions
