@@ -46,13 +46,13 @@
  },
  {
   "name": "J1 no join when a character wraps",
-  "old": "\t\t\tl->wrap = gap ? vt->cols - 1 : vt->cols;",
-  "new": "\t\t\tl->wrap = gap ? vt->cols - 1 : 0;"
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : 0;"
  },
  {
   "name": "J2 the join is cols also where the last cell is not content",
-  "old": "\t\t\tl->wrap = gap ? vt->cols - 1 : vt->cols;",
-  "new": "\t\t\tl->wrap = vt->cols;"
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint wrap = vt->cols;"
  },
  {
   "name": "J3a writing the last cell before a join keeps it",
@@ -5268,13 +5268,13 @@
  {
   "file": "vt.c",
   "name": "VT38 a row whose line a scroll ends has not changed",
-  "old": "\tif (l->wrap)\n\t\tl->changed = true;\n\tl->wrap = 0;",
+  "old": "\tl->changed |= l->wrap != 0; /* without a branch: 2 to 3 % of text, SGR 7 % */\n\tl->wrap = 0;",
   "new": "\tl->wrap = 0;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a row above or in a scroll has changed, join or none",
-  "old": "\tif (l->wrap)\n\t\tl->changed = true;\n\tl->wrap = 0;",
+  "old": "\tl->changed |= l->wrap != 0; /* without a branch: 2 to 3 % of text, SGR 7 % */\n\tl->wrap = 0;",
   "new": "\tl->changed = true;\n\tl->wrap = 0;"
  },
  {
@@ -5316,14 +5316,14 @@
  {
   "file": "vt.c",
   "name": "VT38 a row a character leaves that does not fit has not changed",
-  "old": "\t\t\tif (l->wrap != (gap ? vt->cols - 1 : vt->cols))\n\t\t\t\tl->changed = true;\n",
-  "new": ""
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a row that went on already has changed when it is left again",
-  "old": "\t\t\tif (l->wrap != (gap ? vt->cols - 1 : vt->cols))\n\t\t\t\tl->changed = true;",
-  "new": "\t\t\tl->changed = true;"
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed = true;"
  },
  {
   "file": "vt.c",
