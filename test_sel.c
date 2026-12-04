@@ -701,6 +701,28 @@ static bool join_ends(const char *setup, const char *out, const char *before, co
 	return r;
 }
 
+/* SEL18: a selection that is done ends when all its lines fell out of the
+ * history; with some still there it stays */
+static void test_fell_out(void)
+{
+	struct vt *vt = vt_new(20, 5, 3, NULL);
+	const char *text = "one\r\ntwo\r\nthree\r\nfour\r\nfive";
+	vt_write(vt, text, strlen(text));
+	int64_t s0 = (int64_t)vt->scrolled;
+	struct sel all = { .active = true, .mode = SEL_LINE, .aa = s0, .ea = s0 + 1 };
+	struct sel some = { .active = true, .mode = SEL_LINE, .aa = s0, .ea = s0 + 4 };
+	struct sel drag = all;
+	drag.dragging = true;
+	vt_changed_start(vt);
+	vt_write(vt, "\n\n\n\n\n", 5); /* lines s0 and s0 + 1 fall out, s0 + 2 on stay */
+	CHECK(vt_abs_first(vt) == s0 + 2);
+	CHECK(sel_overwritten(&all, vt) && !sel_overwritten(&some, vt) && !sel_overwritten(&drag, vt));
+	char *t = sel_text(vt, &some);
+	CHECK(t && !strcmp(t, "three\nfour\nfive"));
+	free(t);
+	vt_free(vt);
+}
+
 static void test_overwritten(void)
 {
 	/* rows 1 to 3, either way round */
@@ -1645,6 +1667,7 @@ int main(void)
 	test_range();
 	test_range_wide();
 	test_overwritten();
+	test_fell_out();
 	test_covers();
 	test_text();
 	test_text_blanks();

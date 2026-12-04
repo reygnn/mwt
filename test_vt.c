@@ -6585,6 +6585,27 @@ static void test_vt38_changed(void)
 	/* two ED 3 with lines between: all their lines */
 	changed_mask("ED 3 twice", "\033[5;1H\n\n", "\033[3J\033[5;1H\n\n\n\033[3J", "xxxxx|.....");
 
+	/* lines that fall out of a full history after output changed them stay
+	 * changed: from the first to the last such one; unchanged ones do not */
+	vt = mk(10, 5, 3);
+	int64_t l0 = (int64_t)vt->scrolled;
+	w(vt, "\033[1;1Hx\033[3;1Hy\033[5;1H\n\n\n\n\n\n\n\n");
+	CHECK(vt_abs_first(vt) == l0 + 5);
+	CHECK(vt_changed(vt, l0, l0) && vt_changed(vt, l0 + 1, l0 + 1) && vt_changed(vt, l0 + 2, l0 + 2));
+	CHECK(!vt_changed(vt, l0 + 3, l0 + 4) && !vt_changed(vt, INT64_MIN, l0 - 1));
+	vt_changed_start(vt);
+	w(vt, "\n\n\n\n\n");
+	CHECK(!vt_changed(vt, INT64_MIN, INT64_MAX)); /* unchanged, they fall out unmarked */
+	vt_free(vt);
+	/* one changed before the start that falls out after it: counted then */
+	vt = mk(10, 5, 3);
+	w(vt, "\033[1;1Hx\033[5;1H\n");
+	l0 = (int64_t)vt->scrolled - 1;
+	vt_changed_start(vt);
+	w(vt, "\n\n\n");
+	CHECK(vt_abs_first(vt) > l0 && !vt_changed(vt, INT64_MIN, INT64_MAX));
+	vt_free(vt);
+
 	/* a resize starts anew, a row written as a region scrolled */
 	vt = mk(10, 5, 100);
 	w(vt, "x");
@@ -6660,6 +6681,7 @@ static void went_case(const char *what, const char *setup, const char *out, cons
 	vt_changed_start(went_vt);
 	went_log[0] = 0;
 	w(went_vt, out);
+	CHECK(!vt_went_changed(went_vt, INT64_MIN, INT64_MAX)); /* told: none waits, for any lines */
 	if (strcmp(went_log, want)) {
 		fprintf(stderr, "VT39 %s: \"%s\", expected \"%s\"\n", what, went_log, want);
 		CHECK(!"VT39 went");

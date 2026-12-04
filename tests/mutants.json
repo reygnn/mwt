@@ -5130,14 +5130,14 @@
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten ends one being dragged",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn vt_changed",
-  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn vt_changed"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\t/* all of its lines",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\t/* all of its lines"
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten ends one not active",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn vt_changed",
-  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn vt_changed"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\t/* all of its lines",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\t/* all of its lines"
  },
  {
   "file": "sel.c",
@@ -5186,6 +5186,18 @@
   "name": "SEL18 sel_moved keeps one whose changed line went",
   "old": "\tif (vt && vt_went_changed(vt, *a, *b))\n\t\treturn SEL_ENDS;\n",
   "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten keeps one whose lines all fell out",
+  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))\n\t\treturn true;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one with its last line left",
+  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))",
+  "new": "\tif (MAX(s->aa, s->ea) <= vt_abs_first(vt))"
  },
  {
   "file": "vt.c",
@@ -5348,6 +5360,54 @@
   "name": "VT38 vt_switched always says so",
   "old": "\treturn vt->chg_switched;",
   "new": "\treturn true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a changed line that falls out of the history is forgotten",
+  "old": "\t\tif (old >= vt->chg_from) {\n\t\t\tvt->fell_lo = MIN(vt->fell_lo, old);\n\t\t\tvt->fell_hi = MAX(vt->fell_hi, old);\n\t\t}",
+  "new": "\t\t(void)old;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a line from before the start that falls out has changed",
+  "old": "\t\tif (old >= vt->chg_from) {",
+  "new": "\t\tif (1) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 an unchanged line that falls out has changed",
+  "old": "if (vt->hist_count == vt->hist_cap && __builtin_expect(vt->hist_chg[slot], 0)) {",
+  "new": "if (vt->hist_count == vt->hist_cap) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 only the last changed line that fell out counts",
+  "old": "\t\t\tvt->fell_lo = MIN(vt->fell_lo, old);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 only the first changed line that fell out counts",
+  "old": "\t\t\tvt->fell_hi = MAX(vt->fell_hi, old);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 none fell out counts as all",
+  "old": "\tif (vt->fell_lo <= vt->fell_hi && lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */",
+  "new": "\tif (lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps what fell out",
+  "old": "\tvt->fell_lo = INT64_MAX;\n\tvt->fell_hi = INT64_MIN;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 vt_went_changed takes none as one",
+  "old": "\treturn vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;",
+  "new": "\treturn lo <= vt->went_hi && hi >= vt->went_lo;"
  },
  {
   "file": "vt.c",

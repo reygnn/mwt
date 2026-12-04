@@ -403,14 +403,16 @@ The mouse:
   being dragged does not end by that: its text is taken when it is let go, and
   what comes after ends it then. A line of it that output changed and that
   then scrolled out in place in the same write ends it too
-  (`vt_went_changed()`), as where the change came in a read of its own. A switch of screens ends any, also one being
+  (`vt_went_changed()`), as where the change came in a read of its own. One
+  that is done ends as well when all its lines have fallen out of the
+  history, as when all of it scrolled out in place (SEL19); with some still
+  there it keeps those (SEL6). A switch of screens ends any, also one being
   dragged, whose anchor is the other screen's, and also there and back in one
   write (`vt_switched()`): every line shows another screen's for a moment, and
   the screen entered with 1049 or 1047 is erased. xterm, kitty and Alacritty
-  end it at a switch. The
-  primary selection keeps the text it took, as xterm's default and kitty: a
-  middle click still pastes it, and Ctrl+Shift+C copies nothing, as nothing is
-  selected (CAVEATS.md).
+  end it at a switch. The primary selection keeps the text it took, as xterm's
+  default and kitty: a middle click still pastes it, and Ctrl+Shift+C copies
+  nothing, as nothing is selected (CAVEATS.md).
 - **SEL19.** A selection goes where its text goes, as in xterm, kitty and
   Alacritty: in less, a line further does not end it. Rows `lo` to `hi`
   scrolled in place by `n` (VT39), by a scroll or by `IL` and `DL`, where
@@ -840,7 +842,11 @@ Keys (`vt_key()`):
   output falls into reads, and `vt_switched()` says that there was one. Not a
   scroll. Into the history its lines keep their text and their count moves on,
   a line changed before keeps that in the history, and a changed line below
-  the region goes with its text as a renumber says. In place its rows keep
+  the region goes with its text as a renumber says. A line that falls out of
+  the history's far end after output changed it has changed still: lines
+  from the first to the last such one, which a selection that keeps some of
+  its lines meets only where it held one, as lines fall out from the oldest
+  on. In place its rows keep
   their text, and what had changed has where it is now; a row that comes in
   new has not, and VT39 says where the rows went. Not a move of the cursor nor
   what only draws anew (DECSCUSR, a soft reset). A resize starts it anew.
@@ -929,7 +935,10 @@ contrast of colours is rc's (RC7 to RC9).
   whether it comes in one read or a byte at a time: `test_sel.c` writes
   random output, scrolls, regions, erases and switches both ways, as
   `read_pty()` handles a read, and compares the selection, done or dragged,
-  and the press before.
+  and the press before. `make fuzz FUZZ=sel` does it under libFuzzer
+  (`tests/fuzz_sel.c`), with reads of the lengths the input says too, and
+  that a selection by lines copies only lines it held; its findings stay in
+  `tests/fuzz-sel-regress`.
 
 
 ## 4. Open questions

@@ -230,6 +230,11 @@ struct vt {
 	 * screens. */
 	uint8_t *hist_chg;
 	int64_t chg_from, erased_lo, erased_hi;
+	/* the first and last line that fell out of the history's far end after
+	 * output changed it, since vt_changed_start(); INT64_MAX and INT64_MIN
+	 * for none. Lines fall out from the oldest on, so a selection that keeps
+	 * some meets these only where it held one (VT38). */
+	int64_t fell_lo, fell_hi;
 	bool chg_switched;
 };
 

@@ -228,6 +228,8 @@ void vt_changed_start(struct vt *vt)
 		vt->pri[y]->changed = vt->alt[y]->changed = false;
 	vt->chg_from = (int64_t)vt->scrolled;
 	vt->erased_lo = vt->erased_hi = 0;
+	vt->fell_lo = INT64_MAX;
+	vt->fell_hi = INT64_MIN;
 	vt->chg_switched = false;
 }
 
@@ -253,6 +255,8 @@ bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi)
 	}
 	/* the history: ED 3, or a line that went in changed since the start */
 	if (vt->erased_lo < vt->erased_hi && lo < vt->erased_hi && hi >= vt->erased_lo)
+		return true;
+	if (vt->fell_lo <= vt->fell_hi && lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */
 		return true;
 	int64_t from = MAX(MAX(lo, vt->chg_from), s - vt->hist_count), to = MIN(hi, s - 1);
 	for (int64_t x = from; x <= to; x++)
@@ -480,6 +484,15 @@ static void push_hist(struct vt *vt, const struct row *row)
 	if (vt->hist_cap <= 0)
 		return;
 	int len = hist_cells(row), slot = vt->hist_head;
+	/* the oldest line falls out at a full history: one changed since the
+	 * start stays changed (VT38), as the slot takes another */
+	if (vt->hist_count == vt->hist_cap && __builtin_expect(vt->hist_chg[slot], 0)) {
+		int64_t old = (int64_t)vt->scrolled - vt->hist_cap;
+		if (old >= vt->chg_from) {
+			vt->fell_lo = MIN(vt->fell_lo, old);
+			vt->fell_hi = MAX(vt->fell_hi, old);
+		}
+	}
 	struct cell *dst = hist_room_for(vt, slot, len) ? vt->hist[slot] : NULL;
 	/* out of memory the line goes in empty: it still scrolled off, and
 	 * skipping it would shift every line number a selection holds */
@@ -679,7 +692,7 @@ static inline void moved(struct vt *vt, int orig, int n)
 
 bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi)
 {
-	return lo <= vt->went_hi && hi >= vt->went_lo;
+	return vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;
 }
 
 static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)

@@ -286,6 +286,9 @@ bool sel_overwritten(const struct sel *s, const struct vt *vt)
 		return s->active || s->dragging;
 	if (!s->active || s->dragging)
 		return false;
+	/* all of its lines fell out of the history: none of it is left (SEL18) */
+	if (MAX(s->aa, s->ea) < vt_abs_first(vt))
+		return true;
 	return vt_changed(vt, MIN(s->aa, s->ea), MAX(s->aa, s->ea));
 }
 

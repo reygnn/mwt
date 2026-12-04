@@ -85,6 +85,7 @@ build/t1/%.o: %.c | build/gitversion.h
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
 build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
+build/t1/tests/fuzz_sel.o: TEST_DEFS = -DFUZZ_STANDALONE
 -include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
 TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
 
@@ -138,9 +139,9 @@ test_reflow: build/t1/test_reflow.o build/t1/vt.o test_reflow.c vt.c vt.h $(VERS
 # The unit tests (test_vt, test_rc, test_input, test_paste, test_sel,
 # test_link, test_shell, test_util, test_box, test_reflow), mwt's command line without a compositor (tests/args.sh),
 # each rule of docs/RESIZE.md named at the code and in a test (tests/a7.py), then
-# every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c;
-# no clang needed.
-check: test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress mwt
+# every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
+# and in tests/fuzz-sel-regress through those of tests/fuzz_sel.c; no clang needed.
+check: test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow fuzz_regress fuzz_sel_regress mwt
 	./test_vt
 	./test_rc
 	./test_look
@@ -157,6 +158,7 @@ check: test_vt test_rc test_look test_input test_paste test_sel test_link test_s
 	tests/mutants_select.py
 	tests/container_env.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
+	@./fuzz_sel_regress tests/fuzz-sel-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@rm -f fuzz_regress.log
 
 # font.c with each strdup and FcPatternDuplicate failing once in turn, under
@@ -197,6 +199,10 @@ font_fallback: tests/font_fallback.c font.c font.h box.c box.h
 fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
+fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t1/paste.o \
+		tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+	$(TEST_LINK) -O1
+
 test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -O1 -I. -o $@ tests/replay.c vt.c
 
@@ -207,17 +213,24 @@ test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
 replay: test_replay
 	tests/replay.sh $(if $(REPORT),-r) $(if $(UPDATE),-u)
 
-# Coverage-guided fuzzing of the VT core with libFuzzer, see tests/fuzz_vt.c.
-# Ten minutes by default (FUZZ_TIME=seconds), on all cores. Uses clang on the
-# host if it has libFuzzer, otherwise the container of make evil (tests/fuzz.sh).
-# The corpus grows in tests/fuzz/corpus, a finding is tests/fuzz/crash-*.
+# Coverage-guided fuzzing of the VT core with libFuzzer, see tests/fuzz_vt.c,
+# or with FUZZ=sel of the selection over it, see tests/fuzz_sel.c. Ten minutes
+# by default (FUZZ_TIME=seconds), on all cores. Uses clang on the host if it
+# has libFuzzer, otherwise the container of make evil (tests/fuzz.sh). The
+# corpus grows in tests/fuzz/corpus (tests/fuzz/sel), a finding is
+# tests/fuzz/crash-* (tests/fuzz/sel/crash-*).
 FUZZ_TIME ?= 600
+FUZZ ?= vt
 fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
+fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
+		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
+
 fuzz:
-	FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
+	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
 
 # That a test fails with the code broken: each change of tests/mutants.json to a
 # headless module, built as make check builds its tests, must fail one of them;
@@ -348,7 +361,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_rc test_look test_input test_paste test_sel test_link test_shell test_util test_box test_reflow tests/roundtrip vtdump test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

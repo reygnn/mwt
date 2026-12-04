@@ -8,6 +8,8 @@
 /tests/vt100/
 /fuzz_vt
 /fuzz_regress
+/fuzz_sel
+/fuzz_sel_regress
 /fuzz_regress.log
 /font_oom
 /font_cache

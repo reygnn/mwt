@@ -13,9 +13,9 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), which modules `make mutants` takes for a change (`tests/mutants_select.py`), and what `tests/container.sh` hands to the container (`tests/container_env.sh`), headless |
+| `make check` | `test_vt`, `test_rc`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_link`, `test_shell`, `test_util`, `test_box`, `test_reflow` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test (`tests/a7.py`), which modules `make mutants` takes for a change (`tests/mutants_select.py`), and what `tests/container.sh` hands to the container (`tests/container_env.sh`), headless |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
-| `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); clang on the host or the `make evil` container |
+| `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); `FUZZ=sel` on the selection over it (`tests/fuzz_sel.c`): the same however output falls into reads, no text it did not hold, no run over five seconds; clang on the host or the `make evil` container |
 | `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or of RULES.md 2.9 (`VT`), against `test_vt`, `test_reflow` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, as `make evil` does, `ALL=1` all of them, about 7 minutes; each built from the objects of all tests built once, a test ended at its first `FAIL` line |
 | `make mutants-ui` | each change to `mwt.c` in `tests/mutants-ui.json` must fail the black-box test it names (bell, keys, links, mouse, pixel, keyboard, wayland, redraw, `tests/run.sh`), each first passing without a change; a mutant's test ends at its first failed check (`MWT_FAIL_FAST`); only those a change touches (`ui_selected` in `tests/mutants.py`: new entries, their line in `mwt.c`, their test, all for the harness), `ALL=1` all of them, four at once, about 7 minutes; in the image of `make evil` |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |
@@ -75,6 +75,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `test_reflow.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states; it counts what BUGS.md says the code does instead and fails on anything else |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
+| `tests/fuzz_sel.c` | libFuzzer harness for `sel.c` over the VT core, as `read_pty()` uses them; `-DFUZZ_STANDALONE` makes `fuzz_sel_regress` |
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
 Only changed rows are drawn. Rows that only moved up as a block (`vt.shift_n`) are
@@ -100,7 +101,7 @@ pixel` and `tests/redraw.py` with it.
   is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
   it.
-- A fuzz finding stays in `tests/fuzz-regress` after its fix.
+- A fuzz finding stays in `tests/fuzz-regress` (`tests/fuzz-sel-regress`) after its fix.
 - A change to what the VT core does for each character, line feed or line into
   the history (`put()`, `scroll_up()`, `push_hist()`, the reflow) or to the
   drawing is measured against `main` before its commit: `make bench`, for the
