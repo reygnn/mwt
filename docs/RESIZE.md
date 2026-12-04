@@ -281,6 +281,8 @@ In this order:
   memory, the row goes in without content and without a join. By I8 the row
   counts in the history as it did on the screen, with its own tail and its gap
   cell; only another width gives every row of the line the line's tail (L5).
+  The line's tail at once broke A4 and A1 for the rows a resize moves into the
+  history.
 - **H2.** A resize changes no line of the history but by H3, and at one
   column by L6: its wide glyphs are gone (K6). Only its layout
   is another.
@@ -389,9 +391,11 @@ cases (M3).
   and the same width again keeps that. While a window is dragged every size is
   one on the way: each configure mwt acknowledges with another grid is one
   resize and one `TIOCSWINSZ`, as in xterm; foot holds the size back until the
-  window rests (TODO). So what a program writes between two sizes (K3) depends
-  on how fast it answers, and a size on the way that cuts (a shorter window,
-  V5 and V6, or one column) loses that for good.
+  window has rested `resize-delay-ms` (100 by default, foot.ini(5)) or the
+  drag ends (TODO). So what a program writes between two sizes (K3) depends on
+  how fast it answers, the end of a drag is not set by the sizes alone, and a
+  size on the way that cuts (a shorter window, V5 and V6, or one column) loses
+  that for good.
 
 With them A1 holds for a way on which nothing was cut and nothing written,
 but for the tails of K6.

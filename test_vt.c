@@ -5022,7 +5022,7 @@ static void test_places(void)
 	/* The saved cursor below a shorter window: in its last row, and there it
 	 * stays in a taller one, as with another width: the rows below the
 	 * screen are gone, and the last row stands for its own (RESIZE.md K2,
-	 * K6; the user's decision, where this once came back to row 5). */
+	 * K6), where this once came back to row 5. */
 	vt = mk(20, 6, 10);
 	w(vt, "ab\033[6;18H\0337\033[H");
 	CHECK(vt_resize(vt, 20, 3));
@@ -6525,6 +6525,15 @@ static void test_vt38_changed(void)
 		     "\033[2;4r\033[4;1H\n\033[r\033[5;1H\n\033[2;4r\033[4;1H\n", ".|.....");
 	changed_mask("into the history with a line between", "",
 		     "a\033[5;1Hb\n\n\n\n\n", "x...x|.....");
+	/* the history's newest that went on into the screen: an erase from the
+	 * first cell or RIS ends its line, so it changed (J7); EL does not */
+	changed_mask("ED 2 behind a line that went on", "abcdefghijkl\033[5;1H\n", "\033[2J", "x|xxxxx");
+	changed_mask("ED 0 from the first cell behind it", "abcdefghijkl\033[5;1H\n",
+		     "\033[1;1H\033[J", "x|xxxxx");
+	changed_mask("ED 1 behind it", "abcdefghijkl\033[5;1H\n", "\033[1;1H\033[1J", "x|x....");
+	changed_mask("RIS behind it", "abcdefghijkl\033[5;1H\n", "\033c", "x|xxxxx");
+	changed_mask("EL in the first row behind it", "abcdefghijkl\033[5;1H\n", "\033[1;1H\033[K",
+		     ".|x....");
 	/* ED 3: the lines it erased, gone from the history, then one that went in */
 	changed_mask("ED 3, then a line into the history", "\033[5;1H\n\n",
 		     "\033[3J\033[1;1Hc\033[5;1H\n", "xxx|.....");
@@ -6629,6 +6638,13 @@ static void test_vt39_moved(void)
 	/* the alternate screen, which has no history: its rows 0 to 5 */
 	moved_case("a line feed in the last row", true, 100, "\033[6;1H", "\n", "m 0 5 1;");
 	moved_case("RI in the first row", true, 100, "\033[1;1H", "\033M", "m 0 5 -1;");
+	moved_case("IND in the last row", true, 100, "\033[6;1H", "\033D", "m 0 5 1;");
+	moved_case("NEL in the last row", true, 100, "\033[6;1H", "\033E", "m 0 5 1;");
+	moved_case("VT in the last row", true, 100, "\033[6;1H", "\v", "m 0 5 1;");
+	moved_case("FF in the last row", true, 100, "\033[6;1H", "\f", "m 0 5 1;");
+	moved_case("a wrap in the last row", true, 100, "\033[6;1H", "abcdefghijk", "m 0 5 1;");
+	moved_case("a wrap in a region's last row", true, 100, "\033[2;4r\033[4;1H", "abcdefghijk",
+		   "m 1 3 1;");
 	moved_case("SU, SD", true, 100, "", "\033[2S", "m 0 5 2;");
 	moved_case("SD", true, 100, "", "\033[3T", "m 0 5 -3;");
 	moved_case("more than the rows there are", true, 100, "", "\033[99S", "m 0 5 6;");

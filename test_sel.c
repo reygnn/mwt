@@ -1240,14 +1240,15 @@ static void test_property(void)
 }
 
 /* Lines from 100 on count 3 more: an end there follows its text, one above
- * stays; a selection from above into them grows by the lines between (SEL16). */
+ * stays; the numbers of a selection from above into them take in the lines
+ * between (SEL16), and sel_renumber() says so, for mwt to end it (SEL19). */
 static void test_renumber(void)
 {
 	struct sel s = { .active = true, .aa = 99, .ac = 2, .ea = 100, .ec = 5 };
-	sel_renumber(&s, 100, 3);
+	CHECK(sel_renumber(&s, 100, 3));
 	CHECK(s.aa == 99 && s.ac == 2 && s.ea == 103 && s.ec == 5);
 	s = (struct sel){ .active = true, .aa = 104, .ea = 101 }; /* dragged upwards */
-	sel_renumber(&s, 100, 1);
+	CHECK(!sel_renumber(&s, 100, 1));
 	CHECK(s.aa == 105 && s.ea == 102);
 	int64_t a = 100, b = 99;
 	sel_renumber_line(&a, 100, 2);
@@ -1434,6 +1435,29 @@ static void test_moved(void)
 	moved_drag = false;
 }
 
+/* SEL3, SEL19: a word selection whose last rows a scroll cut ends with the
+ * row that stayed; extended past its anchor that end is its begin, past the
+ * row, and grows over nothing (it counted down from INT_MAX, seconds a frame) */
+static void test_cut_word_begin(void)
+{
+	struct vt *vt = vt_new(20, 10, 100, NULL);
+	vt_write(vt, "\033[?1049h", 8);
+	for (int i = 0; i < 10; i++) {
+		char b[32];
+		int n = snprintf(b, sizeof b, "\033[%d;1Hword%d foo", i + 1, i);
+		vt_write(vt, b, (size_t)n);
+	}
+	int64_t s0 = (int64_t)vt->scrolled;
+	struct sel s = { .active = true, .mode = SEL_WORD, .aa = s0 + 7, .ac = 1, .ea = s0 + 4, .ec = 1 };
+	CHECK(sel_moved(&s, s0, s0 + 7, -2) == SEL_CUT && s.aa == s0 + 7 && s.ac == INT_MAX);
+	sel_extend(&s, s0 + 9, 2);
+	int64_t ba, ea;
+	int bc, ec;
+	sel_range(vt, &s, &ba, &bc, &ea, &ec);
+	CHECK(ba == s0 + 7 && bc >= vt->cols && ea == s0 + 9 && ec == 4);
+	vt_free(vt);
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
@@ -1454,6 +1478,7 @@ int main(void)
 	test_all();
 	test_renumber();
 	test_moved();
+	test_cut_word_begin();
 	test_renumber_chain();
 	test_property();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);

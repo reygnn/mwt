@@ -45,7 +45,9 @@ void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
 	} else if (s->mode == SEL_WORD) {
 		/* blanks and words grow, a lone other character stays alone (SEL3) */
 		int k = cell_class(vt, *ba, *bc);
-		if (k != 2)
+		/* within the row: a begin past it, as a cut end that became the
+		 * begin (SEL19), has none to grow over */
+		if (k != 2 && *bc < vt->cols)
 			while (*bc > 0 && cell_class(vt, *ba, *bc - 1) == k)
 				(*bc)--;
 		k = cell_class(vt, *ea, *ec);

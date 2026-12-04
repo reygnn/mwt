@@ -142,7 +142,7 @@ Keys:
   only.
 - **INPUT10.** With Ctrl, a key that stands for a Latin letter or one of
   ``@ [ \ ] ^ _ ` { | } ~`` (INPUT5) sends its control character; `/` sends
-  0x1F. Alt still applies.
+  0x1F, Space and `2` send NUL, as xkbcommon gives them. Alt still applies.
 - **INPUT11.** Ctrl+`?` sends DEL. `?` without Ctrl is `?`.
 - **INPUT12.** With neither Ctrl nor Alt a key goes through compose: while a
   sequence is open nothing is sent, a sequence that is cancelled sends nothing,
@@ -274,7 +274,8 @@ The mouse:
   other than two digits is scaled to 8 bits, rounded.
 - **RC2.** A line is `Mwt*resource: value` or `Mwt*app-id*resource: value`.
   `*` and `.` both separate, `Mwt`, the app-id and the resource are read in
-  any case of their ASCII letters, in every locale. Blanks (space, tab and
+  any case of their ASCII letters, in every locale: `mwt -t` reads it before
+  the locale is set, and the window after. Blanks (space, tab and
   the other ASCII ones) before the line, before the colon and around the
   value do not count. Inside the name a blank, a control or DEL makes a bad
   line, as no app-id holds one (UTIL17). A line that begins with `!`
@@ -287,10 +288,11 @@ The mouse:
   count.
 - **RC5.** A bad line changes nothing and is named on stderr with path and
   line: a NUL byte anywhere in it, also in a comment or a line for another
-  app-id; no colon, no `Mwt`, an unknown resource, a value that is not a
+  app-id, as such a file is damaged, which the toast should say; no colon, no `Mwt`, an unknown resource, a value that is not a
   color, a `minimumContrast` that is not digits with at most one point and at
   most two after it, as `4.5` or `.5`, from 0 to 21, without a sign, an
-  exponent or hex, in every locale; a `urlLauncher` that is empty or does not
+  exponent or hex, in every locale: none is needed for a ratio from 0 to 21,
+  and a third digit changes nothing one can see in it; a `urlLauncher` that is empty or does not
   fit. A blank, a control or DEL inside the name (RC2) is named with the first
   such byte in hex, as an editor may not show it. Their count and the first
   one's line come back, for the toast mwt shows.
@@ -386,11 +388,16 @@ The mouse:
   is selected.
 - **SEL18.** A selection that is done ends where output changed one of its
   lines (VT38), from its first to its last, also beside the columns selected:
-  by the line, as xterm and kitty, and each line by itself, so output above
-  and below it does not end it. One being dragged does not end by that: its
-  text is taken when it is let go, and what comes after ends it then. A switch
-  of screens ends any, also one being dragged, whose anchor is the other
-  screen's, and also there and back in one write (`vt_switched()`). The
+  by the line, as xterm and kitty end it on a character or an erase in a
+  selected line (kitty on `ED` only where the erase meets it), where Alacritty
+  ends it on `EL` and `ED` alone; and each line by itself, so output above and
+  below it does not end it, which xterm, kitty and Alacritty keep too. One
+  being dragged does not end by that: its text is taken when it is let go, and
+  what comes after ends it then. A switch of screens ends any, also one being
+  dragged, whose anchor is the other screen's, and also there and back in one
+  write (`vt_switched()`): every line shows another screen's for a moment, and
+  the screen entered with 1049 or 1047 is erased. xterm, kitty and Alacritty
+  end it at a switch. The
   primary selection keeps the text it took, as xterm's default and kitty: a
   middle click still pastes it, and Ctrl+Shift+C copies nothing, as nothing is
   selected (CAVEATS.md).
@@ -530,7 +537,8 @@ The opener:
   rounded up. None when not one cell fits or the box is too high.
 - **UTIL16.** The locale is the environment's, with its LC_CTYPE `C.UTF-8`
   where that is not UTF-8. Where it is not UTF-8 still, mwt does not start:
-  there `wcwidth()` knows no character's width (VT2).
+  in the C locale `wcwidth()` knows no width beyond ASCII, and 258 440 of
+  1 022 137 cells measured held a character without one (VT2).
 - **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
   not start mwt, as no mwtrc line could name it, and a Wayland app-id is a
   reverse-DNS name without them. A blank, a control or DEL makes a bad line
@@ -629,7 +637,8 @@ Printing:
   sequence. A character the graphics stand for is repeated as the graphics.
   One that `wcwidth()` calls unprintable, which VT10 prints in one cell, is
   not repeated, as in xterm, which repeats only a character with a width;
-  Alacritty repeats it.
+  its UTF-8 decoder makes U+FFFE, U+FFFF and surrogates U+FFFD, which has one,
+  so xterm 390 repeated U+FFFF where mwt keeps it. Alacritty repeats it.
 
 The cursor:
 
@@ -719,7 +728,9 @@ Modes:
   permanently reset, as xterm, and 2, 3 and 20, which mwt does not have. 3 for
   1035, since the keypad never takes the keypad mode, and for the ANSI mode
   12, SRM, since set means no local echo and mwt never echoes. 0 for any
-  other, so for the ANSI 6, 8 and 9, which that table does not have.
+  other, so for the ANSI 6, 8 and 9, which that table does not have: 6 and 8
+  are DEC modes only (DECOM, DECARM, table 5-8). xterm 390 starts with SRM set
+  and answers 1, Alacritty 0; kitty and Alacritty answer 0 for 6, 8 and 9 too.
 
 Cursors and resets:
 
@@ -807,7 +818,8 @@ Keys (`vt_key()`):
   RIS, which erases both screens. A row whose line ends where it went on, or
   goes on where it ended, has changed as well, for it is copied otherwise
   (SEL8): the row above rows that scroll, or the history's newest above them;
-  the last row of a region that scrolls up, and the last that stays of rows
+  the history's newest where the screen is erased from its first cell or by
+  `RIS` (J7); the last row of a region that scrolls up, and the last that stays of rows
   that scroll down; the row before one that gets content behind a short join
   (J9); the row a character leaves that does not fit (J1, J2). A switch of
   screens (47, 1047, 1049, and `RIS` on the alternate screen) changes every
@@ -822,8 +834,10 @@ Keys (`vt_key()`):
 - **VT39.** Rows that scroll in place tell `moved`: their first and last line
   as counted then, and by how many rows, up counted positive. The text of line
   `l` is in `l - n` then, and the first `n` of them are gone, scrolled down
-  the last. A region's rows for `LF`, `IND`, `RI`, `SU` and `SD`, those from
-  the cursor's row to the region's last for `IL` and `DL` (VT14, VT18); also
+  the last. A region's rows for `LF`, `VT`, `FF`, `IND` and `NEL` in its
+  bottom margin and a character that wraps there, `RI` in its top margin,
+  `SU` and `SD`; those from the cursor's row to the region's last for `IL` and
+  `DL` (VT14, VT18, J1); also
   from the first row of the main screen where there is no history to take
   them, not into the history. Scrolls of the same rows of one screen the same
   way, one after the other, are told as one; a move is told at the end of its

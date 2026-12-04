@@ -3182,6 +3182,12 @@
  },
  {
   "file": "sel.c",
+  "name": "SEL3 sel_range a word begin past its row grows from there",
+  "old": "\t\tif (k != 2 && *bc < vt->cols)",
+  "new": "\t\tif (k != 2)"
+ },
+ {
+  "file": "sel.c",
   "name": "SEL5 sel_covers a wide cell begun left of bc",
   "old": "col + span - 1 < bc",
   "new": "col < bc"

@@ -97,7 +97,7 @@ pixel` and `tests/redraw.py` with it.
 - Code never guesses. What the headless modules promise is in `docs/RULES.md`,
   what `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
   test and in a mutant. A test holds only what a rule says; where none says what
-  is right, the rule goes to RULES.md section 4 as a question first.
+  is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
   it.
 - A fuzz finding stays in `tests/fuzz-regress` after its fix.
