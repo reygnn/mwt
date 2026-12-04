@@ -680,6 +680,27 @@ static bool overwritten_by(struct sel s, const char *out)
 	return r;
 }
 
+/* The first row of 12 columns after setup, selected: its text is before;
+ * after out it would be after. Whether out ends the selection. */
+static bool join_ends(const char *setup, const char *out, const char *before, const char *after)
+{
+	struct vt *vt = vt_new(12, 5, 100, NULL);
+	vt_write(vt, setup, strlen(setup));
+	struct sel s = { .active = true, .mode = SEL_LINE, .aa = (int64_t)vt->scrolled,
+			 .ea = (int64_t)vt->scrolled };
+	char *t = sel_text(vt, &s);
+	CHECK(t && !strcmp(t, before));
+	free(t);
+	vt_changed_start(vt);
+	vt_write(vt, out, strlen(out));
+	bool r = sel_overwritten(&s, vt);
+	t = sel_text(vt, &s);
+	CHECK(t && !strcmp(t, after));
+	free(t);
+	vt_free(vt);
+	return r;
+}
+
 static void test_overwritten(void)
 {
 	/* rows 1 to 3, either way round */
@@ -710,6 +731,12 @@ static void test_overwritten(void)
 	CHECK(!overwritten_by(s, "\033[2;1Hx"));
 	/* none at all: a switch ends nothing */
 	CHECK(!overwritten_by(s, "\033[?1049h") && !overwritten_by(s, "\033[?1049h\033[?1049l"));
+	/* A row whose cells stay while its line ends or goes on is copied
+	 * otherwise (SEL8), so it changed (VT38) and its selection ends. */
+	CHECK(join_ends("abc         x\r\nnext", "\033[2;5r\033[S", "abc         ", "abc"));
+	CHECK(join_ends("abc", "\033[1;12H\xe4\xb8\x80", "abc", "abc        "));
+	/* with no join to end, rows that scroll below it leave it */
+	CHECK(!join_ends("abc\r\nx\r\nnext", "\033[2;5r\033[S", "abc", "abc"));
 }
 
 /* SEL17 */
