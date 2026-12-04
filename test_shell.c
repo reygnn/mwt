@@ -501,6 +501,10 @@ static void test_reply_count(void)
 	static char fill[65536], got[65536];
 	memset(fill, 'f', sizeof fill);
 	out_write(&o, m, fill, sizeof fill);
+	/* The kernel moves what the pty took on in the background and makes room
+	 * for more, which the replies' flush would take: first until it has none */
+	for (struct pollfd p = { m, POLLOUT, 0 }; poll(&p, 1, 200) > 0;)
+		out_flush(&o, m);
 	size_t len = o.len;
 	CHECK(len > 30 && o.reply_len == 0);
 	for (int i = 0; i < 3; i++)
@@ -533,9 +537,8 @@ static void on_intr(int sig)
 		_exit(1);
 }
 
-/* pid asleep, and in a kernel function whose name holds in, when in is not
- * NULL: which call it waits in. A wchan that says nothing (0) is taken as any. */
-static bool sleeping(pid_t pid, const char *in)
+/* pid asleep */
+static bool sleeping(pid_t pid)
 {
 	char path[64], buf[256];
 	snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
@@ -546,20 +549,10 @@ static bool sleeping(pid_t pid, const char *in)
 	fclose(f);
 	buf[n] = 0;
 	char *e = strrchr(buf, ')'); /* after the name, which may hold anything */
-	if (!e || e[1] != ' ' || e[2] != 'S')
-		return false;
-	if (!in)
-		return true;
-	snprintf(path, sizeof path, "/proc/%d/wchan", (int)pid);
-	if (!(f = fopen(path, "r")))
-		return true;
-	n = fread(buf, 1, sizeof buf - 1, f);
-	fclose(f);
-	buf[n] = 0;
-	return !strcmp(buf, "0") || strstr(buf, in);
+	return e && e[1] == ' ' && e[2] == 'S';
 }
 
-static pid_t interrupt_then(void (*then)(int), int fd, const char *in)
+static pid_t interrupt_then(void (*then)(int), int fd)
 {
 	if (pipe2(intr_note, O_CLOEXEC) < 0) {
 		perror("pipe2");
@@ -569,7 +562,7 @@ static pid_t interrupt_then(void (*then)(int), int fd, const char *in)
 	sigaction(SIGUSR1, &sa, NULL);
 	pid_t parent = getpid(), pid = fork();
 	if (pid == 0) {
-		for (int64_t end = now_ms() + 5000; !sleeping(parent, in) && now_ms() < end;)
+		for (int64_t end = now_ms() + 5000; !sleeping(parent) && now_ms() < end;)
 			poll(NULL, 0, 1);
 		__real_kill(parent, SIGUSR1);
 		struct pollfd p = { intr_note[0], POLLIN, 0 };
@@ -578,6 +571,50 @@ static pid_t interrupt_then(void (*then)(int), int fd, const char *in)
 		_exit(0);
 	}
 	return pid;
+}
+
+/* Signals without restart every 2 ms until intr_stop(): each wait of the
+ * call made meanwhile is interrupted, whichever it is and however long it
+ * lasts beyond that, without telling the waits apart by /proc's wchan, which
+ * may say nothing. */
+static int intr_halt[2];
+
+static pid_t interrupt_often(void)
+{
+	if (pipe2(intr_note, O_CLOEXEC) < 0 || pipe2(intr_halt, O_CLOEXEC) < 0) {
+		perror("pipe2");
+		exit(1);
+	}
+	struct sigaction sa = { .sa_handler = on_intr }; /* no SA_RESTART */
+	sigaction(SIGUSR1, &sa, NULL);
+	pid_t parent = getpid(), pid = fork();
+	if (pid == 0) {
+		struct pollfd p = { intr_halt[0], POLLIN, 0 };
+		for (int64_t end = now_ms() + 5000; now_ms() < end && poll(&p, 1, 2) == 0;)
+			__real_kill(parent, SIGUSR1);
+		_exit(0);
+	}
+	return pid;
+}
+
+/* the end of interrupt_often(): how many signals the handler took */
+static size_t intr_stop(pid_t pid)
+{
+	char c = 0;
+	if (write(intr_halt[1], &c, 1) < 0)
+		perror("write");
+	waitpid(pid, NULL, 0);
+	signal(SIGUSR1, SIG_DFL);
+	fcntl(intr_note[0], F_SETFL, O_NONBLOCK);
+	size_t n = 0;
+	char buf[4096];
+	for (ssize_t k; (k = read(intr_note[0], buf, sizeof buf)) > 0;)
+		n += (size_t)k;
+	close(intr_note[0]);
+	close(intr_note[1]);
+	close(intr_halt[0]);
+	close(intr_halt[1]);
+	return n;
 }
 
 static void intr_done(pid_t pid)
@@ -616,7 +653,7 @@ static void test_eintr(void)
 	CHECK(write(p[1], fill, sizeof fill) == (ssize_t)sizeof fill);
 	fcntl(p[1], F_SETFL, 0); /* full, and now it blocks */
 	struct out o = { 0 };
-	pid_t pid = interrupt_then(drain_once, p[0], NULL);
+	pid_t pid = interrupt_then(drain_once, p[0]);
 	CHECK(out_write(&o, p[1], "after", 5));
 	CHECK(o.len == 0);
 	intr_done(pid);
@@ -632,7 +669,7 @@ static void test_eintr(void)
 	fcntl(p[0], F_SETFL, 0);
 	char buf[64];
 	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 1000, 0, -1, count_got, NULL };
-	pid = interrupt_then(write_late, p[1], NULL);
+	pid = interrupt_then(write_late, p[1]);
 	close(p[1]); /* the child's ends the pipe when it is done */
 	bool gone = false;
 	got_bytes = 0;
@@ -1762,11 +1799,6 @@ static void test_opener(void)
 	rmdir(dir);
 }
 
-static void nothing(int fd)
-{
-	(void)fd;
-}
-
 /* the lowest fd not open: the first that the next pipe2 gives */
 static int lowest_free(void)
 {
@@ -1777,27 +1809,30 @@ static int lowest_free(void)
 }
 
 /* A wait of opener_spawn's that a signal interrupts is waited on again: for
- * the child between and for the word of the opener's exec (SHELL6). The read
- * after a poll that found the pipe readable does not block, nor do the writes
- * of an int into a pipe that holds at most two: no signal reaches those. */
+ * the child between and for the word of the opener's exec (SHELL6). Each wait
+ * lasts 200 ms, in which signals come every 2 ms. The read after a poll that
+ * found the pipe readable does not block, nor do the writes of an int into a
+ * pipe that holds at most two: no signal reaches those. */
 static void test_opener_eintr(void)
 {
 	/* the child between slow to close its read end: mwt waits in waitpid */
-	pid_t pid = interrupt_then(nothing, -1, "do_wait");
+	pid_t pid = interrupt_often();
 	close_slow = lowest_free();
 	char *works[] = { "true", NULL };
 	CHECK(opener_spawn(works, "t"));
 	close_slow = -1;
-	intr_done(pid);
+	CHECK(intr_stop(pid) > 0);
 	errno = 0;
 	CHECK(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD); /* it was reaped */
 
 	/* the exec late: mwt waits in poll for its word */
 	dup3_slow = 200000;
-	pid = interrupt_then(nothing, -1, "poll");
+	pid = interrupt_often();
 	errno = 0;
-	CHECK(!opener_spawn(none_args(), "t") && errno == ENOENT);
-	intr_done(pid);
+	bool failed = !opener_spawn(none_args(), "t");
+	int e = errno;
+	CHECK(intr_stop(pid) > 0);
+	CHECK(failed && e == ENOENT);
 	dup3_slow = 0;
 }
 
