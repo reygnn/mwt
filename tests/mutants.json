@@ -5076,32 +5076,26 @@
  {
   "file": "vt.c",
   "name": "VT38 a scroll without a history is none",
-  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
-  "new": "\tif (!hist)\n\t\tchanged(vt, orig, vt->bot);"
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = !hist;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a scroll into the history changes its rows",
-  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
-  "new": "\tchanged(vt, orig, vt->bot);"
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = true;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a scroll in place changes nothing",
-  "old": "\tif (!hist || vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);",
-  "new": "\tif (vt->hist_cap <= 0)\n\t\tchanged(vt, orig, vt->bot);"
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = vt->hist_cap <= 0;"
  },
  {
   "file": "vt.c",
   "name": "VT38 SD is no change",
-  "old": "\tdirty_range(vt, orig, vt->bot);\n\tchanged(vt, orig, vt->bot);\n}",
+  "old": "\tdirty_range(vt, orig, vt->bot);\n\tchanged(vt, orig, vt->bot, orig, orig + n - 1);\n}",
   "new": "\tdirty_range(vt, orig, vt->bot);\n}"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 a change below the region does not follow a renumber",
-  "old": "\t\t\tif (vt->hist_cap > 0 && vt->chg_hi[0] >= from) {",
-  "new": "\t\t\tif (0) {"
  },
  {
   "file": "vt.c",
@@ -5112,26 +5106,20 @@
  {
   "file": "vt.c",
   "name": "VT38 RIS is no change",
-  "old": "\tfor (int s = 0; s < 2; s++) { /* both screens erased (VT38) */",
-  "new": "\tfor (int s = 0; s < 0; s++) {"
+  "old": "\tfor (int r = 0; r < vt->rows; r++) /* both screens erased (VT38) */",
+  "new": "\tfor (int r = 0; r < 0; r++) /* both screens erased (VT38) */"
  },
  {
   "file": "vt.c",
   "name": "VT38 a resize keeps what changed",
-  "old": "\tchanged_none(vt); /* the lines are laid out anew: counted from here (VT38) */",
+  "old": "\tvt_changed_start(vt); /* the lines laid out anew: counted from here (VT38) */",
   "new": "\t/* none */"
  },
  {
   "file": "vt.c",
-  "name": "VT38 vt_take_changed does not start anew",
-  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}\n\tchanged_none(vt);",
-  "new": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 one range for both screens",
-  "old": "\tint s = !!(vt->mode & MODE_ALTSCREEN);\n\tint64_t lo = (int64_t)vt->scrolled + a",
-  "new": "\tint s = 0;\n\tint64_t lo = (int64_t)vt->scrolled + a"
+  "name": "VT38 vt_changed_start keeps the history's lines that went in",
+  "old": "\tvt->chg_from = (int64_t)vt->scrolled;",
+  "new": "\tvt->chg_from = INT64_MIN;"
  },
  {
   "file": "vt.c",
@@ -5142,49 +5130,145 @@
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten ends one being dragged",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\tint64_t a",
-  "new": "\tif (!s->active)\n\t\treturn false;\n\tint64_t a"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn vt_changed",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn vt_changed"
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten ends one not active",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\tint64_t a",
-  "new": "\tif (s->dragging)\n\t\treturn false;\n\tint64_t a"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn vt_changed",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn vt_changed"
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten misses its last line",
-  "old": "\treturn lo <= b && hi >= a;",
-  "new": "\treturn lo < b && hi >= a;"
+  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
+  "new": "MIN(s->aa, s->ea), MAX(s->aa, s->ea) - 1);"
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten only its anchor's line",
-  "old": "\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);",
-  "new": "\tint64_t a = s->aa, b = s->aa;"
+  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
+  "new": "s->aa, s->aa);"
  },
  {
   "file": "vt.c",
   "name": "VT38 a changed line into the history is forgotten",
-  "old": "\tif (__builtin_expect(row->changed, 0)) { /* its line in the history (VT38) */",
-  "new": "\tif (0) {"
+  "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
+  "new": "\tvt->hist_chg[slot] = 0;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a new row of a scroll keeps the byte of the line it was",
-  "old": "\t\tvt->line[r]->changed = false; /* a new line, or in the range below */",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line; in place changed() marks it */",
   "new": "\t\t/* kept */"
  },
  {
   "file": "vt.c",
-  "name": "VT38 vt_take_changed misses the rows' bytes",
-  "old": "\t\tif (vt->line[y]->changed) {\n\t\t\t*lo = MIN(",
-  "new": "\t\tif (0) {\n\t\t\t*lo = MIN("
+  "name": "VT38 vt_changed misses the rows' bytes",
+  "old": "\t\t\tif (vt->line[y]->changed)\n\t\t\t\treturn true;",
+  "new": "\t\t\tif (0)\n\t\t\t\treturn true;"
  },
  {
   "file": "vt.c",
-  "name": "VT38 vt_take_changed keeps the rows' bytes",
-  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\t}\n\tchanged_none(vt);",
-  "new": "\t}\n\tchanged_none(vt);"
+  "name": "VT38 vt_changed_start keeps the rows' bytes",
+  "old": "\tfor (int y = 0; y < vt->rows; y++)\n\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tchanged_unknown(vt);",
+  "new": "\tchanged_unknown(vt);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a region in place changes only its first row",
+  "old": "\tfor (int r = na; r <= nb; r++)\n\t\tvt->line[r]->changed = true;",
+  "new": "\tfor (int r = na; r <= na; r++)\n\t\tvt->line[r]->changed = true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a region known to be marked marks the new rows but the last",
+  "old": "\tfor (int r = na; r <= nb; r++)\n\t\tvt->line[r]->changed = true;",
+  "new": "\tfor (int r = na; r < nb; r++)\n\t\tvt->line[r]->changed = true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 SD's new rows taken as the row below",
+  "old": "\tchanged(vt, orig, vt->bot, orig, orig + n - 1);",
+  "new": "\tchanged(vt, orig, vt->bot, orig + 1, orig + n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a region takes its rows as marked already",
+  "old": "\tif (a < vt->chg_top || b > vt->chg_bot) {",
+  "new": "\tif (0) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a scroll into the history keeps the rows known to be marked",
+  "old": "\tif (!in_place) /* the rows turn, and the new ones come unmarked */\n\t\tchanged_unknown(vt);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps the rows known to be marked",
+  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tchanged_unknown(vt);",
+  "new": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps ED 3",
+  "old": "\tvt->erased_lo = vt->erased_hi = 0;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps a switch",
+  "old": "\tvt->chg_switched = false;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a switch of screens is no change",
+  "old": "\tif (vt->chg_switched) /* every line shows another screen's */",
+  "new": "\tif (0)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a switch of screens is none when it goes back",
+  "old": "\tvt->chg_switched = true; /* every line shows the other screen (VT38) */",
+  "new": "\tvt->chg_switched = !!(vt->mode & MODE_ALTSCREEN);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed misses the first row",
+  "old": "\t\tint y0 = lo <= s ? 0 : (int)(lo - s);",
+  "new": "\t\tint y0 = lo <= s ? 1 : (int)(lo - s);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed misses the last row",
+  "old": "\t\tint y1 = hi >= s + vt->rows - 1 ? vt->rows - 1 : (int)(hi - s);",
+  "new": "\t\tint y1 = hi >= s + vt->rows - 1 ? vt->rows - 2 : (int)(hi - s);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 counts lines no longer in the history",
+  "old": "&& lo < vt->erased_hi && hi >= vt->erased_lo)",
+  "new": "&& lo < vt->erased_hi)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 twice forgets the first",
+  "old": "\t\t\t\tvt->erased_lo = vt->erased_hi > vt->erased_lo ? vt->erased_lo : first;",
+  "new": "\t\t\t\tvt->erased_lo = first;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a line into the history is changed whatever it was",
+  "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
+  "new": "\tvt->hist_chg[slot] = 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed looks at the history line beside",
+  "old": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x)) % vt->hist_cap])",
+  "new": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x) + 1) % vt->hist_cap])"
  }
 ]

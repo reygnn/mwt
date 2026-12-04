@@ -771,14 +771,17 @@ Keys (`vt_key()`):
   them, but before `CSI Z` of BackTab. Other modifiers change none of them.
 - **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
   or where the bytes do not fit; 16 bytes always fit.
-- **VT38.** `vt_take_changed()` gives the absolute lines of the screen shown
-  whose cells output changed since it was last asked, as one range, and
-  starts both screens anew. A character written, an erase (EL, ED, ECH; ED 3
-  the history's lines, of the main screen), a character or a line inserted
-  or deleted, a region scrolled in place, also one from the first row
-  without a history to take its rows, and RIS, which erases both screens.
-  Not a scroll into the history: its lines keep their text and their count
-  moves on, and a changed line below the region goes with its text as a
+- **VT38.** `vt_changed()` says whether output changed the cells of one of
+  the absolute lines asked for, of the screen shown, since
+  `vt_changed_start()`, which starts both screens anew. Each line by itself:
+  a line between two that changed has not. A character written, an erase
+  (EL, ED, ECH; ED 3 the lines the history held, of the main screen), a
+  character or a line inserted or deleted, a region scrolled in place, also
+  one from the first row without a history to take its rows, and RIS, which
+  erases both screens. A switch of screens (47, 1047, 1049), also there and
+  back, changes every line. Not a scroll into the history: its lines keep
+  their text and their count moves on, a line changed before keeps that in
+  the history, and a changed line below the region goes with its text as a
   renumber says. Not a move of the cursor nor what only draws anew
   (DECSCUSR, a soft reset). A resize starts it anew.
 
@@ -851,7 +854,7 @@ contrast of colours is rc's (RC7 to RC9).
 ## 4. Decisions
 
 DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC26 on
-2026-12-03, DEC27 and DEC28 on 2026-12-04.
+2026-12-03, DEC27 to DEC30 on 2026-12-04.
 
 | | Question | Decided |
 |---|---|---|
@@ -883,6 +886,8 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC2
 | DEC26 | What of the primary selection and of a drag? | The primary selection keeps what was selected, as xterm's default (keepSelection) and kitty: in top, select and middle click still works. A drag goes on: the text is taken when it is let go, and then the selection is ended by what comes after. Ctrl+Shift+C after an overwrite copies nothing (CAVEATS.md). |
 | DEC27 | How many digits after the point does `minimumContrast` take? | Two, RC5: `4.5`, `0.25`, not `4.555`. A third changes nothing one can see in a ratio from 0 to 21. Before, any count was read, and from the 325th on wrongly: `1.` with 325 zeros was 10, and a second point after 324 digits was taken. |
 | DEC28 | Which bytes inside the name make a mwtrc line bad? | Each that `-a` refuses in an app-id, RC2 and UTIL17: a blank, a control and DEL; a colon ends the name. Before, only a space and a tab did: a line with VT, FF, CR or another control in its app-id could never apply, as no window has such an app-id, and `mwt -t` said ok. |
+| DEC29 | Does output above and below a selection, in one read, end it? | No, SEL18 and VT38: only output into one of its lines does, each line by itself. Before, VT38 gave the lines changed as one range, which took in the lines between: a program that wrote above the selection and then its status line below ended it. xterm, kitty and Alacritty keep it, as mwt did when the two came in two reads. |
+| DEC30 | Does a switch of screens there and back, in one read, end a selection? | Yes, VT38: every line shows another screen's for a moment, and the screen entered with 1049 or 1047 is erased. Before, mwt compared only the screen shown before and after a read, and VT38 counted no switch: the selection stayed on empty lines. xterm, kitty and Alacritty end it there, by the review of 2026-12-04; Alacritty's `swap_alt` does at every switch (read). |
 
 
 ## 5. Results

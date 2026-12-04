@@ -60,7 +60,7 @@ struct row {
 	 * content at any width; writing leaves it alone, also in the last column.
 	 * With another than COL_DEFAULT_BG the row is full: used is vt.cols. */
 	uint32_t tail;
-	/* Output changed its cells since vt_take_changed() (VT38): a byte in the
+	/* Output changed its cells since vt_changed_start() (VT38): a byte in the
 	 * padding before c, set where text goes, as cheap as that */
 	bool changed;
 	/* 16 bytes into the row, as malloc aligns it: 12 bytes in, every fourth
@@ -207,11 +207,20 @@ struct vt {
 	 * write uses all the time. */
 	int64_t renum_from, renum_n, renum_next;
 	bool renum_on;
-	/* What output changed besides a row's own changed, since
-	 * vt_take_changed(): the lines of rows scrolled in place, of rows that
-	 * went into the history changed, ED 3 and RIS. [0] on the main screen,
-	 * [1] on the alternate one; lo > hi for none (VT38). */
-	int64_t chg_lo[2], chg_hi[2];
+	/* What output changed besides the rows' own changed, since
+	 * vt_changed_start() (VT38): hist_chg, per slot, whether a line that
+	 * went into the history from chg_from on was changed; the history's
+	 * lines ED 3 erased, from erased_lo to below erased_hi; a switch of
+	 * screens. */
+	uint8_t *hist_chg;
+	int64_t chg_from, erased_lo, erased_hi;
+	bool chg_switched;
+	/* Rows chg_top to chg_bot of the screen shown all have changed set,
+	 * chg_top > chg_bot for none known: a region that keeps scrolling in
+	 * place sets only its new rows. vt_changed_start() and a scroll into
+	 * the history, which turns the rows and leaves new ones unmarked, drop
+	 * it. */
+	int chg_top, chg_bot;
 };
 
 /* sizes are clamped to 1..VT_MAX_*; NULL when out of memory */
@@ -239,9 +248,11 @@ int vt_abs_wraps(const struct vt *vt, int64_t abs);
  * screen; COL_DEFAULT_BG for no such line. */
 uint32_t vt_abs_tail(const struct vt *vt, int64_t abs);
 void vt_scroll_view(struct vt *vt, int delta); /* +up into history */
-/* The absolute lines of the screen shown whose cells output changed since the
- * last call, lo to hi; false for none. Both screens start anew (VT38). */
-bool vt_take_changed(struct vt *vt, int64_t *lo, int64_t *hi);
+/* Whether output changed the cells of one of the absolute lines lo to hi of
+ * the screen shown since vt_changed_start(), or switched screens (VT38). */
+bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi);
+/* Nothing changed from here on, on either screen (VT38). */
+void vt_changed_start(struct vt *vt);
 void vt_mark_all(struct vt *vt);
 
 /* Keys that send an escape sequence or a control byte rather than text. The

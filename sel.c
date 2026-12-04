@@ -190,12 +190,11 @@ void sel_renumber(struct sel *s, int64_t from, int64_t n)
 }
 
 /* SEL18 */
-bool sel_overwritten(const struct sel *s, int64_t lo, int64_t hi)
+bool sel_overwritten(const struct sel *s, const struct vt *vt)
 {
 	if (!s->active || s->dragging)
 		return false;
-	int64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);
-	return lo <= b && hi >= a;
+	return vt_changed(vt, MIN(s->aa, s->ea), MAX(s->aa, s->ea));
 }
 
 /* SEL17: on the alternate screen from the screen's first row */

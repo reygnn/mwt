@@ -666,34 +666,42 @@ static void test_drag_marks(void)
 	CHECK(missed == 0);
 }
 
-/* SEL18 */
+/* SEL18: output into a selected line ends a selection that is done */
+static bool overwritten_by(struct sel s, const char *out)
+{
+	struct vt *vt = vt_new(20, 5, 100, NULL);
+	vt_write(vt, "one\r\ntwo\r\nthree\r\nfour\r\nfive", 26);
+	int64_t base = (int64_t)vt->scrolled;
+	s.aa += base, s.ea += base;
+	vt_changed_start(vt);
+	vt_write(vt, out, strlen(out));
+	bool r = sel_overwritten(&s, vt);
+	vt_free(vt);
+	return r;
+}
+
 static void test_overwritten(void)
 {
-	/* lines 10 to 12, either way round */
-	struct sel s = { .active = true, .mode = SEL_CHAR, .aa = 12, .ac = 3, .ea = 10, .ec = 1 };
-	CHECK(sel_overwritten(&s, 10, 10) && sel_overwritten(&s, 12, 12) && sel_overwritten(&s, 11, 11));
-	CHECK(sel_overwritten(&s, 0, 100) && sel_overwritten(&s, 12, 20) && sel_overwritten(&s, 5, 10));
-	CHECK(!sel_overwritten(&s, 13, 20) && !sel_overwritten(&s, 0, 9));
-	s.aa = 10, s.ea = 12;
-	CHECK(sel_overwritten(&s, 12, 12) && !sel_overwritten(&s, 9, 9) && !sel_overwritten(&s, 13, 13));
+	/* rows 1 to 3, either way round */
+	struct sel s = { .active = true, .mode = SEL_CHAR, .aa = 3, .ac = 3, .ea = 1, .ec = 1 };
+	for (int turn = 0; turn < 2; turn++) {
+		CHECK(overwritten_by(s, "\033[2;1Hx") && overwritten_by(s, "\033[4;1Hx"));
+		CHECK(overwritten_by(s, "\033[3;20Hx")); /* beside the columns selected */
+		CHECK(overwritten_by(s, "\033[2;1H\033[K") && overwritten_by(s, "\033[2J"));
+		CHECK(!overwritten_by(s, "\033[1;1Hx") && !overwritten_by(s, "\033[5;1Hx"));
+		/* above and below it in one go: none of its lines */
+		CHECK(!overwritten_by(s, "\033[1;1Hx\033[5;1Hy"));
+		CHECK(!overwritten_by(s, "\033[1;10H\033[3;8H")); /* the cursor only */
+		/* a switch of screens there and back */
+		CHECK(overwritten_by(s, "\033[?1049h\033[?1049l"));
+		s.aa = 1, s.ea = 3;
+	}
 	/* being dragged, or none: nothing ends */
 	s.dragging = true;
-	CHECK(!sel_overwritten(&s, 11, 11));
+	CHECK(!overwritten_by(s, "\033[2;1Hx"));
 	s.dragging = false;
 	s.active = false;
-	CHECK(!sel_overwritten(&s, 11, 11));
-	/* in mwt: lines from vt_take_changed() against a selection made there */
-	struct vt *vt = vt_new(20, 4, 100, NULL);
-	vt_write(vt, "one\r\ntwo\r\nthree", 15);
-	struct sel t = { .active = true, .mode = SEL_CHAR };
-	t.aa = t.ea = (int64_t)vt->scrolled + 1, t.ac = 0, t.ec = 2; /* "two" */
-	int64_t lo, hi;
-	vt_take_changed(vt, &lo, &hi);
-	vt_write(vt, "\033[1;10Hx", 8); /* another line */
-	CHECK(vt_take_changed(vt, &lo, &hi) && !sel_overwritten(&t, lo, hi));
-	vt_write(vt, "\033[2;15Hx", 8); /* its line, beside the columns selected */
-	CHECK(vt_take_changed(vt, &lo, &hi) && sel_overwritten(&t, lo, hi));
-	vt_free(vt);
+	CHECK(!overwritten_by(s, "\033[2;1Hx"));
 }
 
 /* SEL17 */
