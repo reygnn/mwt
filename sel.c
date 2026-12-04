@@ -241,7 +241,7 @@ void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 }
 
 /* SEL19 */
-enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
+enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t hi, int64_t n)
 {
 	if (!s->active && !s->dragging)
 		return SEL_STAYS;
@@ -259,6 +259,10 @@ enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
 		return SEL_STAYS;
 	if (*a < lo || *b > hi || *b < first || *a > last)
 		return SEL_ENDS; /* across lo or hi, or all of it went */
+	/* output into a line of it that then went in the same write: as if
+	 * each byte were a read of its own, where SEL18 ended it (VT39) */
+	if (vt && vt_went_changed(vt, *a, *b))
+		return SEL_ENDS;
 	enum sel_moved r = SEL_STAYS;
 	if (*a < first) { /* its first lines went: from the first that stayed */
 		*a = first;

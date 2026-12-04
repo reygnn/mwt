@@ -53,6 +53,11 @@ drawn, what is read from a file. How it is done inside has none.
 - **Row**: a row of the history or the screen, known by its absolute number
   (`vt_abs_line()`), which stays with its text while the screen scrolls. The
   headers call it a line.
+- **What holds a row**: the selection's ends (SEL16, SEL19), the press before a
+  double click (SEL11), the link under the pointer (found anew for each
+  frame) and the view scrolled back (VT32, which only a scroll into the
+  history moves). Each says what a renumber and a scroll in place do to it;
+  a new way that rows move is followed to each of them (1.2).
 - **Line**: rows joined where they wrap, as RESIZE.md 1.1. A row **goes on**
   when the next row is of the same line (`vt_abs_wraps()`).
 - **Blank**: a cell whose character is U+0020, whatever its colors.
@@ -396,7 +401,9 @@ The mouse:
   ends it on `EL` and `ED` alone; and each line by itself, so output above and
   below it does not end it, which xterm, kitty and Alacritty keep too. One
   being dragged does not end by that: its text is taken when it is let go, and
-  what comes after ends it then. A switch of screens ends any, also one being
+  what comes after ends it then. A line of it that output changed and that
+  then scrolled out in place in the same write ends it too
+  (`vt_went_changed()`), as where the change came in a read of its own. A switch of screens ends any, also one being
   dragged, whose anchor is the other screen's, and also there and back in one
   write (`vt_switched()`): every line shows another screen's for a moment, and
   the screen entered with 1049 or 1047 is erased. xterm, kitty and Alacritty
@@ -848,7 +855,11 @@ Keys (`vt_key()`):
   them, not into the history. Scrolls of the same rows of one screen the same
   way, one after the other, are told as one; a move is told at the end of its
   `vt_write()` at the latest, and moves and renumbers in the order they
-  happened. Without the callback nothing is told.
+  happened. While it is told, `vt_went_changed()` says whether lines, as the
+  move counts them, meet the first to the last that went in it after output
+  changed them (VT38): the rows that go are the first or the last of the
+  move's, so a selection that keeps some of its lines meets these only where
+  it held one. Without the callback nothing is told.
 
 
 ### 2.10 look: what a cell looks like
@@ -914,6 +925,11 @@ contrast of colours is rc's (RC7 to RC9).
   each that code of its own handles has a mutant that breaks it alone. One
   mutant for the rule is caught by its first case and says nothing of the
   others.
+- **CHECK7. However output falls into reads.** What output does is the same
+  whether it comes in one read or a byte at a time: `test_sel.c` writes
+  random output, scrolls, regions, erases and switches both ways, as
+  `read_pty()` handles a read, and compares the selection, done or dragged,
+  and the press before.
 
 
 ## 4. Open questions

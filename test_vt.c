@@ -6633,6 +6633,56 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
 	vt_free(vt);
 }
 
+/* VT39: while a move is told, the lines of it, as it counts them, that went
+ * after output changed them: from vt_went_changed() line by line, counted
+ * from the move's first, "-" for none */
+static struct vt *went_vt;
+static char went_log[64];
+static void went_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud, (void)n;
+	size_t l = strlen(went_log);
+	snprintf(went_log + l, sizeof went_log - l, "[");
+	for (int64_t x = lo; x <= hi; x++) {
+		l = strlen(went_log);
+		snprintf(went_log + l, sizeof went_log - l, "%s", vt_went_changed(went_vt, x, x) ? "x" : ".");
+	}
+	l = strlen(went_log);
+	snprintf(went_log + l, sizeof went_log - l, "]");
+}
+
+static void went_case(const char *what, const char *setup, const char *out, const char *want)
+{
+	struct vt_callbacks cb = { .moved = went_moved };
+	went_vt = vt_new(10, 6, 100, &cb);
+	w(went_vt, "\033[?1049h");
+	w(went_vt, setup);
+	vt_changed_start(went_vt);
+	went_log[0] = 0;
+	w(went_vt, out);
+	if (strcmp(went_log, want)) {
+		fprintf(stderr, "VT39 %s: \"%s\", expected \"%s\"\n", what, went_log, want);
+		CHECK(!"VT39 went");
+	}
+	checks++;
+	vt_free(went_vt);
+}
+
+static void test_vt39_went(void)
+{
+	went_case("a changed row goes up", "", "\033[1;1Hx\033[6;1H\n", "[x.....]");
+	went_case("one that did not change", "", "\033[2;1Hx\033[6;1H\n", "[......]");
+	went_case("as the move counts it, two scrolls", "", "\033[2;1Hx\033[6;1H\n\n", "[.x....]");
+	went_case("the first and the last of them", "", "\033[1;1Hx\033[3;1Hy\033[6;1H\n\n\n",
+		  "[xxx...]");
+	went_case("a changed row goes down", "", "\033[6;1Hx\033[1;1H\033M", "[.....x]");
+	went_case("two going down, one after the other", "", "\033[5;1Hy\033[6;1Hx\033[1;1H\033M\033M",
+		  "[....xx]");
+	went_case("a region's", "\033[2;4r", "\033[2;1Hx\033[S", "[x..]");
+	went_case("one that came in during the move", "", "\033[6;1H\nx\n\n\n\n\n\n", "[......]");
+	went_case("each move by itself", "", "\033[1;1Hx\033[6;1H\n\033[1;1H\033M", "[x.....][......]");
+}
+
 static void test_vt39_moved(void)
 {
 	/* the alternate screen, which has no history: its rows 0 to 5 */
@@ -6834,6 +6884,7 @@ int main(void)
 	test_vt34_new();
 	test_vt38_changed();
 	test_vt39_moved();
+	test_vt39_went();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_places();

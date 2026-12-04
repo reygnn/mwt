@@ -218,6 +218,11 @@ struct vt {
 	 * the two waits, so that they are told in the order they happened */
 	int64_t mv_lo, mv_hi, mv_n;
 	bool mv_alt;
+	/* the first and last line, as the waiting move counts them, of the rows
+	 * that went in it with their changed set; INT64_MAX and INT64_MIN for
+	 * none (VT39). The rows that go are the first or the last of the move's,
+	 * so a selection that keeps some meets these only where it held one. */
+	int64_t went_lo, went_hi;
 	/* What output changed besides the rows' own changed, since
 	 * vt_changed_start() (VT38): hist_chg, per slot, whether a line that
 	 * went into the history from chg_from on was changed; the history's
@@ -259,6 +264,9 @@ bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi);
 /* Whether the screens were switched since vt_changed_start(), also there and
  * back (VT38). */
 bool vt_switched(const struct vt *vt);
+/* While cb.moved tells a move: whether lines lo to hi, as the move counts
+ * them, meet the first to the last line that went in it changed (VT39). */
+bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi);
 /* Nothing changed from here on, on either screen (VT38). */
 void vt_changed_start(struct vt *vt);
 void vt_mark_all(struct vt *vt);

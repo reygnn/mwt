@@ -5182,6 +5182,12 @@
   "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn true;\n"
  },
  {
+  "file": "sel.c",
+  "name": "SEL18 sel_moved keeps one whose changed line went",
+  "old": "\tif (vt && vt_went_changed(vt, *a, *b))\n\t\treturn SEL_ENDS;\n",
+  "new": ""
+ },
+ {
   "file": "vt.c",
   "name": "VT38 a changed line into the history is forgotten",
   "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
@@ -5190,8 +5196,8 @@
  {
   "file": "vt.c",
   "name": "VT38 a new row of a scroll up keeps the byte of the line it was",
-  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tif (in_place)",
-  "new": "\t\t/* kept */\n\t}\n\tif (in_place)"
+  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\t/* Scrolled back",
+  "new": "\t\t/* kept */\n\t}\n\t/* Scrolled back"
  },
  {
   "file": "vt.c",
@@ -5418,13 +5424,13 @@
  {
   "file": "vt.c",
   "name": "VT39 a move that goes on counts once",
-  "old": "\t\tvt->mv_n += n;\n\t\treturn;",
-  "new": "\t\treturn;"
+  "old": "\t\tvt->mv_n += n;\n\t} else {",
+  "new": "\t} else {"
  },
  {
   "file": "vt.c",
   "name": "VT39 a renumber before a move is told after it",
-  "old": "\tif (vt->renum_n) /* the renumber before it is told before it */\n\t\trenumber_start(vt, 0, 0);\n",
+  "old": "\t\tif (vt->renum_n) /* the renumber before it is told before it */\n\t\t\trenumber_start(vt, 0, 0);\n",
   "new": ""
  },
  {
@@ -5448,8 +5454,8 @@
  {
   "file": "vt.c",
   "name": "VT39 a move waiting is not told when another starts",
-  "old": "\tif (vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->mv_lo = lo;",
-  "new": "\tif (!n && vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->mv_lo = lo;"
+  "old": "\tif (vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->went_lo",
+  "new": "\tif (!n && vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->went_lo"
  },
  {
   "file": "vt.c",
@@ -5462,6 +5468,42 @@
   "name": "VT39 a move is told with the first line twice",
   "old": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);",
   "new": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_lo, vt->mv_n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a changed row that goes is not noted",
+  "old": "\t\tif (__builtin_expect(vt->line[r]->changed, 0))\n\t\t\twent_changed(vt, r, vt->mv_n - n);",
+  "new": "\t\tif (0)\n\t\t\twent_changed(vt, r, vt->mv_n - n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a row that goes counted without the move before it",
+  "old": "went_changed(vt, r, vt->mv_n - n);",
+  "new": "went_changed(vt, r, 0);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the rows that go up are the last",
+  "old": "int g0 = n > 0 ? orig : vt->bot + n + 1, g1 = n > 0 ? orig + n - 1 : vt->bot;",
+  "new": "int g0 = vt->bot - (n > 0 ? n : -n) + 1, g1 = vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 what went is kept past its move",
+  "old": "\tvt->went_lo = INT64_MAX;\n\tvt->went_hi = INT64_MIN;\n\tvt->mv_lo = lo;",
+  "new": "\tvt->mv_lo = lo;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 only the last line that went changed is kept",
+  "old": "\tvt->went_lo = MIN(vt->went_lo, l);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 only the first line that went changed is kept",
+  "old": "\tvt->went_hi = MAX(vt->went_hi, l);\n",
+  "new": ""
  },
  {
   "file": "sel.c",
