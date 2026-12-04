@@ -270,7 +270,8 @@ The mouse:
   `*` and `.` both separate, `Mwt`, the app-id and the resource are read in
   any case of their ASCII letters, in every locale. Blanks (space, tab and
   the other ASCII ones) before the line, before the colon and around the
-  value do not count; one inside the name makes a bad line. A line that begins with `!`
+  value do not count. Inside the name a blank, a control or DEL makes a bad
+  line, as no app-id holds one (UTIL17). A line that begins with `!`
   and an empty one are skipped.
 - **RC3.** The resources are `foreground`, `background`, `cursorColor`,
   `selectionForeground`, `selectionBackground`, `color0` to `color15`,
@@ -501,8 +502,9 @@ The opener:
   where that is not UTF-8. Where it is not UTF-8 still, mwt does not start
   (DEC9).
 - **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
-  not start mwt, as no mwtrc line could name it. A blank makes a bad line
-  (RC2, DEC10), a colon ends the name, a newline the line.
+  not start mwt, as no mwtrc line could name it. A blank, a control or DEL
+  makes a bad line (RC2, DEC10, DEC28), a colon ends the name, a newline the
+  line.
 - **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
   `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
   it, or with anything else, 24.
@@ -839,7 +841,7 @@ contrast of colours is rc's (RC7 to RC9).
 ## 4. Decisions
 
 DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC26 on
-2026-12-03, DEC27 on 2026-12-04.
+2026-12-03, DEC27 and DEC28 on 2026-12-04.
 
 | | Question | Decided |
 |---|---|---|
@@ -870,6 +872,7 @@ DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC2
 | DEC25 | What counts as overwriting? | Output into a selected line, VT38, whatever it writes and in whichever column: as xterm and kitty, by the line. Comparing the cells would cost a look at every character and not save top, whose numbers change anyway; curses programs write only cells that change. A scroll into the history moves the selection along (SEL16). |
 | DEC26 | What of the primary selection and of a drag? | The primary selection keeps what was selected, as xterm's default (keepSelection) and kitty: in top, select and middle click still works. A drag goes on: the text is taken when it is let go, and then the selection is ended by what comes after. Ctrl+Shift+C after an overwrite copies nothing (CAVEATS.md). |
 | DEC27 | How many digits after the point does `minimumContrast` take? | Two, RC5: `4.5`, `0.25`, not `4.555`. A third changes nothing one can see in a ratio from 0 to 21. Before, any count was read, and from the 325th on wrongly: `1.` with 325 zeros was 10, and a second point after 324 digits was taken. |
+| DEC28 | Which bytes inside the name make a mwtrc line bad? | Each that `-a` refuses in an app-id, RC2 and UTIL17: a blank, a control and DEL; a colon ends the name. Before, only a space and a tab did: a line with VT, FF, CR or another control in its app-id could never apply, as no window has such an app-id, and `mwt -t` said ok. |
 
 
 ## 5. Results

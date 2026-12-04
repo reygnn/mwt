@@ -26,6 +26,14 @@ static const struct rc_colors defaults = { 0xdcdccc, 0x1e1e1e, 0xdcdccc, 0x1e1e1
 	0x1e1e1e, 0xcc6666, 0x8fa86a, 0xd8b45e, 0x6c8fb8, 0xa87cb0, 0x6aa8a0, 0xc8c8c8,
 	0x5a5a5a, 0xe08080, 0xa8c88a, 0xf0d080, 0x90b0d8, 0xc89ad0, 0x8ac8c0, 0xf4f4f4 }, 3, "" };
 
+/* a control or DEL inside the name, five in the app_id, one in the resource */
+static const char controls[] = "Mwt*a\vb*foreground: #ffffff\n"
+			       "Mwt*a\fb*foreground: #ffffff\n"
+			       "Mwt*a\rb*foreground: #ffffff\n"
+			       "Mwt*a\001b*foreground: #ffffff\n"
+			       "Mwt*a\177b*foreground: #ffffff\n"
+			       "Mwt*fore\fground: #ffffff\n";
+
 static int last_bad, last_first, last_err; /* what rc_read said of the last run() */
 
 /* len bytes of text as an mwtrc, for app_id; what stderr got lands in err */
@@ -171,6 +179,18 @@ static void test_read(void)
 		"Mwt*my\tapp*background: #ffffff\n", "my app", err, sizeof(err));
 	CHECK(!memcmp(&c, &defaults, sizeof(c)));
 	CHECK(strstr(err, "mwtrc:1: ") && strstr(err, "mwtrc:2: ") && strstr(err, "mwtrc:3: "));
+	/* a control or DEL inside the name as well, as no app-id holds one: the
+	 * line names no window, yet it is bad for every one (RC2, UTIL17) */
+	c = run(controls, "mwt", err, sizeof(err));
+	CHECK(!memcmp(&c, &defaults, sizeof(c)) && last_bad == 6 && last_first == 1);
+	for (int i = 1; i <= 6; i++) {
+		char want[64];
+		snprintf(want, sizeof want, "mwtrc:%d: expected Mwt*resource or Mwt*app-id*resource", i);
+		CHECK(strstr(err, want));
+	}
+	/* bytes from 0x80 on are no controls: an app-id in UTF-8 has its lines */
+	c = run("Mwt*\xc3\xa4pp*foreground: #ffffff\n", "\xc3\xa4pp", err, sizeof(err));
+	CHECK(c.fg == 0xffffff && !*err && last_bad == 0);
 	/* another window's lines are not checked */
 	c = run("Mwt*other*fontList: Sans\n", "mwt", err, sizeof(err));
 	CHECK(!*err && last_bad == 0 && last_first == 0);
@@ -435,6 +455,8 @@ static void test_check(void)
 	CHECK(check_text("Mwt*a*foreground: #fff\nMwt*b.c*color4: rgb:1/2/3\n", &first, err,
 			 sizeof err) == 0 && first == 0 && !*err);
 	CHECK(check_text("", &first, err, sizeof err) == 0 && first == 0);
+	/* a control in the name makes a bad line under -t too, as for any window (RC2) */
+	CHECK(check_text(controls, &first, err, sizeof err) == 6 && first == 1);
 
 	/* a read that fails: what came before it stands, a line it cut is none */
 	FILE *f = pty_with("nocolon\nMwt*foreground: #e5e5e5\nMwt*background: #123");

@@ -4512,8 +4512,32 @@
  {
   "file": "rc.c",
   "name": "RC2 rc_read a blank inside the name is no bad line",
-  "old": " ||\n\t\t    strpbrk(key, \" \\t\")) {",
+  "old": " ||\n\t\t    !name_ok(key)) {",
   "new": ") {"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read a blank or tab only inside the name makes a bad line",
+  "old": "\t\tif ((unsigned char)*s <= ' ' || *s == 0x7f)\n\t\t\treturn false;",
+  "new": "\t\tif (*s == ' ' || *s == '\\t')\n\t\t\treturn false;"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read DEL inside the name is no bad line",
+  "old": "(unsigned char)*s <= ' ' || *s == 0x7f)",
+  "new": "(unsigned char)*s <= ' ')"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read a space inside the name is no bad line",
+  "old": "(unsigned char)*s <= ' ' || *s == 0x7f)",
+  "new": "(unsigned char)*s < ' ' || *s == 0x7f)"
+ },
+ {
+  "file": "rc.c",
+  "name": "RC2 rc_read a byte from 0x80 inside the name makes a bad line",
+  "old": "(unsigned char)*s <= ' ' || *s == 0x7f)",
+  "new": "(signed char)*s <= ' ' || *s == 0x7f)"
  },
  {
   "file": "box.c",

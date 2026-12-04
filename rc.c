@@ -48,6 +48,16 @@ static bool blank(char c)
 	return c && strchr(" \t\n\v\f\r", c);
 }
 
+/* A blank, a control or DEL in the name makes a bad line, as -a refuses them
+ * in an app-id (RC2, UTIL17); a colon ends the name. */
+static bool name_ok(const char *s)
+{
+	for (; *s; s++)
+		if ((unsigned char)*s <= ' ' || *s == 0x7f)
+			return false;
+	return true;
+}
+
 static int lower(int c)
 {
 	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
@@ -197,9 +207,10 @@ static int scan(FILE *f, const char *path, const char *app_id, struct rc_colors 
 		char *res = key + strlen(key);
 		while (res > key && res[-1] != '*' && res[-1] != '.')
 			res--;
-		/* a blank inside the name, also in the app_id, is a bad line (RC2) */
+		/* a blank or control inside the name, also in the app_id, is a bad
+		 * line (RC2) */
 		if (prefix != 3 || !same_n(key, "mwt", 3) || !key[prefix] || !*res ||
-		    strpbrk(key, " \t")) {
+		    !name_ok(key)) {
 			bad++, *first = *first ? *first : no; /* RC5 */
 			fprintf(stderr, "mwt: %s:%d: expected Mwt*resource or "
 				"Mwt*app-id*resource\n", path, no);
