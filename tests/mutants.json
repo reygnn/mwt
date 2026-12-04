@@ -3141,7 +3141,7 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_range a lone character grows left",
-  "old": "if (k != 2)\n\t\t\twhile (*bc > 0",
+  "old": "if (k != 2 && *bc < vt->cols)\n\t\t\twhile (*bc > 0",
   "new": "while (*bc > 0"
  },
  {
@@ -5520,50 +5520,86 @@
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved up: the first lines stay too",
-  "old": "int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;",
-  "new": "int64_t first = lo, last = n > 0 ? hi : hi + n;"
+  "old": "\t*first = n > 0 ? lo + n : lo;",
+  "new": "\t*first = lo;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved down: the last lines stay too",
-  "old": "int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;",
-  "new": "int64_t first = n > 0 ? lo + n : lo, last = hi;"
+  "old": "\t*last = n > 0 ? hi : hi + n;",
+  "new": "\t*last = hi;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag ends or is cut as one that is done",
-  "old": "\tif (s->dragging) {\n\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;\n\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;\n\t\treturn SEL_STAYS;\n\t}\n",
+  "old": "\tif (s->dragging) {\n\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n\t\treturn SEL_STAYS;\n\t}\n",
   "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag's anchor stays",
-  "old": "\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;\n\t\tif (s->ea >= first",
-  "new": "\t\tif (s->ea >= first"
+  "old": "\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n",
+  "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag's end stays",
-  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;\n\t\treturn SEL_STAYS;",
-  "new": "\t\treturn SEL_STAYS;"
+  "old": "\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n",
+  "new": ""
  },
  {
   "file": "sel.c",
-  "name": "SEL19 sel_moved a drag's anchor above the lines goes along",
-  "old": "\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;",
-  "new": "\t\tif (s->aa <= last)\n\t\t\ts->aa -= n;"
+  "name": "SEL19 sel_moved a drag's end outside the lines goes along",
+  "old": "\tif (*abs < lo || *abs > hi)\n\t\treturn;",
+  "new": "\tif (0)\n\t\treturn;"
  },
  {
   "file": "sel.c",
-  "name": "SEL19 sel_moved a drag's end below the lines goes along",
-  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;",
-  "new": "\t\tif (s->ea >= first)\n\t\t\ts->ea -= n;"
+  "name": "SEL19 sel_moved a drag's end in a line that went stays there",
+  "old": "\t} else if (n > 0) {\n\t\t*abs = lo;\n\t\t*col = 0;\n\t} else {\n\t\t*abs = hi;\n\t\t*col = INT_MAX;\n\t}",
+  "new": "\t}"
  },
  {
   "file": "sel.c",
-  "name": "SEL19 sel_moved a drag's end on a line that went goes along",
-  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;",
-  "new": "\t\tif (s->ea >= lo && s->ea <= last)\n\t\t\ts->ea -= n;"
+  "name": "SEL19 sel_moved up: a drag's end that went keeps its column",
+  "old": "\t\t*abs = lo;\n\t\t*col = 0;",
+  "new": "\t\t*abs = lo;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: a drag's end that went keeps its column",
+  "old": "\t\t*abs = hi;\n\t\t*col = INT_MAX;",
+  "new": "\t\t*abs = hi;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved up: a drag's end that went to the line after the nearest",
+  "old": "\t\t*abs = lo;\n",
+  "new": "\t\t*abs = lo + 1;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: a drag's end that went to the line before the nearest",
+  "old": "\t\t*abs = hi;\n",
+  "new": "\t\t*abs = hi - 1;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved leaves the press on its cell",
+  "old": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;",
+  "new": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs : INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved keeps a press whose text went",
+  "old": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;",
+  "new": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : c->abs;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved moves a press outside the lines",
+  "old": "\tif (c->abs < lo || c->abs > hi)\n\t\treturn;",
+  "new": "\tif (0)\n\t\treturn;"
  },
  {
   "file": "sel.c",

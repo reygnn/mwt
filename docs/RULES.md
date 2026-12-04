@@ -370,6 +370,9 @@ The mouse:
 - **SEL11.** A press on the cell of the press before, less than `double_ms`
   after it, counts on: one, two, three, then one again. Any other press counts
   one. The clock is unsigned milliseconds and may wrap between two presses.
+  The cell of the press before is where its text is: it goes with a renumber
+  (SEL16) and with rows that scroll in place (SEL19); where its row scrolled
+  out, the next press counts one.
 - **SEL12.** A press begins a drag with anchor and end at its cell, by
   characters, words or lines for a count of one, two or three. A double or
   triple click selects at once, a single click nothing.
@@ -412,9 +415,12 @@ The mouse:
   It ends when it lies across `lo` or `hi`, where other rows come in between
   its own, or when all of it went; and when a renumber from one of its rows
   but its first puts new rows into it, which `sel_renumber()` says (SEL16). Of
-  one being dragged each end in the rows that stayed moves, and it does not
-  end: it is what lies between its anchor and its end when it is let go, and
-  rows that come in between them are part of it, as they are drawn.
+  one being dragged each end in the rows that stayed moves, and one in rows
+  that went goes to the nearest row that stayed: column 0 of the first, or the
+  end of the last. So it lands the same however the output falls into reads.
+  It does not end: it is what lies between its anchor and its end when it is
+  let go, and rows that come in between them are part of it, as they are
+  drawn.
 
 ### 2.7 shell: the pty and the child
 

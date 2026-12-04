@@ -392,6 +392,7 @@ static void vt_renumber(void *ud, int64_t from, int64_t n)
 static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
+	sel_clicks_moved(&t.clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
 	sel_mark(t.vt, &t.sel);
 	if (sel_moved(&t.sel, lo, hi, n) == SEL_ENDS)
 		sel_clear();

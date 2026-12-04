@@ -201,18 +201,55 @@ bool sel_renumber(struct sel *s, int64_t from, int64_t n)
 	return split;
 }
 
+/* SEL19: of lines lo to hi scrolled by n, those whose text stayed, as they
+ * were counted before */
+static void stayed(int64_t lo, int64_t hi, int64_t n, int64_t *first, int64_t *last)
+{
+	*first = n > 0 ? lo + n : lo;
+	*last = n > 0 ? hi : hi + n;
+}
+
+/* SEL19: an end of one being dragged at line *abs, column *col: where its
+ * text went, or the nearest line that stayed where its own went, column 0 of
+ * the first or the end of the last. So it lands the same for up 6 and up 6
+ * again as for up 12, however the output falls into reads. */
+static void drag_end(int64_t *abs, int *col, int64_t lo, int64_t hi, int64_t n)
+{
+	if (*abs < lo || *abs > hi)
+		return;
+	int64_t first, last;
+	stayed(lo, hi, n, &first, &last);
+	if (*abs >= first && *abs <= last) {
+		*abs -= n;
+	} else if (n > 0) {
+		*abs = lo;
+		*col = 0;
+	} else {
+		*abs = hi;
+		*col = INT_MAX;
+	}
+}
+
+/* SEL11: the press before goes with its text; where it went, no cell holds it */
+void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
+{
+	if (c->abs < lo || c->abs > hi)
+		return;
+	int64_t first, last;
+	stayed(lo, hi, n, &first, &last);
+	c->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;
+}
+
 /* SEL19 */
 enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
 {
 	if (!s->active && !s->dragging)
 		return SEL_STAYS;
-	/* the lines whose text stayed, as they were counted before */
-	int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;
+	int64_t first, last;
+	stayed(lo, hi, n, &first, &last);
 	if (s->dragging) {
-		if (s->aa >= first && s->aa <= last)
-			s->aa -= n;
-		if (s->ea >= first && s->ea <= last)
-			s->ea -= n;
+		drag_end(&s->aa, &s->ac, lo, hi, n);
+		drag_end(&s->ea, &s->ec, lo, hi, n);
 		return SEL_STAYS;
 	}
 	bool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);

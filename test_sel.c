@@ -1363,12 +1363,36 @@ static void test_moved(void)
 	moved_case(10, 20, 1, 20, 2, SEL_STAYS, 10, 1, 10, 2);
 	moved_case(20, 5, 1, 9, 2, SEL_STAYS, 5, 1, 9, 2);
 
-	/* being dragged: each end in the lines that stayed goes along, the
-	 * other stays, and it never ends; also a press that selected nothing */
+	/* being dragged: each end in the lines that stayed goes along, one in
+	 * a line that went to the nearest that stayed, and it never ends; also
+	 * a press that selected nothing */
 	struct sel s = { .active = true, .dragging = true, .aa = 11, .ac = 5, .ea = 14, .ec = 2 };
-	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 11 && s.ac == 5 && s.ea == 12 && s.ec == 2);
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 10 && s.ac == 0 && s.ea == 12 && s.ec == 2);
 	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 11, .ec = 2 };
-	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ac == 5 && s.ea == 11 && s.ec == 2);
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ac == 5 && s.ea == 10 && s.ec == 0);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 19, .ac = 5, .ea = 12, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, -2) == SEL_STAYS && s.aa == 20 && s.ac == INT_MAX && s.ea == 14 &&
+	      s.ec == 2);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 12, .ac = 5, .ea = 20, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, -2) == SEL_STAYS && s.aa == 14 && s.ac == 5 && s.ea == 20 &&
+	      s.ec == INT_MAX);
+	/* all of its lines went, and however the moves are told: the same */
+	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 18, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, 20) == SEL_STAYS && s.aa == 10 && s.ac == 0 && s.ea == 10 && s.ec == 0);
+	for (int split = 1; split <= 11; split++) {
+		struct sel one = { .active = true, .dragging = true, .aa = 20, .ac = 3, .ea = 13, .ec = 4 };
+		struct sel two = one;
+		sel_moved(&one, 10, 20, 12);
+		sel_moved(&two, 10, 20, split);
+		sel_moved(&two, 10, 20, 12 - split);
+		CHECK(!memcmp(&one, &two, sizeof one));
+		one = (struct sel){ .active = true, .dragging = true, .aa = 11, .ac = 3, .ea = 17, .ec = 4 };
+		two = one;
+		sel_moved(&one, 10, 20, -12 + split);
+		sel_moved(&two, 10, 20, -1);
+		sel_moved(&two, 10, 20, -11 + split);
+		CHECK(!memcmp(&one, &two, sizeof one));
+	}
 	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 30, .ec = 2 };
 	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ea == 30 && s.active && s.dragging);
 	s = (struct sel){ .active = true, .dragging = true, .aa = 12, .ea = 20 };
@@ -1438,6 +1462,32 @@ static void test_moved(void)
 /* SEL3, SEL19: a word selection whose last rows a scroll cut ends with the
  * row that stayed; extended past its anchor that end is its begin, past the
  * row, and grows over nothing (it counted down from INT_MAX, seconds a frame) */
+/* SEL11: the press before goes with its text when rows scroll in place */
+static void test_clicks_moved(void)
+{
+	struct sel s;
+	struct clicks c = { 0 };
+	sel_press(&s, &c, 100, 15, 3, 500);
+	sel_clicks_moved(&c, 10, 20, 2);
+	sel_press(&s, &c, 200, 13, 3, 500);
+	CHECK(c.count == 2); /* the same text, two rows up */
+	c = (struct clicks){ 0 };
+	sel_press(&s, &c, 100, 15, 3, 500);
+	sel_clicks_moved(&c, 10, 20, -1);
+	sel_press(&s, &c, 200, 15, 3, 500);
+	CHECK(c.count == 1); /* the same cell, other text */
+	c = (struct clicks){ 0 };
+	sel_press(&s, &c, 100, 11, 3, 500);
+	sel_clicks_moved(&c, 10, 20, 2);
+	sel_press(&s, &c, 200, 11, 3, 500);
+	CHECK(c.count == 1); /* its text went */
+	sel_press(&s, &c, 300, 11, 3, 500);
+	CHECK(c.count == 2);
+	sel_clicks_moved(&c, 12, 20, 2);
+	sel_press(&s, &c, 400, 11, 3, 500);
+	CHECK(c.count == 3); /* outside the lines that moved: it stays */
+}
+
 static void test_cut_word_begin(void)
 {
 	struct vt *vt = vt_new(20, 10, 100, NULL);
@@ -1479,6 +1529,7 @@ int main(void)
 	test_renumber();
 	test_moved();
 	test_cut_word_begin();
+	test_clicks_moved();
 	test_renumber_chain();
 	test_property();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);

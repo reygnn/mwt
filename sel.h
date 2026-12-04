@@ -77,10 +77,15 @@ bool sel_renumber(struct sel *s, int64_t from, int64_t n);
  * stayed or ends with the last that stayed: SEL_CUT. Outside lo to hi it is
  * not touched. SEL_ENDS when it lies across lo or hi, where other lines came
  * in between its own, or when all of it went: the caller ends it. Of one
- * being dragged each end in the lines that stayed goes along, and it never
- * ends: lines that come in between its ends are part of it (SEL19). */
+ * being dragged each end in the lines that stayed goes along, one in a line
+ * that went goes to the nearest that stayed, column 0 of the first or the
+ * end of the last, and it never ends: lines that come in between its ends
+ * are part of it (SEL19). */
 enum sel_moved { SEL_STAYS, SEL_ENDS, SEL_CUT };
 enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n);
+/* The same lines for the press before: it goes with its text, and where its
+ * line went no press is on its cell, so the next counts one (SEL11). */
+void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n);
 
 /* Whether output ends s: one that is done, not one being dragged, where
  * vt_changed() says one of its lines changed; and any, also one being
