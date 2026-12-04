@@ -56,6 +56,13 @@ Performance, aus der Review vom 2026-11-17 (docs/history/Review-2026-11-17.md):
   Bei emacs Modeline und Echo-Bereich, zwei Zeilen Fensterbreite pro Frame.
   Keine falschen Pixel, nur Arbeit. Gelesen, nicht gemessen; aus der Review
   vom 2026-11-28, Punkt 8.
+* IL und DL im Wechsel sind seit der Arbeit an der Selektion 5,8 % langsamer
+  (make bench, gegen 1a42a0d): jeder Wechsel der Richtung meldet die
+  wartende Verschiebung über moved_start() (VT39). Ohne cold und noinline
+  daran gewann IL/DL 2,3 %, SGR verlor 5,7 %. Zu versuchen: die Verschiebung
+  nur führen, wo es den Callback gibt, oder Verschiebungen derselben Zeilen
+  in beide Richtungen zusammenfassen. Akzeptiert am 2026-12-04, wie seq
+  -2,5 % für die Zeilen, die aus der History fallen.
 
 Resize, aus der Review vom 2026-11-29 (docs/history/Review-2026-11-29.md, Abschnitt 5):
 
