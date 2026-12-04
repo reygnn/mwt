@@ -183,15 +183,64 @@ void sel_renumber_line(int64_t *abs, int64_t from, int64_t n)
 		*abs += n;
 }
 
-void sel_renumber(struct sel *s, int64_t from, int64_t n)
+/* SEL19: whether a renumber from line from puts new lines into s */
+static bool sel_split(const struct sel *s, int64_t from)
 {
+	if (!s->active || s->dragging)
+		return false;
+	return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);
+}
+
+bool sel_renumber(struct sel *s, int64_t from, int64_t n)
+{
+	bool split = sel_split(s, from);
 	sel_renumber_line(&s->aa, from, n);
 	sel_renumber_line(&s->ea, from, n);
+	return split;
+}
+
+/* SEL19 */
+enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
+{
+	if (!s->active && !s->dragging)
+		return SEL_STAYS;
+	/* the lines whose text stayed, as they were counted before */
+	int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;
+	if (s->dragging) {
+		if (s->aa >= first && s->aa <= last)
+			s->aa -= n;
+		if (s->ea >= first && s->ea <= last)
+			s->ea -= n;
+		return SEL_STAYS;
+	}
+	bool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);
+	int64_t *a = fwd ? &s->aa : &s->ea, *b = fwd ? &s->ea : &s->aa;
+	int *ac = fwd ? &s->ac : &s->ec, *bc = fwd ? &s->ec : &s->ac;
+	if (*b < lo || *a > hi)
+		return SEL_STAYS;
+	if (*a < lo || *b > hi || *b < first || *a > last)
+		return SEL_ENDS; /* across lo or hi, or all of it went */
+	enum sel_moved r = SEL_STAYS;
+	if (*a < first) { /* its first lines went: from the first that stayed */
+		*a = first;
+		*ac = 0;
+		r = SEL_CUT;
+	}
+	if (*b > last) { /* its last lines went: to the end of the last that stayed */
+		*b = last;
+		*bc = INT_MAX;
+		r = SEL_CUT;
+	}
+	s->aa -= n;
+	s->ea -= n;
+	return r;
 }
 
 /* SEL18 */
 bool sel_overwritten(const struct sel *s, const struct vt *vt)
 {
+	if (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */
+		return s->active || s->dragging;
 	if (!s->active || s->dragging)
 		return false;
 	return vt_changed(vt, MIN(s->aa, s->ea), MAX(s->aa, s->ea));

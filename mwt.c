@@ -147,7 +147,6 @@ static struct {
 	int pty;
 	struct child child; /* a pidfd: the shell can end while jobs keep the pty open */
 	struct out out;     /* what waits for the pty */
-	bool was_alt;
 	int last_cx, last_cy;
 	bool last_shown;
 
@@ -370,6 +369,8 @@ static void vt_bell(void *ud)
 	xdg_activation_token_v1_commit(tok);
 }
 
+static void sel_clear(void);
+
 /* A region from the first row scrolled into the history: what is below it
  * keeps its place on the screen, and so must the selection, the link under
  * the pointer and the click that may become a double click on it. Without, the
@@ -377,10 +378,25 @@ static void vt_bell(void *ud)
 static void vt_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	sel_renumber(&t.sel, from, n);
+	/* new lines came in between its lines: not what was selected (SEL19) */
+	if (sel_renumber(&t.sel, from, n))
+		sel_clear();
 	sel_renumber_line(&t.link.ba, from, n);
 	sel_renumber_line(&t.link.ea, from, n);
 	sel_renumber_line(&t.clicks.abs, from, n);
+}
+
+/* Rows scrolled in place: a selection there goes with its text and loses the
+ * lines that went; it ends where it lies across the rows' first or last
+ * (SEL19). */
+static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud;
+	sel_mark(t.vt, &t.sel);
+	if (sel_moved(&t.sel, lo, hi, n) == SEL_ENDS)
+		sel_clear();
+	else
+		sel_mark(t.vt, &t.sel);
 }
 
 /* Only noted: a program may set thousands in one read, and each would be a
@@ -2662,12 +2678,8 @@ static void read_pty(void)
 	}
 	if (!total)
 		return;
-	bool alt = t.vt->mode & MODE_ALTSCREEN;
-	if (alt != t.was_alt)
-		sel_clear();
-	t.was_alt = alt;
-	/* the program wrote into a selected line: the selection goes, the
-	 * primary selection keeps what was selected (SEL18, DEC24) */
+	/* the program wrote into a selected line or switched screens: the
+	 * selection goes, the primary selection keeps what was selected (SEL18) */
 	if (sel_overwritten(&t.sel, t.vt))
 		sel_clear();
 	vt_changed_start(t.vt);
@@ -2771,7 +2783,8 @@ done:;
 	}
 
 	struct vt_callbacks cb = { .write = vt_reply, .title = vt_title, .color = vt_color,
-				   .bell = vt_bell, .renumber = vt_renumber };
+				   .bell = vt_bell, .renumber = vt_renumber,
+				   .moved = vt_moved };
 	t.vt = vt_new(t.init_cols, t.init_rows, histsize, &cb);
 	if (!t.vt)
 		die("out of memory");

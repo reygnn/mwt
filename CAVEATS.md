@@ -128,11 +128,12 @@ set them back to every eighth column, Alacritty keeps those that still fit.
 
 The selected text reaches only as far as the scrollback, 5000 lines (`config.h`).
 
-A selection ends when the program writes into one of its lines, by the line, as xterm
-and kitty (RULES.md SEL18, DEC24 to DEC26). The primary selection keeps what was
-selected, so a middle click still pastes it; Ctrl+Shift+C then copies nothing, as
-nothing is selected. In top, whose numbers change every second, select and paste
-with the middle button.
+A selection goes with text that scrolls in place, as in less, and loses the lines that
+scroll out (RULES.md SEL19). It ends when the program writes into one of its lines, by
+the line, as xterm and kitty, or switches screens (RULES.md SEL18). The primary
+selection keeps what was selected, so a middle click still pastes it; Ctrl+Shift+C then
+copies nothing, as nothing is selected. In top, whose numbers change every second,
+select and paste with the middle button.
 
 A paste over 64 MiB is dropped whole, with a message on stderr. It counts as UTF-8,
 where a byte that was none is taken as Latin-1 and takes two, and together with what

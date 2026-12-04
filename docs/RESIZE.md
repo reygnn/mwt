@@ -23,11 +23,13 @@ Schritt N".
   of the line.
 - **Content** of a row: its cells `[0, e)`. With a join, `e` is the join.
   Without one, `e` is behind the last cell that is written or is not a tail
-  blank; 0 if there is none.
+  blank; 0 if there is none. So a blank a program wrote at the end of a line
+  is content: a terminal of another width shows it, given the same bytes, as
+  foot, kitty and Ghostty do. What that costs is M2.
 - **Line**: a longest run of rows in which each but the last has a join, over
   the history and the main screen together. Its content is the content of its
-  rows in order, its tail the tail of its last row. It **ends empty** if it has
-  more than one row and the last has no content.
+  rows in order, its tail the tail of its last row, the one that shows. It
+  **ends empty** if it has more than one row and the last has no content.
 - **Document**: the lines of the history and the main screen, in order.
 - **Line position**: an index into a line's content, or behind its end by a
   number of cells.
@@ -156,15 +158,19 @@ They are content as long as the tail has another colour (1.1).
   it. One exception: the row J1 or J2 has just set a join on keeps it, the
   line goes on in the new row.
 - **J6.** Erasing a row that a line went on into does not clear the join of
-  the row before it. The line then ends empty. (A line editor erases the row
-  and writes it again.) D7.
+  the row before it, as in xterm: an erase clears its own row's join, not the
+  one before. The line then ends empty. (A line editor erases the row and
+  writes it again.) The trace it leaves, by I8 and J9: at 80 columns 80
+  characters, `x`, `CR` and `EL 2`, then `y` goes on in the line; resized to
+  100 before the `y`, L3 leaves a join of 80, `y` clears it (J9), and the two
+  lines stay two at 80 columns again.
 - **J7.** When the screen is erased from its first cell (`ED 0` with the
   cursor in the first row and column of the screen, also under `DECOM`,
   `ED 1`, `ED 2`, `RIS`), the newest line of the
   history ends: it does not go on in the first row. `EL` in the first row does
   not do that, by J6.
 - **J8.** A resize sets joins only by L2 and L3. It does so without autowrap
-  too (D3).
+  too: content is kept.
 - **J9.** On the main screen, when an operation gives a row its first
   content, or changes what it begins with, and the join of the row before is
   then not one I8 allows, that join is cleared. For the first row of the
@@ -225,7 +231,8 @@ where they hold (K2).
     pending. The next character goes to a new row, as after the character
     that filled this one.
   - otherwise: the last column, no wrap pending.
-- **C4.** No row is made for a cursor behind its line's content (D4).
+- **C4.** No row is made for a cursor behind its line's content: C3 clamps it,
+  and the places bring the column back (K2).
 - **C5.** The cursor's row is on the screen (2.6). A saved cursor whose row is
   not is moved to the nearest row of the screen, in its column, no wrap
   pending. No saved cursor (S6) stays none: `DECRC` then goes home with no
@@ -267,11 +274,13 @@ In this order:
 - **H1.** A row that leaves the first row of the screen upwards is added to
   the history: to its newest line if that goes on, as a new line otherwise.
   That is `LF`, `IND` and `NEL` at the bottom of a region that starts in the
-  first row, `SU` there, and `DL` in the first row; `VT` and `FF` as `LF`,
-  and a print that wraps there (J1, J2). Not on the alternate screen. Out of
-  memory, the row goes in without content and without a join. By I8 the row counts
-  in the history as it did on the screen, with its own tail and its gap cell;
-  only another width gives every row of the line the line's tail (L5).
+  first row, `SU` there, and `DL` in the first row; `VT` and `FF` as `LF`, and
+  a print that wraps there (J1, J2). Not on the alternate screen, and not what
+  `ED 2` erases, as in xterm, foot and kitty: a program that draws the main
+  screen anew with `ED 2` would fill the history with its pictures. Out of
+  memory, the row goes in without content and without a join. By I8 the row
+  counts in the history as it did on the screen, with its own tail and its gap
+  cell; only another width gives every row of the line the line's tail (L5).
 - **H2.** A resize changes no line of the history but by H3, and at one
   column by L6: its wide glyphs are gone (K6). Only its layout
   is another.
@@ -303,8 +312,8 @@ In this order:
   the same two screens can keep other rows by which one is shown. The join of the row that is then the last is cleared. I8 and J9 are not for
   this screen: a wider window leaves its joins where they were. Its cursor
   and its saved cursor move with its rows, onto the screen, and keep a wrap
-  pending only at the same width. Nothing of it is kept for another size
-  (D6).
+  pending only at the same width. Nothing of it is kept for another size:
+  full-screen programs draw anew.
 - **X2.** While it is shown, S7 holds the main screen's place: the cursor as
   it was when the alternate screen was entered. It stands for the cursor in
   `e0`, V5 and K1. It never becomes the cursor itself: leaving mode 1049
@@ -324,7 +333,9 @@ last column of a narrower window (C3), the saved cursor into a row of the
 screen, and the screen's start is moved by V2 to V5. The state shows them
 clamped, and from there another size cannot tell where they were. So a resize
 keeps them as it found them, and the next one starts from there. No cell is
-kept.
+kept: the content a resize cut (an origin), and the history as lines, were
+not built. The places are a tenth of that code and leave an eighth of the
+cases (M3).
 
 - **K1.** A resize keeps, next to the state it gives: the column of the
   cursor (of S7 while the alternate screen is shown) and of the saved cursor
@@ -362,15 +373,25 @@ kept.
   it is another screen, and what was kept of the one before ("it was full")
   is not said of it.
 - **K5.** A change of the height alone keeps the places and reads them, as a
-  change of the width does: V1 to V5 in rows at the same width (D12), and a
-  column kept past the last one by C3 in the rows as they are.
+  change of the width does: V1 to V5 in rows at the same width, and a column
+  kept past the last one by C3 in the rows as they are. So a window taller
+  than the screen Ctrl-L cleared shows as many rows of the history above it as
+  it is taller (V3), up to all the history has; at that screen's height again
+  it is the cleared screen alone, also by way of a shorter window. 20x6 with
+  ten lines, then `ESC[H ESC[2J`: 9 rows show 3 rows of the history, 12 rows
+  the 4 it has, 4 and 6 rows again the cleared screen alone.
 - **K6.** What the places do not bring back is what a size on the way cut:
   rows beyond the history's limit, rows below the screen, wide glyphs at one
   column. Nor a wrap that was pending where the row's text does not reach the
   last column, or while autowrap is off on the main screen: C3 gives no such
   place. Nor, with nothing cut, the tail of a row before the last of its line
-  and its gap cell: another width gives every row the line's tail (L5, D22),
-  and the same width again keeps that.
+  and its gap cell: another width gives every row the line's tail (L5, H1),
+  and the same width again keeps that. While a window is dragged every size is
+  one on the way: each configure mwt acknowledges with another grid is one
+  resize and one `TIOCSWINSZ`, as in xterm; foot holds the size back until the
+  window rests (TODO). So what a program writes between two sizes (K3) depends
+  on how fast it answers, and a size on the way that cuts (a shorter window,
+  V5 and V6, or one column) loses that for good.
 
 With them A1 holds for a way on which nothing was cut and nothing written,
 but for the tails of K6.
@@ -428,7 +449,7 @@ first one (H5); the tab stops. Not compared: the alternate screen and its
 cursors (X1), the scroll region and the view (a resize resets them), and what
 is to be redrawn.
 
-A3, A8 and A9 went with the origin, which was not built (D19); the others kept
+A3, A8 and A9 went with the origin, which was not built (2.9); the others kept
 their numbers.
 
 - **A0. Invariants.** I2, I3 and I8 after every operation and every resize,
@@ -477,36 +498,13 @@ their numbers.
   expect the rules once it is fixed.
 
 
-## 4. Decisions
+## 4. Open questions
 
-D5 and D11 went with the origin, which was not built (D19); the others kept
-their numbers.
+Where no rule says what is right: the question, what the code does today,
+and what other terminals do. Once it is answered the answer is the rule's
+text in section 2, with its reason, and the question goes from here.
 
-| | Question | Decided |
-|---|---|---|
-| D1 | Is a written blank at the end of a line content? | Yes, every written cell is: a terminal of another width shows it given the same bytes. foot, kitty and Ghostty do the same. Costs a row only where a line of 79 characters ends in a blank (M2). |
-| D2 | Does an `ECH`, `ICH` or `DCH` that reaches the last column set the tail? | Yes, one rule for every erase (E1). |
-| D3 | Does a resize join rows while autowrap is off? | Yes: content is kept. |
-| D4 | A cursor moved behind the end of its line: lay out blanks up to it? | No, C3 clamps, and the places bring the column back (K2). |
-| D6 | The alternate screen: kept for another size? | No: full-screen programs redraw. |
-| D7 | Does erasing a row end the join into it? | No (J6), as xterm: an erase clears its own row's join, not the one before. A line editor erases a row and writes it again. The trace it leaves, by I8 and J9: at 80 columns 80 characters, `x`, `CR` and `EL 2`, then `y` goes on in the line; resized to 100 before the `y`, L3 leaves a join of 80, `y` clears it (J9), and the two lines stay two at 80 columns again. |
-| D8 | Which tail has a line of several rows? | Its last row's, the one that shows. |
-| D9 | Does writing the last cell before a join end the line? | Yes (J3a). |
-| D10 | Top or bottom? | V1 to V5. |
-| D12 | A change of the height alone: by 2.6 too? | Yes. A window taller than the screen Ctrl-L cleared shows as many rows of the history above it as it is taller (V3), up to all the history has; at that screen's height again it is the cleared screen alone, also by way of a shorter window (K5). 20x6 with ten lines, then `ESC[H ESC[2J`: 9 rows show 3 rows of the history, 12 rows the 4 it has, 4 and 6 rows again the cleared screen alone. The taller window is as at `ee28db4`, before the work of 2026-11-27; the way back is not: there the rows stayed on the screen, at 6 rows again the cursor in row 3 under three rows of the history. |
-| D13 | Rows that move: clear the joins between rows that are no longer neighbours? | Yes (J5). |
-| D14 | The history's limit in rows of the current width? | Yes (H3). |
-| D15 | A wide glyph at one column: left out, or a placeholder? | Left out (L6). |
-| D16 | A saved cursor whose row is off the screen: moved onto it? | Yes (C5). |
-| D17 | While a window is dragged: tell the program each size, or only the last? | Each size: every configure mwt acknowledges with another grid is one resize and one `TIOCSWINSZ`, as xterm. foot holds the size back while a window is dragged, until it has rested `resize-delay-ms` (100 by default) or the drag ends, and newer versions the reflow with it (foot.ini(5)); TODO has that for mwt. So what a program writes between two sizes (K3) depends on how fast it answers, and the end of a drag is not set by the sizes alone; a size on the way that cuts (a shorter window, V5 and V6, or one column) loses that for good (K6). |
-| D18 | Prompts marked by the shell (OSC 133): treat them apart? | No. |
-| D19 | Keep the content a resize cut (an origin), and the history as lines? | Not built. The places of 2.9 instead: a tenth of the code, an eighth of the cases left (M3). |
-| D20 | A saved cursor that was never set: recorded as none? | Yes (S6, C5). |
-| D21 | `ED 2` on the main screen: keep what it erases in the history? | No, as xterm, foot, Konsole and kitty: a program that redraws the main screen with `ED 2` would fill the history with its pictures. |
-| D22 | A row of the history before the last of its line: its own tail, or the line's? | Its own, and its gap cell (H1); another width gives it the line's (L5). The line's at once broke A4 and A1 for the rows a resize moves into the history. |
-| D23 | At one column, what goes with a wide glyph that ended the line? | The content back to its last placed cell that is text (L6, K6). |
-| D24 | A start kept below the screen, where V5 moved the screen up for the cursor? | Gone with the rows cut there: the state's start stands for it (K2). |
-| D25 | A saved cursor whose row a shorter window cut below the screen, at another height alone? | Gone too, as at another width: the last row stands for it, also in a taller window (K2, K6). |
+None.
 
 
 ## 5. Results
@@ -519,9 +517,9 @@ review of 2026-11-29 use.
   to another, against the same stream written at the other size (widths 2 to
   41, heights 1 to 12, wide characters, attributes, foreground colours): 0 of
   40000 differ in rows, joins, cursor and history. Before step 6a the saved
-  cursor differed in 18898 of 40000 (D20); before step 5, lines that end in
-  blanks in 205 of 20000 (D1).
-- **M2. Written blanks at a line's end** (D1), recorded with `script` at 80x24
+  cursor differed in 18898 of 40000 (S6); before step 5, lines that end in
+  blanks in 205 of 20000 (1.1).
+- **M2. Written blanks at a line's end** (1.1), recorded with `script` at 80x24
   on a Debian host, 4379 lines of `ls`, `git`, `systemctl`, `ps`, `df`, `ip`,
   `top`, `watch` and an interactive bash: 97 end in one written blank, 132 in
   two to seven, none in more. That is 4 rows more of 5133 at 79 columns, and
@@ -554,9 +552,9 @@ review of 2026-11-29 use.
     to 3840 leave a trace; with 5000 rows of history 4703 to 4800 of 86700
     (13 % cut). By the first thing that differs, seed 1: the saved cursor's
     wrap 1641, the saved cursor 801, the tail of a row that goes on 946
-    (L5, D22), where the screen starts 227, S7 175, the cursor's wrap 46.
+    (L5, H1), where the screen starts 227, S7 175, the cursor's wrap 46.
     Most go with a shorter window on the way: the saved cursor moved onto
-    the screen by C5, its row cut below it (D25); then K6's wrap behind a
+    the screen by C5, its row cut below it (K2); then K6's wrap behind a
     row its text no longer fills, and autowrap off. test_reflow holds each
     resize to the rules (A11): what is left are the rules' traces, as far
     as the samples looked at show, not faults.
@@ -570,7 +568,7 @@ review of 2026-11-29 use.
   again, and the rows from before the Ctrl-L come back (K4, BUGS.md).
 - **M5. The recordings** (A10). Step 4, by J5: `torturet.vt`, `xmas-05.vt`,
   `xmas-02.vt`, `xmas.large` and `xmas2.vt`; the cells are the same, joins are
-  gone, none is new. Step 5, by D1 and H1: 73 recordings, only rows of the
+  gone, none is new. Step 5, by 1.1 and H1: 73 recordings, only rows of the
   history longer by the blanks written at their end. The other steps changed
   none.
 - **M6. The build server** (i5-1135G7, gcc 16.2.1), with step 8: `make check`,
@@ -606,7 +604,7 @@ review of 2026-11-29 use.
 - **M9. The model** (A11), 2026-11-29. Its first runs found four places
   where `vt.c` and the rules parted, besides H1 and L6 as BUGS.md had them:
   C5's wrap and K5's columns at another height alone, the saved cursor's row
-  and the start kept below the screen (D24, D25), and three gaps in the text
+  and the start kept below the screen (K2), and three gaps in the text
   (K2's column, a start below the screen, X1's cursors). With the fixes,
   none of 200000 rounds differs from the rules. A resize of a history of
   5000 lines costs 0.13 % more instructions than before them (cachegrind,

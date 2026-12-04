@@ -64,12 +64,27 @@ void sel_extend(struct sel *s, int64_t abs, int col);
 bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
 
 /* Lines from from on count n more (vt_callbacks.renumber): *abs follows its
- * text, and so do both ends of s (SEL16). */
+ * text, and so do both ends of s (SEL16). True when that puts new lines into
+ * s: one that is done with a line before from and one at or behind it. The
+ * lines behind moved on and those that came in between were not selected:
+ * the caller ends it (SEL19). */
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
-void sel_renumber(struct sel *s, int64_t from, int64_t n);
+bool sel_renumber(struct sel *s, int64_t from, int64_t n);
+
+/* Lines lo to hi scrolled in place by n, as vt_callbacks.moved says it. A
+ * selection that is done goes with its text: SEL_STAYS. Lines of it that
+ * went are no longer part of it, and it begins in column 0 of the first that
+ * stayed or ends with the last that stayed: SEL_CUT. Outside lo to hi it is
+ * not touched. SEL_ENDS when it lies across lo or hi, where other lines came
+ * in between its own, or when all of it went: the caller ends it. Of one
+ * being dragged each end in the lines that stayed goes along, and it never
+ * ends: lines that come in between its ends are part of it (SEL19). */
+enum sel_moved { SEL_STAYS, SEL_ENDS, SEL_CUT };
+enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n);
 
 /* Whether output ends s: one that is done, not one being dragged, where
- * vt_changed() says one of its lines changed (SEL18). */
+ * vt_changed() says one of its lines changed; and any, also one being
+ * dragged, where vt_switched() says the screens were switched (SEL18). */
 bool sel_overwritten(const struct sel *s, const struct vt *vt);
 
 /* Everything down to the last line with text, the scrollback and the screen,

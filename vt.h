@@ -110,6 +110,13 @@ struct vt_callbacks {
 	 * moves it along, or it slips onto the text above. Once at the end of a
 	 * vt_write() for the moves of one region one after the other. */
 	void (*renumber)(void *ud, int64_t from, int64_t n);
+	/* Lines lo to hi of the screen written to scrolled in place: by n > 0
+	 * up, the text of line l is in l - n now and the first n are gone; by
+	 * n < 0 down, in l - n and the last -n are gone. What holds a line there
+	 * goes with its text (SEL19). In the order of the renumbers, once for
+	 * the moves of the same rows of one screen one way one after the other
+	 * (VT39). */
+	void (*moved)(void *ud, int64_t lo, int64_t hi, int64_t n);
 	void *ud;
 };
 
@@ -207,6 +214,10 @@ struct vt {
 	 * write uses all the time. */
 	int64_t renum_from, renum_n, renum_next;
 	bool renum_on;
+	/* cb.moved waiting as cb.renumber does, mv_n 0 for none; only one of
+	 * the two waits, so that they are told in the order they happened */
+	int64_t mv_lo, mv_hi, mv_n;
+	bool mv_alt;
 	/* What output changed besides the rows' own changed, since
 	 * vt_changed_start() (VT38): hist_chg, per slot, whether a line that
 	 * went into the history from chg_from on was changed; the history's
@@ -215,12 +226,6 @@ struct vt {
 	uint8_t *hist_chg;
 	int64_t chg_from, erased_lo, erased_hi;
 	bool chg_switched;
-	/* Rows chg_top to chg_bot of the screen shown all have changed set,
-	 * chg_top > chg_bot for none known: a region that keeps scrolling in
-	 * place sets only its new rows. vt_changed_start() and a scroll into
-	 * the history, which turns the rows and leaves new ones unmarked, drop
-	 * it. */
-	int chg_top, chg_bot;
 };
 
 /* sizes are clamped to 1..VT_MAX_*; NULL when out of memory */
@@ -251,6 +256,9 @@ void vt_scroll_view(struct vt *vt, int delta); /* +up into history */
 /* Whether output changed the cells of one of the absolute lines lo to hi of
  * the screen shown since vt_changed_start(), or switched screens (VT38). */
 bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi);
+/* Whether the screens were switched since vt_changed_start(), also there and
+ * back (VT38). */
+bool vt_switched(const struct vt *vt);
 /* Nothing changed from here on, on either screen (VT38). */
 void vt_changed_start(struct vt *vt);
 void vt_mark_all(struct vt *vt);

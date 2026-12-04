@@ -41,8 +41,8 @@
  },
  {
   "name": "J1 a join also where the cursor stays in its row",
-  "old": "\t\tif (c->y == vt->bot || c->y < vt->rows - 1) {\n\t\t\tl->wrap = gap",
-  "new": "\t\tif (1) {\n\t\t\tl->wrap = gap"
+  "old": "\t\tif (c->y == vt->bot || c->y < vt->rows - 1) {\n\t\t\t/* a row that ended its line",
+  "new": "\t\tif (1) {\n\t\t\t/* a row that ended its line"
  },
  {
   "name": "J1 no join when a character wraps",
@@ -76,27 +76,27 @@
  },
  {
   "name": "J5 the row above a region that scrolls up keeps its join",
-  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\tbool hist = orig == 0",
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\tbool hist = orig == 0",
   "new": "\tbool hist = orig == 0"
  },
  {
   "name": "J5 the last row that moves up keeps its join",
-  "old": "\tif (!goes_on)\n\t\tvt->line[vt->bot]->wrap = 0;",
+  "old": "\tif (!goes_on)\n\t\tend_line(vt->line[vt->bot]);\n",
   "new": ""
  },
  {
   "name": "J5 scrolling down: the row above keeps its join",
-  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\telse\n\t\thist_unwrap(vt);",
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\telse\n\t\thist_unwrap(vt);",
   "new": "\tif (orig == 0)\n\t\thist_unwrap(vt);"
  },
  {
   "name": "J5 scrolling down: the history's newest keeps its join",
-  "old": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;\n\telse\n\t\thist_unwrap(vt);",
-  "new": "\tif (orig > 0)\n\t\tvt->line[orig - 1]->wrap = 0;"
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\telse\n\t\thist_unwrap(vt);",
+  "new": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);"
  },
  {
   "name": "J5 scrolling down: the last row that stays keeps its join",
-  "old": "\tif (n <= vt->bot - orig)\n\t\tvt->line[vt->bot - n]->wrap = 0;",
+  "old": "\tif (n <= vt->bot - orig)\n\t\tend_line(vt->line[vt->bot - n]);\n",
   "new": ""
  },
  {
@@ -131,7 +131,7 @@
  },
  {
   "name": "J9 a short join stays when the next row gets content",
-  "old": "\t\tif (y)\n\t\t\t*join = 0;\n\t\telse\n\t\t\thist_unwrap(vt);",
+  "old": "\t\tif (y) {\n\t\t\t*join = 0;\n\t\t\tvt->pri[y - 1]->changed = true; /* its line ends there now (VT38) */\n\t\t} else {\n\t\t\thist_unwrap(vt);\n\t\t}",
   "new": "\t\t;"
  },
  {
@@ -281,8 +281,8 @@
  },
  {
   "name": "E1 a new row from scrolling down does not take it",
-  "old": "\tfor (int r = orig; r < orig + n; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
-  "new": "\tfor (int r = orig; r < orig + n; r++)\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
+  "old": "\tfor (int r = orig; r < orig + n; r++) {\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);",
+  "new": "\tfor (int r = orig; r < orig + n; r++) {\n\t\tfill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols + 1);"
  },
  {
   "name": "E2 an erase up to the last column but one sets the tail too",
@@ -316,8 +316,8 @@
  },
  {
   "name": "J5 the row a print has just wrapped loses its join at the bottom of the region",
-  "old": "\tif (!goes_on)\n\t\tvt->line[vt->bot]->wrap = 0;",
-  "new": "\tvt->line[vt->bot]->wrap = 0;"
+  "old": "\tif (!goes_on)\n\t\tend_line(vt->line[vt->bot]);",
+  "new": "\tend_line(vt->line[vt->bot]);"
  },
  {
   "name": "I3 the last row of the screen keeps a join after a reflow",
@@ -5075,27 +5075,21 @@
  },
  {
   "file": "vt.c",
-  "name": "VT38 a scroll without a history is none",
+  "name": "VT39 a scroll without a history tells no move",
   "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
   "new": "\tbool in_place = !hist;"
  },
  {
   "file": "vt.c",
-  "name": "VT38 a scroll into the history changes its rows",
+  "name": "VT39 a scroll into the history tells a move",
   "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
   "new": "\tbool in_place = true;"
  },
  {
   "file": "vt.c",
-  "name": "VT38 a scroll in place changes nothing",
+  "name": "VT39 a scroll in place with a history tells no move",
   "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
   "new": "\tbool in_place = vt->hist_cap <= 0;"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 SD is no change",
-  "old": "\tdirty_range(vt, orig, vt->bot);\n\tchanged(vt, orig, vt->bot, orig, orig + n - 1);\n}",
-  "new": "\tdirty_range(vt, orig, vt->bot);\n}"
  },
  {
   "file": "vt.c",
@@ -5152,6 +5146,36 @@
   "new": "s->aa, s->aa);"
  },
  {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end one being dragged",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active && !s->dragging;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end a drag that selected nothing yet",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end one that is done",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->dragging;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens is not asked for",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens ends where nothing is selected",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn true;\n"
+ },
+ {
   "file": "vt.c",
   "name": "VT38 a changed line into the history is forgotten",
   "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
@@ -5159,9 +5183,9 @@
  },
  {
   "file": "vt.c",
-  "name": "VT38 a new row of a scroll keeps the byte of the line it was",
-  "old": "\t\tvt->line[r]->changed = false; /* a new line; in place changed() marks it */",
-  "new": "\t\t/* kept */"
+  "name": "VT38 a new row of a scroll up keeps the byte of the line it was",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tif (in_place)",
+  "new": "\t\t/* kept */\n\t}\n\tif (in_place)"
  },
  {
   "file": "vt.c",
@@ -5172,44 +5196,8 @@
  {
   "file": "vt.c",
   "name": "VT38 vt_changed_start keeps the rows' bytes",
-  "old": "\tfor (int y = 0; y < vt->rows; y++)\n\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tchanged_unknown(vt);",
-  "new": "\tchanged_unknown(vt);"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 a region in place changes only its first row",
-  "old": "\tfor (int r = na; r <= nb; r++)\n\t\tvt->line[r]->changed = true;",
-  "new": "\tfor (int r = na; r <= na; r++)\n\t\tvt->line[r]->changed = true;"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 a region known to be marked marks the new rows but the last",
-  "old": "\tfor (int r = na; r <= nb; r++)\n\t\tvt->line[r]->changed = true;",
-  "new": "\tfor (int r = na; r < nb; r++)\n\t\tvt->line[r]->changed = true;"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 SD's new rows taken as the row below",
-  "old": "\tchanged(vt, orig, vt->bot, orig, orig + n - 1);",
-  "new": "\tchanged(vt, orig, vt->bot, orig + 1, orig + n);"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 a region takes its rows as marked already",
-  "old": "\tif (a < vt->chg_top || b > vt->chg_bot) {",
-  "new": "\tif (0) {"
- },
- {
-  "file": "vt.c",
-  "name": "VT38 a scroll into the history keeps the rows known to be marked",
-  "old": "\tif (!in_place) /* the rows turn, and the new ones come unmarked */\n\t\tchanged_unknown(vt);\n",
-  "new": ""
- },
- {
-  "file": "vt.c",
-  "name": "VT38 vt_changed_start keeps the rows known to be marked",
-  "old": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tchanged_unknown(vt);",
-  "new": "\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;"
+  "old": "\tfor (int y = 0; y < vt->rows; y++)\n\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tvt->chg_from",
+  "new": "\tvt->chg_from"
  },
  {
   "file": "vt.c",
@@ -5270,5 +5258,401 @@
   "name": "VT38 vt_changed looks at the history line beside",
   "old": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x)) % vt->hist_cap])",
   "new": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x) + 1) % vt->hist_cap])"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a new row of a scroll down keeps the byte of the line it was",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tdirty_range",
+  "new": "\t\t/* kept */\n\t}\n\tdirty_range"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row whose line a scroll ends has not changed",
+  "old": "\tif (l->wrap)\n\t\tl->changed = true;\n\tl->wrap = 0;",
+  "new": "\tl->wrap = 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row above or in a scroll has changed, join or none",
+  "old": "\tif (l->wrap)\n\t\tl->changed = true;\n\tl->wrap = 0;",
+  "new": "\tl->changed = true;\n\tl->wrap = 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest, cut from the screen, has not changed",
+  "old": "\t\tvt->hist_chg[slot] = 1;\n\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest keeps the byte it went in with",
+  "old": "\t\tvt->hist_chg[slot] = 1;\n\t\tvt->chg_from = MIN",
+  "new": "\t\tvt->chg_from = MIN"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest, older than the start, is not asked",
+  "old": "\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest forgets the changed lines before it",
+  "old": "\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);",
+  "new": "\t\tvt->chg_from = (int64_t)vt->scrolled - 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest has changed, join or none",
+  "old": "\tif (vt->hist_wrap[slot]) {\n\t\t/* its line ends there now",
+  "new": "\tif (1) {\n\t\t/* its line ends there now"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the row before content behind a short join has not changed",
+  "old": "\t\t\tvt->pri[y - 1]->changed = true; /* its line ends there now (VT38) */\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row a character leaves that does not fit has not changed",
+  "old": "\t\t\tif (l->wrap != (gap ? vt->cols - 1 : vt->cols))\n\t\t\t\tl->changed = true;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row that went on already has changed when it is left again",
+  "old": "\t\t\tif (l->wrap != (gap ? vt->cols - 1 : vt->cols))\n\t\t\t\tl->changed = true;",
+  "new": "\t\t\tl->changed = true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_switched never says so",
+  "old": "\treturn vt->chg_switched;",
+  "new": "\treturn false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_switched always says so",
+  "old": "\treturn vt->chg_switched;",
+  "new": "\treturn true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll up in place tells nothing",
+  "old": "\tif (in_place)\n\t\tmoved(vt, orig, n);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll down tells nothing",
+  "old": "\tmoved(vt, orig, -n);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll down is told as one up",
+  "old": "\tmoved(vt, orig, -n);",
+  "new": "\tmoved(vt, orig, n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll up is told as one down",
+  "old": "\t\tmoved(vt, orig, n);",
+  "new": "\t\tmoved(vt, orig, -n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 IL and DL are told from the region's first row",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = (int64_t)vt->scrolled + vt->top, hi = (int64_t)vt->scrolled + vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the lines told end at the screen's last row",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->rows - 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the lines told are rows of the screen, not lines",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = orig, hi = vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 each scroll is told by itself",
+  "old": "\tif (__builtin_expect(vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "\tif (__builtin_expect(0 && lo == vt->mv_lo && hi == vt->mv_hi &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one with another first line",
+  "old": "vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "vt->mv_n && hi == vt->mv_hi &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one with another last line",
+  "old": "vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "vt->mv_n && lo == vt->mv_lo &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one the other way",
+  "old": "\t\t\t     (n > 0) == (vt->mv_n > 0) &&\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one of the other screen",
+  "old": " &&\n\t\t\t     !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt, 1)) {",
+  "new": ", 1)) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move that goes on counts once",
+  "old": "\t\tvt->mv_n += n;\n\t\treturn;",
+  "new": "\t\treturn;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a renumber before a move is told after it",
+  "old": "\tif (vt->renum_n) /* the renumber before it is told before it */\n\t\trenumber_start(vt, 0, 0);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move before a renumber is told after it",
+  "old": "\tif (vt->mv_n) /* what moved before it is told before it */\n\t\tmoved_start(vt, 0, 0, 0);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is not told at the end of a write",
+  "old": "\tif (vt->mv_n)\n\t\tmoved_start(vt, 0, 0, 0);\n}",
+  "new": "}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is told without a callback for it",
+  "old": "\tif (vt->mv_n && vt->cb.moved)",
+  "new": "\tif (vt->mv_n)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move waiting is not told when another starts",
+  "old": "\tif (vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->mv_lo = lo;",
+  "new": "\tif (!n && vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->mv_lo = lo;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 moves on the alternate screen are not told as one",
+  "old": "\tvt->mv_alt = vt->mode & MODE_ALTSCREEN;",
+  "new": "\tvt->mv_alt = false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is told with the first line twice",
+  "old": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);",
+  "new": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_lo, vt->mv_n);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split a renumber from its first line splits it",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return MIN(s->aa, s->ea) <= from && from <= MAX(s->aa, s->ea);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split a renumber from its last line does not",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return MIN(s->aa, s->ea) < from && from < MAX(s->aa, s->ea);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split only from the anchor on",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return s->aa < from && from <= s->ea;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split one being dragged",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn MIN"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split one not active",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn MIN"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_renumber says of none that it ends",
+  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
+  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn false;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_renumber says of each that it ends",
+  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
+  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved moves one that is none",
+  "old": "\tif (!s->active && !s->dragging)\n\t\treturn SEL_STAYS;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved leaves a press that selected nothing",
+  "old": "\tif (!s->active && !s->dragging)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (!s->active)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved up: the first lines stay too",
+  "old": "int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;",
+  "new": "int64_t first = lo, last = n > 0 ? hi : hi + n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: the last lines stay too",
+  "old": "int64_t first = n > 0 ? lo + n : lo, last = n > 0 ? hi : hi + n;",
+  "new": "int64_t first = n > 0 ? lo + n : lo, last = hi;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag ends or is cut as one that is done",
+  "old": "\tif (s->dragging) {\n\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;\n\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;\n\t\treturn SEL_STAYS;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's anchor stays",
+  "old": "\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;\n\t\tif (s->ea >= first",
+  "new": "\t\tif (s->ea >= first"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end stays",
+  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;\n\t\treturn SEL_STAYS;",
+  "new": "\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's anchor above the lines goes along",
+  "old": "\t\tif (s->aa >= first && s->aa <= last)\n\t\t\ts->aa -= n;",
+  "new": "\t\tif (s->aa <= last)\n\t\t\ts->aa -= n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end below the lines goes along",
+  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;",
+  "new": "\t\tif (s->ea >= first)\n\t\t\ts->ea -= n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end on a line that went goes along",
+  "old": "\t\tif (s->ea >= first && s->ea <= last)\n\t\t\ts->ea -= n;",
+  "new": "\t\tif (s->ea >= lo && s->ea <= last)\n\t\t\ts->ea -= n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the anchor is taken as its first line",
+  "old": "\tbool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);",
+  "new": "\tbool fwd = true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one above the lines ends",
+  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (*a > hi)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one below the lines ends",
+  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (*b < lo)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one across the first line goes along",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*b > hi || *b < first || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one across the last line goes along",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b < first || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one whose lines all went up stays",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b > hi || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one whose lines all went down stays",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b > hi || *b < first)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the first lines that went stay in it",
+  "old": "\tif (*a < first) { /* its first lines went: from the first that stayed */\n\t\t*a = first;\n\t\t*ac = 0;\n\t\tr = SEL_CUT;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its first lines it keeps its column",
+  "old": "\t\t*a = first;\n\t\t*ac = 0;",
+  "new": "\t\t*a = first;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its first lines it says it stayed",
+  "old": "\t\t*ac = 0;\n\t\tr = SEL_CUT;",
+  "new": "\t\t*ac = 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the last lines that went stay in it",
+  "old": "\tif (*b > last) { /* its last lines went: to the end of the last that stayed */\n\t\t*b = last;\n\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its last lines it keeps its column",
+  "old": "\t\t*b = last;\n\t\t*bc = INT_MAX;",
+  "new": "\t\t*b = last;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its last lines it says it stayed",
+  "old": "\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;",
+  "new": "\t\t*bc = INT_MAX;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the anchor does not go along",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->ea -= n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the end does not go along",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->aa -= n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved it goes the other way",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->aa += n;\n\ts->ea += n;\n\treturn r;"
  }
 ]

@@ -65,8 +65,8 @@ Resize, aus der Review vom 2026-11-29 (docs/history/Review-2026-11-29.md, Abschn
   den Cursor von seinem Text weg, das soll mwt nicht. kitty hebt die Zeilen
   unsichtbar unter dem Schirm auf und zeigt sie in einem höheren Fenster
   wieder. Für mwt hieße das: sie behalten, solange nichts geschrieben wird,
-  wie K3 die Plätze der Cursor; gegen I7 und ein Stück der Herkunft, die D19
-  nicht gebaut hat. Zuerst messen, was kitty mit den aufgehobenen Zeilen
+  wie K3 die Plätze der Cursor; gegen I7 und ein Stück der Herkunft, die nicht
+  gebaut wurde (RESIZE.md 2.9). Zuerst messen, was kitty mit den aufgehobenen Zeilen
   macht, wenn das Programm inzwischen schreibt. Meist trifft es, was ein
   Programm gerade unter den Cursor zeichnet (Listen von zsh, fzf mit
   --height), und das zeichnet es nach dem SIGWINCH neu. Ein verzögertes
@@ -76,7 +76,7 @@ Resize, aus der Review vom 2026-11-29 (docs/history/Review-2026-11-29.md, Abschn
   solange xdg_toplevel resizing meldet, die neue Größe zurückhalten, bis sie
   so lange ruht oder das Ziehen endet; dann einmal Reflow und TIOCSWINSZ.
   Spart die Neuzeichnungen der Shell und die Zwischengrößen, die schneiden
-  (K6). D17 drehte sich damit um. Bringt nur, wo Zwischengrößen kommen: unter
+  (K6). Dreht um, was RESIZE.md K6 zum Ziehen sagt. Bringt nur, wo Zwischengrößen kommen: unter
   sway immer, unter mwc nur mit moveOpaque 1 (sonst ein Rahmen und eine
   Größe beim Loslassen; mit moveOpaque wartet mwc auf das Ack jeder Größe).
   Dazu: resizing in tl_configure() (bisher maximiert, Vollbild, gekachelt);

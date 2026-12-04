@@ -65,19 +65,32 @@ static int renum_calls;
 static int64_t renum_rows;
 static int64_t renum_from;
 
+/* and both callbacks in the order they came: "r from n;" and "m alt lo hi n;" */
+static char evlog[512];
+
 static void on_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	renum_calls++;
 	renum_from = from;
 	renum_rows += n;
+	size_t l = strlen(evlog);
+	snprintf(evlog + l, sizeof evlog - l, "r %lld %lld;", (long long)from, (long long)n);
+}
+
+static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud;
+	size_t l = strlen(evlog);
+	snprintf(evlog + l, sizeof evlog - l, "m %lld %lld %lld;", (long long)lo,
+		 (long long)hi, (long long)n);
 }
 
 static struct vt *mk(int cols, int rows, int hist)
 {
 	struct vt_callbacks cb = { .write = on_write, .title = on_title, .color = on_color,
-				   .renumber = on_renumber };
-	replybuf[0] = titlebuf[0] = 0;
+				   .renumber = on_renumber, .moved = on_moved };
+	replybuf[0] = titlebuf[0] = evlog[0] = 0;
 	renum_calls = renum_rows = 0;
 	renum_from = -1;
 	return vt_new(cols, rows, hist, &cb);
@@ -639,8 +652,8 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
  *   SAME_BUT_INNER  the tail of a row that goes on, and with it the cell a
  *                   wide glyph did not fit in. Another width lays the line
  *                   out anew and has only the line's tail, its last row's
- *                   (L2, L5, D8); no round trip brings the others back, as
- *                   no content is kept (D19). */
+ *                   (L2, L5); no round trip brings the others back, as
+ *                   no content is kept (2.9). */
 enum { SAME_BUT_INNER = 2 };
 
 static const char *same_cells(const struct cell *a, const struct cell *b, int n)
@@ -1328,7 +1341,7 @@ static void test_rules_text(void)
 
 	/* K6 and A1: a row before the last of its line keeps its own tail and gap
 	 * cell at its width; another width and back gives it the line's (L5,
-	 * D22), with nothing cut and nothing written */
+	 * H1), with nothing cut and nothing written */
 	vt = mk(6, 3, 0);
 	w(vt, "\033[41m\033[K\033[mabcde\xe6\xbc\xa2x");
 	CHECK(vt->pri[0]->wrap == 5 && vt->pri[0]->tail == 1 && vt->pri[0]->c[5].bg == 1);
@@ -1493,7 +1506,7 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* D12: a window taller than the screen Ctrl-L cleared shows as many rows
+	/* K5: a window taller than the screen Ctrl-L cleared shows as many rows
 	 * of the history above it as it is taller, all it has at most; at that
 	 * height again, also by way of a shorter one, the cleared screen alone */
 	vt = mk(20, 6, 100);
@@ -1508,7 +1521,7 @@ static void test_rules_text(void)
 	CHECK(vt->pri[0]->c[0].cp == '1');
 	vt_free(vt);
 
-	/* D7: erasing the row a full row went on into keeps that join (J6); laid
+	/* erasing the row a full row went on into keeps that join (J6); laid
 	 * out at 100 columns it is a join of 80 that writing clears (L3, J9) */
 	for (int mid = 0; mid < 2; mid++) {
 		vt = mk(80, 4, 10);
@@ -2695,7 +2708,7 @@ static void test_reflow(void)
 	CHECK(fills > 200 && kept > 50); /* and rows had one, also after the stream */
 
 	/* Blanks written at the end of a line are content as any written cell
-	 * (RESIZE.md 1.1, D1): narrower, they take the rows a terminal
+	 * (RESIZE.md 1.1): narrower, they take the rows a terminal
 	 * of that width gives them for the same bytes. Erased ones take none. */
 	vt = mk(10, 4, 10);
 	w(vt, "ab        \r\ncd");
@@ -2818,7 +2831,7 @@ static void test_reflow(void)
  * written at the other size (RESIZE.md, A2): printable characters of one and
  * two cells, attributes and foreground colours, CR LF. Every row of the screen
  * and the history, where each goes on, the cursor and its pending wrap. Lines
- * end in blanks too: a written blank is content (D1). */
+ * end in blanks too: a written blank is content (1.1). */
 /* Plain output (RESIZE.md A2): lines of letters, blanks, a wide glyph, SGR
  * without a background, ended by CR LF; the last one maybe not. A round is its
  * number alone: one that fails can be run again. */
@@ -3317,7 +3330,7 @@ static void test_reflow_ends(void)
 	vt_free(vt);
 	/* A blank that was written is content, though nothing shows of it: with
 	 * one in the cell a wide glyph did not fit in, that cell is the line's
-	 * (J2, D1). An erased one there is not. */
+	 * (J2, 1.1). An erased one there is not. */
 	vt = mk(5, 3, 10);
 	w(vt, "abcd \033[1;5H\xe6\xbc\xa2");
 	CHECK(vt->pri[0]->c[4].attr == ATTR_TEXT && vt->pri[0]->wrap == 5 && vt_abs_wraps(vt, 0) == 5);
@@ -3467,7 +3480,7 @@ static void test_reflow_ends(void)
 	CHECK(vt->pri[0]->wrap == 5 && vt->hist_count == 0 && vt->c.x == 1 && vt->c.y == 2);
 	vt_free(vt);
 	/* Not so a row that holds the blanks a program wrote behind a full row:
-	 * they are content, and are laid out with the line (D1) */
+	 * they are content, and are laid out with the line (1.1) */
 	vt = mk(5, 3, 10);
 	w(vt, "abcde  \r\nX");
 	CHECK(vt->pri[0]->wrap == 5 && vt->pri[1]->used == 2);
@@ -4103,7 +4116,7 @@ static void test_joins(void)
 		{ "\033[1;13H\033[41m\033[P", 0 },       /* a red tail, the rest is not */
 		{ "\033[1;11H\033[41m\033[10P", 10 },
 		{ "\033[1;13Hx", 0 },                    /* print */
-		{ "\033[1;13H ", 0 },                    /* a written blank is content too (D1) */
+		{ "\033[1;13H ", 0 },                    /* a written blank is content too (1.1) */
 		{ "\033[1;13H\033[41m ", 0 },
 		{ "\033[1;13H\033[9b", 10 },             /* REP has nothing to repeat here */
 		{ "\033[1;13Hx\033[1;13H\033[X", 0 },    /* erased again, the join is not back */
@@ -4161,7 +4174,7 @@ static void test_joins(void)
 		{ "\033[2;3H\033[41m\033[K", 0 },        /* the default blanks before it are content */
 		{ "\033[2;3H\033[41m\033[@", 0 },
 		{ "\033[2;3H\033[41m\033[P", 0 },        /* a red tail behind default blanks */
-		{ "\033[2;1H ", 0 },                     /* a written blank too (D1) */
+		{ "\033[2;1H ", 0 },                     /* a written blank too (1.1) */
 		{ "\033[2;1H\033[4hx\033[4l", 0 },
 		{ "\033[2;3H\033[9b", 9 },
 		{ "\033[2;2Hx\033[2;1H\033[2K", 0 },     /* erased again, the join is not back */
@@ -4496,7 +4509,7 @@ static const char *pri_row(struct vt *vt, int r)
 }
 
 /* Another height alone shows the rows another width would (RESIZE.md 2.6,
- * D12): the end of the text stays on the screen in a shorter
+ * K5): the end of the text stays on the screen in a shorter
  * window, rows go into the history from the top as far as the cursor's row
  * stays, and what is below the screen then is lost. Each case is rows "r1"
  * to "r5" of six, the cursor's row, the new height: the first row shown, how
@@ -4551,7 +4564,7 @@ static void test_height(void)
 	CHECK(vt->c.y == 1 && vt->hist_count == 0);
 	vt_free(vt);
 	/* A taller window takes as many rows back from the history as it grew
-	 * (V3, D12), above a screen that is not full too: here one that was
+	 * (V3, K5), above a screen that is not full too: here one that was
 	 * cleared, and the rows from before are over its text again. */
 	vt = mk(10, 4, 10);
 	w(vt, "l1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\033[H\033[2Jx");
@@ -4619,8 +4632,8 @@ static void test_height(void)
 	vt_free(b2);
 }
 
-/* A saved cursor that was never set is none (RESIZE.md S6, C5,
- * D20): DECRC goes home at any size, and no resize carries the home
+/* A saved cursor that was never set is none (RESIZE.md S6,
+ * C5): DECRC goes home at any size, and no resize carries the home
  * position along with the text as if a program had saved it there. */
 /* A screen after Ctrl-L: old rows in the history, the screen cleared, a
  * command, lines of output that take two rows each at half the width, and a
@@ -4946,7 +4959,7 @@ static void test_places(void)
 	CHECK_STR(row(vt, 0), "wo three");
 	vt_free(vt);
 
-	/* Another height alone keeps the places and reads them (K5, D12). The
+	/* Another height alone keeps the places and reads them (K5). The
 	 * screen after Ctrl-L in a window half as high and back: a taller
 	 * window took as many rows from the history as it grew (V3), and they
 	 * were the rows from before the Ctrl-L. */
@@ -6412,8 +6425,14 @@ static void changed_lines(struct vt *vt, const char *what, int nhist, const char
 	}
 	CHECK(vt_changed(vt, first - 2, s + vt->rows + 2) == any);
 	CHECK(!vt_changed(vt, s + 1, s)); /* no lines */
+	/* every line, and beyond: the screens were switched, and so said */
+	if (vt_switched(vt) != !strcmp(want, "*")) {
+		fprintf(stderr, "VT38 %s: %s\n", what, vt_switched(vt) ? "switched" : "not switched");
+		CHECK(!"VT38");
+	}
 	vt_changed_start(vt);
 	CHECK(!vt_changed(vt, INT64_MIN, INT64_MAX)); /* none until more output */
+	CHECK(!vt_switched(vt));
 }
 
 /* after setup, what output changed: screen rows want_lo to want_hi, counted
@@ -6470,25 +6489,25 @@ static void test_vt38_changed(void)
 	changed_case("ED 0", 100, "\033[3;2H", "\033[J", 2, 4);
 	changed_case("ED 1", 100, "\033[2;2H", "\033[1J", 0, 1);
 	changed_case("ED 2", 100, "", "\033[2J", 0, 4);
-	changed_case("IL", 100, "\033[3;1H", "\033[L", 2, 4);
-	changed_case("DL", 100, "\033[2;1H", "\033[M", 1, 4);
-	changed_case("SU in a region", 100, "\033[2;4r", "\033[S", 1, 3);
-	changed_case("SD in a region", 100, "\033[2;4r", "\033[T", 1, 3);
+	changed_case("IL", 100, "\033[3;1H", "\033[L", 1, 0);
+	changed_case("DL", 100, "\033[2;1H", "\033[M", 1, 0);
+	changed_case("SU in a region", 100, "\033[2;4r", "\033[S", 1, 0);
+	changed_case("SD in a region", 100, "\033[2;4r", "\033[T", 1, 0);
 	/* twice in one go, and again after the start: each new row too */
-	changed_case("a region scrolled twice", 100, "\033[2;4r\033[4;1H", "\n\n", 1, 3);
-	changed_case("SD twice", 100, "\033[2;4r", "\033[T\033[T", 1, 3);
-	changed_case("a region again after the start", 100, "\033[2;4r\033[4;1H\n", "\033[4;1H\n", 1, 3);
-	changed_case("a region below the first row", 100, "\033[2;4r\033[4;1H", "\n", 1, 3);
+	changed_case("a region scrolled twice", 100, "\033[2;4r\033[4;1H", "\n\n", 1, 0);
+	changed_case("SD twice", 100, "\033[2;4r", "\033[T\033[T", 1, 0);
+	changed_case("a region again after the start", 100, "\033[2;4r\033[4;1H\n", "\033[4;1H\n", 1, 0);
+	changed_case("a region below the first row", 100, "\033[2;4r\033[4;1H", "\n", 1, 0);
 	changed_case("the screen into the history", 100, "\033[5;1H", "\n\n", 1, 0);
 	changed_case("SU into the history", 100, "", "\033[2S", 1, 0);
-	changed_case("the screen without a history", 0, "\033[5;1H", "\n", 0, 4);
+	changed_case("the screen without a history", 0, "\033[5;1H", "\n", 1, 0);
 	changed_case("RIS", 100, "\033[3;3H", "\033c", 0, 4);
 	changed_case("RIS on the alternate screen", 100, "\033[?1049h", "\033c", ALL);
 	changed_case("the alternate screen", 100, "", "\033[?1049hx", ALL);
-	changed_case("the alternate screen scrolls", 100, "\033[?1049h\033[5;1H", "\n", 0, 4);
+	changed_case("the alternate screen scrolls", 100, "\033[?1049h\033[5;1H", "\n", 1, 0);
 	changed_case("a line changed, then into the history", 100, "", "x\033[5;1H\n", -1, -1);
 	changed_case("a region in place, then one into the history", 100, "",
-		     "\033[4;5r\033[5;1H\n\033[1;3r\033[3;1H\n", 3, 4);
+		     "\033[4;5r\033[5;1H\n\033[1;3r\033[3;1H\n", 1, 0);
 	changed_case("on the alternate screen and back", 100, "",
 		     "a\033[?1049h\033[3;1Hb\033[?1049l", ALL);
 	/* a switch there and back in one go, either way and by each mode */
@@ -6500,15 +6519,51 @@ static void test_vt38_changed(void)
 	 * and in the history */
 	changed_mask("above and below", "", "\033[1;1Hx\033[5;1Hy", "|x...x");
 	changed_mask("a region and a line below", "\033[2;3r", "\033[3;1H\n\033[5;1Hy",
-		     "|.xx.x");
+		     "|....x");
 	/* a region in place, the screen into the history, the region again */
 	changed_mask("a region, the screen, the region", "",
-		     "\033[2;4r\033[4;1H\n\033[r\033[5;1H\n\033[2;4r\033[4;1H\n", ".|xxxx.");
+		     "\033[2;4r\033[4;1H\n\033[r\033[5;1H\n\033[2;4r\033[4;1H\n", ".|.....");
 	changed_mask("into the history with a line between", "",
 		     "a\033[5;1Hb\n\n\n\n\n", "x...x|.....");
 	/* ED 3: the lines it erased, gone from the history, then one that went in */
 	changed_mask("ED 3, then a line into the history", "\033[5;1H\n\n",
 		     "\033[3J\033[1;1Hc\033[5;1H\n", "xxx|.....");
+
+	/* A scroll in place changes no line: a changed row keeps its byte where
+	 * its text goes, and a row that comes in new has none, also where it
+	 * was a changed row that went */
+	changed_mask("a changed row goes up with its text", "\033[2;4r", "\033[3;1Hx\033[S", "|.x...");
+	changed_mask("a changed row goes down with its text", "\033[2;4r", "\033[3;1Hx\033[T", "|...x.");
+	changed_mask("a changed row scrolled out, SU", "\033[2;4r", "\033[2;1Hx\033[S", "|.....");
+	changed_mask("a changed row scrolled out, SD", "\033[2;4r", "\033[4;1Hx\033[T", "|.....");
+	/* A row whose line ends where it went on, or goes on where it ended, is
+	 * copied otherwise (SEL8): it changed. The row above a region that
+	 * scrolls, up or down; the last row of a region that scrolls up; the
+	 * last that stays of one that scrolls down; the history's newest above
+	 * a screen that scrolls down, an older line than the start and one that
+	 * went in since, a changed line before it kept; the row before one that
+	 * gets content behind a short join. */
+	changed_mask("the row above a region scrolled up", "abcdefghijkl\033[2;4r", "\033[S", "|x....");
+	changed_mask("the row above a region scrolled down", "abcdefghijkl\033[2;4r", "\033[T", "|x....");
+	changed_mask("the last row of a region scrolled up", "\033[3;1Habcdefghijkl\033[2;3r", "\033[S",
+		     "|.x...");
+	changed_mask("the last row that stays, scrolled down", "\033[4;1Habcdefghijkl", "\033[T", "|....x");
+	changed_mask("no join, no change: SU, SD", "ab\r\ncd\r\nef\033[2;3r", "\033[S\033[T", "|.....");
+	changed_mask("the history's newest, the screen scrolled down", "\033[5;1Habcdefghijkl\n\n\n\n",
+		     "\033[T", "....x|.....");
+	changed_mask("the newest went in since the start", "\033[5;1Habcdefghijkl\n\n\n",
+		     "\033[5;1H\n\033[T", "....x|.....");
+	changed_mask("a changed line before it in the history", "\033[5;1Habcdefghijkl\n\n",
+		     "\033[1;1Hz\033[5;1H\n\n\033[T", "...xx|.....");
+	changed_mask("the history's newest ends its line, the screen scrolled down", "\033[5;1H\n\n",
+		     "\033[T", "..|.....");
+	changed_mask("content behind a short join", "\033[1;10H\xe4\xb8\x80", "\033[2;1Hq", "|xx...");
+	/* a character that does not fit makes the row it leaves go on: a wide
+	 * one in the last column, or the next after a full row; not where the
+	 * row went on that way already */
+	changed_mask("a wide character that does not fit", "ab", "\033[1;10H\xe4\xb8\x80", "|xx...");
+	changed_mask("the character after a full row", "abcdefghij", "k", "|xx...");
+	changed_mask("the same join again", "\033[1;10H\xe4\xb8\x80", "\033[1;10H\xe4\xb8\x80", "|.x...");
 
 	/* a region from the first row into the history: a line changed below it
 	 * goes with its text, the region's lines keep theirs */
@@ -6535,6 +6590,129 @@ static void test_vt38_changed(void)
 	CHECK(vt_resize(vt, 6, 5) && !vt_changed(vt, INT64_MIN, INT64_MAX));
 	w(vt, "\033[3J");
 	CHECK(vt_resize(vt, 5, 5) && !vt_changed(vt, INT64_MIN, INT64_MAX));
+	vt_free(vt);
+}
+
+/* VT39: what a scroll in place tells; lines counted from s, vt->scrolled */
+static void moved_case(const char *what, bool alt, int hist, const char *setup, const char *out,
+		       const char *want_fmt)
+{
+	struct vt *vt = mk(10, 6, hist);
+	if (alt)
+		w(vt, "\033[?1049h");
+	w(vt, setup);
+	evlog[0] = 0;
+	w(vt, out);
+	/* want_fmt: "m lo hi n;" with lo and hi rows of the screen, one a move */
+	char want[256] = "";
+	int lo, hi, n, used;
+	for (const char *p = want_fmt; sscanf(p, " m %d %d %d;%n", &lo, &hi, &n, &used) == 3; p += used) {
+		size_t l = strlen(want);
+		snprintf(want + l, sizeof want - l, "m %lld %lld %d;",
+			 (long long)vt->scrolled + lo, (long long)vt->scrolled + hi, n);
+	}
+	/* the moves alone: a renumber is test_renumber()'s */
+	char got[sizeof evlog] = "";
+	for (const char *p = evlog; *p; p = strchr(p, ';') + 1)
+		if (*p == 'm')
+			strncat(got, p, (size_t)(strchr(p, ';') + 1 - p));
+	if (strcmp(got, want)) {
+		fprintf(stderr, "VT39 %s: told \"%s\", expected \"%s\"\n", what, got, want);
+		CHECK(!"VT39");
+	}
+	checks++;
+	vt_free(vt);
+}
+
+static void test_vt39_moved(void)
+{
+	/* the alternate screen, which has no history: its rows 0 to 5 */
+	moved_case("a line feed in the last row", true, 100, "\033[6;1H", "\n", "m 0 5 1;");
+	moved_case("RI in the first row", true, 100, "\033[1;1H", "\033M", "m 0 5 -1;");
+	moved_case("SU, SD", true, 100, "", "\033[2S", "m 0 5 2;");
+	moved_case("SD", true, 100, "", "\033[3T", "m 0 5 -3;");
+	moved_case("more than the rows there are", true, 100, "", "\033[99S", "m 0 5 6;");
+	moved_case("a region", true, 100, "\033[2;4r", "\033[S", "m 1 3 1;");
+	/* IL and DL: from the cursor's row to the region's last */
+	moved_case("IL", true, 100, "\033[3;1H", "\033[L", "m 2 5 -1;");
+	moved_case("DL", true, 100, "\033[2;4r\033[3;1H", "\033[2M", "m 2 3 2;");
+	moved_case("IL outside the region", true, 100, "\033[2;4r\033[6;1H", "\033[L", "");
+	/* one way in the same rows, one after the other: told once; another
+	 * way, other rows, another write: told again */
+	moved_case("three line feeds", true, 100, "\033[6;1H", "\n\n\n", "m 0 5 3;");
+	moved_case("text between them", true, 100, "\033[6;1H", "a\nb\nc", "m 0 5 2;");
+	moved_case("up and down", true, 100, "", "\033[S\033[T\033[T", "m 0 5 1;m 0 5 -2;");
+	moved_case("two regions", true, 100, "", "\033[1;3r\033[S\033[4;6r\033[S\033[S",
+		   "m 0 2 1;m 3 5 2;");
+	moved_case("IL in two rows", true, 100, "", "\033[2;1H\033[L\033[3;1H\033[L", "m 1 5 -1;m 2 5 -1;");
+	moved_case("a region grown at its end", true, 100, "", "\033[2;4r\033[S\033[2;6r\033[S",
+		   "m 1 3 1;m 1 5 1;");
+	/* the main screen: into the history nothing moves in place, also from
+	 * the first row of a region; below the first row it does, and without
+	 * a history from the first row too */
+	moved_case("the screen into the history", false, 100, "\033[6;1H", "\n\n", "");
+	moved_case("a region from the first row", false, 100, "\033[1;3r\033[3;1H", "\n", "");
+	moved_case("a region below the first row", false, 100, "\033[2;4r\033[4;1H", "\n", "m 1 3 1;");
+	moved_case("SD of the screen", false, 100, "", "\033[T", "m 0 5 -1;");
+	moved_case("no history", false, 0, "\033[6;1H", "\n", "m 0 5 1;");
+	moved_case("no history, a region from the first row", false, 0, "\033[1;3r\033[3;1H", "\n",
+		   "m 0 2 1;");
+	moved_case("nothing scrolls", true, 100, "", "x\033[3;3H\033[K\033[2J", "");
+
+	/* another write is told again */
+	struct vt *vt = mk(10, 6, 100);
+	w(vt, "\033[?1049h\033[6;1H\n");
+	evlog[0] = 0;
+	w(vt, "\n");
+	char want[128];
+	snprintf(want, sizeof want, "m %lld %lld 1;", (long long)vt->scrolled, (long long)vt->scrolled + 5);
+	CHECK(!strcmp(evlog, want));
+	/* the same rows of the other screen, the same way: its own */
+	w(vt, "\033[?1049l\033[2;4r");
+	evlog[0] = 0;
+	w(vt, "\033[S\033[?1049h\033[2;4r\033[S");
+	int64_t s = (int64_t)vt->scrolled;
+	snprintf(want, sizeof want, "m %lld %lld 1;m %lld %lld 1;", (long long)s + 1, (long long)s + 3,
+		 (long long)s + 1, (long long)s + 3);
+	CHECK(!strcmp(evlog, want));
+	vt_free(vt);
+
+	/* In the order they happened, with the lines as they were counted then:
+	 * rows 3 to 5 scroll in place, then rows 0 to 2 into the history, which
+	 * renumbers the rows below; and the other way round. */
+	vt = mk(10, 6, 100);
+	s = (int64_t)vt->scrolled;
+	w(vt, "\033[4;6r\033[S\033[1;3r\033[S");
+	snprintf(want, sizeof want, "m %lld %lld 1;r %lld 1;", (long long)s + 3, (long long)s + 5,
+		 (long long)s + 3);
+	CHECK(!strcmp(evlog, want));
+	evlog[0] = 0;
+	s = (int64_t)vt->scrolled;
+	w(vt, "\033[1;3r\033[S\033[4;6r\033[S");
+	snprintf(want, sizeof want, "r %lld 1;m %lld %lld 1;", (long long)s + 3, (long long)s + 1 + 3,
+		 (long long)s + 1 + 5);
+	CHECK(!strcmp(evlog, want));
+	/* a renumber between two moves of the same rows: three, in their order */
+	evlog[0] = 0;
+	s = (int64_t)vt->scrolled;
+	w(vt, "\033[4;6r\033[S\033[1;3r\033[S\033[4;6r\033[S");
+	snprintf(want, sizeof want, "m %lld %lld 1;r %lld 1;m %lld %lld 1;", (long long)s + 3,
+		 (long long)s + 5, (long long)s + 3, (long long)s + 1 + 3, (long long)s + 1 + 5);
+	CHECK(!strcmp(evlog, want));
+	/* and a move between two renumbers that would go on as one: three */
+	evlog[0] = 0;
+	s = (int64_t)vt->scrolled;
+	w(vt, "\033[1;3r\033[S\033[4;6r\033[S\033[1;3r\033[S");
+	snprintf(want, sizeof want, "r %lld 1;m %lld %lld 1;r %lld 1;", (long long)s + 3,
+		 (long long)s + 1 + 3, (long long)s + 1 + 5, (long long)s + 1 + 3);
+	CHECK(!strcmp(evlog, want));
+	vt_free(vt);
+
+	/* without the callback: nothing told, nothing asked of it */
+	struct vt_callbacks cb = { .write = on_write };
+	vt = vt_new(10, 6, 0, &cb);
+	w(vt, "\033[6;1H\n\033[T\033[2;4r\033[S\033[?1049h\033[S");
+	CHECK(vt->rows == 6);
 	vt_free(vt);
 }
 
@@ -6639,6 +6817,7 @@ int main(void)
 	test_vt32_view();
 	test_vt34_new();
 	test_vt38_changed();
+	test_vt39_moved();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_places();

@@ -696,12 +696,20 @@ static void test_overwritten(void)
 		CHECK(overwritten_by(s, "\033[?1049h\033[?1049l"));
 		s.aa = 1, s.ea = 3;
 	}
-	/* being dragged, or none: nothing ends */
+	/* being dragged, or none: output into its lines ends nothing */
 	s.dragging = true;
-	CHECK(!overwritten_by(s, "\033[2;1Hx"));
-	s.dragging = false;
+	CHECK(!overwritten_by(s, "\033[2;1Hx") && !overwritten_by(s, "\033[2J"));
+	/* a switch of screens ends one being dragged too, with something
+	 * selected or not yet, there and back as well; without a switch a mode
+	 * asked for again ends none */
+	CHECK(overwritten_by(s, "\033[?1049h") && overwritten_by(s, "\033[?1049h\033[?1049l"));
+	CHECK(overwritten_by(s, "\033[?47h\033[?47l") && !overwritten_by(s, "\033[?1049l"));
 	s.active = false;
+	CHECK(overwritten_by(s, "\033[?1049h") && !overwritten_by(s, "\033[2;1Hx"));
+	s.dragging = false;
 	CHECK(!overwritten_by(s, "\033[2;1Hx"));
+	/* none at all: a switch ends nothing */
+	CHECK(!overwritten_by(s, "\033[?1049h") && !overwritten_by(s, "\033[?1049h\033[?1049l"));
 }
 
 /* SEL17 */
@@ -1220,6 +1228,185 @@ static void test_renumber(void)
 	CHECK(a == 102 && b == 99);
 }
 
+/* SEL19: lines 10 to 20 scrolled in place by n; what becomes of a selection
+ * from line aa, column ac, to line ea, column ec */
+static void moved_case(int n, int64_t aa, int ac, int64_t ea, int ec, enum sel_moved want,
+		       int64_t waa, int wac, int64_t wea, int wec)
+{
+	struct sel s = { .active = true, .mode = SEL_CHAR, .aa = aa, .ac = ac, .ea = ea, .ec = ec };
+	enum sel_moved got = sel_moved(&s, 10, 20, n);
+	if (got != want || s.aa != waa || s.ac != wac || s.ea != wea || s.ec != wec || !s.active) {
+		fprintf(stderr, "SEL19 by %d, %lld.%d to %lld.%d: %d, %lld.%d to %lld.%d\n", n,
+			(long long)aa, ac, (long long)ea, ec, got, (long long)s.aa, s.ac, (long long)s.ea, s.ec);
+		CHECK(!"SEL19");
+	}
+	checks++;
+}
+
+/* SEL19: whether a renumber from line from ends s, whose ends move all the same */
+static bool splits(struct sel s, int64_t from)
+{
+	struct sel was = s;
+	bool r = sel_renumber(&s, from, 3);
+	CHECK(s.aa == was.aa + (was.aa >= from ? 3 : 0) && s.ea == was.ea + (was.ea >= from ? 3 : 0));
+	return r;
+}
+
+/* the selection of rows a to b of a screen of ten rows "row0" to "row9"
+ * after out, as mwt's callback has it: its text, NULL where it ended */
+static struct sel moved_sel;
+static bool moved_ended, moved_drag;
+static void moved_cb(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud;
+	if (sel_moved(&moved_sel, lo, hi, n) == SEL_ENDS)
+		moved_ended = true;
+}
+static void renumber_cb(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	if (sel_renumber(&moved_sel, from, n))
+		moved_ended = true;
+}
+static char *moved_text(bool alt, const char *setup, int a, int b, const char *out)
+{
+	struct vt_callbacks cb = { .write = nop_write, .renumber = renumber_cb, .moved = moved_cb };
+	struct vt *vt = vt_new(12, 10, 100, &cb);
+	w(vt, alt ? "\033[?1049h" : "");
+	w(vt, "row0\r\nrow1\r\nrow2\r\nrow3\r\nrow4\r\nrow5\r\nrow6\r\nrow7\r\nrow8\r\nrow9");
+	w(vt, setup);
+	moved_sel = (struct sel){ .active = true, .dragging = moved_drag, .mode = SEL_LINE,
+				  .aa = (int64_t)vt->scrolled + a,
+				  .ea = (int64_t)vt->scrolled + b };
+	moved_ended = false;
+	w(vt, out);
+	char *t = moved_ended ? NULL : sel_text(vt, &moved_sel);
+	vt_free(vt);
+	return t;
+}
+static bool moved_is(bool alt, const char *setup, int a, int b, const char *out, const char *want)
+{
+	char *t = moved_text(alt, setup, a, b, out);
+	bool ok = want ? t && !strcmp(t, want) : !t;
+	if (!ok)
+		fprintf(stderr, "SEL19 rows %d to %d: \"%s\"\n", a, b, t ? t : "(ended)");
+	free(t);
+	return ok;
+}
+
+static void test_moved(void)
+{
+	/* up by 2: lines 12 to 20 stayed and are 10 to 18 */
+	moved_case(2, 13, 3, 15, 4, SEL_STAYS, 11, 3, 13, 4);
+	moved_case(2, 15, 4, 13, 3, SEL_STAYS, 13, 4, 11, 3);   /* dragged upwards */
+	moved_case(2, 12, 7, 20, 0, SEL_STAYS, 10, 7, 18, 0);   /* the first and last that stayed */
+	moved_case(2, 12, 7, 12, 3, SEL_STAYS, 10, 7, 10, 3);   /* one line, its end before its anchor */
+	/* outside the lines that scrolled: not touched */
+	moved_case(2, 5, 1, 9, 2, SEL_STAYS, 5, 1, 9, 2);
+	moved_case(2, 21, 1, 25, 2, SEL_STAYS, 21, 1, 25, 2);
+	moved_case(2, 25, 2, 21, 1, SEL_STAYS, 25, 2, 21, 1);
+	/* across their first or last line: it ends, as it was */
+	moved_case(2, 9, 1, 12, 2, SEL_ENDS, 9, 1, 12, 2);
+	moved_case(2, 9, 1, 10, 2, SEL_ENDS, 9, 1, 10, 2);
+	moved_case(2, 20, 1, 21, 2, SEL_ENDS, 20, 1, 21, 2);
+	moved_case(2, 21, 2, 20, 1, SEL_ENDS, 21, 2, 20, 1);
+	moved_case(2, 5, 0, 25, 0, SEL_ENDS, 5, 0, 25, 0);
+	/* all of it went */
+	moved_case(2, 10, 1, 11, 2, SEL_ENDS, 10, 1, 11, 2);
+	moved_case(2, 11, 4, 11, 6, SEL_ENDS, 11, 4, 11, 6);
+	/* its first lines went: from column 0 of the first that stayed */
+	moved_case(2, 11, 5, 14, 2, SEL_CUT, 10, 0, 12, 2);
+	moved_case(2, 14, 2, 11, 5, SEL_CUT, 12, 2, 10, 0);
+	moved_case(2, 10, 5, 12, 2, SEL_CUT, 10, 0, 10, 2);
+	/* down by 2: lines 10 to 18 stayed and are 12 to 20 */
+	moved_case(-2, 12, 3, 15, 4, SEL_STAYS, 14, 3, 17, 4);
+	moved_case(-2, 10, 3, 18, 4, SEL_STAYS, 12, 3, 20, 4);
+	moved_case(-2, 5, 1, 9, 2, SEL_STAYS, 5, 1, 9, 2);
+	moved_case(-2, 8, 1, 12, 2, SEL_ENDS, 8, 1, 12, 2);
+	moved_case(-2, 19, 1, 20, 2, SEL_ENDS, 19, 1, 20, 2);
+	/* its last lines went: to the end of the last that stayed */
+	moved_case(-2, 17, 1, 19, 6, SEL_CUT, 19, 1, 20, INT_MAX);
+	moved_case(-2, 19, 6, 17, 1, SEL_CUT, 20, INT_MAX, 19, 1);
+	moved_case(-2, 18, 1, 20, 6, SEL_CUT, 20, 1, 20, INT_MAX);
+	/* by more than there are: nothing stayed */
+	moved_case(20, 12, 1, 14, 2, SEL_ENDS, 12, 1, 14, 2);
+	moved_case(-20, 12, 1, 14, 2, SEL_ENDS, 12, 1, 14, 2);
+	moved_case(11, 20, 1, 20, 2, SEL_ENDS, 20, 1, 20, 2);
+	moved_case(10, 20, 1, 20, 2, SEL_STAYS, 10, 1, 10, 2);
+	moved_case(20, 5, 1, 9, 2, SEL_STAYS, 5, 1, 9, 2);
+
+	/* being dragged: each end in the lines that stayed goes along, the
+	 * other stays, and it never ends; also a press that selected nothing */
+	struct sel s = { .active = true, .dragging = true, .aa = 11, .ac = 5, .ea = 14, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 11 && s.ac == 5 && s.ea == 12 && s.ec == 2);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 11, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ac == 5 && s.ea == 11 && s.ec == 2);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 30, .ec = 2 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ea == 30 && s.active && s.dragging);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 12, .ea = 20 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 10 && s.ea == 18);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 18 };
+	CHECK(sel_moved(&s, 10, 20, -2) == SEL_STAYS && s.aa == 12 && s.ea == 20);
+	s = (struct sel){ .active = true, .dragging = true, .aa = 9, .ea = 21 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 9 && s.ea == 21);
+	s = (struct sel){ .dragging = true, .aa = 15, .ea = 15 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 13 && s.ea == 13);
+	/* none: nothing */
+	s = (struct sel){ .aa = 15, .ea = 11 };
+	CHECK(sel_moved(&s, 10, 20, 2) == SEL_STAYS && s.aa == 15 && s.ea == 11);
+
+	/* A renumber from a line of a selection that is done, but its first,
+	 * puts new lines into it: it ends. */
+	s = (struct sel){ .active = true, .aa = 10, .ea = 20 };
+	CHECK(!splits(s, 10) && splits(s, 11) && splits(s, 20) && !splits(s, 21) &&
+	      !splits(s, 5));
+	s = (struct sel){ .active = true, .aa = 20, .ea = 10 };
+	CHECK(!splits(s, 10) && splits(s, 11) && splits(s, 20) && !splits(s, 21));
+	s = (struct sel){ .active = true, .aa = 10, .ea = 10 };
+	CHECK(!splits(s, 10) && !splits(s, 11));
+	s = (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 20 };
+	CHECK(!splits(s, 15));
+	s = (struct sel){ .aa = 10, .ea = 20 };
+	CHECK(!splits(s, 15));
+
+	/* with the VT core: the text selected stays what it was, on the
+	 * alternate screen, in a region, under IL and DL */
+	CHECK(moved_is(true, "", 4, 5, "\033[10;1H\n", "row4\nrow5"));
+	CHECK(moved_is(true, "", 4, 5, "\033[10;1H\n\n\n\n", "row4\nrow5"));
+	CHECK(moved_is(true, "", 4, 5, "\033[1;1H\033M\033M", "row4\nrow5"));
+	CHECK(moved_is(false, "\033[3;8r", 4, 5, "\033[S", "row4\nrow5"));
+	CHECK(moved_is(false, "\033[3;8r", 4, 5, "\033[2T", "row4\nrow5"));
+	CHECK(moved_is(true, "", 6, 7, "\033[3;1H\033[M", "row6\nrow7"));
+	CHECK(moved_is(true, "", 6, 7, "\033[3;1H\033[2L", "row6\nrow7"));
+	CHECK(moved_is(false, "\033[3;8r", 0, 1, "\033[S", "row0\nrow1"));
+	CHECK(moved_is(false, "\033[3;8r", 8, 9, "\033[S", "row8\nrow9"));
+	/* the rest of one that lost lines */
+	CHECK(moved_is(true, "", 4, 5, "\033[10;1H\n\n\n\n\n", "row5"));
+	CHECK(moved_is(true, "", 7, 8, "\033[1;1H\033M\033M", "row7"));
+	CHECK(moved_is(false, "\033[3;8r", 2, 4, "\033[S", "row3\nrow4"));
+	CHECK(moved_is(true, "", 6, 7, "\033[7;1H\033[M", "row7"));
+	/* ended: all of it gone, or across the region's first or last row */
+	CHECK(moved_is(true, "", 4, 5, "\033[10;1H\n\n\n\n\n\n", NULL));
+	CHECK(moved_is(false, "\033[3;8r", 6, 8, "\033[S", NULL));
+	CHECK(moved_is(false, "\033[3;8r", 1, 3, "\033[T", NULL));
+	CHECK(moved_is(true, "", 2, 7, "\033[5;1H\033[L", NULL));
+	/* into the history its lines keep their count; across the last row of
+	 * a region that goes there new lines come in between: it ends */
+	CHECK(moved_is(false, "", 4, 5, "\033[10;1H\n\n\n", "row4\nrow5"));
+	CHECK(moved_is(false, "\033[1;5r", 6, 7, "\033[5;1H\n", "row6\nrow7"));
+	CHECK(moved_is(false, "\033[1;5r", 1, 3, "\033[5;1H\n", "row1\nrow2\nrow3"));
+	CHECK(moved_is(false, "\033[1;5r", 3, 6, "\033[5;1H\n", NULL));
+	/* One being dragged does not end there. It is what lies between its
+	 * anchor and its end, and so are the rows that came in between: the
+	 * new row of a region that went into the history, and of one that
+	 * scrolled in place under its end. */
+	moved_drag = true;
+	CHECK(moved_is(false, "\033[1;5r", 3, 6, "\033[5;1H\n", "row3\nrow4\n\nrow5\nrow6"));
+	CHECK(moved_is(true, "\033[3;8r", 6, 8, "\033[S", "row6\nrow7\n\nrow8"));
+	CHECK(moved_is(true, "", 4, 5, "\033[10;1H\n", "row4\nrow5"));
+	moved_drag = false;
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
@@ -1239,6 +1426,7 @@ int main(void)
 	test_drag_marks();
 	test_all();
 	test_renumber();
+	test_moved();
 	test_renumber_chain();
 	test_property();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);

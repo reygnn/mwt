@@ -536,14 +536,15 @@ def test_partial_redraw():
 
 
 def test_selection_scrolls(mouse):
-    """A selection is by line: where rows move without going into the history (the
-    alternate screen, a region below the first row, DL), its lines show other
-    text, which ends it (SEL18), and no highlight is left where the pixels moved.
-    Into the history it goes up with its text (SEL16)."""
+    """A selection goes with its text where rows move, in place (the alternate
+    screen, a region below the first row, DL: SEL19) as into the history
+    (SEL16); where its row is the one that scrolls out it ends, and no
+    highlight is left where the pixels moved."""
     cases = (
-        (b"\033[?1049h", b"\033[24;1H\n", None, "the alternate screen, a line feed at the bottom"),
-        (b"", b"\033[5;20r\033[20;1H\n", None, "a region from row 5, a line feed at its bottom"),
-        (b"", b"\033[5;1H\033[M", None, "DL in row 5"),
+        (b"\033[?1049h", b"\033[24;1H\n", -1, "the alternate screen, a line feed at the bottom"),
+        (b"", b"\033[5;20r\033[20;1H\n", -1, "a region from row 5, a line feed at its bottom"),
+        (b"", b"\033[5;1H\033[M", -1, "DL in row 5"),
+        (b"", b"\033[11;20r\033[20;1H\n", None, "a region from its row, which scrolls out"),
         (b"", b"\033[24;1H\n", -1, "the screen into the history"),
     )
     for setup, scroll, moved, name in cases:

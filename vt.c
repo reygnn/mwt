@@ -99,8 +99,8 @@ static bool is_default_blank(struct cell c)
 /* A blank as the erase that set a row's tail left it: in that colour, and
  * not written. It is none of a row's content where it ends the row. A blank
  * a program wrote is, in the default colours too, where nothing shows of it:
- * a terminal of another width shows it given the same bytes (RESIZE.md 1.1,
- * D1). */
+ * a terminal of another width shows it given the same bytes (RESIZE.md
+ * 1.1). */
 static bool is_tail_blank(struct cell c, uint32_t tail)
 {
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && c.bg == tail && !c.attr;
@@ -221,36 +221,20 @@ static void mark_row(struct vt *vt, int y)
 		vt->dirty[y + vt->view] = true;
 }
 
-/* Output changed cells of rows a to b of the screen it is on (VT38), a
- * region that scrolled with new rows na to nb: each row's own byte, so that
- * rows between keep theirs. In a region known to be marked only the new rows
- * are: a loop over the region at each line feed made a scrolling region 10 %
- * slower. */
-static inline void changed(struct vt *vt, int a, int b, int na, int nb)
-{
-	if (a < vt->chg_top || b > vt->chg_bot) {
-		na = a, nb = b;
-		vt->chg_top = a, vt->chg_bot = b;
-	}
-	for (int r = na; r <= nb; r++)
-		vt->line[r]->changed = true;
-}
-
-/* no rows known to be marked */
-static void changed_unknown(struct vt *vt)
-{
-	vt->chg_top = 1;
-	vt->chg_bot = 0;
-}
 
 void vt_changed_start(struct vt *vt)
 {
 	for (int y = 0; y < vt->rows; y++)
 		vt->pri[y]->changed = vt->alt[y]->changed = false;
-	changed_unknown(vt);
 	vt->chg_from = (int64_t)vt->scrolled;
 	vt->erased_lo = vt->erased_hi = 0;
 	vt->chg_switched = false;
+}
+
+/* VT38 */
+bool vt_switched(const struct vt *vt)
+{
+	return vt->chg_switched;
 }
 
 bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi)
@@ -390,6 +374,12 @@ static void hist_unwrap(struct vt *vt)
 	if ((vt->mode & MODE_ALTSCREEN) || vt->hist_count == 0)
 		return;
 	int slot = (vt->hist_head - 1 + vt->hist_cap) % vt->hist_cap;
+	if (vt->hist_wrap[slot]) {
+		/* its line ends there now: it is copied otherwise, and it is the
+		 * newest, the one before chg_from at the oldest (VT38) */
+		vt->hist_chg[slot] = 1;
+		vt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);
+	}
 	vt->hist_wrap[slot] = 0;
 	/* and it keeps what push_hist() keeps of a row that ends its line: the
 	 * cells before the join that were no content go */
@@ -436,10 +426,12 @@ static void row_changed(struct vt *vt, int y)
 	if (*join == vt->cols - 1 && (l->c[0].attr & ATTR_WIDE))
 		return;
 	if (l->wrap || content_len(l->c, l->used, l->tail)) {
-		if (y)
+		if (y) {
 			*join = 0;
-		else
+			vt->pri[y - 1]->changed = true; /* its line ends there now (VT38) */
+		} else {
 			hist_unwrap(vt);
+		}
 	}
 }
 
@@ -593,6 +585,29 @@ void vt_scroll_view(struct vt *vt, int delta)
  * put() has just wrapped it and writes on in that row (goes_on). The row
  * above those that move is followed by another than before; not the
  * history's newest, which the rows that go there follow as they did. */
+/* The line of row l ends there: what followed it went or is another now. A
+ * row that went on is copied otherwise from now on (SEL8), so it changed
+ * (VT38). */
+static inline void end_line(struct row *l)
+{
+	if (l->wrap)
+		l->changed = true;
+	l->wrap = 0;
+}
+
+/* The move in place the VT core has waiting, told; then lo to hi by n waits
+ * (VT39). Out of the scrolls' way as renumber_start(). */
+__attribute__((cold, noinline)) static void moved_start(struct vt *vt, int64_t lo, int64_t hi,
+							   int64_t n)
+{
+	if (vt->mv_n && vt->cb.moved)
+		vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);
+	vt->mv_lo = lo;
+	vt->mv_hi = hi;
+	vt->mv_n = n;
+	vt->mv_alt = vt->mode & MODE_ALTSCREEN;
+}
+
 /* The renumber the VT core has waiting, told; then from on n waits. Out of
  * scroll_up's way: it runs once a write, the line feeds many times. */
 __attribute__((cold, noinline)) static void renumber_start(struct vt *vt, int64_t from,
@@ -600,6 +615,8 @@ __attribute__((cold, noinline)) static void renumber_start(struct vt *vt, int64_
 {
 	if (vt->renum_n)
 		vt->cb.renumber(vt->cb.ud, vt->renum_from, vt->renum_n);
+	if (vt->mv_n) /* what moved before it is told before it */
+		moved_start(vt, 0, 0, 0);
 	vt->renum_from = from;
 	vt->renum_n = n;
 	vt->renum_next = n ? from + n : -1;
@@ -624,6 +641,23 @@ static inline void renumber_below(struct vt *vt, int n)
 	}
 }
 
+/* Rows orig to vt.bot scrolled in place by n, up for n > 0: their text took
+ * what held its lines along (VT39). A move that goes on the same way in the
+ * same rows is one with the last, n1 then n2 being n1 + n2. */
+static inline void moved(struct vt *vt, int orig, int n)
+{
+	int64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;
+	if (__builtin_expect(vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&
+			     (n > 0) == (vt->mv_n > 0) &&
+			     !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt, 1)) {
+		vt->mv_n += n;
+		return;
+	}
+	if (vt->renum_n) /* the renumber before it is told before it */
+		renumber_start(vt, 0, 0);
+	moved_start(vt, lo, hi, n);
+}
+
 static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
@@ -633,9 +667,9 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	if (!(vt->mode & MODE_ALTSCREEN))
 		vt->keep_view = false;
 	if (!goes_on)
-		vt->line[vt->bot]->wrap = 0;
+		end_line(vt->line[vt->bot]);
 	if (orig > 0)
-		vt->line[orig - 1]->wrap = 0;
+		end_line(vt->line[orig - 1]);
 	bool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);
 	if (hist) {
 		for (int i = 0; i < n; i++)
@@ -647,11 +681,9 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 			renumber_below(vt, n);
 	}
 	/* Into the history the lines keep their text, its count moves on; in
-	 * place, also without a history to take them, every row of the region
-	 * shows another (VT38) */
+	 * place, also without a history to take them, the text is n lines up
+	 * and what held its lines goes with it (VT39) */
 	bool in_place = !hist || vt->hist_cap <= 0;
-	if (!in_place) /* the rows turn, and the new ones come unmarked */
-		changed_unknown(vt);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[orig], n * sizeof *tmp);
 	memmove(&vt->line[orig], &vt->line[orig + n],
@@ -659,10 +691,10 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	memcpy(&vt->line[vt->bot - n + 1], tmp, n * sizeof *tmp);
 	for (int r = vt->bot - n + 1; r <= vt->bot; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);
-		vt->line[r]->changed = false; /* a new line; in place changed() marks it */
+		vt->line[r]->changed = false; /* a new line: nothing held it */
 	}
 	if (in_place)
-		changed(vt, orig, vt->bot, vt->bot - n + 1, vt->bot);
+		moved(vt, orig, n);
 	/* Scrolled back, push_hist moved the view: the rows below the region
 	 * did not change, but they are shown n rows lower now. No block is
 	 * moving then: the view went back by vt_scroll_view(), which marks all. */
@@ -684,20 +716,22 @@ static void scroll_down(struct vt *vt, int orig, int n)
 	if (!(vt->mode & MODE_ALTSCREEN))
 		vt->keep_view = false; /* as in scroll_up() */
 	if (orig > 0)
-		vt->line[orig - 1]->wrap = 0;
+		end_line(vt->line[orig - 1]);
 	else
 		hist_unwrap(vt);
 	if (n <= vt->bot - orig)
-		vt->line[vt->bot - n]->wrap = 0;
+		end_line(vt->line[vt->bot - n]);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[vt->bot - n + 1], n * sizeof *tmp);
 	memmove(&vt->line[orig + n], &vt->line[orig],
 		(vt->bot - orig + 1 - n) * sizeof *tmp);
 	memcpy(&vt->line[orig], tmp, n * sizeof *tmp);
-	for (int r = orig; r < orig + n; r++)
+	for (int r = orig; r < orig + n; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt), vt->cols);
+		vt->line[r]->changed = false; /* a new line: nothing held it */
+	}
 	dirty_range(vt, orig, vt->bot);
-	changed(vt, orig, vt->bot, orig, orig + n - 1);
+	moved(vt, orig, -n);
 }
 
 /* LF, VT, FF, IND: down a row, or the region scrolls at its bottom; nothing in
@@ -1057,7 +1091,7 @@ static const struct cell *old_cells(const struct vt *vt, int g, int *len, int *w
 	return l;
 }
 
-/* The tail of the line old row g is in: its last row's (RESIZE.md D8). */
+/* The tail of the line old row g is in: its last row's (RESIZE.md 1.1). */
 static uint32_t line_tail(const struct vt *vt, int g)
 {
 	int len, wrap;
@@ -1758,6 +1792,10 @@ static bool put(struct vt *vt, uint32_t cp)
 		 * below a scroll region: the character goes over the row's first
 		 * cell, and the row goes on nowhere (J1). */
 		if (c->y == vt->bot || c->y < vt->rows - 1) {
+			/* a row that ended its line goes on now: it is copied with
+			 * its blanks from here on (SEL8), so it changed (VT38) */
+			if (l->wrap != (gap ? vt->cols - 1 : vt->cols))
+				l->changed = true;
 			l->wrap = gap ? vt->cols - 1 : vt->cols;
 			touch(l, l->wrap);
 			/* the cells before a join are content, blanks too: a row
@@ -1910,7 +1948,7 @@ static int arg(const struct vt *vt, int i, int def)
 }
 
 /* The colour of 5;N or 2;R;G;B from v, the values after the kind; none past
- * 255 (VT20, DEC12) */
+ * 255 (VT20) */
 static bool sgr_value(int kind, const int *v, uint32_t *col)
 {
 	if (kind == 5 && v[0] <= 255) {
@@ -2251,7 +2289,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		} else if (vt->inter[0] == '$' && f == 'p') { /* DECRQM, ANSI modes */
 			int m = arg(vt, 0, 0);
 			unsigned bit = ansi_bit(m);
-			/* the ANSI modes of DEC's table (DEC13) that belong to a
+			/* the ANSI modes of DEC's table (VT23) that belong to a
 			 * terminal mwt is not (guarded areas, a locked keyboard,
 			 * editing extents...) are permanently reset, and so is LNM
 			 * (20), which mwt does not have; 6, 8 and 9 are not in the
@@ -2383,7 +2421,7 @@ static void csi_dispatch(struct vt *vt, uint32_t f)
 		 * W1). */
 		/* what has no width to wcwidth() is printed once but not repeated, as
 		 * xterm, whose CASE_REP asks the width too; DEC graphics are all one
-		 * cell, as what they stand for (VT12, DEC11) */
+		 * cell, as what they stand for (VT12) */
 		int w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);
 		if (w < 1 || w > vt->cols)
 			break;
@@ -2914,6 +2952,8 @@ void vt_write(struct vt *vt, const char *buf, size_t len)
 	}
 	if (vt->renum_n)
 		renumber_start(vt, 0, 0);
+	if (vt->mv_n)
+		moved_start(vt, 0, 0, 0);
 }
 
 /* ---- keys ------------------------------------------------------------- */

@@ -18,7 +18,8 @@ drawn, what is read from a file. How it is done inside has none.
 - Code does what a rule says. A test holds what a rule says, and nothing
   else.
 - Where no rule says what is right, the rule is written first, as a question
-  in section 4, and the test waits for the answer. A test that would hold what
+  in section 4, and the test waits for the answer. The answer is the rule's
+  text, with its reason, and the question goes. A test that would hold what
   the code happens to do is the sign that a rule is missing.
 - Code for a case mwt does not reach has a rule that says what the case is,
   or it goes. A test that needs a state mwt cannot be in (a cell written by
@@ -35,16 +36,17 @@ drawn, what is read from a file. How it is done inside has none.
 - A rule is a list item of section 2 that begins with its name in bold and a
   full stop.
 - A rule's words may be made clearer under its name. When what holds changes,
-  the rule keeps its name and section 4 says what changed, and since when.
+  the rule keeps its name and says what holds now; what held before is in
+  the repository's history.
 - A word a rule makes clearer is followed to every place that does what it
   says, in the code and in the tests, not only to the one that led to it:
   RC2's blanks were defined for the edges of a line, while the name was
-  still checked for a space and a tab only (DEC28).
+  still checked for a space and a tab only.
 - The VT core's rules are `VT1` and on (2.9). A terminal's name is none:
   `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420` and `VT520` are the
-  terminals, and the number 52 is not given. Questions are
-  `DEC1` and on (section 4), measurements `MEAS1` and on (section 5), what the
-  tests check `CHECK1` and on (section 3).
+  terminals, and the number 52 is not given. Measurements are `MEAS1` and
+  on (section 5), what the tests check `CHECK1` and on (section 3). A
+  question of section 4 has no name: nothing points to one.
 
 ### 1.3 Terms
 
@@ -149,8 +151,8 @@ Keys:
   began. One that does leaves it.
 - **INPUT14.** Alt sends ESC before the key's bytes. What does not fit in the
   answer is not sent in part: a text of 64 bytes or more, composed or the
-  key's own, is not sent, and the answer says so (`DO_TOO_LONG`), for the toast
-  mwt shows (DEC8).
+  key's own, is not sent, and the answer says so (`DO_TOO_LONG`), for the
+  toast mwt shows: a part could end inside a character.
 - **INPUT15.** Every press has one answer, and nothing of the press before is
   left in it.
 
@@ -175,7 +177,7 @@ The mouse:
   program does not get is not held.
 - **INPUT22.** No button report without a mouse mode, for a press as for a
   release: the program may have turned the mouse off while the button was
-  held (DEC3).
+  held.
 - **INPUT23.** A move goes to the program while it holds a button; while no
   button is held, when the mouse is its.
 - **INPUT24.** A move changes the report when the cell does. In the X10 form
@@ -286,14 +288,15 @@ The mouse:
 - **RC5.** A bad line changes nothing and is named on stderr with path and
   line: a NUL byte anywhere in it, also in a comment or a line for another
   app-id; no colon, no `Mwt`, an unknown resource, a value that is not a
-  color, a `minimumContrast` that is not digits with at most one point and
-  at most two after it, as `4.5` or `.5`, from 0 to 21; a `urlLauncher`
-  that is empty or does not fit. A blank, a control or DEL inside the name
-  (RC2) is named with the first such byte in hex, as an editor may not show
-  it. Their count and the first one's line come back, for the toast mwt
-  shows.
-- **RC6.** The cursor's color is the first of: a `cursorColor` line, the
-  color of a `foreground` line, `config.h`'s `color_cursor`.
+  color, a `minimumContrast` that is not digits with at most one point and at
+  most two after it, as `4.5` or `.5`, from 0 to 21, without a sign, an
+  exponent or hex, in every locale; a `urlLauncher` that is empty or does not
+  fit. A blank, a control or DEL inside the name (RC2) is named with the first
+  such byte in hex, as an editor may not show it. Their count and the first
+  one's line come back, for the toast mwt shows.
+- **RC6.** The cursor's color is the first of: a `cursorColor` line, the color
+  of a `foreground` line, `config.h`'s `color_cursor`. Not `config.h`'s
+  `color_fg`, which would leave `color_cursor` without effect.
 - **RC7.** The contrast of two colors is WCAG's ratio, 1 to 21, the same
   either way round.
 - **RC8.** Text is drawn in its own color, or, where its contrast to its
@@ -348,15 +351,16 @@ The mouse:
 - **SEL5.** A wide character is selected whole: with either half in the
   range it is drawn selected, and it is copied once.
 - **SEL6.** The text copied is the range row by row, a newline between two
-  lines and none at the end. Nothing without an active selection, nor out of
-  memory.
+  lines and none at the end. A row that is no longer in the history is not
+  copied. Nothing without an active selection, nor out of memory.
 - **SEL7.** A row that goes on is copied up to its join and the next row
   follows without a newline. Where the range ends before the join, it ends
   there.
-- **SEL8.** A row that goes on is copied with its blanks, as far as the
-  range has it. Of a row that ends its line, the blanks after its last
-  character are not copied; a blank with a character after it in the row is,
-  also when the range ends on it (DEC1).
+- **SEL8.** A row that goes on is copied with its blanks, as far as the range
+  has it. Of a row that ends its line, the blanks after its last character are
+  not copied; a blank with a character after it in the row is, also when the
+  range ends on it. As Alacritty in all of MEAS1; xterm, foot and kitty keep
+  the blanks a program wrote at a line's end.
 - **SEL9.** The rows shown of rows `a` to `b`, in either order, are marked
   to be drawn anew, by where the view is, and no other.
 - **SEL10.** Marking a selection marks the rows from its anchor to its end.
@@ -381,9 +385,29 @@ The mouse:
   alternate screen the first row is the screen's. Without such a row nothing
   is selected.
 - **SEL18.** A selection that is done ends where output changed one of its
-  lines (VT38), from its first to its last, also beside the columns
-  selected. One being dragged does not: its text is taken when it is let go.
-  The primary selection keeps the text it took (DEC24 to DEC26).
+  lines (VT38), from its first to its last, also beside the columns selected:
+  by the line, as xterm and kitty, and each line by itself, so output above
+  and below it does not end it. One being dragged does not end by that: its
+  text is taken when it is let go, and what comes after ends it then. A switch
+  of screens ends any, also one being dragged, whose anchor is the other
+  screen's, and also there and back in one write (`vt_switched()`). The
+  primary selection keeps the text it took, as xterm's default and kitty: a
+  middle click still pastes it, and Ctrl+Shift+C copies nothing, as nothing is
+  selected (CAVEATS.md).
+- **SEL19.** A selection goes where its text goes, as in xterm, kitty and
+  Alacritty: in less, a line further does not end it. Rows `lo` to `hi`
+  scrolled in place by `n` (VT39), by a scroll or by `IL` and `DL`, which
+  xterm and Alacritty take it along for and kitty does not: one that is done
+  and lies in the rows that stayed moves with them. Rows of it that went are
+  no longer part of it, as where rows fall out of the history (SEL6): it
+  begins in column 0 of the first that stayed, or ends with the last; the
+  primary selection keeps all it took. Outside `lo` to `hi` it is not touched.
+  It ends when it lies across `lo` or `hi`, where other rows come in between
+  its own, or when all of it went; and when a renumber from one of its rows
+  but its first puts new rows into it, which `sel_renumber()` says (SEL16). Of
+  one being dragged each end in the rows that stayed moves, and it does not
+  end: it is what lies between its anchor and its end when it is let go, and
+  rows that come in between them are part of it, as they are drawn.
 
 ### 2.7 shell: the pty and the child
 
@@ -404,7 +428,7 @@ What waits for the pty:
   still counts while as many bytes wait behind it.
 - **SHELL6.** A call that a signal interrupted is made again: it is neither
   an error nor the end. mwt installs no handler today, so none is reached;
-  the first handler makes them live (DEC5). Four never block, so no signal
+  the first handler makes them live. Four never block, so no signal
   can stop them even then: the opener's three writes of one int into its
   own pipe and the read after a poll that said readable. They keep the loop
   so that all eight read alike; `test_shell` interrupts the other four.
@@ -505,19 +529,20 @@ The opener:
   window less the margins, centered, below the top margin, in logical pixels
   rounded up. None when not one cell fits or the box is too high.
 - **UTIL16.** The locale is the environment's, with its LC_CTYPE `C.UTF-8`
-  where that is not UTF-8. Where it is not UTF-8 still, mwt does not start
-  (DEC9).
+  where that is not UTF-8. Where it is not UTF-8 still, mwt does not start:
+  there `wcwidth()` knows no character's width (VT2).
 - **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
-  not start mwt, as no mwtrc line could name it. A blank, a control or DEL
-  makes a bad line (RC2, DEC10, DEC28), a colon ends the name, a newline the
-  line.
+  not start mwt, as no mwtrc line could name it, and a Wayland app-id is a
+  reverse-DNS name without them. A blank, a control or DEL makes a bad line
+  (RC2), a colon ends the name, a newline the line.
 - **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
   `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
   it, or with anything else, 24.
 - **UTIL19.** `-t` is among mwt's options as getopt reads them: also in a
   cluster, not as the argument of `-f`, `-a`, `-T` or `-g`, not after `-e`,
-  `--` or the first word that is no option. Alone it is `mwt -t` (RC12);
-  with anything beside it, also `-t` again or `--`, so said.
+  `--` or the first word that is no option. Alone it is `mwt -t` (RC12); with
+  anything beside it, also `-t` again or `--`, so said: it checks every line,
+  so that `-a` would change nothing.
 
 ### 2.9 vt: the VT core
 
@@ -534,10 +559,10 @@ left out; any other parameter left out is 0.
 What the modules take from a cell:
 
 - **VT1.** A cell's code point is 0 in a right half and nowhere else. A blank
-  is U+0020 (DEC4).
+  is U+0020.
 - **VT2.** No cell holds a control, DEL or a C1 control. In a UTF-8 locale
   none holds a character without width either; then LINK2 never meets U+200B
-  in a row. mwt runs only in a UTF-8 locale (UTIL16, DEC9).
+  in a row. mwt runs only in a UTF-8 locale (UTIL16).
 
 Bytes and sequences:
 
@@ -597,13 +622,14 @@ Printing:
   ␤ ␋ ┘ ┐ ┌ └ ┼ ⎺ ⎻ ─ ⎼ ⎽ ├ ┤ ┴ ┬ │ ≤ ≥ π ≠ £ ·`, as on the VT100. A new
   terminal has ASCII in both and G0 in use.
 - **VT12.** `REP` (`CSI Pn b`) prints the character printed last Pn times
-  more, as W1 says. It is the one printed right before: a control, a
-  sequence that ends, `REP` too, and a character that is not printed end
-  that; a character of width 0 that is no format character (U+200B to
-  U+200F, U+202A to U+202E, U+2060 to U+206F, U+FEFF) does not, nor a
-  control within a sequence. A character the graphics stand for is repeated
-  as the graphics. One that `wcwidth()` calls unprintable, which VT10 prints
-  in one cell, is not repeated (DEC11).
+  more, as W1 says. It is the one printed right before: a control, a sequence
+  that ends, `REP` too, and a character that is not printed end that; a
+  character of width 0 that is no format character (U+200B to U+200F, U+202A
+  to U+202E, U+2060 to U+206F, U+FEFF) does not, nor a control within a
+  sequence. A character the graphics stand for is repeated as the graphics.
+  One that `wcwidth()` calls unprintable, which VT10 prints in one cell, is
+  not repeated, as in xterm, which repeats only a character with a width;
+  Alacritty repeats it.
 
 The cursor:
 
@@ -657,14 +683,14 @@ Attributes:
   too, and so do sub-parameters SGR does not read.
 - **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
   colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
-  space that is passed over. 58 takes one too and drops it. After 38, 48 or
-  58 come the kind and the values it takes, one for 5, three for 2 and none
-  for another, and the SGR goes on after them; with colons they are its
-  sub-parameters. The colour is taken only with all its values there and
-  none past 255; otherwise the one before stays (DEC12). An empty value is
-  0, as everywhere in CSI; a missing one leaves the colour. xterm reads both
-  the other way with semicolons, `38;5` as colour 0 and `38;5;` as none;
-  with colons as mwt.
+  space that is passed over. 58 takes one too and drops it. After 38, 48 or 58
+  come the kind and the values it takes, one for 5, three for 2 and none for
+  another, and the SGR goes on after them; with colons they are its
+  sub-parameters. The colour is taken only with all its values there and none
+  past 255; otherwise the one before stays, as in xterm (kitty takes the value
+  modulo 256, foot 255). An empty value is 0, as everywhere in CSI; a missing
+  one leaves the colour. xterm reads both the other way with semicolons,
+  `38;5` as colour 0 and `38;5;` as none; with colons as mwt.
 
 Modes:
 
@@ -683,15 +709,17 @@ Modes:
   screen that is shown changes no screen; 1049 still saves or brings back the
   cursor. The cursor goes with the switch as it is. Either switch ends a view
   scrolled back (VT31).
-- **VT23.** `DECRQM` (`CSI ? Pm $ p`, `CSI Pm $ p`) answers `CSI ? Pm ; Ps $ y`
-  and `CSI Pm ; Ps $ y`. Ps is 1 for a mode of VT21 that is set and 2 for
-  one that is reset; 47, 1047 and 1049 are set while the alternate screen is
-  shown, 1048 is unknown. 4 for the modes mwt knows of and does not have:
-  3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69, 95, 1001, 1005,
-  1015 and 1045, and the ANSI modes 1 to 20 but 4, 6, 8, 9 and 12 (DEC13).
-  3 for 1035, since the keypad never takes the keypad mode, and for the ANSI
-  mode 12, SRM, since set means no local echo and mwt never echoes (DEC13).
-  0 for any other.
+- **VT23.** `DECRQM` (`CSI ? Pm $ p`, `CSI Pm $ p`) answers
+  `CSI ? Pm ; Ps $ y` and `CSI Pm ; Ps $ y`. Ps is 1 for a mode of VT21 that
+  is set and 2 for one that is reset; 47, 1047 and 1049 are set while the
+  alternate screen is shown, 1048 is unknown. 4 for the modes mwt knows of and
+  does not have: 3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69, 95,
+  1001, 1005, 1015 and 1045, and the ANSI modes 1 to 20 but 4, 6, 8, 9 and 12:
+  the twelve that the VT510 manual's table of ANSI modes (5-7) marks
+  permanently reset, as xterm, and 2, 3 and 20, which mwt does not have. 3 for
+  1035, since the keypad never takes the keypad mode, and for the ANSI mode
+  12, SRM, since set means no local echo and mwt never echoes. 0 for any
+  other, so for the ANSI 6, 8 and 9, which that table does not have.
 
 Cursors and resets:
 
@@ -771,19 +799,36 @@ Keys (`vt_key()`):
   them, but before `CSI Z` of BackTab. Other modifiers change none of them.
 - **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
   or where the bytes do not fit; 16 bytes always fit.
-- **VT38.** `vt_changed()` says whether output changed the cells of one of
-  the absolute lines asked for, of the screen shown, since
-  `vt_changed_start()`, which starts both screens anew. Each line by itself:
-  a line between two that changed has not. A character written, an erase
-  (EL, ED, ECH; ED 3 the lines the history held, of the main screen), a
-  character or a line inserted or deleted, a region scrolled in place, also
-  one from the first row without a history to take its rows, and RIS, which
-  erases both screens. A switch of screens (47, 1047, 1049), also there and
-  back, changes every line. Not a scroll into the history: its lines keep
-  their text and their count moves on, a line changed before keeps that in
-  the history, and a changed line below the region goes with its text as a
-  renumber says. Not a move of the cursor nor what only draws anew
-  (DECSCUSR, a soft reset). A resize starts it anew.
+- **VT38.** `vt_changed()` says whether output changed the cells of one of the
+  absolute lines asked for, of the screen shown, since `vt_changed_start()`,
+  which starts both screens anew. Each line by itself: a line between two that
+  changed has not. A character written, an erase (EL, ED, ECH; ED 3 the lines
+  the history held, of the main screen), a character inserted or deleted, and
+  RIS, which erases both screens. A row whose line ends where it went on, or
+  goes on where it ended, has changed as well, for it is copied otherwise
+  (SEL8): the row above rows that scroll, or the history's newest above them;
+  the last row of a region that scrolls up, and the last that stays of rows
+  that scroll down; the row before one that gets content behind a short join
+  (J9); the row a character leaves that does not fit (J1, J2). A switch of
+  screens (47, 1047, 1049, and `RIS` on the alternate screen) changes every
+  line, also there and back in one write, so that nothing depends on how the
+  output falls into reads, and `vt_switched()` says that there was one. Not a
+  scroll. Into the history its lines keep their text and their count moves on,
+  a line changed before keeps that in the history, and a changed line below
+  the region goes with its text as a renumber says. In place its rows keep
+  their text, and what had changed has where it is now; a row that comes in
+  new has not, and VT39 says where the rows went. Not a move of the cursor nor
+  what only draws anew (DECSCUSR, a soft reset). A resize starts it anew.
+- **VT39.** Rows that scroll in place tell `moved`: their first and last line
+  as counted then, and by how many rows, up counted positive. The text of line
+  `l` is in `l - n` then, and the first `n` of them are gone, scrolled down
+  the last. A region's rows for `LF`, `IND`, `RI`, `SU` and `SD`, those from
+  the cursor's row to the region's last for `IL` and `DL` (VT14, VT18); also
+  from the first row of the main screen where there is no history to take
+  them, not into the history. Scrolls of the same rows of one screen the same
+  way, one after the other, are told as one; a move is told at the end of its
+  `vt_write()` at the latest, and moves and renumbers in the order they
+  happened. Without the callback nothing is told.
 
 
 ### 2.10 look: what a cell looks like
@@ -848,46 +893,16 @@ contrast of colours is rc's (RC7 to RC9).
 - **CHECK6. Each case.** Where a rule lists cases, a test holds each one, and
   each that code of its own handles has a mutant that breaks it alone. One
   mutant for the rule is caught by its first case and says nothing of the
-  others (DEC28).
+  others.
 
 
-## 4. Decisions
+## 4. Open questions
 
-DEC1 to DEC10 decided on 2026-12-01, DEC11 to DEC13 on 2026-12-02, DEC14 to DEC26 on
-2026-12-03, DEC27 to DEC30 on 2026-12-04.
+Where no rule says what is right (1.1): the question, what the code does
+today, and what other terminals do. Once it is answered the answer is the
+rule's text in section 2, with its reason, and the question goes from here.
 
-| | Question | Decided |
-|---|---|---|
-| DEC1 | Which blanks of a selection are copied? | SEL8, by the row, which is what Alacritty does in all fifteen cases of MEAS1 and in 150 random ones. Before, mwt dropped the blanks at the end of what the range had of its last row, whatever followed them: in A, E, M and N it was alone among the five. Not the blanks by the line ("none after which the line has only blanks"): that is no terminal's, and J, where a row that goes on ends in blanks, is copied with them by all four. Blanks a program wrote at a line's end are dropped, as Alacritty; xterm, foot and kitty keep them, which `ATTR_TEXT` would allow. |
-| DEC2 | Does the cursor follow the built-in foreground? | No, RC6. `config.h` has `color_cursor` beside `color_fg`; a cursor that followed `color_fg` would leave it without effect. `rc.h` and README say a `foreground` line. |
-| DEC3 | Is a press reported without a mouse mode? | No, INPUT22. `mwt.c` asks only with one; the rule is now the function's, for a press as for a release. |
-| DEC4 | What is a cell of code point 0 that is no right half? | Nothing the VT core makes, VT1, checked by `test_reflow` over every cell, and by `fuzz_vt.c` in `make fuzz`. The three places in `sel.c` that read it as a blank went, with the test that wrote such a cell by hand. In 423 261 cells of random output and resizes, code point 0 was in 797, all right halves. |
-| DEC5 | Does a call that a signal interrupted go on? | Yes, SHELL6, at all eight places. mwt installs no signal handler, so none is reached; the first handler makes them live. |
-| DEC6 | Does `input_key()` send NUL for Ctrl+Space where xkbcommon gives no byte? | No, the branch went. `xkb_state_key_get_utf8()` gives the byte itself since xkbcommon 0.4.1, the release that brought the function, and the Compose calls mwt makes need 0.5.0. |
-| DEC7 | What does `out_reply()`'s `max` count? | Bytes, SHELL5, as `shell.h` now says. |
-| DEC8 | What becomes of a key's text that does not fit? | Nothing is sent, INPUT14, where `input_key()` has the text, whichever gave it. Before, the first 63 bytes of 64 or more were sent, which could end inside a character. 63 bytes stay enough: a Compose line of the user's own that is longer sends nothing. |
-| DEC9 | Is VT2 the VT core's rule? | Yes, with its condition, checked with VT1. In the C locale `wcwidth()` knows no width and 258 440 of 1 022 137 cells held a character without one; so mwt does not start where neither the environment's locale nor `C.UTF-8` is UTF-8 (UTIL16). `url_char()` keeps its ranges. |
-| DEC10 | Does a blank in an app-id make a mwtrc line bad, though `-a` took one? | Yes, RC2, and `-a` takes none (UTIL17). Wayland app-ids are reverse-DNS names without blanks; before, `-a "my app"` and `Mwt*my app*foreground` matched, while the same line was skipped silently for every other window. |
-| DEC11 | Does `REP` repeat a character that `wcwidth()` calls unprintable? | No, VT12, as xterm: its `CASE_REP` repeats only a character of a width above 0, and an unassigned one such as U+0378 has none. VT10 prints it in one cell. xterm 390 did repeat U+FFFF in a measurement, because its UTF-8 decoder makes U+FFFE, U+FFFF and surrogates U+FFFD, which has a width; mwt keeps U+FFFF. Alacritty repeats it, kitty and foot do not print it. |
-| DEC12 | What does `SGR` take for a colour value past 255 (`38;5;300`, `38;2;300;0;0`)? | No colour, VT20, the rest of the `SGR` still acts, as xterm's `parse_extended_colors` (390 and 413). Before, the value was taken modulo 256, an `& 0xff` rather than a decision: 256 was black, 300 the palette's 44, as kitty; foot takes 255. With it a 38 or 48 of another kind than 5 or 2 no longer ends the `SGR`: xterm reads the kind, no values, and goes on. |
-| DEC13 | Why do the ANSI modes 6, 8 and 9 answer 0 to `DECRQM`, where the others of 1 to 20 that mwt lacks answer 4? | They are no ANSI modes: table 5-7 of the VT510 manual, the ANSI modes for `DECRQM`, `DECRPM`, `SM` and `RM` (vt100.net/docs/vt510-rm/DECRQM.html), has 17, 1 to 5, 7 and 10 to 20; 6 and 8 are DEC modes only (DECOM, DECARM, table 5-8). So 0, unknown (VT23). The twelve it marks permanently reset, 1, 5, 7, 10, 11 and 13 to 19, answer 4, as in xterm's `do_ansi_rqm` (390 and 413), which follows the table. 2, 3 and 20, which mwt does not have, answer 4 too; xterm has them and reports their state. 12, SRM, answers 3, permanently set: set is local echo off and the default (vt100.net/docs/vt510-rm/SRM.html), and mwt never echoes; 4 would say it always does, the polarity the name "local echo" invites to get wrong (VTE had a bug "SRM comments inverted"). Before, it answered 0; xterm 390 has the mode, starts with it set and answers 1, Alacritty answers 0. kitty and Alacritty answer 0 for 6, 8 and 9 too, foot does not answer. |
-| DEC14 | Does `mwt -t` take other options, such as `-a`? | No, RC12 and UTIL19: with any other option or a command beside it, the usage and 125, also with `-v` or `-h` before it, which do not act then. It checks every line, also those for another app-id (RC11), so `-a` would change nothing. |
-| DEC15 | What does `mwt -t` do where RC10 gives no path? | Exit 0 with `no mwtrc: XDG_CONFIG_HOME and HOME are not set` or `no mwtrc: its path is too long`, RC12: as at startup, which then takes `config.h`'s colours, there is no mwtrc and so no bad one. |
-| DEC16 | Does a read of the mwtrc that fails at startup show? | Yes, RC13, in a toast as one that cannot be opened; the lines read before it stand. Before, a file whose read failed, as one on a disk with errors, gave no toast and no line on stderr, and a cut line was taken. |
-| DEC17 | What of a mwtrc that is a FIFO or a device? | It is read only as a regular file, RC13; another is named as not one, at startup in a toast, under `-t` with 125. Before, a FIFO without a writer held mwt before its window. |
-| DEC18 | Does `mwt -t` fail where stdout cannot be written? | Yes, 125, RC12: its exit code stands for what it said, and `PATH: ok` that never arrived is no answer. |
-| DEC19 | What is a line with a NUL byte? | A bad line, RC5. Before, the line ended at the NUL: `Mwt*foreground: #fff` followed by a NUL and anything was good, a line starting with a NUL empty. |
-| DEC20 | Does the locale change how the mwtrc is read? | No, RC2 and RC5. Before, `strtod()` and `strcasecmp()` read it in the locale mwt sets (UTIL16): under `de_DE.UTF-8` a `minimumContrast` of `4.5` was bad and `4,5` good, under `tr_TR.UTF-8` `MWT*MINIMUMCONTRAST` an unknown resource and `-a INDIGO` no match for `Mwt*indigo*`. `mwt -t`, which runs before the locale is set, would have said otherwise. |
-| DEC21 | What is a number for `minimumContrast`? | Digits with at most one point, RC5: `4.5`, `21`, `.5`. Not a sign, an exponent or hex, which `strtod()` took (`+4.5`, `0x1p2`, `4.5e0`); none is needed for a ratio from 0 to 21, and README shows `4.5`. |
-| DEC22 | Which lines does a NUL byte make bad? | Every one, RC5, also a comment and a line for another app-id, at startup as under `-t`: such a file is damaged, which a toast should say. |
-| DEC23 | Which toast shows at startup when there are bad lines and a read fails? | One that names both, RC13: before the first frame mwt keeps one toast, and the bad lines would else be on stderr only. |
-| DEC24 | Does a selection stay on text the program overwrites? | No, SEL18: it ends. Before, it stayed on the new text, a middle click pasted the old one, taken when it was let go, and Ctrl+Shift+C the new one, which nobody selected. xterm 390 and kitty 0.32.2 end it on a character or an erase in a selected line, Alacritty 0.13.2 on an erase only (their sources, read). The same in xterm 413, kitty 0.51.1 and Alacritty 0.17.0 (their sources, read on 2026-12-04); kitty ends it on ED since 0.35.0 only where the erase meets it, Alacritty not on ECH, ICH or DCH. |
-| DEC25 | What counts as overwriting? | Output into a selected line, VT38, whatever it writes and in whichever column: as xterm and kitty, by the line. Comparing the cells would cost a look at every character and not save top, whose numbers change anyway; curses programs write only cells that change. A scroll into the history moves the selection along (SEL16). |
-| DEC26 | What of the primary selection and of a drag? | The primary selection keeps what was selected, as xterm's default (keepSelection) and kitty: in top, select and middle click still works. A drag goes on: the text is taken when it is let go, and then the selection is ended by what comes after. Ctrl+Shift+C after an overwrite copies nothing (CAVEATS.md). |
-| DEC27 | How many digits after the point does `minimumContrast` take? | Two, RC5: `4.5`, `0.25`, not `4.555`. A third changes nothing one can see in a ratio from 0 to 21. Before, any count was read, and from the 325th on wrongly: `1.` with 325 zeros was 10, and a second point after 324 digits was taken. |
-| DEC28 | Which bytes inside the name make a mwtrc line bad? | Each that `-a` refuses in an app-id, RC2 and UTIL17: a blank, a control and DEL; a colon ends the name. Before, only a space and a tab did: a line with VT, FF, CR or another control in its app-id could never apply, as no window has such an app-id, and `mwt -t` said ok. |
-| DEC29 | Does output above and below a selection, in one read, end it? | No, SEL18 and VT38: only output into one of its lines does, each line by itself. Before, VT38 gave the lines changed as one range, which took in the lines between: a program that wrote above the selection and then its status line below ended it. xterm, kitty and Alacritty keep it, as mwt did when the two came in two reads. |
-| DEC30 | Does a switch of screens there and back, in one read, end a selection? | Yes, VT38: every line shows another screen's for a moment, and the screen entered with 1049 or 1047 is erased. Before, mwt compared only the screen shown before and after a read, and VT38 counted no switch: the selection stayed on empty lines. xterm, kitty and Alacritty end it there, by the review of 2026-12-04; Alacritty's `swap_alt` does at every switch (read). |
+None.
 
 
 ## 5. Results
