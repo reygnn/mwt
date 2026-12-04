@@ -307,6 +307,11 @@ roundtrip: tests/roundtrip.c vt.c vt.h $(VERSION_H)
 esctest: mwt-esctest
 	tests/esctest.sh
 
+# The VT core of the working tree against BASE (main), from memory, at four code
+# offsets (RESIZE.md M7). Measures only, about half a minute; ROUNDS (9) a load.
+bench:
+	python3 tests/bench.py
+
 # Where mwt spends its time, under a headless sway in the container of `make evil`.
 # Measures only, about 3 minutes. PROFILE_WORK picks loads (see tests/profile-run.sh).
 profile:
@@ -348,4 +353,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland ubuntu width roundtrip esctest profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell links wayland pixel mouse keyboard notice test evil fonts oldwayland ubuntu width roundtrip esctest bench profile terms gles install uninstall clean
