@@ -77,7 +77,7 @@ static int charwidth(uint32_t cp)
 static struct cell blank(const struct vt *vt)
 {
 	/* background color erase: erased cells take the current bg */
-	return (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0 };
+	return (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };
 }
 
 static void fill(struct cell *l, int from, int to, struct cell b)
@@ -187,7 +187,7 @@ static struct row **alloc_screen(int cols, int rows)
 	struct row **s = calloc(rows, sizeof *s);
 	if (!s)
 		return NULL;
-	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 	for (int r = 0; r < rows; r++) {
 		s[r] = malloc(sizeof **s + (size_t)cols * sizeof *s[r]->c);
 		if (!s[r]) {
@@ -851,7 +851,7 @@ static void restore_cursor(struct vt *vt)
 static void default_cursor(struct vt_cursor *c)
 {
 	memset(c, 0, sizeof *c);
-	c->tmpl = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	c->tmpl = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 }
 
 /* The tab stops are kept for the widest screen there can be, as xterm keeps
@@ -1035,7 +1035,7 @@ static struct row **copy_screen(const struct vt *vt, struct row **old, int shift
 	struct row **s = alloc_screen(cols, rows);
 	if (!s)
 		return NULL;
-	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 	for (int r = MAX(0, -shift); r < rows && r + shift < vt->rows; r++) {
 		const struct row *o = old[r + shift];
 		s[r]->used = MIN(o->used, cols);
@@ -1180,7 +1180,7 @@ static void reflow_row_done(struct reflow *rf, int wrap, uint32_t tail)
 	int64_t r = rf->row - rf->top;
 	if (rf->out && r >= -rf->hist_n && r < rf->rows && !rf->nomem) {
 		for (; tail != COL_DEFAULT_BG && rf->x < rf->cols; rf->x++)
-			rf->buf[rf->x] = (struct cell){ ' ', COL_DEFAULT_FG, tail, 0 };
+			rf->buf[rf->x] = (struct cell){ ' ', COL_DEFAULT_FG, tail, 0, 0 };
 		size_t size = (size_t)rf->x * sizeof *rf->buf;
 		if (r < 0) {
 			int k = (int)(r + rf->hist_n);
@@ -1243,7 +1243,7 @@ static void reflow_mark_on(struct reflow *rf, int g, int lo, int hi, int to, int
  * blank behind that cell goes, or its last row had no content already. */
 static void w1_cut(const struct vt *vt, int g, uint32_t tail, int *cg, int *ci, bool *empty)
 {
-	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 	bool blank = false;
 	int rows = 0, n = 0;
 	*cg = *ci = -1;
@@ -1292,7 +1292,7 @@ static void reflow_mark_cut(struct reflow *rf, int g, int lo, int hi, int far, b
  * they were, in the history too: only the layout is another (H2). */
 static void reflow_walk(struct reflow *rf)
 {
-	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 	const struct vt *vt = rf->vt;
 	int cols = rf->cols, total = vt->hist_count + vt->rows;
 	bool joined = false; /* the row before goes on in this one */
@@ -2032,6 +2032,22 @@ static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 }
 
 /* VT19 */
+/* VT19: an underline of this form, or none for a form below 0 */
+static void sgr_underline(struct cell *t, int form)
+{
+	t->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);
+	if (form >= 0)
+		t->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;
+}
+
+/* VT20: the colour of 58 as a cell keeps it, in 16 bits */
+static uint16_t sgr_ul(uint32_t col)
+{
+	if (!COL_IS_RGB(col))
+		return UL_PAL | col;
+	return UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);
+}
+
 static void sgr(struct vt *vt)
 {
 	struct cell *t = &vt->c.tmpl;
@@ -2039,6 +2055,7 @@ static void sgr(struct vt *vt)
 		t->attr = 0;
 		t->fg = COL_DEFAULT_FG;
 		t->bg = COL_DEFAULT_BG;
+		t->ul = 0;
 		return;
 	}
 	for (int i = 0; i < vt->nparams; i++) {
@@ -2050,27 +2067,27 @@ static void sgr(struct vt *vt)
 			t->attr = 0;
 			t->fg = COL_DEFAULT_FG;
 			t->bg = COL_DEFAULT_BG;
+			t->ul = 0;
 			break;
 		case 1: t->attr |= ATTR_BOLD; break;
 		case 2: t->attr |= ATTR_DIM; break;
 		case 3: t->attr |= ATTR_ITALIC; break;
 		case 4:
 			if (i + 1 < vt->nparams && vt->subparam[i + 1]) {
-				if (vt->params[++i])
-					t->attr |= ATTR_UNDERLINE;
-				else
-					t->attr &= ~ATTR_UNDERLINE;
+				/* 4:0 none, 4:2 to 4:5 the forms, any other a line */
+				int f = vt->params[++i];
+				sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);
 			} else {
-				t->attr |= ATTR_UNDERLINE;
+				sgr_underline(t, UL_LINE);
 			}
 			break;
 		case 7: t->attr |= ATTR_REVERSE; break;
 		case 8: t->attr |= ATTR_INVISIBLE; break;
 		case 9: t->attr |= ATTR_STRIKE; break;
-		case 21: t->attr |= ATTR_UNDERLINE; break;
+		case 21: sgr_underline(t, UL_DOUBLE); break;
 		case 22: t->attr &= ~(ATTR_BOLD | ATTR_DIM); break;
 		case 23: t->attr &= ~ATTR_ITALIC; break;
-		case 24: t->attr &= ~ATTR_UNDERLINE; break;
+		case 24: sgr_underline(t, -1); break;
 		case 27: t->attr &= ~ATTR_REVERSE; break;
 		case 28: t->attr &= ~ATTR_INVISIBLE; break;
 		case 29: t->attr &= ~ATTR_STRIKE; break;
@@ -2084,11 +2101,14 @@ static void sgr(struct vt *vt)
 			if (ok)
 				t->bg = col;
 			continue;
-		case 58: /* underline color: parsed, not rendered */
-			sgr_color(vt, &i, &ok);
+		case 58:
+			col = sgr_color(vt, &i, &ok);
+			if (ok)
+				t->ul = sgr_ul(col);
 			continue;
 		case 39: t->fg = COL_DEFAULT_FG; break;
 		case 49: t->bg = COL_DEFAULT_BG; break;
+		case 59: t->ul = 0; break;
 		default:
 			if (p >= 30 && p <= 37)
 				t->fg = p - 30;

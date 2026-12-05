@@ -13,6 +13,11 @@
 #define COL_IS_RGB(c)  ((c) & COL_RGB)
 /* only for vt_callbacks.color: the cursor's color, OSC 12 */
 #define COL_CURSOR     258u
+/* The underline's colour in a cell, cell.ul (VT20): 0 as the text; UL_RGB and
+ * five bits each of red, green and blue; without UL_RGB, UL_PAL and a palette
+ * index. UL_RGB is asked for first: red's highest bit is where UL_PAL is. */
+#define UL_PAL         (1u << 14)
+#define UL_RGB         (1u << 15)
 
 enum {
 	ATTR_BOLD      = 1 << 0,
@@ -29,7 +34,14 @@ enum {
 	ATTR_DECGFX    = 1 << 11, /* cp came from DEC special graphics, for DECRQCRA */
 	ATTR_TEXT      = 1 << 12, /* written, not left by an erase: of two blanks
 	                           * in a background color, the one that is text */
+	/* 1 << 13 to 1 << 15: the underline's form, ATTR_UL_FORM() */
 };
+/* The form of the underline of a cell with ATTR_UNDERLINE, in the three
+ * highest bits of its attr; without ATTR_UNDERLINE they are 0 (VT19). */
+enum ul_form { UL_LINE, UL_DOUBLE, UL_CURLY, UL_DOTTED, UL_DASHED };
+#define ATTR_UL_SHIFT   13
+#define ATTR_UL_MASK    (7 << ATTR_UL_SHIFT)
+#define ATTR_UL_FORM(a) ((enum ul_form)((a) >> ATTR_UL_SHIFT & 7))
 
 /* What the modules take from a cell (RULES.md VT1, VT2): cp is 0 in a right
  * half and nowhere else, a blank is U+0020; no cell holds a control, DEL or a
@@ -38,6 +50,7 @@ struct cell {
 	uint32_t cp;
 	uint32_t fg, bg;
 	uint16_t attr;
+	uint16_t ul; /* UL_PAL or UL_RGB with the underline's colour, 0 for the text's */
 };
 
 /* A row of a screen: what is the row's own, then its cells, vt.cols of them. */

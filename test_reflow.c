@@ -69,7 +69,7 @@ static void *xmalloc(size_t n)
 
 static struct cell tail_blank(uint32_t tail)
 {
-	return (struct cell){ ' ', COL_DEFAULT_FG, tail, 0 };
+	return (struct cell){ ' ', COL_DEFAULT_FG, tail, 0, 0 };
 }
 
 static bool is_tail_blank(struct cell c, uint32_t tail)

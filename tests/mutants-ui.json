@@ -65,8 +65,8 @@
  {
   "file": "mwt.c",
   "name": "pixel no underline",
-  "old": "\t\t\tif (lk.underline)\n",
-  "new": "\t\t\tif (0)\n",
+  "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
+  "new": "\t\t\tif (0) {\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

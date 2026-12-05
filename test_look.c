@@ -18,7 +18,7 @@ static uint32_t pal[256];
 
 static struct cell cell(uint32_t cp, uint32_t fg, uint32_t bg, uint16_t attr)
 {
-	return (struct cell){ cp, fg, bg, attr };
+	return (struct cell){ cp, fg, bg, attr, 0 };
 }
 
 static struct look look(struct cell c, unsigned flags, enum cursor_style shape)
@@ -257,6 +257,194 @@ static void test_geometry(void)
 			}
 }
 
+/* a cell with an underline of a form in a colour */
+static struct cell ucell(uint32_t cp, uint32_t fg, uint32_t bg, uint16_t attr, enum ul_form form, uint16_t ul)
+{
+	struct cell c = cell(cp, fg, bg, attr | ATTR_UNDERLINE | form << ATTR_UL_SHIFT);
+	c.ul = ul;
+	return c;
+}
+
+/* The pixels of an underline in a cell, as look_underline_rect() gives them:
+ * ink[y][x] set, each rectangle in the cell, as thick as a line, behind the
+ * one before and not over it. The count of rectangles, -1 for a bad one. */
+#define UW 96
+#define UH 48
+static int ul_ink(enum ul_form form, int px, int w, int ascent, int ch, int scale,
+		  unsigned char ink[UH][UW])
+{
+	struct look_rect r;
+	int n = 0, last_x1 = 0, last_y = -1;
+	memset(ink, 0, UH * UW);
+	for (; look_underline_rect(form, n, px, w, ascent, ch, scale, &r); n++) {
+		if (n > UW || r.x < 0 || r.w <= 0 || r.x + r.w > w || r.y < 0 || r.h != look_thick(scale) ||
+		    r.y + r.h > ch)
+			return -1;
+		if (form != UL_DOUBLE && n && r.x < last_x1)
+			return -1;
+		if (form == UL_DOUBLE && n && r.y <= last_y)
+			return -1;
+		last_x1 = r.x + r.w;
+		last_y = r.y;
+		for (int y = r.y; y < r.y + r.h; y++)
+			for (int x = r.x; x < r.x + r.w; x++)
+				ink[y][x]++;
+	}
+	for (int y = 0; y < UH; y++)
+		for (int x = 0; x < UW; x++)
+			if (ink[y][x] > 1)
+				return -1; /* a pixel twice */
+	return n;
+}
+
+/* LOOK11: the underline's colour and its forms */
+static void test_underline(void)
+{
+	/* the form is the cell's, a line where it says none */
+	for (int f = UL_LINE; f <= UL_DASHED; f++) {
+		struct look lk = look(ucell('a', 1, 4, 0, f, 0), 0, CURSOR_BLOCK);
+		CHECK(lk.underline && lk.ul_form == (enum ul_form)f && lk.ul == lk.fg && lk.fg == pal[1]);
+	}
+	/* its colour: a palette entry, or five bits a channel made eight; not the
+	 * text's, which stays, and without a colour of its own the text's, dim too */
+	struct look lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[9] && lk.fg == pal[1] && lk.bg == pal[4] && lk.ul_form == UL_CURLY);
+	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_PAL | 200), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[200]);
+	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_PAL), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[0]);
+	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB | 31 << 10 | 16 << 5 | 1), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0xff8408);
+	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0x000000);
+	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB | 0x7fff), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0xffffff);
+	lk = look(ucell('a', 1, 4, ATTR_DIM, UL_LINE, 0), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == lk.fg && lk.fg != pal[1]);
+	lk = look(ucell('a', 1, 4, ATTR_DIM, UL_LINE, UL_PAL | 9), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[9]); /* dim is the text's */
+	/* reverse turns the cell's colours, not the line's */
+	lk = look(ucell('a', 1, 4, ATTR_REVERSE, UL_LINE, UL_PAL | 9), 0, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[9] && lk.fg == pal[4] && lk.bg == pal[1]);
+	/* a selection and a block cursor take the cell's colours, the line's too */
+	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_SELECTED, CURSOR_BLOCK);
+	CHECK(lk.ul == col.sel_fg && lk.ul == lk.fg && lk.ul_form == UL_CURLY);
+	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BLOCK);
+	CHECK(lk.cursor == LOOK_BLOCK && lk.ul == lk.fg && lk.ul == pal[4]);
+	/* a cursor that is no block leaves it its colour */
+	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BAR);
+	CHECK(lk.ul == pal[9]);
+	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR, CURSOR_BLOCK);
+	CHECK(lk.cursor == LOOK_BOX && lk.ul == pal[9]);
+	/* the URL under the pointer: a line in the text's colour, whatever the cell has */
+	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_LINK, CURSOR_BLOCK);
+	CHECK(lk.underline && lk.ul_form == UL_LINE && lk.ul == lk.fg && lk.fg == pal[1]);
+	lk = look(cell('a', 1, 4, 0), LOOK_LINK, CURSOR_BLOCK);
+	CHECK(lk.underline && lk.ul_form == UL_LINE && lk.ul == pal[1]);
+	/* invisible: no line; only the background asked for: no colour worked out */
+	lk = look(ucell('a', 1, 4, ATTR_INVISIBLE, UL_CURLY, UL_PAL | 9), 0, CURSOR_BLOCK);
+	CHECK(!lk.underline && !lk.ink);
+	/* readable on the cell as the text is (LOOK5) */
+	float was = col.min_contrast;
+	col.min_contrast = 4.5f;
+	struct cell dark = ucell('a', 7, COL_RGB | 0x202020, 0, UL_LINE, UL_RGB | 6 << 10 | 6 << 5 | 6);
+	lk = look(dark, 0, CURSOR_BLOCK);
+	CHECK(lk.ul == rc_readable(0x313131, 0x202020, &col) && lk.ul != 0x313131);
+	lk = look(dark, LOOK_BG_ONLY, CURSOR_BLOCK);
+	CHECK(lk.ul == pal[7] && lk.bg == 0x202020);
+	col.min_contrast = was;
+
+	/* the forms, in cells of many sizes: every rectangle in its cell */
+	static unsigned char ink[UH][UW], two[UH][UW];
+	for (int f = UL_LINE; f <= UL_DASHED; f++)
+		for (int scale = 1; scale <= 3; scale++)
+			for (int ch = scale; ch <= 40; ch += 3) /* a cell is as high as a line at least */
+				for (int a = 0; a <= ch; a += 2)
+					for (int w = 1; w <= 31; w += 5)
+						for (int px = 0; px <= 4 * w; px += w) {
+							int n = ul_ink(f, px, w, a, ch, scale, ink);
+							if (n < (f == UL_DASHED || f == UL_DOTTED ? 0 : 1)) { /* a narrow cell may lie in a gap */
+								fprintf(stderr, "form %d scale %d ch %d ascent %d w %d px %d: %d\n", f, scale, ch, a, w, px, n);
+								CHECK(!"LOOK11");
+							}
+						}
+	/* a line: one rectangle across the cell, where look_underline_y() says */
+	struct look_rect r;
+	CHECK(look_underline_rect(UL_LINE, 0, 30, 10, 12, 16, 1, &r) && r.x == 0 && r.y == 13 && r.w == 10 && r.h == 1);
+	CHECK(!look_underline_rect(UL_LINE, 1, 30, 10, 12, 16, 1, &r));
+	CHECK(look_underline_rect(UL_LINE, 0, 0, 20, 24, 32, 2, &r) && r.y == 26 && r.w == 20 && r.h == 2);
+	/* double: a second line a line below, both across the cell */
+	CHECK(look_underline_rect(UL_DOUBLE, 0, 30, 10, 12, 18, 1, &r) && r.x == 0 && r.y == 13 && r.w == 10 && r.h == 1);
+	CHECK(look_underline_rect(UL_DOUBLE, 1, 30, 10, 12, 18, 1, &r) && r.x == 0 && r.y == 15 && r.w == 10 && r.h == 1);
+	CHECK(!look_underline_rect(UL_DOUBLE, 2, 30, 10, 12, 18, 1, &r));
+	CHECK(look_underline_rect(UL_DOUBLE, 1, 0, 10, 24, 36, 2, &r) && r.y == 30 && r.h == 2);
+	/* no room below: both a line higher, the lower one the cell's last */
+	CHECK(look_underline_rect(UL_DOUBLE, 0, 0, 10, 12, 15, 1, &r) && r.y == 12);
+	CHECK(look_underline_rect(UL_DOUBLE, 1, 0, 10, 12, 15, 1, &r) && r.y == 14);
+	/* no room for two: a line */
+	CHECK(ul_ink(UL_DOUBLE, 0, 10, 1, 2, 1, ink) == 1 && ul_ink(UL_DOUBLE, 0, 10, 2, 3, 1, ink) == 2);
+	CHECK(ul_ink(UL_DOUBLE, 0, 10, 4, 5, 2, ink) == 1);
+	/* dotted: every other pixel of the grid, whatever the cell's edge */
+	for (int px = 0; px < 40; px += 7) {
+		CHECK(ul_ink(UL_DOTTED, px, 9, 12, 16, 1, ink) > 0);
+		for (int x = 0; x < 9; x++)
+			CHECK(ink[13][x] == ((px + x) % 2 == 0) && !ink[12][x] && !ink[14][x]);
+	}
+	CHECK(ul_ink(UL_DOTTED, 3, 12, 24, 32, 2, ink) > 0);
+	for (int x = 0; x < 12; x++)
+		CHECK(ink[26][x] == ((3 + x) / 2 % 2 == 0) && ink[27][x] == ink[26][x] && !ink[28][x] && !ink[25][x]);
+	/* dashed: four on, four off */
+	for (int px = 0; px < 40; px += 5) {
+		CHECK(ul_ink(UL_DASHED, px, 11, 12, 16, 1, ink) >= 0);
+		for (int x = 0; x < 11; x++)
+			CHECK(ink[13][x] == ((px + x) % 8 < 4));
+	}
+	CHECK(ul_ink(UL_DASHED, 4, 4, 12, 16, 1, ink) == 0); /* a cell in the gap has none */
+	CHECK(ul_ink(UL_DASHED, 0, 20, 24, 32, 2, ink) == 2);
+	for (int x = 0; x < 20; x++)
+		CHECK(ink[26][x] == (x % 16 < 8) && ink[27][x] == ink[26][x]);
+	/* curly: down two steps and up again, three lines high */
+	for (int px = 0; px < 40; px += 3) {
+		CHECK(ul_ink(UL_CURLY, px, 10, 12, 18, 1, ink) == 10);
+		for (int x = 0; x < 10; x++) {
+			int row = (int[]){ 0, 1, 2, 1 }[(px + x) % 4];
+			for (int y = 12; y < 18; y++)
+				CHECK(ink[y][x] == (y == 13 + row));
+		}
+	}
+	CHECK(ul_ink(UL_CURLY, 0, 16, 24, 36, 2, ink) == 8);
+	for (int x = 0; x < 16; x++) {
+		int row = (int[]){ 0, 1, 2, 1 }[x / 2 % 4];
+		for (int y = 24; y < 36; y++)
+			CHECK(ink[y][x] == (y >= 26 + 2 * row && y < 28 + 2 * row));
+	}
+	/* no room below: higher, its last line the cell's last; none for three lines: a line */
+	CHECK(ul_ink(UL_CURLY, 0, 8, 12, 15, 1, ink) == 8 && ink[12][0] && ink[14][2] && !ink[11][0]);
+	CHECK(ul_ink(UL_CURLY, 0, 8, 1, 2, 1, ink) == 1 && ink[1][0] && ink[1][7]);
+	CHECK(ul_ink(UL_CURLY, 0, 8, 4, 5, 2, ink) == 1);
+	/* from cell to cell: two cells side by side show what one of both widths shows */
+	for (int f = UL_LINE; f <= UL_DASHED; f++)
+		for (int scale = 1; scale <= 3; scale++)
+			for (int w = 5; w <= 23; w += 3)
+				for (int col0 = 0; col0 < 9; col0++) {
+					int px = col0 * w;
+					CHECK(ul_ink(f, px, 2 * w, 20, 30, scale, two) >= 0);
+					CHECK(ul_ink(f, px, w, 20, 30, scale, ink) >= 0);
+					bool same = true;
+					for (int y = 0; y < 30; y++)
+						for (int x = 0; x < w; x++)
+							same &= !ink[y][x] == !two[y][x];
+					CHECK(ul_ink(f, px + w, w, 20, 30, scale, ink) >= 0);
+					for (int y = 0; y < 30; y++)
+						for (int x = 0; x < w; x++)
+							same &= !ink[y][x] == !two[y][x + w];
+					CHECK(same);
+				}
+	/* nothing for a cell without width, a piece below 0 or left of the grid */
+	CHECK(!look_underline_rect(UL_LINE, 0, 0, 0, 12, 16, 1, &r) && !look_underline_rect(UL_LINE, -1, 0, 8, 12, 16, 1, &r));
+	CHECK(!look_underline_rect(UL_CURLY, 0, -4, 8, 12, 16, 1, &r));
+}
+
 int main(void)
 {
 	look_palette(pal, col.palette);
@@ -269,6 +457,7 @@ int main(void)
 	test_cursor_shown();
 	test_ink();
 	test_geometry();
+	test_underline();
 	printf("test_look: %d/%d checks passed\n", checks - fails, checks);
 	return fails != 0;
 }

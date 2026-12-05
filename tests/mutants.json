@@ -4174,8 +4174,8 @@
  },
  {
   "name": "VT17 an erase keeps the foreground",
-  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0 };",
-  "new": "\treturn (struct cell){ ' ', vt->c.tmpl.fg, vt->c.tmpl.bg, 0 };"
+  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };",
+  "new": "\treturn (struct cell){ ' ', vt->c.tmpl.fg, vt->c.tmpl.bg, 0, 0 };"
  },
  {
   "name": "VT18 IL above the region moves rows",
@@ -4194,7 +4194,7 @@
  },
  {
   "name": "VT19 21 is no underline",
-  "old": "case 21: t->attr |= ATTR_UNDERLINE; break;",
+  "old": "case 21: sgr_underline(t, UL_DOUBLE); break;",
   "new": "case 21: break;"
  },
  {
@@ -4204,8 +4204,58 @@
  },
  {
   "name": "VT19 4:0 begins underline",
-  "old": "\t\t\t\tif (vt->params[++i])\n\t\t\t\t\tt->attr |= ATTR_UNDERLINE;\n\t\t\t\telse\n\t\t\t\t\tt->attr &= ~ATTR_UNDERLINE;",
-  "new": "\t\t\t\t++i;\n\t\t\t\tt->attr |= ATTR_UNDERLINE;"
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f >= 2 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 21 is a line",
+  "old": "case 21: sgr_underline(t, UL_DOUBLE); break;",
+  "new": "case 21: sgr_underline(t, UL_LINE); break;"
+ },
+ {
+  "name": "VT19 4:1 ends underline",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f <= 1 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:2 is a line",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 3 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:5 is a line",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 4 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:6 is a form",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 6 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 the forms of 4 are one off",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 2 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4 keeps the form before",
+  "old": "\t\t\t} else {\n\t\t\t\tsgr_underline(t, UL_LINE);",
+  "new": "\t\t\t} else {\n\t\t\t\tt->attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "VT19 24 leaves the form",
+  "old": "case 24: sgr_underline(t, -1); break;",
+  "new": "case 24: t->attr &= ~ATTR_UNDERLINE; break;"
+ },
+ {
+  "name": "VT19 a form joins the one before",
+  "old": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;",
+  "new": "\tt->attr &= ~ATTR_UNDERLINE;\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;"
+ },
+ {
+  "name": "VT19 no form is kept",
+  "old": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;",
+  "new": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE;"
  },
  {
   "name": "VT20 another kind with colons ends the SGR",
@@ -4249,8 +4299,63 @@
  },
  {
   "name": "VT20 58 sets the foreground",
-  "old": "\t\tcase 58: /* underline color: parsed, not rendered */\n\t\t\tsgr_color(vt, &i, &ok);",
-  "new": "\t\tcase 58:\n\t\t\tt->fg = sgr_color(vt, &i, &ok);"
+  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
+  "new": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->fg = col;"
+ },
+ {
+  "name": "VT20 58 is dropped",
+  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
+  "new": "\t\tcase 58:\n\t\t\tsgr_color(vt, &i, &ok);"
+ },
+ {
+  "name": "VT20 58 without its values is taken",
+  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
+  "new": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tt->ul = sgr_ul(col);"
+ },
+ {
+  "name": "VT20 59 leaves the underline's colour",
+  "old": "case 59: t->ul = 0; break;",
+  "new": "case 59: break;"
+ },
+ {
+  "name": "VT20 SGR 0 leaves the underline's colour",
+  "old": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tt->ul = 0;\n\t\t\tbreak;",
+  "new": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tbreak;"
+ },
+ {
+  "name": "VT20 SGR without a value leaves the underline's colour",
+  "old": "\t\tt->bg = COL_DEFAULT_BG;\n\t\tt->ul = 0;\n\t\treturn;",
+  "new": "\t\tt->bg = COL_DEFAULT_BG;\n\t\treturn;"
+ },
+ {
+  "name": "VT20 a palette entry is kept as R G B",
+  "old": "\t\treturn UL_PAL | col;",
+  "new": "\t\treturn UL_RGB | col;"
+ },
+ {
+  "name": "VT20 R G B is kept as a palette entry",
+  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
+  "new": "\treturn UL_PAL | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);"
+ },
+ {
+  "name": "VT20 the underline's red is its green",
+  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
+  "new": "\treturn UL_RGB | (col >> 11 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);"
+ },
+ {
+  "name": "VT20 the underline's green keeps the lowest bits",
+  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
+  "new": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 8 & 31) << 5 | (col >> 3 & 31);"
+ },
+ {
+  "name": "VT20 the underline's blue keeps the lowest bits",
+  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
+  "new": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col & 31);"
+ },
+ {
+  "name": "VT20 an erase keeps the underline's colour",
+  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };",
+  "new": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, vt->c.tmpl.ul };"
  },
  {
   "name": "VT21 SM 20 sets insert mode",
@@ -4812,8 +4917,8 @@
  {
   "name": "LOOK9 a link is not underlined",
   "file": "look.c",
-  "old": "\tif (flags & LOOK_LINK) /* the URL under the pointer (LOOK9) */\n\t\tc.attr |= ATTR_UNDERLINE;",
-  "new": "\tif (0)\n\t\tc.attr |= ATTR_UNDERLINE;"
+  "old": "\tif (flags & LOOK_LINK) { /* the URL under the pointer: a line as the text (LOOK9, LOOK11) */\n\t\tc.attr = (c.attr & ~ATTR_UL_MASK) | ATTR_UNDERLINE;",
+  "new": "\tif (0) { /* the URL under the pointer: a line as the text (LOOK9, LOOK11) */\n\t\tc.attr = (c.attr & ~ATTR_UL_MASK) | ATTR_UNDERLINE;"
  },
  {
   "name": "LOOK9 no strike",
@@ -4850,6 +4955,198 @@
   "file": "look.c",
   "old": "\treturn MAX(1, scale);",
   "new": "\treturn 1;"
+ },
+ {
+  "name": "LOOK11 a link keeps its cell's form",
+  "file": "look.c",
+  "old": "\tif (flags & LOOK_LINK) { /* the URL under the pointer: a line as the text (LOOK9, LOOK11) */\n\t\tc.attr = (c.attr & ~ATTR_UL_MASK) | ATTR_UNDERLINE;",
+  "new": "\tif (flags & LOOK_LINK) { /* the URL under the pointer: a line as the text (LOOK9, LOOK11) */\n\t\tc.attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "LOOK11 a link keeps its cell's colour",
+  "file": "look.c",
+  "old": "\t\tc.ul = 0;\n\t}",
+  "new": "\t}"
+ },
+ {
+  "name": "LOOK11 a palette entry is read as R G B",
+  "file": "look.c",
+  "old": "\tif (!(ul & UL_RGB))\n\t\treturn pal[ul & 0xff];",
+  "new": "\tif (0)\n\t\treturn pal[ul & 0xff];"
+ },
+ {
+  "name": "LOOK11 R G B is read as a palette entry",
+  "file": "look.c",
+  "old": "\tif (!(ul & UL_RGB))\n\t\treturn pal[ul & 0xff];",
+  "new": "\tif (1)\n\t\treturn pal[ul & 0xff];"
+ },
+ {
+  "name": "LOOK11 five bits are not made eight",
+  "file": "look.c",
+  "old": "\treturn (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);",
+  "new": "\treturn (r << 3) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);"
+ },
+ {
+  "name": "LOOK11 green and blue the other way",
+  "file": "look.c",
+  "old": "\treturn (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);",
+  "new": "\treturn (r << 3 | r >> 2) << 16 | (b << 3 | b >> 2) << 8 | (g << 3 | g >> 2);"
+ },
+ {
+  "name": "LOOK11 every underline is a line",
+  "file": "look.c",
+  "old": "\tout->ul_form = ATTR_UL_FORM(c.attr);",
+  "new": "\tout->ul_form = UL_LINE;"
+ },
+ {
+  "name": "LOOK11 the underline has the text's colour always",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
+  "new": "\tif (0)\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+ },
+ {
+  "name": "LOOK11 a selection leaves the underline its colour",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
+  "new": "\tif (out->underline && c.ul && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+ },
+ {
+  "name": "LOOK11 a block cursor leaves the underline its colour",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+ },
+ {
+  "name": "LOOK11 its colour is worked out for the background alone",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !block)\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+ },
+ {
+  "name": "LOOK11 the underline's colour is not made readable",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = ul_rgb(c.ul, pal);"
+ },
+ {
+  "name": "LOOK11 without a colour the underline is black",
+  "file": "look.c",
+  "old": "\tout->ul = fg;",
+  "new": "\tout->ul = 0;"
+ },
+ {
+  "name": "LOOK11 the double underline's lines touch",
+  "file": "look.c",
+  "old": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - 2 * t;",
+  "new": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - t;"
+ },
+ {
+  "name": "LOOK11 the double underline below the cell",
+  "file": "look.c",
+  "old": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - 2 * t;",
+  "new": "\t\tint y2 = y + 2 * t, y1 = y2 - 2 * t;"
+ },
+ {
+  "name": "LOOK11 a double underline without room",
+  "file": "look.c",
+  "old": "\t\tif (y1 < 0)\n\t\t\tbreak;",
+  "new": "\t\tif (0)\n\t\t\tbreak;"
+ },
+ {
+  "name": "LOOK11 a double underline of three lines",
+  "file": "look.c",
+  "old": "\t\tif (i > 1)\n\t\t\treturn false;",
+  "new": "\t\tif (i > 2)\n\t\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 the dots side by side",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, t, t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, t, 0, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the dashes are dots",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, 4 * t, 4 * t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, t, t, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the dashes two squares apart",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, 4 * t, 4 * t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, 4 * t, 2 * t, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the wave is a dotted line without gaps",
+  "file": "look.c",
+  "old": "\t\t*r = (struct look_rect){ x, top + step[(px + x) / t & 3] * t, len, t };",
+  "new": "\t\t*r = (struct look_rect){ x, top, len, t };"
+ },
+ {
+  "name": "LOOK11 the wave begins anew in each cell",
+  "file": "look.c",
+  "old": "\t\t*r = (struct look_rect){ x, top + step[(px + x) / t & 3] * t, len, t };",
+  "new": "\t\t*r = (struct look_rect){ x, top + step[x / t & 3] * t, len, t };"
+ },
+ {
+  "name": "LOOK11 the wave goes down only",
+  "file": "look.c",
+  "old": "\t\tstatic const int step[4] = { 0, 1, 2, 1 };",
+  "new": "\t\tstatic const int step[4] = { 0, 1, 2, 3 };"
+ },
+ {
+  "name": "LOOK11 the wave below the cell",
+  "file": "look.c",
+  "old": "\t\tint top = MIN(y, ch - 3 * t);",
+  "new": "\t\tint top = y;"
+ },
+ {
+  "name": "LOOK11 a wave without room",
+  "file": "look.c",
+  "old": "\t\tif (top < 0)\n\t\t\tbreak;",
+  "new": "\t\tif (0)\n\t\t\tbreak;"
+ },
+ {
+  "name": "LOOK11 the pieces are counted from the cell's edge",
+  "file": "look.c",
+  "old": "\tint period = on + off, k = px / period;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;",
+  "new": "\tint period = on + off, k = 0;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;"
+ },
+ {
+  "name": "LOOK11 a piece that ends before the cell",
+  "file": "look.c",
+  "old": "\tint period = on + off, k = px / period;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;",
+  "new": "\tint period = on + off, k = px / period;"
+ },
+ {
+  "name": "LOOK11 a piece goes on past the cell",
+  "file": "look.c",
+  "old": "\tint x0 = MAX(start, px), x1 = MIN(start + on, px + w);",
+  "new": "\tint x0 = MAX(start, px), x1 = start + on;"
+ },
+ {
+  "name": "LOOK11 a piece begins before the cell",
+  "file": "look.c",
+  "old": "\tint x0 = MAX(start, px), x1 = MIN(start + on, px + w);",
+  "new": "\tint x0 = start, x1 = MIN(start + on, px + w);"
+ },
+ {
+  "name": "LOOK11 a piece past the cell is given",
+  "file": "look.c",
+  "old": "\tif (start >= px + w)\n\t\treturn false;",
+  "new": "\tif (0)\n\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 a line of two pieces",
+  "file": "look.c",
+  "old": "\tif (i)\n\t\treturn false;",
+  "new": "\tif (i > 1)\n\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 an underline for a cell without width",
+  "file": "look.c",
+  "old": "\tif (i < 0 || w <= 0 || px < 0)\n\t\treturn false;",
+  "new": "\tif (0)\n\t\treturn false;"
  },
  {
   "file": "rc.c",

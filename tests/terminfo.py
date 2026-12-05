@@ -95,6 +95,12 @@ class Screen:
     def bg(self, r, x):
         return self.cells[r][x][2]
 
+    def ulform(self, r, x):
+        return self.cells[r][x][3] >> self.ulshift & 7
+
+    def ul(self, r, x):
+        return self.cells[r][x][4]
+
 
 class Failed(Exception):
     pass
@@ -205,6 +211,29 @@ def check_rgb(cap, column):
         s = Screen(S(cap, 1, 2, 3) + b"x")
         eq(s.cells[0][0][column], s.rgbflag | 0x010203)
     return check
+
+
+def check_smulx():
+    """Su says the underline has forms and a colour; Smulx sets the form: 0
+    none, 1 a line, 2 double, 3 curly, 4 dotted, 5 dashed."""
+    yes(CAPS["Su"], "Su is not set")
+    for n in range(1, 6):
+        s = Screen(S("Smulx", n) + b"x" + S("Smulx", 0) + b"y" + S("Smulx", n) + S("rmul") + b"z")
+        yes(s.attr(0, 0, "underline"), f"Smulx {n} does not underline")
+        eq(s.ulform(0, 0), n - 1)
+        for x in (1, 2):
+            yes(not s.attr(0, x, "underline"), "Smulx 0 or rmul leaves the underline")
+            eq(s.ulform(0, x), 0)
+
+
+def check_setulc():
+    """Setulc takes the colour as one number, R G B a byte each; a cell keeps
+    the five highest bits of each. ol ends it."""
+    s = Screen(S("smul") + S("Setulc", 0xff8008) + b"x" + S("ol") + b"y" + S("Setulc", 0x010203) + S("sgr0") + b"z")
+    eq(s.ul(0, 0), s.ulrgb | 31 << 10 | 16 << 5 | 1)
+    eq((s.ul(0, 1), s.ul(0, 2)), (0, 0))
+    eq(s.fg(0, 0), s.defaultfg)
+    yes(s.attr(0, 1, "underline"), "ol ends the underline, not its colour alone")
 
 
 def check_clear():
@@ -480,6 +509,7 @@ CHECKS = {
     "smso": sgr_on_off("smso", "rmso", "reverse"), "rmso": sgr_on_off("smso", "rmso", "reverse"),
     "smul": sgr_on_off("smul", "rmul", "underline"), "rmul": sgr_on_off("smul", "rmul", "underline"),
     "smxx": sgr_on_off("smxx", "rmxx", "strike"), "rmxx": sgr_on_off("smxx", "rmxx", "strike"),
+    "Su": check_smulx, "Smulx": check_smulx, "Setulc": check_setulc, "ol": check_setulc,
     "cbt": check_tabs, "hts": check_tabs, "tbc": check_tabs,
     "civis": mode_set("civis", "hidecursor"), "cnorm": mode_set("cnorm", "hidecursor", off=True),
     "clear": check_clear, "cr": check_cr, "csr": check_csr,

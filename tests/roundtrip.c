@@ -105,11 +105,11 @@ static size_t text(const struct vt *vt, struct cell *out, size_t cap)
 		if (wrap)
 			continue;
 		if (rows_of_line > 1 && !last_content && n < cap)
-			out[n++] = (struct cell){ '\v', 0, 0, 0 }; /* it ends empty */
+			out[n++] = (struct cell){ '\v', 0, 0, 0, 0 }; /* it ends empty */
 		if (tail != COL_DEFAULT_BG && n < cap)
-			out[n++] = (struct cell){ '\t', 0, tail, 0 };
+			out[n++] = (struct cell){ '\t', 0, tail, 0, 0 };
 		if (n < cap)
-			out[n++] = (struct cell){ '\n', 0, 0, 0 };
+			out[n++] = (struct cell){ '\n', 0, 0, 0, 0 };
 		rows_of_line = 0;
 	}
 	return n;
@@ -198,8 +198,8 @@ static int differs(const struct vt *a, const struct vt *b)
 			return wa ? K_INNER : K_TAIL;
 		uint32_t t = vt_abs_tail(a, i);
 		for (int x = 0; x < a->cols; x++) {
-			struct cell xa = ca && x < la ? ca[x] : (struct cell){ ' ', COL_DEFAULT_FG, t, 0 };
-			struct cell xb = cb && x < lb ? cb[x] : (struct cell){ ' ', COL_DEFAULT_FG, t, 0 };
+			struct cell xa = ca && x < la ? ca[x] : (struct cell){ ' ', COL_DEFAULT_FG, t, 0, 0 };
+			struct cell xb = cb && x < lb ? cb[x] : (struct cell){ ' ', COL_DEFAULT_FG, t, 0, 0 };
 			if (!same_cell(xa, xb))
 				return wa && x >= wa ? K_INNER : K_CELL;
 		}

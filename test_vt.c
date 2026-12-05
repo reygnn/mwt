@@ -1082,7 +1082,7 @@ static void shown_row(const struct vt *vt, int r, struct cell *out)
 	const struct cell *l = vt_view_line(vt, r, &len);
 	uint32_t tail = vt_abs_tail(vt, (int64_t)vt->scrolled - vt->view + r);
 	for (int x = 0; x < vt->cols; x++)
-		out[x] = l && x < len ? l[x] : (struct cell){ ' ', COL_DEFAULT_FG, tail, 0 };
+		out[x] = l && x < len ? l[x] : (struct cell){ ' ', COL_DEFAULT_FG, tail, 0, 0 };
 }
 
 /* A frame as mwt.c draws one: the block that moved up moved in the picture,
@@ -6012,10 +6012,28 @@ static void test_vt19_sgr(void)
 	struct vt *vt = mk(10, 2, 0);
 	static const struct { const char *in; uint16_t attr; } on[] = {
 		{ "1", ATTR_BOLD }, { "2", ATTR_DIM }, { "3", ATTR_ITALIC }, { "4", ATTR_UNDERLINE },
-		{ "21", ATTR_UNDERLINE }, { "7", ATTR_REVERSE }, { "8", ATTR_INVISIBLE },
-		{ "9", ATTR_STRIKE }, { "4:1", ATTR_UNDERLINE }, { "4:3", ATTR_UNDERLINE },
+		{ "7", ATTR_REVERSE }, { "8", ATTR_INVISIBLE },
+		{ "9", ATTR_STRIKE }, { "4:1", ATTR_UNDERLINE },
 		{ "5", 0 }, { "6", 0 }, { "25", 0 }, { "99", 0 }, { "1:2:3", ATTR_BOLD },
+		/* the underline's forms: 21 a double one, 4:2 to 4:5, any other
+		 * number a line; the last one said holds, and 4 alone is a line */
+		{ "21", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
+		{ "4:2", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
+		{ "4:3", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT },
+		{ "4:4", ATTR_UNDERLINE | UL_DOTTED << ATTR_UL_SHIFT },
+		{ "4:5", ATTR_UNDERLINE | UL_DASHED << ATTR_UL_SHIFT },
+		{ "4:6", ATTR_UNDERLINE }, { "4:99", ATTR_UNDERLINE }, { "4:", 0 },
+		{ "4:3;4", ATTR_UNDERLINE }, { "21;4", ATTR_UNDERLINE }, { "4:5;4:1", ATTR_UNDERLINE },
+		{ "4;4:3", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT },
+		{ "4:3;21", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
+		{ "4:4;1", ATTR_BOLD | ATTR_UNDERLINE | UL_DOTTED << ATTR_UL_SHIFT },
+		/* ended, no form is left for the next one */
+		{ "4:3;24", 0 }, { "21;4:0", 0 }, { "4:5;24;4", ATTR_UNDERLINE }, { "21;4:0;4", ATTR_UNDERLINE },
+		{ "4:3:7", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT }, /* a sub-parameter SGR does not read */
 	};
+	CHECK(ATTR_UL_FORM(ATTR_UNDERLINE | UL_DASHED << ATTR_UL_SHIFT) == UL_DASHED && ATTR_UL_FORM(ATTR_UNDERLINE) == UL_LINE);
+	/* its bits are no other attribute's */
+	CHECK(!(ATTR_UL_MASK & (ATTR_TEXT | ATTR_DECGFX | ATTR_WDUMMY | ATTR_WIDE | ATTR_STRIKE | ATTR_UNDERLINE)));
 	char s[32];
 	for (size_t i = 0; i < sizeof on / sizeof *on; i++) {
 		snprintf(s, sizeof s, "\033[0;%sm", on[i].in);
@@ -6097,12 +6115,65 @@ static void test_vt20_colors(void)
 		snprintf(s, sizeof s, "\033[0m\033[%sm", cases[i].in);
 		w(vt, s);
 		if (vt->c.tmpl.fg != cases[i].fg || vt->c.tmpl.bg != cases[i].bg ||
-		    vt->c.tmpl.attr != cases[i].attr) {
+		    vt->c.tmpl.attr != cases[i].attr || (vt->c.tmpl.ul && strncmp(cases[i].in, "58", 2))) {
 			fprintf(stderr, "SGR %s: %x %x %x\n", cases[i].in, vt->c.tmpl.fg,
 				vt->c.tmpl.bg, vt->c.tmpl.attr);
 			CHECK(!"VT20");
 		}
 	}
+	/* 58 is the underline's colour: a palette entry as it is, R G B with
+	 * the five highest bits of each; kept or left as 38 and 48 are, ended by
+	 * 59 and by SGR 0, and no part of the foreground or the background */
+	static const struct { const char *in; uint16_t ul; } ul[] = {
+		{ "58;5;3", UL_PAL | 3 }, { "58:5:200", UL_PAL | 200 }, { "58;5;0", UL_PAL },
+		{ "58:5:255", UL_PAL | 255 },
+		{ "58;2;255;128;0", UL_RGB | 31 << 10 | 16 << 5 },
+		{ "58:2::255:128:0", UL_RGB | 31 << 10 | 16 << 5 },
+		{ "58:2:255:128:0", UL_RGB | 31 << 10 | 16 << 5 },
+		{ "58:2::0:0:0", UL_RGB }, { "58:2::7:7:7", UL_RGB }, { "58:2::8:16:248", UL_RGB | 1 << 10 | 2 << 5 | 31 },
+		{ "58:2::255:255:255", UL_RGB | 0x7fff },
+		{ "58;5;256", 0 }, { "58;2;1;2;256", 0 }, { "58:5", 0 }, { "58;2;1;2", 0 }, { "58;7", 0 },
+		{ "58;5;3;58;5;300", UL_PAL | 3 }, /* the one before stays */
+		{ "58;5;3;59", 0 }, { "58:2::1:2:3;0", 0 }, { "58;5;3;", 0 }, { "58;5;3;39;49;24", UL_PAL | 3 },
+		{ "59;58;5;9", UL_PAL | 9 }, { "58;5;3;4:3;38;5;1", UL_PAL | 3 },
+	};
+	for (size_t i = 0; i < sizeof ul / sizeof *ul; i++) {
+		snprintf(s, sizeof s, "\033[0m\033[%sm", ul[i].in);
+		w(vt, s);
+		if (vt->c.tmpl.ul != ul[i].ul) {
+			fprintf(stderr, "SGR %s: underline %x\n", ul[i].in, vt->c.tmpl.ul);
+			CHECK(!"VT20");
+		}
+	}
+	w(vt, "\033[0;58;5;3m");
+	CHECK(vt->c.tmpl.fg == COL_DEFAULT_FG && vt->c.tmpl.bg == COL_DEFAULT_BG && !vt->c.tmpl.attr);
+	w(vt, "\033[m");
+	CHECK(!vt->c.tmpl.ul);
+	vt_free(vt);
+
+	/* A cell keeps the form and the colour it was written with, both halves
+	 * of a wide character, each of a run of ASCII and of REP; what an erase
+	 * leaves has neither; DECSC and DECRC take both along. */
+	vt = mk(12, 3, 0);
+	w(vt, "\033[4:3;58:2::255:0:0mab\xe4\xb8\x80\033[21;58;5;4mcd\033[2b\033[m"
+	      "e\033[4;58;5;9m\0337\033[0mf\0338g");
+	const struct cell *l = vt->line[0]->c;
+	uint16_t curly = ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT, dbl = ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT;
+	for (int x = 0; x < 4; x++)
+		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == curly && l[x].ul == (UL_RGB | 31 << 10));
+	CHECK((l[2].attr & ATTR_WIDE) && (l[3].attr & ATTR_WDUMMY));
+	for (int x = 4; x < 8; x++)
+		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == dbl && l[x].ul == (UL_PAL | 4));
+	CHECK(!(l[8].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) && !l[8].ul);  /* e, after SGR 0 */
+	/* f was written without them; g, where DECRC put the cursor back, with them */
+	CHECK(l[9].cp == 'g' && (l[9].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == ATTR_UNDERLINE && l[9].ul == (UL_PAL | 9));
+	CHECK(!l[10].attr && !l[10].ul);
+	w(vt, "\033[4:3;58;5;1;41m\033[1;3H\033[K\033[2;1H\033[2X\033[3;1H\033[J\033[1;1H\033[2@");
+	for (int y = 0; y < 3; y++)
+		for (int x = 0; x < 12; x++)
+			if (!(vt->line[y]->c[x].attr & ATTR_TEXT))
+				CHECK(!vt->line[y]->c[x].attr && !vt->line[y]->c[x].ul);
+	CHECK(vt->line[0]->c[5].bg == 1 && !vt->line[0]->c[5].ul && !vt->line[1]->c[0].ul && !vt->line[0]->c[0].ul);
 	vt_free(vt);
 }
 

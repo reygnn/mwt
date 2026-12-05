@@ -883,7 +883,7 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 	int64_t abs = (int64_t)vt->scrolled - vt->view + r;
 	int y0 = t.pad + r * t.ch;
 	bool cur_row = look_cursor_shown(vt) && r == vt->c.y;
-	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0 };
+	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 
 	/* Backgrounds first, a run of cells of one color at a time, then what goes on
 	 * top. Each of those stays inside its own cell, so the order does not show. */
@@ -949,9 +949,12 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 				glyph_x1 = MAX(glyph_x1, ox + g->w);
 			}
 			int thick = look_thick(t.scale);
-			if (lk.underline)
-				fill_rect(b, x0, y0 + look_underline_y(t.ascent, t.ch, t.scale),
-					  span * t.cw, thick, fg);
+			if (lk.underline) { /* its form and colour (LOOK11) */
+				struct look_rect ur;
+				for (int i = 0; look_underline_rect(lk.ul_form, i, x0 - t.pad, span * t.cw,
+								    t.ascent, t.ch, t.scale, &ur); i++)
+					fill_rect(b, x0 + ur.x, y0 + ur.y, ur.w, ur.h, lk.ul);
+			}
 			if (lk.strike)
 				fill_rect(b, x0, y0 + look_strike_y(t.ascent), span * t.cw, thick, fg);
 			struct look_rect rc[4];

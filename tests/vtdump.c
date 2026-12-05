@@ -81,13 +81,14 @@ int main(int argc, char **argv)
 	       "\"reverse\":%d,\"invisible\":%d,\"strike\":%d,\"wide\":%d,\"wdummy\":%d},",
 	       ATTR_BOLD, ATTR_DIM, ATTR_ITALIC, ATTR_UNDERLINE,
 	       ATTR_REVERSE, ATTR_INVISIBLE, ATTR_STRIKE, ATTR_WIDE, ATTR_WDUMMY);
-	printf("\"defaultfg\":%u,\"defaultbg\":%u,\"rgbflag\":%u,\"cells\":[",
-	       COL_DEFAULT_FG, COL_DEFAULT_BG, COL_RGB);
+	printf("\"defaultfg\":%u,\"defaultbg\":%u,\"rgbflag\":%u,", COL_DEFAULT_FG, COL_DEFAULT_BG, COL_RGB);
+	/* the underline: where its form is in attr, and what its colour is flagged with */
+	printf("\"ulshift\":%d,\"ulpal\":%u,\"ulrgb\":%u,\"cells\":[", ATTR_UL_SHIFT, UL_PAL, UL_RGB);
 	for (int r = 0; r < vt->rows; r++) {
 		printf("%s[", r ? "," : "");
 		for (int x = 0; x < vt->cols; x++) {
 			const struct cell *c = &vt->line[r]->c[x];
-			printf("%s[%u,%u,%u,%u]", x ? "," : "", c->cp, c->fg, c->bg, c->attr);
+			printf("%s[%u,%u,%u,%u,%u]", x ? "," : "", c->cp, c->fg, c->bg, c->attr, c->ul);
 		}
 		printf("]");
 	}

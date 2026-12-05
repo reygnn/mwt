@@ -19,7 +19,7 @@ are left out is in CAVEATS.md.
 | VT52 mode | 0 | 0 | 1 |
 | VT102 additions | 4 | 0 | 5 |
 | **VT100 and VT102 together** | **42** | **6** | **24** |
-| Beyond the VT100 | 34 | 13 | 13 |
+| Beyond the VT100 | 37 | 10 | 13 |
 
 
 ## VT100
@@ -193,14 +193,14 @@ are left out is in CAVEATS.md.
 |---|---|:-:|---|
 | 2, 3, 8, 9 | dim, italic, invisible, strike | ✅ | |
 | 6 | rapid blink | ❌ | ignored, as 5 |
-| 21 | double underline | 🟡 | drawn as a single underline |
-| `4:0` to `4:5` | underline styles | 🟡 | only on or off |
+| 21 | double underline | ✅ | |
+| `4:0` to `4:5` | underline styles | ✅ | none, line, double, curly, dotted, dashed |
 | 22 to 29 | reset bold and dim, italic, underline, reverse, invisible, strike | ✅ | 25 has nothing to reset |
 | 30–37, 40–47, 39, 49 | 8 colors, default colors | ✅ | |
 | 90–97, 100–107 | bright colors | ✅ | |
 | `38;5;n`, `48;5;n` | 256 colors | ✅ | also with colons; past 255 no color, as xterm |
 | `38;2;r;g;b`, `48;2;r;g;b` | truecolor | ✅ | also with colons, with or without the color space; a value past 255 no color, as xterm |
-| `58:…` | underline color | 🟡 | parsed, not drawn |
+| `58:…`, 59 | underline color | ✅ | also with semicolons; five bits of each of red, green and blue are kept |
 
 ### OSC
 

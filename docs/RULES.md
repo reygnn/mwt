@@ -698,23 +698,30 @@ Editing:
 Attributes:
 
 - **VT19.** `SGR` sets what the cursor prints with. 0 or none: everything as
-  in a new terminal. 1 bold, 2 dim, 3 italic, 4 and 21 underline, 7 reverse,
-  8 invisible, 9 crossed out; 22 ends bold and dim, 23 italic, 24 underline,
-  27 reverse, 28 invisible, 29 crossed out. `4:0` ends underline, `4:` with
-  another number begins it. 30 to 37 and 40 to 47 are the colours 0 to 7 of
-  the foreground and the background, 90 to 97 and 100 to 107 the colours 8 to
-  15, 39 and 49 the default ones. Any other value does nothing, blink (5, 6)
-  too, and so do sub-parameters SGR does not read.
+  in a new terminal. 1 bold, 2 dim, 3 italic, 4 underline, 7 reverse, 8
+  invisible, 9 crossed out; 22 ends bold and dim, 23 italic, 24 underline, 27
+  reverse, 28 invisible, 29 crossed out. An underline has one form, the last
+  one said: 4 a line, 21 a double one as in ECMA-48 and xterm, and with a
+  sub-parameter, as kitty wrote them down and Vim, Neovim and Emacs send them,
+  `4:2` a double one, `4:3` a curly, `4:4` a dotted and `4:5` a dashed one;
+  `4:0` ends underline, `4:` with any other number is a line. 30 to 37 and 40
+  to 47 are the colours 0 to 7 of the foreground and the background, 90 to 97
+  and 100 to 107 the colours 8 to 15, 39 and 49 the default ones. Any other
+  value does nothing, blink (5, 6) too, and so do sub-parameters SGR does not
+  read.
 - **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
   colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
-  space that is passed over. 58 takes one too and drops it. After 38, 48 or 58
-  come the kind and the values it takes, one for 5, three for 2 and none for
-  another, and the SGR goes on after them; with colons they are its
-  sub-parameters. The colour is taken only with all its values there and none
-  past 255; otherwise the one before stays, as in xterm (kitty takes the value
-  modulo 256, foot 255). An empty value is 0, as everywhere in CSI; a missing
-  one leaves the colour. xterm reads both the other way with semicolons,
-  `38;5` as colour 0 and `38;5;` as none; with colons as mwt.
+  space that is passed over. 58 takes one too, the underline's, which 59 ends,
+  and SGR 0: a cell has 16 bits for it, so a palette entry is kept as it is
+  and of R, G and B the five highest bits each. Without one the underline has
+  the text's colour (LOOK11). After 38, 48 or 58 come the kind and the values
+  it takes, one for 5, three for 2 and none for another, and the SGR goes on
+  after them; with colons they are its sub-parameters. The colour is taken
+  only with all its values there and none past 255; otherwise the one before
+  stays, as in xterm (kitty takes the value modulo 256, foot 255). An empty
+  value is 0, as everywhere in CSI; a missing one leaves the colour. xterm
+  reads both the other way with semicolons, `38;5` as colour 0 and `38;5;` as
+  none; with colons as mwt.
 
 Modes:
 
@@ -899,13 +906,26 @@ contrast of colours is rc's (RC7 to RC9).
 - **LOOK8.** A glyph is drawn for a character above U+0020. Invisible draws
   neither the glyph nor the lines: only the background, and the cursor.
 - **LOOK9.** Bold and italic choose the font's style; neither changes a
-  colour. Underline and crossed out draw a line across the cell. The URL
-  under the pointer is underlined.
+  colour. Underline and crossed out draw a line across the cell, the underline
+  in its form (LOOK11). The URL under the pointer is underlined.
 - **LOOK10.** A line is as thick as a pixel of the scale. The underline lies
   a line below the baseline, and in the row at the smallest sizes; the
   crossed-out line two thirds of the way down to the baseline. A box cursor
   is a frame of one line, an underline cursor two lines at the bottom of the
   cell, a bar two lines at its left; each inside the cell.
+- **LOOK11.** An underline has the form its cell says (VT19): a line; two
+  lines a line apart; a wave of squares as wide as a line is thick, down two
+  steps and up again, three lines high; dots, such squares a square apart;
+  dashes, four squares long and four apart. Dots, dashes and the wave count
+  their pixels from the grid's left edge, so they go on evenly from cell to
+  cell. Each stays in its cell: the double line and the wave lie higher where
+  the cell has no room below, and are a line where it has none for them at
+  all. Its colour is the cell's (VT20), a palette entry as the palette has it
+  now, five bits made eight by their highest bits again, and readable on the
+  cell as the text is (LOOK5). Without one it is the text's, and so it is in a
+  selection and under a block cursor, which take the cell's colours. Reverse
+  does not turn it, as in kitty. The URL under the pointer has a line in the
+  text's colour, whatever its cell has.
 
 
 ## 3. What the tests check

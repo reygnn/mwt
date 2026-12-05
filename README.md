@@ -27,6 +27,11 @@ Emacs turns on bracketed paste only for terminals it takes for xterm. Under
 `TERM=mwt`, `(add-to-list 'term-file-aliases '("mwt" . "xterm"))` in `early-init.el`
 makes it one.
 
+The entry says that the underline has forms and a color of its own (`Su`, `Smulx`,
+`Setulc`). Neovim reads that with `termguicolors` set, and Emacs from 30 on. Vim does
+not: `let &t_Cs = "\e[4:3m" | let &t_Ce = "\e[4:0m" | let &t_AU = "\e[58:5:%dm"` in
+the `vimrc` gives it the curly underline and its color.
+
 
 ## Usage
 
@@ -126,7 +131,8 @@ them with `mwt -a indigo3`.
 
 * VT100 and VT220 core: cursor movement, ED, EL, ECH, ICH, DCH, IL, DL, SU, SD, scroll
   regions, origin mode, tabs, REP, DEC special graphics in G0 and G1
-* SGR: bold, dim, italic, underline, reverse, invisible, strike; 16, 256 and truecolor
+* SGR: bold, dim, italic, underline, reverse, invisible, strike; 16, 256 and truecolor;
+  the underline as a line, double, curly, dotted or dashed, in a color of its own
 * Alternate screen (47, 1047, 1049), bracketed paste, mouse (1000, 1002, 1003, SGR
   1006), focus events, DECSCUSR
 * Replies to DA, DA2, DSR, CPR, DECRQM, XTVERSION and CSI 18 t

@@ -146,6 +146,55 @@ def test_attributes(win):
     check(not g.ink(33, 0), "invisible hides underline and strike")
 
 
+def test_underline_forms(win):
+    """The underline's forms and its color (RULES.md VT19, VT20, LOOK11). Dots, dashes
+    and the wave count their pixels from the grid's edge, so they are compared with
+    that, not with the cell's."""
+    win.feed(RESET
+             + b"\033[4m  \033[0m "                      # 0 a line, to measure by
+             + b"\033[21m  \033[0m "                     # 3 double
+             + b"\033[4:2m  \033[0m "                    # 6 double, as a sub-parameter
+             + b"\033[4:3m  \033[0m "                    # 9 curly
+             + b"\033[4:4m  \033[0m "                    # 12 dotted
+             + b"\033[4:5m  \033[0m "                    # 15 dashed
+             + b"\033[4;58;5;1m  \033[0m "               # 18 a color of its own
+             + b"\033[4;32;58:2::255:0:0mH\033[0m  "     # 21 not the text's
+             + b"\033[4;58;5;1m \033[59m \033[0m "       # 24, 25: 59 ends the color
+             + b"\033[4:3;58;5;1m \033[4m \033[0m ")     # 27, 28: 4 is a line again, in the color
+    g = Grid(settle(), 80, 24)
+    line = g.full_rows(0, 0, FG)
+    t = len(line)
+    check(t >= 1, "a line to measure by", str(line))
+
+    def inked(col, color=FG):
+        """{(x from the grid's edge, y in the cell)} of the cell's pixels in a color."""
+        x0, y0, x1, y1 = g.box(col, 0)
+        return {(x - g.pad, y - y0) for y in range(y0, y1) for x in range(x0, x1) if g.img.px(x, y) == color}
+
+    for col, name in ((3, "SGR 21"), (6, "4:2")):
+        rows = g.full_rows(col, 0, FG)
+        check(len(rows) == 2 * t and rows[t:] == [y + 2 * t for y in rows[:t]],
+              f"{name}: two lines a line apart", str(rows))
+    for col in (9, 10):
+        px = inked(col)
+        ys = sorted({y for _, y in px})
+        check(not g.full_rows(col, 0, FG) and len(ys) == 3 * t, "curly: three lines high, none of them full", str(ys))
+        top = ys[0] if ys else 0
+        check(all((y - top) // t == (0, 1, 2, 1)[x // t % 4] for x, y in px) and len(px) == g.cw * t,
+              "curly: down two steps and up again, from the grid's edge")
+    for col, name, on in ((12, "dotted", lambda x: x // t % 2 == 0), (13, "dotted", lambda x: x // t % 2 == 0),
+                          (15, "dashed", lambda x: x // t % 8 < 4), (16, "dashed", lambda x: x // t % 8 < 4)):
+        px = inked(col)
+        x0 = col * g.cw
+        check({y for _, y in px} == set(line) and {x for x, _ in px} == {x for x in range(x0, x0 + g.cw) if on(x)},
+              f"{name}: its pieces, from the grid's edge")
+    check(len(g.full_rows(18, 0, COLORS16[1])) == t and not g.full_rows(18, 0, FG), "the underline in a color of its own")
+    check(len(g.full_rows(21, 0, 0xff0000)) == t and COLORS16[2] in g.colors(21, 0), "and not in the text's")
+    check(len(g.full_rows(24, 0, COLORS16[1])) == t and len(g.full_rows(25, 0, FG)) == t, "59 ends the color")
+    check(not g.full_rows(27, 0, COLORS16[1]) and len(inked(27, COLORS16[1])) == g.cw * t, "curly in a color")
+    check(len(g.full_rows(28, 0, COLORS16[1])) == t, "4 is a line again, the color stays")
+
+
 def test_box(win):
     """Box drawing and blocks fill their cells, so lines join from row to row and
     cell to cell; box.c draws them, not the font, which left gaps."""
@@ -1248,6 +1297,7 @@ def main():
     with Window() as win:
         test_colors(win)
         test_attributes(win)
+        test_underline_forms(win)
         test_box(win)
         test_cursor(win)
         test_selection(win, mouse)

@@ -38,11 +38,14 @@ struct look {
 	bool glyph;               /* the character is drawn */
 	int style;                /* the font's: 1 bold, 2 italic, 3 both */
 	bool underline, strike;
+	enum ul_form ul_form;     /* where underline is set: the line's form */
+	uint32_t ul;              /* and its colour (LOOK11) */
 	enum look_cursor cursor;
 	uint32_t cursor_color;    /* for LOOK_BOX, LOOK_UNDERLINE and LOOK_BAR */
 };
 
-/* A cell with what flags says of it, the cursor in its shape (LOOK3 to LOOK9). */
+/* A cell with what flags says of it, the cursor in its shape (LOOK3 to LOOK9,
+ * LOOK11). */
 void look_cell(struct look *out, struct cell c, unsigned flags, enum cursor_style shape,
 	       const uint32_t pal[256], const struct rc_colors *col);
 
@@ -52,6 +55,12 @@ struct look_rect { int x, y, w, h; };
 int look_thick(int scale);
 int look_underline_y(int ascent, int ch, int scale);
 int look_strike_y(int ascent);
+/* The i-th rectangle, from 0 and from the left, of an underline of a form in
+ * a cell whose left edge is px pixels from the grid's; false when it has no
+ * more. Dots, dashes and the wave count their pixels from the grid's edge, so
+ * they go on from cell to cell (LOOK11). */
+bool look_underline_rect(enum ul_form form, int i, int px, int w, int ascent, int ch,
+			 int scale, struct look_rect *r);
 /* The rectangles of a cursor that is not a block, in the cell: their count,
  * up to four (LOOK10). */
 int look_cursor_rects(enum look_cursor shape, int w, int ch, int scale, struct look_rect r[4]);
