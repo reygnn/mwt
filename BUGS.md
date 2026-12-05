@@ -86,6 +86,20 @@ has no keyboard and a window gets no keyboard enter. Seen with sway 1.9 (Ubuntu 
 and `seat * hide_cursor`; 1.11 keeps them. The tests start vinput anew after such a
 command (`hide_cursor()` in `tests/mwtlib.py`). Not found reported upstream.
 
+fontconfig short of memory can write an empty cache for a font directory it could not
+read, and every program of that user then finds no font in it until the cache is
+removed. Under a limit of 8 MB (`prlimit --as`) mwt ends with 125, and every mwt after
+it with "no scalable font"; `fc-list` under 6320 kB does the same: after it `fc-list`
+lists no font. Seen with fontconfig 2.18.4 in the image of `make evil`.
+`tests/evil.sh` (`low_memory`) gives each limit a cache of its own. Not reported
+upstream as of 2026-12-05; no commit on fontconfig's main since 2.18.4 is about it.
+Of the same kind, an empty entry written by a fontconfig that could not read a font
+and trusted by every other one, is #573, open
+(https://gitlab.freedesktop.org/fontconfig/fontconfig/-/issues/573), for WOFF2 fonts.
+The remedy:
+
+    rm -r ~/.cache/fontconfig
+
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
 anything wrong, so there is nothing to report.

@@ -1453,8 +1453,10 @@ low_memory() {
 		return 0
 	fi
 	local mb pid vm room now
+	# fontconfig short of memory can cache a font directory as empty, and
+	# every start after it finds no font (BUGS.md): a cache for each limit
 	for mb in 8 16 24 32 48 64 96 128; do
-		start_rc prlimit --as=$((mb * 1048576)) "$MWT"
+		start_rc env XDG_CACHE_HOME="$DIR/cache.$mb" prlimit --as=$((mb * 1048576)) "$MWT"
 		T 'seq 1 300' -k Return
 		sleep 0.3
 		rc_ok "started with $mb MB"
@@ -1466,6 +1468,10 @@ low_memory() {
 	# has lines are room to start in, and not enough for all of them.
 	start_rc "$MWT"
 	pid=$(mwtpid)
+	if [ -z "$pid" ]; then
+		gap "mwt does not start without a limit: $(grep -v Fontconfig "$LOG" | tail -1)"
+		return 0
+	fi
 	vm=$(awk '/VmSize/{print $2}' /proc/$pid/status)
 	room=$((HIST / 2))
 	prlimit --pid "$pid" --as=$(((vm + room) * 1024))
