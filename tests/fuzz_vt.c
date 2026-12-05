@@ -28,7 +28,8 @@
  * The first five there come from bugs planted on purpose (parser state lost
  * between writes, DECSTBM bottom not clamped, OSC 4 index not checked, ICH not
  * raising the row's count of written cells, the main screen's cursor row not
- * moved by a resize behind the alternate screen), each caught by its file. They
+ * moved by a resize behind the alternate screen), each caught by its file; so is
+ * a sixth, the underline's colour (VT20) lost at the start of each write. They
  * depend on how this harness reads an input: change the header or the chunking,
  * and they may no longer mean what they meant. */
 #define _XOPEN_SOURCE 700
@@ -204,7 +205,7 @@ static void check(const struct vt *vt)
 					die("C1 control stored as text", vt);
 				/* an erase leaves blanks, in its background alone */
 				if (!(l[x].attr & ATTR_TEXT) &&
-				    (l[x].cp != ' ' || l[x].fg != COL_DEFAULT_FG || l[x].attr))
+				    (l[x].cp != ' ' || l[x].fg != COL_DEFAULT_FG || l[x].attr || l[x].ul))
 					die("cell that was not written is no blank", vt);
 			}
 		}
@@ -214,7 +215,7 @@ static bool same_cells(const struct cell *a, const struct cell *b, int n)
 {
 	for (int i = 0; i < n; i++)
 		if (a[i].cp != b[i].cp || a[i].fg != b[i].fg || a[i].bg != b[i].bg ||
-		    a[i].attr != b[i].attr)
+		    a[i].attr != b[i].attr || a[i].ul != b[i].ul)
 			return false;
 	return true;
 }

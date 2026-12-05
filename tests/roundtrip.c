@@ -58,7 +58,7 @@ static const char *const frags[] = {
 
 static bool same_cell(struct cell a, struct cell b)
 {
-	return a.cp == b.cp && a.fg == b.fg && a.bg == b.bg && a.attr == b.attr;
+	return a.cp == b.cp && a.fg == b.fg && a.bg == b.bg && a.attr == b.attr && a.ul == b.ul;
 }
 
 static bool is_tail_blank(struct cell c, uint32_t tail)

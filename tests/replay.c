@@ -156,7 +156,7 @@ static const char *grid_problem(const struct vt *vt)
 				if (l[x].cp >= 0x80 && l[x].cp < 0xa0)
 					return "C1 control stored as text";
 				if (!(l[x].attr & ATTR_TEXT) &&
-				    (l[x].cp != ' ' || l[x].fg != COL_DEFAULT_FG || l[x].attr))
+				    (l[x].cp != ' ' || l[x].fg != COL_DEFAULT_FG || l[x].attr || l[x].ul))
 					return "cell that was not written is no blank";
 			}
 		}
@@ -169,7 +169,7 @@ static bool same_cells(const struct cell *a, const struct cell *b, int n)
 {
 	for (int i = 0; i < n; i++)
 		if (a[i].cp != b[i].cp || a[i].fg != b[i].fg || a[i].bg != b[i].bg ||
-		    a[i].attr != b[i].attr)
+		    a[i].attr != b[i].attr || a[i].ul != b[i].ul)
 			return false;
 	return true;
 }

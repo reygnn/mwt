@@ -1238,7 +1238,8 @@ static void test_rep_cut(void)
 			same = same && ra->wrap == rb->wrap && ra->tail == rb->tail;
 			for (int x = 0; x < cols; x++)
 				same = same && ra->c[x].cp == rb->c[x].cp && ra->c[x].fg == rb->c[x].fg &&
-				       ra->c[x].bg == rb->c[x].bg && ra->c[x].attr == rb->c[x].attr;
+				       ra->c[x].bg == rb->c[x].bg && ra->c[x].attr == rb->c[x].attr &&
+				       ra->c[x].ul == rb->c[x].ul;
 		}
 		if (!same && bad++ < 5)
 			printf("rep cut: %dx%d at %d,%d, %s REP %d%s%s\n", cols, rows, y0, x0,
