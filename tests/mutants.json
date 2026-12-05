@@ -4299,18 +4299,18 @@
  },
  {
   "name": "VT20 58 sets the foreground",
-  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
-  "new": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->fg = col;"
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->fg = col;"
  },
  {
   "name": "VT20 58 is dropped",
-  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
-  "new": "\t\tcase 58:\n\t\t\tsgr_color(vt, &i, &ok);"
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (0) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;"
  },
  {
   "name": "VT20 58 without its values is taken",
-  "old": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tif (ok)\n\t\t\t\tt->ul = sgr_ul(col);",
-  "new": "\t\tcase 58:\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tt->ul = sgr_ul(col);"
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ul_number(vt, col);\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;"
  },
  {
   "name": "VT20 59 leaves the underline's colour",
@@ -4328,29 +4328,69 @@
   "new": "\t\tt->bg = COL_DEFAULT_BG;\n\t\treturn;"
  },
  {
-  "name": "VT20 a palette entry is kept as R G B",
-  "old": "\t\treturn UL_PAL | col;",
-  "new": "\t\treturn UL_RGB | col;"
+  "name": "VT40 a colour kept is taken anew",
+  "old": "\t\tif (vt->ul_hash[h])\n\t\t\treturn vt->ul_hash[h];",
+  "new": "\t\tif (0)\n\t\t\treturn vt->ul_hash[h];"
  },
  {
-  "name": "VT20 R G B is kept as a palette entry",
-  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
-  "new": "\treturn UL_PAL | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);"
+  "name": "VT40 no clean-up",
+  "old": "\tif (vt->ul_n == VT_UL_MAX && (vt->ul_new < UL_CLEAN || !ul_clean(vt)))",
+  "new": "\tif (vt->ul_n == VT_UL_MAX)"
  },
  {
-  "name": "VT20 the underline's red is its green",
-  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
-  "new": "\treturn UL_RGB | (col >> 11 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);"
+  "name": "VT40 a clean-up one colour early",
+  "old": "#define UL_CLEAN 4096",
+  "new": "#define UL_CLEAN 4095"
  },
  {
-  "name": "VT20 the underline's green keeps the lowest bits",
-  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
-  "new": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 8 & 31) << 5 | (col >> 3 & 31);"
+  "name": "VT40 a clean-up one colour late",
+  "old": "#define UL_CLEAN 4096",
+  "new": "#define UL_CLEAN 4097"
  },
  {
-  "name": "VT20 the underline's blue keeps the lowest bits",
-  "old": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);",
-  "new": "\treturn UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col & 31);"
+  "name": "VT40 the history's lines are not looked at",
+  "old": "kept ? vt->hist_len[slot] : 0;",
+  "new": "0;"
+ },
+ {
+  "name": "VT40 the history's oldest line is not looked at",
+  "old": "\t\t\t\t    vt->hist_cap - vt->hist_count;",
+  "new": "\t\t\t\t    vt->hist_cap - vt->hist_count + 1;"
+ },
+ {
+  "name": "VT40 the alternate screen is not looked at",
+  "old": "\tstruct row **s[2] = { vt->pri, vt->alt };",
+  "new": "\tstruct row **s[2] = { vt->pri, vt->pri };"
+ },
+ {
+  "name": "VT40 the main screen is not looked at",
+  "old": "\tstruct row **s[2] = { vt->pri, vt->alt };",
+  "new": "\tstruct row **s[2] = { vt->alt, vt->alt };"
+ },
+ {
+  "name": "VT40 the saved cursor's colour is not looked at",
+  "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
+  "new": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_alt.tmpl, &vt->saved_alt.tmpl };"
+ },
+ {
+  "name": "VT40 the cursor's colour is not looked at",
+  "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
+  "new": "\tstruct cell *tm[3] = { &vt->saved_alt.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };"
+ },
+ {
+  "name": "VT40 the cells keep their numbers after a clean-up",
+  "old": "\tvt->ul_n = n;\n\tul_walk(vt, NULL, to);",
+  "new": "\tvt->ul_n = n;"
+ },
+ {
+  "name": "VT40 a clean-up keeps no colour",
+  "old": "\t\tbool held = mark[k >> 3] & 1 << (k & 7);",
+  "new": "\t\tbool held = false;"
+ },
+ {
+  "name": "VT40 out of memory the colour is taken",
+  "old": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn 0;",
+  "new": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn vt->ul_n;"
  },
  {
   "name": "VT20 an erase keeps the underline's colour",
@@ -4965,32 +5005,14 @@
  {
   "name": "LOOK11 a link keeps its cell's colour",
   "file": "look.c",
-  "old": "\t\tc.ul = 0;\n\t}",
+  "old": "\t\tul = COL_DEFAULT_FG;\n\t}",
   "new": "\t}"
  },
  {
-  "name": "LOOK11 a palette entry is read as R G B",
+  "name": "LOOK11 its colour is read as a palette entry",
   "file": "look.c",
-  "old": "\tif (!(ul & UL_RGB))\n\t\treturn pal[ul & 0xff];",
-  "new": "\tif (0)\n\t\treturn pal[ul & 0xff];"
- },
- {
-  "name": "LOOK11 R G B is read as a palette entry",
-  "file": "look.c",
-  "old": "\tif (!(ul & UL_RGB))\n\t\treturn pal[ul & 0xff];",
-  "new": "\tif (1)\n\t\treturn pal[ul & 0xff];"
- },
- {
-  "name": "LOOK11 five bits are not made eight",
-  "file": "look.c",
-  "old": "\treturn (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);",
-  "new": "\treturn (r << 3) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);"
- },
- {
-  "name": "LOOK11 green and blue the other way",
-  "file": "look.c",
-  "old": "\treturn (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);",
-  "new": "\treturn (r << 3 | r >> 2) << 16 | (b << 3 | b >> 2) << 8 | (g << 3 | g >> 2);"
+  "old": "\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))",
+  "new": "\t\tout->ul = pal[ul & 0xff];\n\t\tif (!box_block(c.cp))"
  },
  {
   "name": "LOOK11 every underline is a line",
@@ -5001,38 +5023,38 @@
  {
   "name": "LOOK11 the underline has the text's colour always",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (0) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (0) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 a selection leaves the underline its colour",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (out->underline && c.ul && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 a block cursor leaves the underline its colour",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 its colour is worked out for the background alone",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !block) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 the underline's colour is not made readable",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (0)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (0)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 a block element's underline is made readable",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (1)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (1)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 dim mixes a colour of its own too",

@@ -200,7 +200,7 @@ are left out is in CAVEATS.md.
 | 90–97, 100–107 | bright colors | ✅ | |
 | `38;5;n`, `48;5;n` | 256 colors | ✅ | also with colons; past 255 no color, as xterm |
 | `38;2;r;g;b`, `48;2;r;g;b` | truecolor | ✅ | also with colons, with or without the color space; a value past 255 no color, as xterm |
-| `58:…`, 59 | underline color | ✅ | also with semicolons; five bits of each of red, green and blue are kept |
+| `58:…`, 59 | underline color | ✅ | also with semicolons |
 
 ### OSC
 

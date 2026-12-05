@@ -249,10 +249,13 @@ Of the VT100's own sequences, the alignment pattern (DECALN, `ESC # 8`) and DECI
 The cursor never blinks: the blinking styles of DECSCUSR (1, 3, 5) are drawn steady,
 and DECRQM reports mode 12 as permanently reset.
 
-Of SGR, blinking (5, 6) is ignored. The underline's color (58) keeps five bits of each of
-red, green and blue, as a cell has 16 bits for it: it may differ from the color sent by
-up to 7 of 255 in each. In a selection and under a block cursor the underline has the
-text's color (RULES.md VT20, LOOK11).
+Of SGR, blinking (5, 6) is ignored. In a selection and under a block cursor the
+underline has the text's color (RULES.md LOOK11).
+
+A cell has 16 bits for the underline's color, the number of one of up to 65535 a
+terminal keeps; a cell of 20 bytes with the color itself made the VT core 13 to 17 %
+slower. A program that sends more colors than fit loses new ones until those no cell
+holds are let go (RULES.md VT40).
 
 The wheel in the alternate screen sends arrow keys when no program has the mouse, as
 xterm's alternate scroll mode (1007). In mwt it is always on: `CSI ? 1007 l` is ignored

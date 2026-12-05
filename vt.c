@@ -1024,6 +1024,8 @@ void vt_free(struct vt *vt)
 	free(vt->hist_chg);
 	free(vt->dirty);
 	free(vt->tabs);
+	free(vt->ul_col);
+	free(vt->ul_hash);
 	free(vt);
 }
 
@@ -2042,12 +2044,135 @@ static void sgr_underline(struct cell *t, int form)
 		t->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;
 }
 
-/* VT20: the colour of 58 as a cell keeps it, in 16 bits */
-static uint16_t sgr_ul(uint32_t col)
+/* VT40: a clean-up at most once in this many colours not kept, so that a
+ * program that sends new ones without end costs a look at every cell only
+ * that often */
+#define UL_CLEAN 4096
+
+/* VT40: the slot of ul_hash that holds a colour, or the empty one where it
+ * would go */
+static unsigned ul_slot(const struct vt *vt, uint32_t col)
 {
-	if (!COL_IS_RGB(col))
-		return UL_PAL | col;
-	return UL_RGB | (col >> 19 & 31) << 10 | (col >> 11 & 31) << 5 | (col >> 3 & 31);
+	unsigned m = (unsigned)vt->ul_hcap - 1, x = col * 2654435761u, h = (x ^ x >> 16) & m;
+	while (vt->ul_hash[h] && vt->ul_col[vt->ul_hash[h] - 1] != col)
+		h = (h + 1) & m;
+	return h;
+}
+
+static void ul_rehash(struct vt *vt)
+{
+	memset(vt->ul_hash, 0, (size_t)vt->ul_hcap * sizeof *vt->ul_hash);
+	for (int i = 0; i < vt->ul_n; i++)
+		vt->ul_hash[ul_slot(vt, vt->ul_col[i])] = (uint16_t)(i + 1);
+}
+
+/* VT40: room for twice as many colours; false out of memory, and the
+ * colours are as they were */
+static bool ul_grow(struct vt *vt)
+{
+	int cap = vt->ul_cap ? vt->ul_cap * 2 : 16;
+	uint32_t *c = realloc(vt->ul_col, (size_t)cap * sizeof *c);
+	if (!c)
+		return false;
+	vt->ul_col = c;
+	uint16_t *h = malloc((size_t)cap * 2 * sizeof *h);
+	if (!h)
+		return false;
+	free(vt->ul_hash);
+	vt->ul_hash = h;
+	vt->ul_cap = cap;
+	vt->ul_hcap = cap * 2;
+	ul_rehash(vt);
+	return true;
+}
+
+/* VT40: each cell that holds a colour, of both screens, the history's lines
+ * and the cursor's templates: with mark, the colours they hold are marked;
+ * with to, each takes the colour's new number, also cells of the history's
+ * slots past their line, which nothing reads */
+static void ul_walk(struct vt *vt, uint8_t *mark, const uint16_t *to)
+{
+	struct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };
+	struct row **s[2] = { vt->pri, vt->alt };
+	int n = 0;
+	for (int i = 0; i < 2 * vt->rows + vt->hist_cap + 3; i++) {
+		struct cell *c;
+		if (i < 2 * vt->rows) {
+			c = s[i / vt->rows][i % vt->rows]->c;
+			n = vt->cols;
+		} else if (i < 2 * vt->rows + vt->hist_cap) {
+			int slot = i - 2 * vt->rows;
+			c = vt->hist ? vt->hist[slot] : NULL;
+			/* the lines kept: count of them before head */
+			bool kept = (slot - vt->hist_head + 2 * vt->hist_cap) % vt->hist_cap >=
+				    vt->hist_cap - vt->hist_count;
+			n = !c ? 0 : to ? vt->hist_room[slot] : kept ? vt->hist_len[slot] : 0;
+		} else {
+			c = tm[i - 2 * vt->rows - vt->hist_cap];
+			n = 1;
+		}
+		for (int x = 0; x < n; x++) {
+			if (to)
+				c[x].ul = to[c[x].ul];
+			else
+				mark[c[x].ul >> 3] |= (uint8_t)(1 << (c[x].ul & 7));
+		}
+	}
+}
+
+/* VT40: the colours no cell holds go, the others keep their order; true
+ * when one went */
+static bool ul_clean(struct vt *vt)
+{
+	uint8_t mark[VT_UL_MAX / 8 + 1] = { 0 };
+	ul_walk(vt, mark, NULL);
+	vt->ul_new = 0;
+	uint16_t *to = vt->ul_hash; /* ul_hcap is 2 * 65536 when it is full */
+	int n = 0;
+	to[0] = 0;
+	for (int k = 1; k <= vt->ul_n; k++) {
+		bool held = mark[k >> 3] & 1 << (k & 7);
+		if (held)
+			vt->ul_col[n] = vt->ul_col[k - 1];
+		to[k] = held ? (uint16_t)++n : 0;
+	}
+	if (n == vt->ul_n) {
+		ul_rehash(vt);
+		return false;
+	}
+	vt->ul_n = n;
+	ul_walk(vt, NULL, to);
+	ul_rehash(vt);
+	return true;
+}
+
+/* VT40: the number of a colour not kept, or 0 when it is not taken. Apart
+ * and cold: inlined into sgr() it made a load of SGR 4 % slower. */
+__attribute__((noinline, cold)) static int ul_add(struct vt *vt, uint32_t col);
+
+/* VT40: the number a cell keeps for the colour of 58, or 0 when it is not
+ * taken */
+static int ul_number(struct vt *vt, uint32_t col)
+{
+	if (vt->ul_hcap) {
+		unsigned h = ul_slot(vt, col);
+		if (vt->ul_hash[h])
+			return vt->ul_hash[h];
+	}
+	return ul_add(vt, col);
+}
+
+static int ul_add(struct vt *vt, uint32_t col)
+{
+	if (vt->ul_new < INT_MAX)
+		vt->ul_new++;
+	if (vt->ul_n == VT_UL_MAX && (vt->ul_new < UL_CLEAN || !ul_clean(vt)))
+		return 0;
+	if (vt->ul_n == vt->ul_cap && !ul_grow(vt))
+		return 0;
+	vt->ul_col[vt->ul_n++] = col;
+	vt->ul_hash[ul_slot(vt, col)] = (uint16_t)vt->ul_n;
+	return vt->ul_n;
 }
 
 static void sgr(struct vt *vt)
@@ -2103,11 +2228,13 @@ static void sgr(struct vt *vt)
 			if (ok)
 				t->bg = col;
 			continue;
-		case 58:
+		case 58: {
 			col = sgr_color(vt, &i, &ok);
-			if (ok)
-				t->ul = sgr_ul(col);
+			int k = ok ? ul_number(vt, col) : 0;
+			if (k) /* the one before stays (VT40) */
+				t->ul = (uint16_t)k;
 			continue;
+		}
 		case 39: t->fg = COL_DEFAULT_FG; break;
 		case 49: t->bg = COL_DEFAULT_BG; break;
 		case 59: t->ul = 0; break;

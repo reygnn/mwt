@@ -227,11 +227,11 @@ def check_smulx():
 
 
 def check_setulc():
-    """Setulc takes the colour as one number, R G B a byte each; a cell keeps
-    the five highest bits of each. ol ends it."""
-    s = Screen(S("smul") + S("Setulc", 0xff8008) + b"x" + S("ol") + b"y" + S("Setulc", 0x010203) + S("sgr0") + b"z")
-    eq(s.ul(0, 0), s.ulrgb | 31 << 10 | 16 << 5 | 1)
-    eq((s.ul(0, 1), s.ul(0, 2)), (0, 0))
+    """Setulc takes the colour as one number, R G B a byte each, kept as it is.
+    ol ends it."""
+    s = Screen(S("smul") + S("Setulc", 0xff8107) + b"x" + S("ol") + b"y" + S("Setulc", 0x010203) + S("sgr0") + b"z")
+    eq(s.ul(0, 0), s.rgbflag | 0xff8107)
+    eq((s.ul(0, 1), s.ul(0, 2)), (s.defaultfg, s.defaultfg))
     eq(s.fg(0, 0), s.defaultfg)
     yes(s.attr(0, 1, "underline"), "ol ends the underline, not its colour alone")
 

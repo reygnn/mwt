@@ -44,10 +44,10 @@ struct look {
 	uint32_t cursor_color;    /* for LOOK_BOX, LOOK_UNDERLINE and LOOK_BAR */
 };
 
-/* A cell with what flags says of it, the cursor in its shape (LOOK3 to LOOK9,
- * LOOK11). */
-void look_cell(struct look *out, struct cell c, unsigned flags, enum cursor_style shape,
-	       const uint32_t pal[256], const struct rc_colors *col);
+/* A cell with what flags says of it, the cursor in its shape, ul its
+ * underline's colour as vt_underline() gives it (LOOK3 to LOOK9, LOOK11). */
+void look_cell(struct look *out, struct cell c, uint32_t ul, unsigned flags,
+	       enum cursor_style shape, const uint32_t pal[256], const struct rc_colors *col);
 
 /* Where the lines and the cursor go in a cell of ch pixels whose baseline
  * is ascent pixels down, at a scale, w pixels wide (one or two cells). */

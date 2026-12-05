@@ -6007,6 +6007,109 @@ static void test_vt18_rows(void)
 	}
 }
 
+/* 58 with the colour R G B, k packed as a byte each */
+static void ul_rgb(struct vt *vt, uint32_t k)
+{
+	char s[48];
+	snprintf(s, sizeof s, "\033[58:2::%u:%u:%um", k >> 16 & 255, k >> 8 & 255, k & 255);
+	w(vt, s);
+}
+
+/* VT40: a terminal keeps 65535 colours of underlines as they were sent; full,
+ * the colours no cell holds go at most once in 4096 new ones, and without
+ * room or memory the one before stays */
+static void test_vt40_underline_colors(void)
+{
+	/* each cell of a screen in another colour: all of them as sent; the
+	 * last colour only the cursor's */
+	struct vt *vt = mk(256, 256, 0);
+	w(vt, "\033[4m");
+	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
+		ul_rgb(vt, k);
+		w(vt, "x");
+	}
+	ul_rgb(vt, VT_UL_MAX);
+	int bad = 0;
+	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
+		struct cell c = vt->line[(k - 1) / 256]->c[(k - 1) % 256];
+		bad += vt_underline(vt, c) != (COL_RGB | k);
+	}
+	CHECK(!bad);
+	/* full, and each colour held, by a cell or the cursor: a new one is not
+	 * taken, a kept one is */
+	ul_rgb(vt, 0x10000);
+	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | VT_UL_MAX));
+	ul_rgb(vt, 5);
+	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 5));
+	/* the cells erased, the next clean-up comes with the 4096th new colour
+	 * since the last; until then the one before stays */
+	w(vt, "\033[2J");
+	for (uint32_t k = 0x10001; k < 0x10001 + 4095; k++)
+		ul_rgb(vt, k);
+	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 5));
+	ul_rgb(vt, 0x20000);
+	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 0x20000));
+	w(vt, "\033[Hy");
+	CHECK(vt->line[0]->c[0].cp == 'y' && vt_underline(vt, vt->line[0]->c[0]) == (COL_RGB | 0x20000));
+	vt_free(vt);
+
+	/* A clean-up keeps what the history, the alternate screen, the saved
+	 * cursor and the screen hold, and the cursor's own */
+	vt = mk(10, 3, 5);
+	w(vt, "\033[58;5;200m\033[58;5;201m");                  /* no cell holds these */
+	w(vt, "\033[4;58;5;1ma\r\n\033[58;5;2mb\r\n\r\n\r\n"); /* a into the history */
+	w(vt, "\033[58;5;4md");                                /* d on the screen */
+	CHECK(vt->hist_count >= 1);
+	w(vt, "\033[?47h\033[H\033[58;5;3mc\033[?47l");       /* c on the alternate screen */
+	w(vt, "\033[58:2::1:2:3m\0337\033[0m");                /* the saved cursor's */
+	w(vt, "\033[58:2::4:5:6m");
+	for (uint32_t k = 0x100; k < 0x100 + VT_UL_MAX + 4096; k++) /* colours no cell holds */
+		ul_rgb(vt, k);
+	uint32_t last = COL_RGB | (0x100 + VT_UL_MAX + 4095);
+	CHECK(vt_underline(vt, vt->c.tmpl) == last);
+	int len;
+	const struct cell *h = vt_abs_line(vt, vt_abs_first(vt), &len);
+	CHECK(h && h[0].cp == 'a' && vt_underline(vt, h[0]) == 1);
+	CHECK(vt->hist_count == 2 && vt_abs_line(vt, vt_abs_first(vt) + 1, &len)[0].cp == 'b');
+	CHECK(vt_underline(vt, vt_abs_line(vt, vt_abs_first(vt) + 1, &len)[0]) == 2);
+	CHECK(vt->alt[0]->c[0].cp == 'c' && vt_underline(vt, vt->alt[0]->c[0]) == 3);
+	CHECK(vt->pri[2]->c[0].cp == 'd' && vt_underline(vt, vt->pri[2]->c[0]) == 4);
+	w(vt, "\0338z");
+	CHECK(vt_underline(vt, vt->line[vt->c.y]->c[vt->c.x - 1]) == (COL_RGB | 0x010203));
+	vt_free(vt);
+
+	/* out of memory: the one before stays, and the next 58 takes it; the
+	 * first colour and one past 16 */
+	for (int before = 0; before <= 16; before += 16) {
+		int fails = 0;
+		for (long n = 0;; n++) {
+			vt = mk(10, 2, 0);
+			char s[32];
+			for (int i = 0; i < before; i++) {
+				snprintf(s, sizeof s, "\033[58;5;%dm", 100 + i);
+				w(vt, s);
+			}
+			if (before)
+				w(vt, "\033[58;5;100m"); /* the first kept, not the last */
+			uint32_t was = vt_underline(vt, vt->c.tmpl);
+			injected = false;
+			countdown = n;
+			w(vt, "\033[58;5;8m");
+			countdown = -1;
+			if (injected) {
+				fails++;
+				CHECK(vt_underline(vt, vt->c.tmpl) == was);
+				w(vt, "\033[58;5;8m");
+			}
+			CHECK(vt_underline(vt, vt->c.tmpl) == 8);
+			vt_free(vt);
+			if (!injected)
+				break;
+		}
+		CHECK(fails > 0);
+	}
+}
+
 /* VT19: SGR's attributes and the colours 0 to 15 */
 static void test_vt19_sgr(void)
 {
@@ -6122,27 +6225,28 @@ static void test_vt20_colors(void)
 			CHECK(!"VT20");
 		}
 	}
-	/* 58 is the underline's colour: a palette entry as it is, R G B with
-	 * the five highest bits of each; kept or left as 38 and 48 are, ended by
-	 * 59 and by SGR 0, and no part of the foreground or the background */
-	static const struct { const char *in; uint16_t ul; } ul[] = {
-		{ "58;5;3", UL_PAL | 3 }, { "58:5:200", UL_PAL | 200 }, { "58;5;0", UL_PAL },
-		{ "58:5:255", UL_PAL | 255 },
-		{ "58;2;255;128;0", UL_RGB | 31 << 10 | 16 << 5 },
-		{ "58:2::255:128:0", UL_RGB | 31 << 10 | 16 << 5 },
-		{ "58:2:255:128:0", UL_RGB | 31 << 10 | 16 << 5 },
-		{ "58:2::0:0:0", UL_RGB }, { "58:2::7:7:7", UL_RGB }, { "58:2::8:16:248", UL_RGB | 1 << 10 | 2 << 5 | 31 },
-		{ "58:2::255:255:255", UL_RGB | 0x7fff },
-		{ "58;5;256", 0 }, { "58;2;1;2;256", 0 }, { "58:5", 0 }, { "58;2;1;2", 0 }, { "58;7", 0 },
-		{ "58;5;3;58;5;300", UL_PAL | 3 }, /* the one before stays */
-		{ "58;5;3;59", 0 }, { "58:2::1:2:3;0", 0 }, { "58;5;3;", 0 }, { "58;5;3;39;49;24", UL_PAL | 3 },
-		{ "59;58;5;9", UL_PAL | 9 }, { "58;5;3;4:3;38;5;1", UL_PAL | 3 },
+	/* 58 is the underline's colour, kept as it was sent (VT40); taken or
+	 * left as 38 and 48 are, ended by 59 and by SGR 0, and no part of the
+	 * foreground or the background */
+	static const struct { const char *in; uint32_t ul; } ul[] = {
+		{ "58;5;3", 3 }, { "58:5:200", 200 }, { "58;5;0", 0 }, { "58:5:255", 255 },
+		{ "58;2;255;128;0", COL_RGB | 0xff8000 },
+		{ "58:2::255:128:0", COL_RGB | 0xff8000 },
+		{ "58:2:255:128:0", COL_RGB | 0xff8000 },
+		{ "58:2::0:0:0", COL_RGB }, { "58:2::7:7:7", COL_RGB | 0x070707 },
+		{ "58:2::8:16:249", COL_RGB | 0x0810f9 }, { "58:2::255:255:255", COL_RGB | 0xffffff },
+		{ "58;5;256", COL_DEFAULT_FG }, { "58;2;1;2;256", COL_DEFAULT_FG }, { "58:5", COL_DEFAULT_FG },
+		{ "58;2;1;2", COL_DEFAULT_FG }, { "58;7", COL_DEFAULT_FG },
+		{ "58;5;3;58;5;300", 3 }, /* the one before stays */
+		{ "58;5;3;59", COL_DEFAULT_FG }, { "58:2::1:2:3;0", COL_DEFAULT_FG },
+		{ "58;5;3;", COL_DEFAULT_FG }, { "58;5;3;39;49;24", 3 },
+		{ "59;58;5;9", 9 }, { "58;5;3;4:3;38;5;1", 3 },
 	};
 	for (size_t i = 0; i < sizeof ul / sizeof *ul; i++) {
 		snprintf(s, sizeof s, "\033[0m\033[%sm", ul[i].in);
 		w(vt, s);
-		if (vt->c.tmpl.ul != ul[i].ul) {
-			fprintf(stderr, "SGR %s: underline %x\n", ul[i].in, vt->c.tmpl.ul);
+		if (vt_underline(vt, vt->c.tmpl) != ul[i].ul) {
+			fprintf(stderr, "SGR %s: underline %x\n", ul[i].in, vt_underline(vt, vt->c.tmpl));
 			CHECK(!"VT20");
 		}
 	}
@@ -6161,13 +6265,13 @@ static void test_vt20_colors(void)
 	const struct cell *l = vt->line[0]->c;
 	uint16_t curly = ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT, dbl = ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT;
 	for (int x = 0; x < 4; x++)
-		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == curly && l[x].ul == (UL_RGB | 31 << 10));
+		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == curly && vt_underline(vt, l[x]) == (COL_RGB | 0xff0000));
 	CHECK((l[2].attr & ATTR_WIDE) && (l[3].attr & ATTR_WDUMMY));
 	for (int x = 4; x < 8; x++)
-		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == dbl && l[x].ul == (UL_PAL | 4));
+		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == dbl && vt_underline(vt, l[x]) == 4);
 	CHECK(!(l[8].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) && !l[8].ul);  /* e, after SGR 0 */
 	/* f was written without them; g, where DECRC put the cursor back, with them */
-	CHECK(l[9].cp == 'g' && (l[9].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == ATTR_UNDERLINE && l[9].ul == (UL_PAL | 9));
+	CHECK(l[9].cp == 'g' && (l[9].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == ATTR_UNDERLINE && vt_underline(vt, l[9]) == 9);
 	CHECK(!l[10].attr && !l[10].ul);
 	w(vt, "\033[4:3;58;5;1;41m\033[1;3H\033[K\033[2;1H\033[2X\033[3;1H\033[J\033[1;1H\033[2@");
 	for (int y = 0; y < 3; y++)
@@ -6965,6 +7069,7 @@ int main(void)
 	test_vt18_rows();
 	test_vt19_sgr();
 	test_vt20_colors();
+	test_vt40_underline_colors();
 	test_vt21_modes();
 	test_vt22_altscreen();
 	test_vt23_decrqm();

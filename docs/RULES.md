@@ -712,9 +712,8 @@ Attributes:
 - **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
   colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
   space that is passed over. 58 takes one too, the underline's, which 59 ends,
-  and SGR 0: a cell has 16 bits for it, so a palette entry is kept as it is
-  and of R, G and B the five highest bits each. Without one the underline has
-  the text's colour (LOOK11). After 38, 48 or 58 come the kind and the values
+  and SGR 0, kept as it was sent (VT40). Without one the underline has the
+  text's colour (LOOK11). After 38, 48 or 58 come the kind and the values
   it takes, one for 5, three for 2 and none for another, and the SGR goes on
   after them; with colons they are its sub-parameters. The colour is taken
   only with all its values there and none past 255; otherwise the one before
@@ -722,6 +721,15 @@ Attributes:
   value is 0, as everywhere in CSI; a missing one leaves the colour. xterm
   reads both the other way with semicolons, `38;5` as colour 0 and `38;5;` as
   none; with colons as mwt.
+- **VT40.** A terminal keeps up to 65535 colours of underlines, each as 58
+  sent it; a cell holds one by its number. When 58 brings a colour not kept
+  and there is no room, the colours no cell holds go: the cells of both
+  screens and of the history's lines count, and the templates of the cursor
+  and of both saved cursors; the others keep their colours. That is done at
+  most once in 4096 colours not kept, so that a program that sends new ones
+  without end makes the terminal look at all its cells only that often. With
+  no room after it, or no memory for more, the colour is not taken and the
+  one before stays, as for a value past 255 (VT20).
 
 Modes:
 
@@ -920,9 +928,8 @@ contrast of colours is rc's (RC7 to RC9).
   their pixels from the grid's left edge, so they go on evenly from cell to
   cell. Each stays in its cell: the double line and the wave lie higher where
   the cell has no room below, and are a line where it has none for them at
-  all. Its colour is the cell's (VT20), a palette entry as the palette has it
-  now, five bits made eight by their highest bits again, and readable on the
-  cell as the text is (LOOK5): not under the block elements U+2580 to U+259F.
+  all. Its colour is the cell's (VT20, VT40), a palette entry as the palette
+  has it now, and readable on the cell as the text is (LOOK5): not under the block elements U+2580 to U+259F.
   Without one it is the text's, dim too (LOOK6), and so it is in a selection
   and under a block cursor, which take the cell's colours. Dim leaves a colour
   of its own as it is. Reverse does not turn it, as in kitty. The URL under the pointer has a line in the

@@ -909,7 +909,7 @@ static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
 						    col, span))
 				flags |= LOOK_LINK;
 			struct look lk;
-			look_cell(&lk, c, flags, vt->cursor_style, t.palette, &t.col);
+			look_cell(&lk, c, vt_underline(vt, c), flags, vt->cursor_style, t.palette, &t.col);
 			if (pass == 1 && !lk.ink && !cur) {
 				col += span - 1;
 				continue;

@@ -21,11 +21,17 @@ static struct cell cell(uint32_t cp, uint32_t fg, uint32_t bg, uint16_t attr)
 	return (struct cell){ cp, fg, bg, attr, 0 };
 }
 
-static struct look look(struct cell c, unsigned flags, enum cursor_style shape)
+/* a cell whose underline has the colour ul, as vt_underline() gives it */
+static struct look lookul(struct cell c, uint32_t ul, unsigned flags, enum cursor_style shape)
 {
 	struct look lk;
-	look_cell(&lk, c, flags, shape, pal, &col);
+	look_cell(&lk, c, ul, flags, shape, pal, &col);
 	return lk;
+}
+
+static struct look look(struct cell c, unsigned flags, enum cursor_style shape)
+{
+	return lookul(c, COL_DEFAULT_FG, flags, shape);
 }
 
 /* LOOK1 */
@@ -257,12 +263,10 @@ static void test_geometry(void)
 			}
 }
 
-/* a cell with an underline of a form in a colour */
-static struct cell ucell(uint32_t cp, uint32_t fg, uint32_t bg, uint16_t attr, enum ul_form form, uint16_t ul)
+/* a cell with an underline of a form */
+static struct cell ucell(uint32_t cp, uint32_t fg, uint32_t bg, uint16_t attr, enum ul_form form)
 {
-	struct cell c = cell(cp, fg, bg, attr | ATTR_UNDERLINE | form << ATTR_UL_SHIFT);
-	c.ul = ul;
-	return c;
+	return cell(cp, fg, bg, attr | ATTR_UNDERLINE | form << ATTR_UL_SHIFT);
 }
 
 /* The pixels of an underline in a cell, as look_underline_rect() gives them:
@@ -302,65 +306,67 @@ static void test_underline(void)
 {
 	/* the form is the cell's, a line where it says none */
 	for (int f = UL_LINE; f <= UL_DASHED; f++) {
-		struct look lk = look(ucell('a', 1, 4, 0, f, 0), 0, CURSOR_BLOCK);
+		struct look lk = lookul(ucell('a', 1, 4, 0, f), COL_DEFAULT_FG, 0, CURSOR_BLOCK);
 		CHECK(lk.underline && lk.ul_form == (enum ul_form)f && lk.ul == lk.fg && lk.fg == pal[1]);
 	}
 	/* its colour: a palette entry, or five bits a channel made eight; not the
 	 * text's, which stays, and without a colour of its own the text's, dim too */
-	struct look lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), 0, CURSOR_BLOCK);
+	struct look lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[9] && lk.fg == pal[1] && lk.bg == pal[4] && lk.ul_form == UL_CURLY);
-	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_PAL | 200), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_LINE), 200, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[200]);
-	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_PAL), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_LINE), 0, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[0]);
-	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB | 31 << 10 | 16 << 5 | 1), 0, CURSOR_BLOCK);
-	CHECK(lk.ul == 0xff8408);
-	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB), 0, CURSOR_BLOCK);
+	/* R G B as it is, the lowest bits too */
+	lk = lookul(ucell('a', 1, 4, 0, UL_LINE), COL_RGB | 0xff8107, 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0xff8107);
+	lk = lookul(ucell('a', 1, 4, 0, UL_LINE), COL_RGB, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == 0x000000);
-	lk = look(ucell('a', 1, 4, 0, UL_LINE, UL_RGB | 0x7fff), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_LINE), COL_RGB | 0xffffff, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == 0xffffff);
-	lk = look(ucell('a', 1, 4, ATTR_DIM, UL_LINE, 0), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, ATTR_DIM, UL_LINE), COL_DEFAULT_FG, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == lk.fg && lk.fg != pal[1]);
-	lk = look(ucell('a', 1, 4, ATTR_DIM, UL_LINE, UL_PAL | 9), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, ATTR_DIM, UL_LINE), 9, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[9]); /* dim is the text's */
 	/* reverse turns the cell's colours, not the line's */
-	lk = look(ucell('a', 1, 4, ATTR_REVERSE, UL_LINE, UL_PAL | 9), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, ATTR_REVERSE, UL_LINE), 9, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[9] && lk.fg == pal[4] && lk.bg == pal[1]);
 	/* a selection and a block cursor take the cell's colours, the line's too */
-	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_SELECTED, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_SELECTED, CURSOR_BLOCK);
 	CHECK(lk.ul == col.sel_fg && lk.ul == lk.fg && lk.ul_form == UL_CURLY);
-	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BLOCK);
 	CHECK(lk.cursor == LOOK_BLOCK && lk.ul == lk.fg && lk.ul == pal[4]);
 	/* a cursor that is no block leaves it its colour */
-	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BAR);
+	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BAR);
 	CHECK(lk.ul == pal[9]);
-	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_CURSOR, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR, CURSOR_BLOCK);
 	CHECK(lk.cursor == LOOK_BOX && lk.ul == pal[9]);
 	/* the URL under the pointer: a line in the text's colour, whatever the cell has */
-	lk = look(ucell('a', 1, 4, 0, UL_CURLY, UL_PAL | 9), LOOK_LINK, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_LINK, CURSOR_BLOCK);
 	CHECK(lk.underline && lk.ul_form == UL_LINE && lk.ul == lk.fg && lk.fg == pal[1]);
 	lk = look(cell('a', 1, 4, 0), LOOK_LINK, CURSOR_BLOCK);
 	CHECK(lk.underline && lk.ul_form == UL_LINE && lk.ul == pal[1]);
 	/* invisible: no line; only the background asked for: no colour worked out */
-	lk = look(ucell('a', 1, 4, ATTR_INVISIBLE, UL_CURLY, UL_PAL | 9), 0, CURSOR_BLOCK);
+	lk = lookul(ucell('a', 1, 4, ATTR_INVISIBLE, UL_CURLY), 9, 0, CURSOR_BLOCK);
 	CHECK(!lk.underline && !lk.ink);
 	/* readable on the cell as the text is (LOOK5) */
 	float was = col.min_contrast;
 	col.min_contrast = 4.5f;
-	struct cell dark = ucell('a', 7, COL_RGB | 0x202020, 0, UL_LINE, UL_RGB | 6 << 10 | 6 << 5 | 6);
-	lk = look(dark, 0, CURSOR_BLOCK);
+	struct cell dark = ucell('a', 7, COL_RGB | 0x202020, 0, UL_LINE);
+	uint32_t dim = COL_RGB | 0x313131;
+	lk = lookul(dark, dim, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == rc_readable(0x313131, 0x202020, &col) && lk.ul != 0x313131);
-	lk = look(dark, LOOK_BG_ONLY, CURSOR_BLOCK);
+	lk = lookul(dark, dim, LOOK_BG_ONLY, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[7] && lk.bg == 0x202020);
 	/* but under a block element, whose colours are both pixels, as it is */
 	dark.cp = 0x2580;
-	lk = look(dark, 0, CURSOR_BLOCK);
+	lk = lookul(dark, dim, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == 0x313131);
 	dark.cp = 0x259f;
-	lk = look(dark, 0, CURSOR_BLOCK);
+	lk = lookul(dark, dim, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == 0x313131);
 	dark.cp = 0x25a0; /* the first past them is text again */
-	lk = look(dark, 0, CURSOR_BLOCK);
+	lk = lookul(dark, dim, 0, CURSOR_BLOCK);
 	CHECK(lk.ul != 0x313131);
 	col.min_contrast = was;
 

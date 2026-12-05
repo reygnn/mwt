@@ -69,23 +69,13 @@ static uint32_t readable(uint32_t fg, uint32_t bg, const struct rc_colors *col)
 	return last;
 }
 
-/* LOOK11: the underline's colour as a cell keeps it (VT20), five bits a
- * channel made eight by their highest bits again */
-static uint32_t ul_rgb(uint16_t ul, const uint32_t pal[256])
-{
-	if (!(ul & UL_RGB))
-		return pal[ul & 0xff];
-	uint32_t r = ul >> 10 & 31, g = ul >> 5 & 31, b = ul & 31;
-	return (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
-}
-
-void look_cell(struct look *out, struct cell c, unsigned flags, enum cursor_style shape,
-	       const uint32_t pal[256], const struct rc_colors *col)
+void look_cell(struct look *out, struct cell c, uint32_t ul, unsigned flags,
+	       enum cursor_style shape, const uint32_t pal[256], const struct rc_colors *col)
 {
 	bool selected = flags & LOOK_SELECTED, cur = flags & LOOK_CURSOR;
 	if (flags & LOOK_LINK) { /* the URL under the pointer: a line as the text (LOOK9, LOOK11) */
 		c.attr = (c.attr & ~ATTR_UL_MASK) | ATTR_UNDERLINE;
-		c.ul = 0;
+		ul = COL_DEFAULT_FG;
 	}
 	uint32_t fg = look_rgb(c.fg, pal, col), bg = look_rgb(c.bg, pal, col);
 	if (c.attr & ATTR_REVERSE) { /* LOOK3 */
@@ -133,8 +123,8 @@ void look_cell(struct look *out, struct cell c, unsigned flags, enum cursor_styl
 	 * block cursor, which take the cell's colours; dim (LOOK6) is the text's */
 	out->ul_form = ATTR_UL_FORM(c.attr);
 	out->ul = fg;
-	if (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {
-		out->ul = ul_rgb(c.ul, pal);
+	if (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {
+		out->ul = look_rgb(ul, pal, col);
 		if (!box_block(c.cp))
 			out->ul = rc_readable(out->ul, bg, col);
 	}
