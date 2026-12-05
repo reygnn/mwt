@@ -922,9 +922,10 @@ contrast of colours is rc's (RC7 to RC9).
   the cell has no room below, and are a line where it has none for them at
   all. Its colour is the cell's (VT20), a palette entry as the palette has it
   now, five bits made eight by their highest bits again, and readable on the
-  cell as the text is (LOOK5). Without one it is the text's, and so it is in a
-  selection and under a block cursor, which take the cell's colours. Reverse
-  does not turn it, as in kitty. The URL under the pointer has a line in the
+  cell as the text is (LOOK5): not under the block elements U+2580 to U+259F.
+  Without one it is the text's, dim too (LOOK6), and so it is in a selection
+  and under a block cursor, which take the cell's colours. Dim leaves a colour
+  of its own as it is. Reverse does not turn it, as in kitty. The URL under the pointer has a line in the
   text's colour, whatever its cell has.
 
 

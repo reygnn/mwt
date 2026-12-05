@@ -352,6 +352,16 @@ static void test_underline(void)
 	CHECK(lk.ul == rc_readable(0x313131, 0x202020, &col) && lk.ul != 0x313131);
 	lk = look(dark, LOOK_BG_ONLY, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[7] && lk.bg == 0x202020);
+	/* but under a block element, whose colours are both pixels, as it is */
+	dark.cp = 0x2580;
+	lk = look(dark, 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0x313131);
+	dark.cp = 0x259f;
+	lk = look(dark, 0, CURSOR_BLOCK);
+	CHECK(lk.ul == 0x313131);
+	dark.cp = 0x25a0; /* the first past them is text again */
+	lk = look(dark, 0, CURSOR_BLOCK);
+	CHECK(lk.ul != 0x313131);
 	col.min_contrast = was;
 
 	/* the forms, in cells of many sizes: every rectangle in its cell */

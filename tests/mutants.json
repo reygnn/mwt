@@ -5001,32 +5001,44 @@
  {
   "name": "LOOK11 the underline has the text's colour always",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
-  "new": "\tif (0)\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (0) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 a selection leaves the underline its colour",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
-  "new": "\tif (out->underline && c.ul && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && c.ul && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 a block cursor leaves the underline its colour",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 its colour is worked out for the background alone",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !block)\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);"
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !block) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
  },
  {
   "name": "LOOK11 the underline's colour is not made readable",
   "file": "look.c",
-  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);",
-  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))\n\t\tout->ul = ul_rgb(c.ul, pal);"
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (0)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 a block element's underline is made readable",
+  "file": "look.c",
+  "old": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);",
+  "new": "\tif (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = ul_rgb(c.ul, pal);\n\t\tif (1)\n\t\t\tout->ul = rc_readable(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 dim mixes a colour of its own too",
+  "file": "look.c",
+  "old": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);\n\t}",
+  "new": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = rc_readable(out->ul, bg, col);\n\t\tif (c.attr & ATTR_DIM)\n\t\t\tout->ul = look_mix(bg, out->ul, DIM_ALPHA);\n\t}"
  },
  {
   "name": "LOOK11 without a colour the underline is black",

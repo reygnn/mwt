@@ -128,13 +128,16 @@ void look_cell(struct look *out, struct cell c, unsigned flags, enum cursor_styl
 	}
 	out->fg = fg;
 	out->bg = bg;
-	/* LOOK11: its own colour, readable on the cell as the text is (LOOK5);
-	 * the text's in a selection and under a block cursor, which take the
-	 * cell's colours */
+	/* LOOK11: its own colour, readable on the cell as the text is (LOOK5),
+	 * so not under a block element; the text's in a selection and under a
+	 * block cursor, which take the cell's colours; dim (LOOK6) is the text's */
 	out->ul_form = ATTR_UL_FORM(c.attr);
 	out->ul = fg;
-	if (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY))
-		out->ul = rc_readable(ul_rgb(c.ul, pal), bg, col);
+	if (out->underline && c.ul && !selected && !block && !(flags & LOOK_BG_ONLY)) {
+		out->ul = ul_rgb(c.ul, pal);
+		if (!box_block(c.cp))
+			out->ul = rc_readable(out->ul, bg, col);
+	}
 }
 
 /* LOOK10: a line is as thick as a pixel of the scale */
