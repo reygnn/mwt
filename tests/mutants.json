@@ -10,6 +10,11 @@
   "new": "l->c[x + i] = cell[i % w == 0 ? 0 : 1], l->c[x + i].attr &= ~ATTR_TEXT;"
  },
  {
+  "name": "W1 a wide character's right half has no underline colour (put)",
+  "old": "\t\tl[c->x + 1].cp = 0;\n",
+  "new": "\t\tl[c->x + 1].cp = 0;\n\t\tl[c->x + 1].ul = 0;\n"
+ },
+ {
   "name": "W2 a character in the last column sets the tail",
   "old": "\twrote(row, c->x, c->x + w);\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;",
   "new": "\twrote(row, c->x, c->x + w);\n\tif (c->x + w == vt->cols && c->tmpl.bg != COL_DEFAULT_BG) { row->tail = c->tmpl.bg; }\n\tif (!joins_settled(vt, row, c->y))\n\t\trow_changed(vt, c->y);\n\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;"
@@ -423,6 +428,11 @@
   "name": "L1 a wide glyph is laid out as two blanks",
   "old": "\t\t\tstruct cell c = l[i];\n\t\t\tint w = (c.attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY) ? 2 : 1;",
   "new": "\t\t\tstruct cell c = l[i];\n\t\t\tint w = (c.attr & ATTR_WIDE) && i + 1 < n && (l[i + 1].attr & ATTR_WDUMMY) ? 1 : 1;"
+ },
+ {
+  "name": "L1 a cell placed has no underline colour",
+  "old": "\t\t\tstruct cell c = l[i];\n\t\t\tint w = (c.attr & ATTR_WIDE)",
+  "new": "\t\t\tstruct cell c = l[i];\n\t\t\tc.ul = 0;\n\t\t\tint w = (c.attr & ATTR_WIDE)"
  },
  {
   "name": "L2 the join is the width also where a wide glyph did not fit",

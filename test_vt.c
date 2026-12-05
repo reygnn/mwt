@@ -6110,6 +6110,218 @@ static void test_vt40_underline_colors(void)
 	}
 }
 
+/* VT40 at random, and what W1 and L1 say of a cell's colours. Each colour
+ * 58 gets here, 38 gets in the same SGR, and 59 comes with 39. So a cell's
+ * underline has its text's colour wherever the cell ends up, on either
+ * screen or in the history, after scrolls, erases, resizes and clean-ups,
+ * and so have the cursor's templates: no cell may keep another colour's
+ * number, lose its own, or keep one past the colours kept. */
+static long ulr_bad;
+
+static void ulr_cell(const struct vt *vt, struct cell c, const char *where)
+{
+	if (c.ul <= vt->ul_n && (c.ul ? vt_underline(vt, c) == c.fg : c.fg == COL_DEFAULT_FG))
+		return;
+	if (ulr_bad++ < 5)
+		fprintf(stderr, "VT40 %s: U+%04X has the underline's number %u of %d, its text %x\n", where,
+			c.cp, c.ul, vt->ul_n, c.fg);
+}
+
+static void ulr_check(const struct vt *vt)
+{
+	for (int y = 0; y < vt->rows; y++)
+		for (int x = 0; x < vt->cols; x++) {
+			ulr_cell(vt, vt->pri[y]->c[x], "main screen");
+			ulr_cell(vt, vt->alt[y]->c[x], "alternate screen");
+		}
+	if (!(vt->mode & MODE_ALTSCREEN))
+		for (int64_t a = vt_abs_first(vt); a < (int64_t)vt->scrolled; a++) {
+			int len;
+			const struct cell *l = vt_abs_line(vt, a, &len);
+			for (int x = 0; l && x < len; x++)
+				ulr_cell(vt, l[x], "history");
+		}
+	ulr_cell(vt, vt->c.tmpl, "cursor");
+	ulr_cell(vt, vt->saved_pri.tmpl, "saved cursor");
+	ulr_cell(vt, vt->saved_alt.tmpl, "saved cursor of the alternate screen");
+}
+
+/* the SGR that gives the text the colour col, and the underline with ul */
+static int ulr_sgr(char *o, uint32_t col, bool ul)
+{
+	if (col == COL_DEFAULT_FG)
+		return sprintf(o, ul ? "\033[39;59m" : "\033[39m");
+	char *s = o;
+	if (COL_IS_RGB(col)) {
+		unsigned r = col >> 16 & 255, g = col >> 8 & 255, b = col & 255;
+		s += sprintf(s, "\033[38;2;%u;%u;%u", r, g, b);
+		if (ul)
+			s += sprintf(s, fuzz_rand() % 2 ? ";58:2::%u:%u:%u" : ";58;2;%u;%u;%u", r, g, b);
+	} else {
+		s += sprintf(s, "\033[38;5;%u", col);
+		if (ul)
+			s += sprintf(s, fuzz_rand() % 2 ? ";58:5:%u" : ";58;5;%u", col);
+	}
+	*s++ = 'm';
+	return (int)(s - o);
+}
+
+/* a colour no other call gave: odd times n is each of 2^24 once */
+static uint32_t ulr_next;
+static uint32_t ulr_new(void)
+{
+	return COL_RGB | (ulr_next++ * 2654435761u & 0xffffff);
+}
+
+/* what the streams had: clean-ups, colours not taken, colours found again */
+static long ulr_cleaned, ulr_left, ulr_found;
+
+/* n colours never sent and held by no cell, one 58 after the other; the
+ * cursor's own is back after them. As many as there is room for fill the
+ * table, so that the next colour not kept finds none. */
+static void ulr_burst(struct vt *vt, int n)
+{
+	uint32_t own = vt_underline(vt, vt->c.tmpl);
+	bool cleaned = false;
+	char buf[8192];
+	while (n > 0) {
+		int len = 0;
+		for (int i = 0; i < 300 && n > 0; i++, n--) {
+			uint32_t c = ulr_new();
+			len += sprintf(buf + len, "\033[58:2::%u:%u:%um", c >> 16 & 255, c >> 8 & 255, c & 255);
+		}
+		int was_new = vt->ul_new;
+		vt_write(vt, buf, (size_t)len);
+		cleaned |= vt->ul_new < was_new; /* counted from the last clean-up */
+	}
+	vt_write(vt, buf, (size_t)ulr_sgr(buf, own, true));
+	if (vt_underline(vt, vt->c.tmpl) != own)
+		ulr_bad++; /* it was the cursor's at each clean-up, so it is kept */
+	if (cleaned) {
+		ulr_cleaned++;
+		ulr_check(vt);
+	}
+}
+
+/* 58 and 38 with col, a colour never sent, the palette's, or the one the
+ * cell held has */
+static void ulr_color(struct vt *vt, uint32_t col, struct cell held)
+{
+	char buf[96];
+	int was_n = vt->ul_n, was_new = vt->ul_new;
+	uint16_t was = vt->c.tmpl.ul;
+	vt_write(vt, buf, (size_t)ulr_sgr(buf, col, true));
+	bool cleaned = vt->ul_new < was_new; /* counted from the last clean-up */
+	if (vt_underline(vt, vt->c.tmpl) != col) {
+		/* not taken: there was no room, and the one before stays; the
+		 * text's colour back to it */
+		ulr_left++;
+		if (was_n != VT_UL_MAX || vt->ul_n != VT_UL_MAX || vt->c.tmpl.ul != was)
+			ulr_bad++;
+		vt_write(vt, buf, (size_t)ulr_sgr(buf, vt_underline(vt, vt->c.tmpl), false));
+	} else if (held.ul) {
+		/* one a cell has is found, not kept a second time */
+		ulr_found++;
+		if (vt->c.tmpl.ul != held.ul || vt->ul_n != was_n)
+			ulr_bad++;
+	}
+	if (cleaned) {
+		ulr_cleaned++;
+		ulr_check(vt); /* the clean-up alone, before anything moves */
+	}
+}
+
+static void test_vt40_random(void)
+{
+	long resized = 0, most_kept = 0;
+	ulr_bad = ulr_cleaned = ulr_left = ulr_found = 0;
+	ulr_next = 1;
+	for (int round = 0; round < 41 && !ulr_bad; round++) {
+		bool big = round == 40;
+		fuzz_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL + 1;
+		for (int i = 0; i < 5; i++)
+			fuzz_rand();
+		int cols = big ? 250 : 2 + (int)(fuzz_rand() % 60), rows = big ? 90 : 1 + (int)(fuzz_rand() % 20);
+		int hist = big ? 120 : (int)(fuzz_rand() % 80);
+		struct vt *vt = mk(cols, rows, hist);
+		if (big) {
+			/* The last round: more cells than colours. Each cell of the
+			 * history and of both screens is written in a colour of its
+			 * own, as long as there is room for one. */
+			for (int i = 0; i < (hist + 2 * rows) * cols && !ulr_bad; i++) {
+				if (i == (hist + rows) * cols)
+					w(vt, "\033[?47h\033[H");
+				ulr_color(vt, ulr_new(), (struct cell){ 0 });
+				w(vt, "x");
+			}
+			w(vt, "\033[?47l");
+			ulr_check(vt);
+			CHECK(vt->ul_n == VT_UL_MAX && ulr_left > 5000);
+		}
+		int ops = big ? 4500 : 1500;
+		for (int op = 0; op < ops && !ulr_bad; op++) {
+			char buf[256], *o = buf;
+			unsigned k = fuzz_rand() % 100;
+			if (big && k >= 72 && k < 78)
+				k = 99; /* nothing that lets go of a screen or the history at once */
+			/* In one round of seven a full table, so that the next new
+			 * colour brings a clean-up with few colours held. In the last
+			 * round as many new ones more as bring one with most held. */
+			if (big ? op % 500 == 250 : op == 750 && round % 7 == 3)
+				ulr_burst(vt, VT_UL_MAX - vt->ul_n + (big ? 4096 : 0));
+			if (k < 50) {
+				unsigned which = fuzz_rand() % 8;
+				struct cell held = vt->line[fuzz_rand() % (unsigned)vt->rows]->c[fuzz_rand() % (unsigned)vt->cols];
+				if (which < 4)
+					ulr_color(vt, ulr_new(), (struct cell){ 0 });
+				else if (which < 7)
+					ulr_color(vt, held.fg, held);
+				else
+					ulr_color(vt, fuzz_rand() % 256, (struct cell){ 0 });
+			} else if (k < 54) {
+				o += sprintf(o, fuzz_rand() % 2 ? "\033[39;59m" : "\033[0m");
+			} else if (k < 58) {
+				o += sprintf(o, fuzz_rand() % 2 ? "\0337" : "\0338");
+			} else if (k < 62) {
+				o += sprintf(o, "\033[%u;%uH", 1 + fuzz_rand() % (unsigned)vt->rows,
+					     1 + fuzz_rand() % (unsigned)vt->cols);
+			} else if (k < 70) {
+				o += sprintf(o, "\033[%u%c", 1 + fuzz_rand() % 3, "LMPX@STKbJ"[fuzz_rand() % (big ? 9 : 10)]);
+			} else if (k < 72) {
+				o += sprintf(o, "\033[%u;%ur", 1 + fuzz_rand() % (unsigned)vt->rows,
+					     1 + fuzz_rand() % (unsigned)vt->rows);
+			} else if (k < 75) {
+				o += sprintf(o, fuzz_rand() % 2 ? "\033[?1049h" : "\033[?1049l");
+			} else if (k < 77) {
+				o += sprintf(o, fuzz_rand() % 2 ? "\033[?47h" : "\033[?47l");
+			} else if (k < 78) {
+				o += sprintf(o, fuzz_rand() % 8 ? "\033M" : fuzz_rand() % 4 ? "\033[3J" : "\033c");
+			} else if (k < 79 && fuzz_rand() % (big ? 30 : 4) == 0) {
+				vt_resize(vt, 2 + (int)(fuzz_rand() % (unsigned)(2 * cols)),
+					  1 + (int)(fuzz_rand() % (unsigned)(2 * rows)));
+				resized++;
+			} else if (k < 86) {
+				o += sprintf(o, "\r\n");
+			}
+			/* text in the cursor's colours, at times a wide character */
+			for (int i = (int)(fuzz_rand() % 4); i > 0; i--)
+				enc(&o, fuzz_rand() % 9 ? 'a' + fuzz_rand() % 26 : 0x4e00 + fuzz_rand() % 64);
+			vt_write(vt, buf, (size_t)(o - buf));
+			if (vt->ul_n > most_kept)
+				most_kept = vt->ul_n;
+			if (op % (big ? 1499 : 97) == 0 || op == ops - 1)
+				ulr_check(vt);
+		}
+		vt_free(vt);
+	}
+	CHECK(!ulr_bad);
+	/* and the streams had what the rule is about */
+	CHECK(ulr_cleaned >= 15 && ulr_left > 5000 && ulr_found > 1000 && resized > 50 && most_kept == VT_UL_MAX);
+	if (getenv("VT_TEST_STATS"))
+		fprintf(stderr, "underline colours: %ld clean-ups, %ld colours not taken, %ld found again, %ld resizes\n",
+			ulr_cleaned, ulr_left, ulr_found, resized);
+}
+
 /* VT19: SGR's attributes and the colours 0 to 15 */
 static void test_vt19_sgr(void)
 {
@@ -7070,6 +7282,7 @@ int main(void)
 	test_vt19_sgr();
 	test_vt20_colors();
 	test_vt40_underline_colors();
+	test_vt40_random();
 	test_vt21_modes();
 	test_vt22_altscreen();
 	test_vt23_decrqm();
