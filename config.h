@@ -10,7 +10,7 @@ static const char *term_name = "mwt";      /* falls back to xterm-256color
 static const int default_cols = 80;
 static const int default_rows = 24;
 static const int padding = 2;               /* pixels, logical */
-static const int histsize = 5000;           /* scrollback lines */
+static const int histsize = 1000;           /* scrollback lines */
 static const int wheel_lines = 3;
 static const double touchpad_step = 10;     /* touchpad travel, in surface pixels, for
                                              * one step of wheel_lines */

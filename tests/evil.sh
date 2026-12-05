@@ -63,10 +63,10 @@ start_sway
 # the top of the scrollback.
 pages() { local a=() i; for ((i = 0; i < $2; i++)); do a+=(-k "$1"); done; wtype -k Shift_L -M shift "${a[@]}" -m shift; sleep 0.5; }
 sel_history() {
-	pages Prior 230
+	pages Prior "$HIST_PAGES"
 	sleep 0.45
 	v move $((MWT_X + 1)) $((MWT_Y + 1)); v down left; v move 60 $((MWT_Y + 1)); v up left
-	pages Next 230
+	pages Next "$HIST_PAGES"
 	v move 500 "$R_LAST"
 	shift_click
 	sleep 0.2
@@ -348,20 +348,21 @@ select_history() {
 	start_mwt
 	T 'seq 1 30000' -k Return
 	sleep 3
-	pages Prior 230
+	pages Prior "$HIST_PAGES"
 	shown >/dev/null
 	local top
 	top=$(grep -xE '[0-9]+' "$DIR/shown" | head -1)
-	# 24 rows: 23 numbers, 29978 to 30000, and the prompt; 5000 lines above them
-	if [ "$top" = 24978 ]; then ok "scrollback keeps its 5000 lines, the top shows $top"; else gap "top of the scrollback after 30000 lines: '$top', expected 24978"; fi
-	pages Next 230
+	# 24 rows: 23 numbers, 29978 to 30000, and the prompt; config.h's lines above them
+	local first=$((29978 - HIST))
+	if [ "$top" = "$first" ]; then ok "scrollback keeps its $HIST lines, the top shows $top"; else gap "top of the scrollback after 30000 lines: '$top', expected $first"; fi
+	pages Next "$HIST_PAGES"
 	sel_history
 	K c
 	local n last
 	n=$(timeout 8 wl-paste -n | wc -l)
 	last=$(timeout 8 wl-paste -n | grep -xE '[0-9]+' | tail -1)
-	# 24978 to 30000 and the prompt, which ends without a newline: 5023
-	if [ "$last" = 30000 ] && [ "$n" = 5023 ]; then ok "a selection over the whole scrollback, $n lines"; else gap "selection over the scrollback: $n lines, expected 5023, last '$last'"; fi
+	# from the first one kept to 30000 and the prompt, which ends without a newline
+	if [ "$last" = 30000 ] && [ "$n" = $((HIST + 23)) ]; then ok "a selection over the whole scrollback, $n lines"; else gap "selection over the scrollback: $n lines, expected $((HIST + 23)), last '$last'"; fi
 }
 click_clusters() {
 	start_mwt
@@ -1286,7 +1287,9 @@ stalled_readers() {
 	sleep 4
 	sel_history
 	K c
-	local i
+	local i want
+	want=$(timeout 5 wl-paste -n | wc -c)
+	[ "$want" -gt 65536 ] || gap "a selection of $want bytes fits a pipe's buffer: no reader stalls"
 	for ((i = 0; i < 14; i++)); do (wl-paste -n | sleep 9) & done
 	sleep 1
 	T 'echo responsive' -k Return
@@ -1304,6 +1307,7 @@ stalled_pipes() {
 	K c
 	local want got sp
 	want=$(timeout 5 wl-paste -n | wc -c)
+	[ "$want" -gt 65536 ] || gap "a selection of $want bytes fits a pipe's buffer: no reader stalls"
 	"$STALL" 3 60 >"$DIR/stall.out" 2>&1 &
 	sp=$!
 	sleep 1
@@ -1448,7 +1452,7 @@ low_memory() {
 		info "skipped: built with ASan, which cannot run under a limit"
 		return 0
 	fi
-	local mb pid vm
+	local mb pid vm room now
 	for mb in 8 16 24 32 48 64 96 128; do
 		start_rc prlimit --as=$((mb * 1048576)) "$MWT"
 		T 'seq 1 300' -k Return
@@ -1458,13 +1462,20 @@ low_memory() {
 		stop_mwt
 	done
 	# Used up while it runs: history, a large window, zoom, a large selection.
+	# A line of the scrollback takes about 1 kB: half as many kB as config.h
+	# has lines are room to start in, and not enough for all of them.
 	start_rc "$MWT"
 	pid=$(mwtpid)
 	vm=$(awk '/VmSize/{print $2}' /proc/$pid/status)
-	prlimit --pid "$pid" --as=$(((vm + 4096) * 1024))
-	T 'seq -f "%078g" 1 6000' -k Return
+	room=$((HIST / 2))
+	prlimit --pid "$pid" --as=$(((vm + room) * 1024))
+	T "seq -f \"%078g\" 1 $((HIST + 1000))" -k Return
 	sleep 3
 	rc_ok "out of memory in the scrollback"
+	# Still there, it has to have come near the limit: else nothing was tested.
+	# Without a size it is gone, which it is soon after the limit.
+	now=$(awk '/VmSize/{print $2}' "/proc/$pid/status" 2>/dev/null)
+	[ -z "$now" ] || [ $((now - vm)) -ge $((room / 2)) ] || gap "the scrollback did not get to the limit: $((now - vm)) of $room kB taken"
 	swaymsg -q '[app_id="mwt"] resize set 970 670' 2>/dev/null
 	sleep 0.5
 	K plus; K plus; K plus; K plus

@@ -8,6 +8,9 @@
 # Where sway puts the window, and config.h's padding: the cell under a point.
 MWT_X=20 MWT_Y=20
 PAD=$(sed -n 's/^static const int padding = \([0-9]*\);.*/\1/p' config.h)
+# config.h's scrollback, in lines, and the pages that reach its far end and more.
+HIST=$(sed -n 's/^static const int histsize = \([0-9]*\);.*/\1/p' config.h)
+HIST_PAGES=$((HIST / 20 + 10))
 
 # harness_dir <name>: a directory of its own, as XDG_RUNTIME_DIR and HOME, with
 # mwt.info compiled into it; nothing of the session the tests run in.

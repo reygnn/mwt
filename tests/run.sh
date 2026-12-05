@@ -380,14 +380,15 @@ sleep 0.3
 timeout 3 wl-paste -n >"$DIR/all"
 if grep -qx 'nur-alt' "$DIR/all" && ! grep -q '^zeile-' "$DIR/all"; then echo "ok: on the alternate screen only the screen"; else fail "Ctrl+Shift+A on the alternate screen: $(wc -l <"$DIR/all") lines"; fi
 T "printf '\\033[?1049l'" -k Return
-T "seq -f '%078g' 1 6000; echo seq-fertig" -k Return
-expect "6000 lines written" 'seq-fertig'
+FULL=$((HIST + 1000))
+T "seq -f '%078g' 1 $FULL; echo seq-fertig" -k Return
+expect "$FULL lines written" 'seq-fertig'
 K a
 K c
 sleep 0.5
 timeout 5 wl-paste -n >"$DIR/all"
 n=$(wc -l <"$DIR/all")
-if [ "$n" -ge 5000 ] && grep -q '0006000$' "$DIR/all"; then echo "ok: Ctrl+Shift+A with a full scrollback: $n lines"; else fail "Ctrl+Shift+A with a full scrollback: $n lines"; fi
+if [ "$n" -ge "$HIST" ] && grep -q "0$FULL\$" "$DIR/all"; then echo "ok: Ctrl+Shift+A with a full scrollback: $n lines"; else fail "Ctrl+Shift+A with a full scrollback: $n lines"; fi
 
 # The context menu opens below and right of the pointer: a 1 px border, then rows
 # of a cell and twice the padding. Copy, Paste, Select all.

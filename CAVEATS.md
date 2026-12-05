@@ -126,7 +126,7 @@ set them back to every eighth column, Alacritty keeps those that still fit.
 
 ## Selection and paste
 
-The selected text reaches only as far as the scrollback, 5000 lines (`config.h`).
+The selected text reaches only as far as the scrollback, 1000 lines (`config.h`).
 
 A selection goes with text that scrolls in place, as in less, and loses the lines that
 scroll out (RULES.md SEL19). It ends when the program writes into one of its lines, by
