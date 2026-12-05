@@ -82,8 +82,10 @@ static struct cell blank(const struct vt *vt)
 
 static void fill(struct cell *l, int from, int to, struct cell b)
 {
+	/* a cell copied whole: as l[i] = b, GCC stores each field of it on its
+	 * own, which made a scrolling region 7 % slower (make bench) */
 	for (int i = from; i < to; i++)
-		l[i] = b;
+		memcpy(&l[i], &b, sizeof b);
 }
 
 /* A row counts the cells from its left that may differ from a default blank
