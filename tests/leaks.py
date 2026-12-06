@@ -20,8 +20,17 @@ def wl_copy(text):
 
 
 def wl_paste():
-    subprocess.run(["timeout", "3", "wl-paste", "-n"], capture_output=True)
+    r = subprocess.run(["timeout", "3", "wl-paste", "-n"], capture_output=True)
     subprocess.run(["timeout", "3", "wl-paste", "-t", "text/plain"], capture_output=True)
+    return r.stdout
+
+
+IN = os.path.join(mwtlib.DIR, "leaks-in")
+
+
+def got():
+    """What the program has read from the pty so far."""
+    return os.path.getsize(IN) if os.path.exists(IN) else 0
 
 
 def exercise(win, mouse):
@@ -35,28 +44,33 @@ def exercise(win, mouse):
         swaymsg('[app_id="mwt"]', "resize", "set", str(w), str(h))
         time.sleep(0.2)
     for key in ("plus", "plus", "minus", "0"):
+        before = rect()
         combo(key, "ctrl", "shift")
+        check(mwtlib.until(lambda: rect()[2:] != before[2:]), f"Ctrl+Shift+{key} resizes the window")
     swaymsg("output", "HEADLESS-1", "scale", "2")
     time.sleep(0.5)
     swaymsg("output", "HEADLESS-1", "scale", "1")
     time.sleep(0.5)
     x, y, w, h = rect()
-    for _ in range(3):
+    for i in range(3):
         mouse.send("move", x + 40, y + 40)
+        base = mwtlib.settle()
         mouse.send("click", "right")
-        time.sleep(0.3)
+        check(mwtlib.until(lambda: mwtlib.shot() != base), f"the menu opens, round {i}")
         mouse.send("move", x + w // 2, y + h - 10)
         mouse.send("click", "left")
-        time.sleep(0.3)
+        check(mwtlib.until(lambda: mwtlib.shot() == base), f"and closes, round {i}")
     for i in range(4):
         combo("a", "ctrl", "shift")
         combo("c", "ctrl", "shift")
-        time.sleep(0.2)
-        wl_paste()
+        check(mwtlib.until(lambda: b"zeile" in wl_paste()), f"Ctrl+Shift+A and C copy, round {i}")
         wl_copy(b"von aussen %d \xc3\xa4\n" % i)
+        n = got()
         combo("v", "ctrl", "shift")
+        check(mwtlib.until(lambda: got() > n), f"Ctrl+Shift+V pastes, round {i}")
+        n = got()
         mouse.send("click", "middle")
-        time.sleep(0.2)
+        check(mwtlib.until(lambda: got() > n), f"the middle button pastes, round {i}")
 
 
 def main():
@@ -70,7 +84,7 @@ def main():
         f.write("leak:libfontconfig\nleak:libexpat\n")
     os.environ["LSAN_OPTIONS"] = f"suppressions={supp}:print_suppressions=0"
     mouse = Mouse()
-    win = Window()
+    win = Window(keep_input=IN)
     exercise(win, mouse)
     win.out.close()
     win.out = None

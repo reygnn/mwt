@@ -68,7 +68,9 @@ def test_mwtrc():
         err = os.path.join(mwtlib.DIR, "mwtrc-open.log")
         t0 = time.time()
         with Window(stderr=err):
-            check(time.time() - t0 < 6.0, f"a mwtrc that is {what}: the window does not wait")
+            # Window() gives up on a window after 5 s: one there, and soon
+            check(mwtlib.rect() is not None and time.time() - t0 < 3.0,
+                  f"a mwtrc that is {what}: the window does not wait", f"{time.time() - t0:.1f} s")
             check(wait(lambda: toast_edges(mwtlib.shot())), f"a mwtrc that is {what}: a toast")
             log = open(err, errors="replace").read()
             check(f"{RC}: {said}" in log, f"and stderr says {said}", log[-200:])
@@ -85,11 +87,14 @@ def test_paste():
     with open(big, "rb") as f:
         subprocess.run(["wl-copy"], stdin=f, check=True)
     os.unlink(big)
-    with Window() as w:
+    err = os.path.join(mwtlib.DIR, "paste.log")
+    with Window(stderr=err) as w:
         w.feed(b"\033[2J\033[H")
         check(toast_edges(settle()) is None, "no toast before the paste")
         combo("v", "ctrl", "shift")
         check(wait(lambda: toast_edges(mwtlib.shot()), 15.0), "a paste over 64 MiB: a toast")
+        log = open(err, errors="replace").read()
+        check("paste dropped: larger than 64 MiB" in log, "and stderr says why", log[-200:])
     subprocess.run(["wl-copy", "--clear"])
 
 

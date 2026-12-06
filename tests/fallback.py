@@ -72,10 +72,14 @@ def test_zoom(win):
     """Zooming closes the font and its fallback faces; the glyph must come back."""
     win.feed(RESET + CJK.encode())
     settle()
+    before = mwtlib.rect()
     combo("plus", "ctrl", "shift")
+    # the window keeps its grid and grows with the font: the zoom happened
+    check(mwtlib.until(lambda: mwtlib.rect()[2:] != before[2:]), "the zoom grows the window", repr(before))
     g = Grid(settle(), 80, 24)
     check(g.ink(0, 0) and g.ink(1, 0), "CJK after a zoom, from a fallback face loaded anew")
     combo("0", "ctrl", "shift")
+    mwtlib.until(lambda: mwtlib.rect()[2:] == before[2:])
     settle()
 
 

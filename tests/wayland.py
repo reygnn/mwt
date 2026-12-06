@@ -40,7 +40,8 @@ def test_hidden(log):
     win = Window(env={"WAYLAND_DEBUG": "client"}, stderr=log, app_id="mwt")
     # on another workspace no frame callback comes: output leaves one pending
     swaymsg('[app_id="mwt"]', "move", "to", "workspace", "2")
-    time.sleep(0.3)
+    check(mwtlib.until(lambda: node("mwt") and node("mwt").get("visible") is False),
+          "hidden: sway shows the window no more", repr(node("mwt") and node("mwt").get("visible")))
     win.feed(b"text\r\n")
     time.sleep(0.3)
     before = acks(log)
@@ -123,6 +124,9 @@ def test_title(log):
     for i in range(30):
         win.feed(b"\033]2;title %d\a" % i)
         time.sleep(0.03)
+    # all of them read: the last one is the window's
+    check(mwtlib.until(lambda: node("mwt")["name"] == "title 29"), "30 titles: the last one shown",
+          node("mwt")["name"])
     time.sleep(0.3)
     commits = surface_requests(log, since, "commit")
     check(len(commits) == 0, "30 titles: no commit", f"{len(commits)} commits")

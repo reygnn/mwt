@@ -6,7 +6,9 @@ resizes and zoom with a selection made and ended, the pointer over a URL and the
 view scrolled back, with pauses so that frames fall between them. After each step
 the scene's stderr is read; a report fails with the seed, the step and the steps
 before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (1),
-REDRAW_ONLY=marked or link runs that step alone.
+REDRAW_ONLY=marked or link runs that step alone. The comparison is of the
+buffer in memory before its commit: the damage and the offset in the pool that
+the compositor shows are not in it, tests/pixel.py's partial redraws see those.
 Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
 import os
 import random

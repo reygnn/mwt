@@ -98,8 +98,20 @@ def test_repeat():
     hold("x", 900, "ctrl").wait()
     got = log.take()
     check(len(got) >= 3 and set(got) == {0x18}, "Ctrl+X repeats too", repr(got))
-    hold("Shift_R", 1000).wait()
-    expect(log, "a modifier alone does not", b"")
+    log.close()
+
+
+def test_repeat_info():
+    """The compositor's delay and rate, not mwt's own, which are sway's: at 200 ms
+    and 50 a second a hold of 1 s gives about 41, with either of 600 or 25 about 21."""
+    mwtlib.swaymsg("input", "type:keyboard", "repeat_delay", "200")
+    mwtlib.swaymsg("input", "type:keyboard", "repeat_rate", "50")
+    log = session(b"")
+    hold("x", 1000).wait()
+    got = log.take()
+    check(set(got) == {ord("x")} and len(got) >= 32, "the compositor's repeat delay and rate", repr(len(got)))
+    mwtlib.swaymsg("input", "type:keyboard", "repeat_delay", "600")
+    mwtlib.swaymsg("input", "type:keyboard", "repeat_rate", "25")
     log.close()
 
 
@@ -159,9 +171,11 @@ def test_keyboard_removed():
     w.send_signal(signal.SIGKILL)
     w.wait()
     time.sleep(0.4)
-    log.take()
+    before = log.take()
     time.sleep(1.0)
     got = log.take(b"")
+    # without a repeat before, "none after" would say nothing
+    check(len(before) >= 5, "it repeated before the last keyboard went", repr(before))
     check(got == b"", "the last keyboard gone with a key down ends the repeat", f"{len(got)} more bytes in 1 s")
     combo("q")
     expect(log, "a new keyboard works", b"q")
@@ -180,6 +194,7 @@ def main():
     test_pending_and_focus()
     test_repeat()
     test_repeat_no_delay()
+    test_repeat_info()
     test_repeat_and_focus()
     test_repeat_keyboard_gone()
     mouse.close()

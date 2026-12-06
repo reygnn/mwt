@@ -88,6 +88,19 @@ def test_edges():
     mouse.send("click", "left")
     expect(log, "the padding at the bottom right counts as the last cell", sgr(0, 79, 23) + sgr(0, 79, 23, False))
     log.close()
+    # Held, the pointer goes on beyond the window, where the cell is far left
+    # of the first: C's division would make -2 / cw the first one anyway.
+    log = session(b"\033[?1002;1006h")
+    at(2, 2)
+    mouse.send("down", "left")
+    log.take(sgr(0, 2, 2))
+    # the output's corner: 20 px and the padding off the window (lib.sh), two
+    # cells and more before the first
+    mouse.send("move", 0, 0)
+    expect(log, "dragged beyond the top left: the first cell", sgr(32, 0, 0))
+    mouse.send("up", "left")
+    log.take()
+    log.close()
 
 
 def test_buttons_x10():
@@ -314,11 +327,19 @@ def test_release_after_mouse_off():
             break
         time.sleep(0.05)
     mouse.send("up", "left")
-    time.sleep(0.4)
+    # Delete after it, through the same vinput: once it is there, a release
+    # sent would be there before it
+    mouse.send("key", "Delete")
+    delete = b"\033[3~".hex()
+    for _ in range(100):
+        with open(path) as f:
+            if delete in f.read():
+                break
+        time.sleep(0.05)
     with open(path) as f:
         lines = f.read().split()
     check(lines[:2] == ["press", x10(0, 4, 4).hex()], "the press went to the program", repr(lines))
-    check(lines[2:] == [], "and no release after it turned the mouse off", repr(lines[2:]))
+    check(lines[2:] == [delete], "and no release after it turned the mouse off", repr(lines[2:]))
     win.close()
 
 
@@ -478,6 +499,10 @@ def test_resize_forgets_press():
         mouse.send("move", x + mwtlib.PAD + 2 * cw + cw // 2, y + mwtlib.PAD + ch // 2)
         mouse.send("click", "left")
         took = time.monotonic() - t0
+        if resize:
+            # a third: a double click with the second, which must have hit
+            # the word; a press kept from before would make it a triple
+            mouse.send("click", "left")
         time.sleep(0.3)
         got = subprocess.run(["wl-paste", "-p", "-n"], capture_output=True, text=True, timeout=5).stdout
         return got, took
@@ -486,7 +511,8 @@ def test_resize_forgets_press():
     control, took2 = clicks(False, took)
     check(control == "wort-eins", f"two clicks {took2 * 1000:.0f} ms apart are a double click",
           f"primary is {control!r}: the resize took too long to tell")
-    check(got == "vorher", "a click after a resize counts one", f"primary is {got!r}")
+    check(got == "wort-eins", "a click after a resize counts one, the next makes a double click",
+          f"primary is {got!r}")
     log.close()
 
 

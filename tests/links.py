@@ -52,7 +52,31 @@ def opened(limit=3.0):
     return got
 
 
-def nothing_opened():
+# mwt's WAYLAND_DEBUG log of the window of most tests
+WLOG = None
+
+
+def mark():
+    """Where the log stands now: nothing_opened() looks at what comes after."""
+    return sum(1 for _ in open(WLOG, errors="replace"))
+
+
+def nothing_opened(start=None, event="wl_pointer"):
+    """No opener started. With start, from the log: once it shows the release
+    of event (a button of "wl_pointer", a key of "wl_keyboard") after start,
+    mwt has handled the press, and an open would have asked for its token."""
+    if start is not None:
+        rel = re.compile(event + r"[@#]\d+\.(?:button|key)\(\d+, \d+, \d+, 0\)")
+        new = []
+        for _ in range(100):
+            new = list(open(WLOG, errors="replace"))[start:]
+            if any(rel.search(line) and " -> " not in line for line in new):
+                break
+            time.sleep(0.05)
+        else:
+            return False
+        if any(" -> " in line and ".get_activation_token(" in line for line in new):
+            return False
     return opened(limit=0.6) == []
 
 
@@ -79,8 +103,9 @@ def screen(win):
 
 def test_click(win):
     at(10, 1)
+    start = mark()
     mouse.send("click", "left")
-    check(nothing_opened(), "a click without Ctrl opens nothing")
+    check(nothing_opened(start), "a click without Ctrl opens nothing")
     mouse.send("hold", "ctrl")
     at(10, 1)
     mouse.send("click", "left")
@@ -98,9 +123,10 @@ def test_click(win):
     for col, what in ((1, "the word before"), (4 + len(URL) + 1, "the word after")):
         mouse.send("hold", "ctrl")
         at(col, 1)
+        start = mark()
         mouse.send("click", "left")
         mouse.send("release", "ctrl")
-        check(nothing_opened(), f"Ctrl+click on {what} opens nothing")
+        check(nothing_opened(start), f"Ctrl+click on {what} opens nothing")
     # over three lines that wrap, from the middle one
     mouse.send("hold", "ctrl")
     at(20, 4)
@@ -111,14 +137,16 @@ def test_click(win):
     check([u for _, u in got] == [want], "Ctrl+click on a URL that wraps", repr(got))
 
 
-def test_lost_release(win):
+def test_lost_release(win, log):
     """The release of a Ctrl+click that went to the menu: the next click's
     release is a selection's again, which copies it to the primary selection."""
     mouse.send("hold", "ctrl")
     at(10, 1)
     mouse.send("down", "left")
     mouse.send("release", "ctrl")
+    before = len(sizes(log))
     mouse.send("down", "right")
+    menu_up(log, before)
     time.sleep(0.3)
     mouse.send("up", "left")
     mouse.send("up", "right")
@@ -169,6 +197,8 @@ def test_hover(win, log):
     """With the pointer shown: sway's hide_cursor of the harness ends in a leave,
     and the hover with it. It is drawn into the screenshot, so the cells near it
     are not looked at."""
+    # the log has the earlier tests' set_cursor too: only what comes from here
+    start = sum(1 for _ in open(log, errors="replace"))
     mwtlib.hide_cursor(0)
     at(30, 1)
     near = lambda c, r, pc, pr: pc - 3 <= c <= pc + 3 and pr <= r <= pr + 2
@@ -195,7 +225,7 @@ def test_hover(win, log):
     # libwayland before 1.23 (Ubuntu 24.04) logs wl_surface@N, later ones
     # wl_surface#N.
     surfaces = []
-    for line in open(log, errors="replace"):
+    for line in list(open(log, errors="replace"))[start:]:
         if " -> " in line and (m := re.search(r"set_cursor\(\d+, wl_surface[@#](\d+),", line)):
             surfaces.append(m[1])
     # the image has no cursor theme: libwayland-cursor's own cursors have a hand
@@ -229,10 +259,13 @@ def test_menu(win, log):
     mouse.send("click", "right")
     menu_up(log, before)
     time.sleep(0.1)
-    combo("Escape")
+    # Down and Return: the first item that can be chosen, Open link were it there
+    combo("Down")
+    start = mark()
+    combo("Return")
     s = sizes(log)
     check(len(s) >= 2 and s[-1][1] < s[-2][1], "off a URL the menu has no Open link", repr(s))
-    check(nothing_opened(), "and opens nothing")
+    check(nothing_opened(start, "wl_keyboard"), "and its first item opens nothing")
 
 
 def test_mouse_mode(win):
@@ -241,9 +274,10 @@ def test_mouse_mode(win):
     settle()
     mouse.send("hold", "ctrl")
     at(10, 1)
+    start = mark()
     mouse.send("click", "left")
     mouse.send("release", "ctrl")
-    check(nothing_opened(), "a program has the mouse: Ctrl+click is its")
+    check(nothing_opened(start), "a program has the mouse: Ctrl+click opens nothing")
     mouse.send("hold", "ctrl")
     mouse.send("hold", "shift")
     at(10, 1)
@@ -269,11 +303,12 @@ def wait(cond, limit=3.0):
 
 def test_many_words():
     """A urlLauncher of 31 words: nothing starts, and stderr says why. In the
-    mwt window sway floats, with the mwtrc changed for it and put back."""
+    mwt window sway floats, with the mwtrc changed for it and put back. The
+    words are the opener's and more, so a start would show."""
     rc = os.path.join(os.environ["XDG_CONFIG_HOME"], "mwt", "mwtrc")
     keep = open(rc).read()
     with open(rc, "w") as f:
-        f.write("Mwt*urlLauncher: " + " ".join(["w"] * 31) + "\n")
+        f.write("Mwt*urlLauncher: /bin/sh " + os.path.join(mwtlib.DIR, "opener.sh") + " w" * 29 + "\n")
     err = os.path.join(mwtlib.DIR, "many.log")
     try:
         with Window(stderr=err) as w:
@@ -283,9 +318,10 @@ def test_many_words():
             at(10, 1)
             mouse.send("click", "left")
             mouse.send("release", "ctrl")
-            check(nothing_opened(), "a urlLauncher of 31 words starts nothing")
+            # stderr says so where the opener would start: then nothing comes
             check(wait(lambda: "more than 30 words" in open(err, errors="replace").read()),
-                  "and says so on stderr", open(err, errors="replace").read()[-300:])
+                  "a urlLauncher of 31 words says so on stderr", open(err, errors="replace").read()[-300:])
+            check(nothing_opened(), "and starts nothing")
     finally:
         with open(rc, "w") as f:
             f.write(keep)
@@ -420,6 +456,21 @@ def test_missing_opener():
             f.write(keep)
 
 
+def token_serial(log, start, event):
+    """The serial of the last token asked for after line start, and that of the
+    last press of event ("wl_pointer" or "wl_keyboard") before it."""
+    lines = list(open(log, errors="replace"))[start:]
+    asked = press = None
+    for line in lines:
+        if " -> " in line and (m := re.search(r"\.set_serial\((\d+), wl_seat", line)):
+            asked = int(m[1])
+            break
+        m = re.search(event + r"[@#]\d+\.(?:button|key)\((\d+), \d+, \d+, 1\)", line)
+        if m and " -> " not in line:
+            press = int(m[1])
+    return asked, press
+
+
 def test_activation(win, log):
     """The token takes the focus: mwc's xdgc stands in for the browser and asks
     for it with what the opener got, as Firefox does with XDG_ACTIVATION_TOKEN.
@@ -459,11 +510,16 @@ def test_activation(win, log):
     check(wait(lambda: mwtlib.urgent("browser")), "without a serial: urgent")
     check(focused("mwt"), "and mwt keeps the focus")
     os.remove(token)
+    # sway takes any serial it sent of late: that it is the press's, the log says
+    start = sum(1 for _ in open(log, errors="replace"))
     mouse.send("hold", "ctrl")
     at(10, 1)
     mouse.send("click", "left")
     mouse.send("release", "ctrl")
     got = opened()
+    asked, press = token_serial(log, start, "wl_pointer")
+    check(asked is not None and asked == press, "the token has the serial of the click's press",
+          f"{asked} for {press}")
     with open(token, "w") as f:
         f.write(got[0][0] if got else "-")
     ctl.write(f"activate {token}\n")
@@ -479,8 +535,12 @@ def test_activation(win, log):
     menu_up(log, before)
     time.sleep(0.1)
     combo("Down")
+    start = sum(1 for _ in open(log, errors="replace"))
     combo("Return")
     got = opened()
+    asked, press = token_serial(log, start, "wl_keyboard")
+    check(asked is not None and asked == press, "the token has the serial of Return's press",
+          f"{asked} for {press}")
     with open(token, "w") as f:
         f.write(got[0][0] if got else "-")
     ctl.write(f"activate {token}\n")
@@ -494,11 +554,12 @@ def test_activation(win, log):
 
 
 def main():
-    global mouse
+    global mouse, WLOG
     setup()
     mouse = Mouse()
     log = os.path.join(mwtlib.DIR, "links-wayland.log")
     win = Window(env={"WAYLAND_DEBUG": "1"}, stderr=log)
+    WLOG = log
     screen(win)
     settle()
     test_click(win)
@@ -508,7 +569,7 @@ def main():
     test_mouse_mode(win)
     screen(win)
     settle()
-    test_lost_release(win)
+    test_lost_release(win, log)
     test_zoom(win)
     win.close()
     test_many_words()

@@ -4,6 +4,7 @@ and what programs expect otherwise. A program in raw mode logs each read in hex.
 Run with `make keys`, which goes through tests/headless.sh. Every k* capability of
 the entry must be listed here."""
 import os
+import re
 import sys
 import tempfile
 import time
@@ -161,9 +162,10 @@ def main():
     log = Logger(caps["smkx"] + caps["smcup"])
     for name, spec in sorted(CAP_KEYS.items()):
         press(log, f"{name}: {'+'.join(reversed(spec))}", spec, caps[name])
+    # Delete after it: what Shift+Insert sent would come before
     combo("Insert", "shift")
-    time.sleep(0.3)
-    got = log.take()
+    combo("Delete")
+    got = log.until(re.compile(re.escape(caps["kdch1"])))
     check(got == b"", "alternate screen: Shift+Insert stays with mwt", repr(got))
     log.close()
 
@@ -172,8 +174,8 @@ def main():
         press(log, f"normal mode: {'+'.join(reversed(spec))}", spec, want)
     for spec in MWT_KEEPS:
         combo(spec[0], *spec[1:])
-        time.sleep(0.3)
-        got = log.take()
+        combo("Delete")
+        got = log.until(re.compile(re.escape(b"\033[3~")))
         check(got == b"", f"normal screen: {'+'.join(reversed(spec))} stays with mwt", repr(got))
     log.close()
 

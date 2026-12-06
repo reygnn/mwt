@@ -87,7 +87,8 @@ def hex6(c):
 def test_colors(win):
     seq = RESET
     want = []
-    for i in range(16):
+    # 0 is the default background: after 1, so that one ignored shows
+    for i in [1, 0] + list(range(2, 16)):
         seq += b"\033[48;5;%dm " % i
         want.append((f"palette {i}", COLORS16[i]))
     for i in (16, 21, 46, 196, 231, 232, 244, 255):
@@ -260,9 +261,11 @@ def test_cursor(win):
     check(g.colors(10, 2) == {CURSOR}, "with focus back a block again")
     # On a reverse cell the cursor color is the cell's: there the cell's text
     # color, the background, which the block or bar shows in.
-    win.feed(b"\033c\033[7m \033[m\033[1;1H")
+    # a second reverse cell without the cursor: the picture is the new one
+    win.feed(b"\033c\033[7m  \033[m\033[1;1H")
     g = Grid(settle(), 80, 24)
-    check(g.colors(0, 0) == {BG}, "on a reverse cell the block is the text color", str(g.colors(0, 0)))
+    check(g.colors(1, 0) == {FG} and g.colors(0, 0) == {BG}, "on a reverse cell the block is the text color",
+          f"{g.colors(0, 0)}, beside it {g.colors(1, 0)}")
     win.feed(b"\033[6 q")
     g = Grid(settle(), 80, 24)
     cols = g.full_cols(0, 0, BG)
@@ -347,7 +350,8 @@ def test_selection_overwritten(win, mouse):
     mouse.send("up", "left")
     check(Grid(settle(), 80, 24).corner(4, 0) == SEL_BG, "overwritten: (selected)")
     win.feed(b"\033[2;1HX")
-    check(Grid(settle(), 80, 24).corner(4, 0) == SEL_BG, "output into another line: the selection stays")
+    g = Grid(settle(), 80, 24)
+    check(g.ink(0, 1) and g.corner(4, 0) == SEL_BG, "output into another line: the selection stays")
     subprocess.run(["wl-copy", "vorher"], check=True)
     win.feed(b"\033[1;21HY")
     g2 = Grid(settle(), 80, 24)
@@ -355,8 +359,11 @@ def test_selection_overwritten(win, mouse):
           "output into its line beside it: the selection ends")
     check(paste(True) == "ile ei", "and the primary selection keeps what was selected", paste(True))
     combo("c", "ctrl", "shift")
-    time.sleep(0.3)
-    check(paste(False) == "vorher", "and Ctrl+Shift+C copies nothing", paste(False))
+    # Ctrl+Shift+A after it, which sets the primary: then mwt has had the C
+    combo("a", "ctrl", "shift")
+    mwtlib.until(lambda: paste(True) != "ile ei")
+    check(paste(True) != "ile ei" and paste(False) == "vorher", "and Ctrl+Shift+C copies nothing",
+          f"{paste(False)!r}, primary {paste(True)[:20]!r}")
 
     # a drag goes on while output changes its line
     win.feed(RESET + b"zeile eins\r\n")
@@ -384,6 +391,7 @@ def test_scrollback(win):
     up = settle()
     check(up != before, "Shift+PgUp changes the picture")
     combo("Prior", "shift")
+    check(settle() != up, "a second page up changes it again")
     combo("Next", "shift")
     check(settle() == up, "up and down again gives the same picture")
     combo("End", "shift")
@@ -542,13 +550,19 @@ def region_noise(seed, top=1):
     return [b"\033[%d;22r" % top + status() + header()] + [piece() for _ in range(300)]
 
 
+# Only a build with -DMWT_CHECK_REDRAW compares each frame with a full redraw
+# (make evil, make gles); make pixel's does not, and says so.
+REDRAW_BUILD = b"redraw check failed" in open(mwtlib.MWT, "rb").read()
+
+
 def redraw_ok(path, what):
     """What a window whose stderr went to path reported, as finish() reads the log
     of the others: MWT_CHECK_REDRAW, ASan and UBSan."""
     with open(path, errors="replace") as f:
         log = f.read()
     m = re.search(r"AddressSanitizer|runtime error|redraw check failed", log)
-    check(not m, f"{what}: nothing reported", log[m.start():m.start() + 300] if m else "")
+    said = "each frame as a full redraw" if REDRAW_BUILD else "no sanitizer report, frames not compared"
+    check(not m, f"{what}: {said}", log[m.start():m.start() + 300] if m else "")
 
 
 def diff_cells(a, b):
@@ -732,14 +746,18 @@ def test_scroll_pool():
     with Window() as win:
         win.feed(head + b"".join(lines))
         same(slow, settle(), "scrolled line by line: the same as all at once")
-    swaymsg("output", "HEADLESS-1", "resolution", f"1000x{2 * mwtlib.PAD + 25 * Grid(slow, 80, 24).ch - 1}")
+    tall = 2 * mwtlib.PAD + 25 * Grid(slow, 80, 24).ch - 1
+    swaymsg("output", "HEADLESS-1", "resolution", f"1000x{tall}")
     try:
         with Window() as win:
             swaymsg('[app_id="mwt"]', "floating", "disable")
+            check(mwtlib.until(lambda: rect()[3] == tall), "tiled, the window is the output's height",
+                  f"{rect()} for {tall}")
             settle()
             slow = scrolled(win)
         with Window() as win:
             swaymsg('[app_id="mwt"]', "floating", "disable")
+            mwtlib.until(lambda: rect()[3] == tall)
             settle()
             win.feed(head + b"".join(lines))
             same(slow, settle(), "and with a margin below the grid")
@@ -785,7 +803,8 @@ def test_flood_moves_nothing():
     most = b"\r\n" + b"".join(b"\033[%d;1H\033[4%dmrow %d\033[K" % (y, y % 7 + 1, y) for y in range(2, 25))
     with Window(env={"WAYLAND_DEBUG": "client"}, stderr=log) as win:
         win.feed(flood)
-        settle()
+        # the flood's frame, with z246 above the cursor, before the log is read
+        check(Grid(settle(), 80, 24).ink(0, 22), "a flood is drawn")
         offs = [o for o, w, h in pool_requests(log)[0]]
         check(not any(offs), "a flood moves no picture in its pool", f"offsets {offs}")
         win.feed(most)
@@ -821,6 +840,11 @@ def test_glyph_table():
         settle()
         win.feed("\033[7;2H\u23a7".encode())
         g = Grid(settle(), 80, 24)
+        # each reaches the edge of its cell, or there were nothing to keep out
+        x0, y0, x1, y1 = g.box(1, 5)
+        check(any(g.img.px(x, y0) != BG for x in range(x0, x1)), "U+01D7 reaches the top of its cell")
+        x0, y0, x1, y1 = g.box(1, 6)
+        check(any(g.img.px(x, y1 - 1) != BG for x in range(x0, x1)), "U+23A7 reaches the bottom of its cell")
         check(g.ch - 1 in g.full_rows(1, 4, red), "a glyph higher than its cell stays out of the row above",
               f"rows of the cell above in its color: {g.full_rows(1, 4, red)}")
         check(0 in g.full_rows(1, 7, red), "one lower than its cell out of the row below",
@@ -864,11 +888,17 @@ def test_cursor_tiny():
     with Window(font="DejaVu Sans Mono:size=1", geometry="20x5") as win:
         win.feed(b"\033c\033[2 q\033[1;1Hlll\033[2;2Hll\033[2;1H")
         cell = cursor_box(settle())
-        win.feed(b"\033[6 q")
+        check(cell and cell[2] - cell[0] < 2, "tiny bar cursor: the cell is narrower than the bar",
+              f"cell {cell}")
+        # the block moves away first: clipped, the bar is the block, and only
+        # its place shows the frame was drawn
+        win.feed(b"\033[1;1H")
+        away = cursor_box(settle())
+        win.feed(b"\033[6 q\033[2;1H")
         box = cursor_box(settle())
         inside = box and cell and box[0] >= cell[0] and box[1] >= cell[1] and \
             box[2] <= cell[2] and box[3] <= cell[3]
-        check(inside, "tiny bar cursor: inside its cell", f"cursor {box}, cell {cell}")
+        check(away != cell and inside, "tiny bar cursor: inside its cell", f"cursor {box}, cell {cell}")
 
 
 def test_selection_ends_while_scrolling(mouse):
@@ -876,7 +906,9 @@ def test_selection_ends_while_scrolling(mouse):
     the history (the alternate screen): it marks its line where it is now, and
     its pixels moved up out of it with the block. The frame draws the block anew
     then. Lines come every few milliseconds around the click, so that a frame is
-    always pending and the click and a scroll meet in one."""
+    always pending and the click and a scroll meet in one; whether they do is
+    timing, and the case went unseen in three runs without draw_shift's
+    drawn_marked. tests/redraw.py meets it at once and has the mutant."""
     import threading
     log = os.path.join(mwtlib.DIR, "selend.log")
     stale = selected = 0
@@ -954,43 +986,66 @@ def test_zoom_tiled():
     the screen red, the font one size up or down, then everything cleared to the
     default background. Whether a step leaves a strip depends on how the cell
     sizes divide the window, so it takes several steps each way."""
-    with Window(geometry="30x8") as win:
+    tlog = os.path.join(mwtlib.DIR, "tiled-wayland.log")
+    with Window(geometry="30x8", env={"WAYLAND_DEBUG": "client"}, stderr=tlog) as win:
+        floating = len(pool_requests(tlog)[0])
         swaymsg('[app_id="mwt"]', "floating", "disable")
-        time.sleep(0.5)
+        check(mwtlib.until(lambda: rect() == (0, 0, 1000, 700)), "tiled, the window fills the output",
+              repr(rect()))
         left = []
-        for key in ["minus"] * 3 + ["0"] + ["plus"] * 5:
+        same = []
+        keys = ["minus"] * 3 + ["0"] + ["plus"] * 5
+        for key in keys:
             win.feed(RESET + b"\033[41m\033[2J")
-            settle()
+            red_before = settle()
             combo(key, "ctrl", "shift")
-            settle()
+            # the grid moves within the window: the red area is another
+            if settle() == red_before:
+                same.append(key)
             win.feed(b"\033[0m\033[2J")
             img = settle()
             red = sum(img.px(x, y) == COLORS16[1] for y in range(img.h) for x in range(img.w))
             if red:
                 left.append(f"{key}: {red}")
         combo("0", "ctrl", "shift")
+        # a point more or less may round to the same cells: each kind of key
+        # changes them once at least
+        check(all(same.count(k) < keys.count(k) for k in set(keys)), "each key changes the font size",
+              f"no change for {same}")
         check(not left, "tiled, a new font size leaves nothing of the old grid",
               "red pixels after " + ", ".join(left))
+        # sway's rect is its tile: what mwt draws is in its buffers, the size
+        # it was given and not one of whole cells (xdg-shell)
+        sizes = {(w, h) for _, w, h in pool_requests(tlog)[0][floating:]}
+        check(sizes == {(1000, 700)}, "tiled, mwt draws the tile's size at each font size", repr(sizes))
 
 
 def test_hidpi():
-    with Window(geometry="30x8") as win:
+    hlog = os.path.join(mwtlib.DIR, "hidpi-wayland.log")
+    with Window(geometry="30x8", env={"WAYLAND_DEBUG": "client"}, stderr=hlog) as win:
         win.feed(RESET + b"\033[41m\033[Ktext\033[0m\r\n\033[4m    \033[0m plain\r\n\033[3mW\033[0m ")
         one = settle()
         rows1 = red_rows(one)
         under1 = Grid(one, 30, 8).full_rows(0, 1, FG)
+        since = sum(1 for _ in open(hlog, errors="replace"))
         swaymsg("output", "HEADLESS-1", "scale", "2")
         time.sleep(0.5)
         two = settle(scale=2)
-        check((two.w, two.h) == (2 * rect()[2], 2 * rect()[3]), "scale 2: the picture has twice the pixels",
-              f"{two.w}x{two.h} for {rect()[2:]}")
+        # grim's picture has the output's scale whatever mwt draws: mwt's buffer
+        # from its requests, twice the window's size in pixels at scale 2
+        new = [line for line in list(open(hlog, errors="replace"))[since:] if " -> " in line]
+        sizes = [(int(m[1]), int(m[2])) for line in new
+                 if (m := re.search(r"create_buffer\(new id wl_buffer[@#]\d+, \d+, (\d+), (\d+),", line))]
+        check(any("set_buffer_scale(2)" in line for line in new) and
+              (2 * rect()[2], 2 * rect()[3]) in sizes, "scale 2: mwt's buffer has twice the pixels",
+              f"{sizes[:4]} for {rect()[2:]}")
         g = Grid(two, 30, 8)
         under2 = g.full_rows(0, 1, FG)
         check(len(under1) == 1 and len(under2) == 2, "scale 2: a line is two pixels", f"{under1} {under2}")
         rows2 = red_rows(two)
         check(abs(rows2 - 2 * rows1) <= 2, "scale 2: a row has about twice the pixels", f"{rows1} to {rows2}")
         check(rows2 % 2 == 0 or g.corner(0, 0) == COLORS16[1], "scale 2: the color holds", hex6(g.corner(0, 0)))
-        check(g.colors(5, 1) != {g.corner(5, 1)} or g.corner(5, 1) == BG, "scale 2: the text draws")
+        check(g.colors(5, 1) != {g.corner(5, 1)}, "scale 2: the text draws")
         # Glyphs rendered for the scale, not a stretched picture: stretched, every
         # pixel would equal its neighbor in pairs.
         x0, y0, x1, y1 = g.box(0, 0)
@@ -1005,7 +1060,8 @@ def test_hidpi():
         g = Grid(settle(scale=2), 30, 8)
         x0, y0, x1, y1 = g.box(29, 2)
         pad = {g.img.px(x, y) for y in range(y0, y1) for x in range(x1, two.w)}
-        check(pad == {BG}, "scale 2: and not into the padding", str(sorted(hex6(c) for c in pad)[:4]))
+        check(g.colors(29, 2) != {BG} and pad == {BG}, "scale 2: and not into the padding",
+              str(sorted(hex6(c) for c in pad)[:4]))
         win.feed(b"\033[3;30H \0338")  # as it was, for the picture at scale 1
         swaymsg("output", "HEADLESS-1", "scale", "1")
         time.sleep(0.5)
