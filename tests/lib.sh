@@ -90,12 +90,14 @@ v() { echo "$*" >&7; read -r -t 3 _ <&8; }
 
 # A new virtual keyboard per wtype call: sway hands its first key over in
 # wl_keyboard.enter, which a client must not take as a press. So each call
-# starts with a key mwt ignores.
-T() { wtype -k Shift_L "$@"; sleep 0.3; }
-K() { wtype -k Shift_L -M ctrl -M shift -k "$1" -m shift -m ctrl; sleep 0.3; }
-C() { wtype -k Shift_L -M ctrl -k "$1" -m ctrl; sleep 0.3; }
-# Shift held by a wtype in the background, while vinput clicks.
-shift_click() { wtype -k Shift_L -M shift -s 800 -m shift & sleep 0.3; v click "${1:-left}"; wait $!; sleep 0.1; }
+# starts with a key mwt ignores. Each waits KEY_PAUSE seconds after (0.3);
+# run.sh waits for what the keys do instead and sets it to 0.
+key_pause() { [ "${KEY_PAUSE:-0.3}" = 0 ] || sleep "${KEY_PAUSE:-0.3}"; }
+T() { wtype -k Shift_L "$@"; key_pause; }
+K() { wtype -k Shift_L -M ctrl -M shift -k "$1" -m shift -m ctrl; key_pause; }
+C() { wtype -k Shift_L -M ctrl -k "$1" -m ctrl; key_pause; }
+# Shift held on vinput's keyboard while it clicks: the events go in order.
+shift_click() { v hold shift; v click "${1:-left}"; v release shift; }
 
 # window_rect [app_id]: "width height" of the window in sway's tree, or nothing;
 # window_title [app_id] its title

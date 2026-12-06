@@ -114,12 +114,12 @@ und die Selektion über zufällige Ströme (test_property in test_sel).
 Tests, die noch fehlen, als Kür:
 
 * Noch feste Pausen in den Tests: T, K und C (lib.sh) warten nach jedem
-  wtype 0,3 s, in run.sh 118, in evil.sh 194 und in evil-mwc.sh 25 Aufrufe.
-  Wo eine Prüfung pollt, kann die Pause weg; wo zwei Eingaben aufeinander
-  folgen (read -s vor dem Passwort, raw mode vor den Tasten), braucht jede
-  Stelle einen Zustand, auf den sie wartet. Je ein Branch: run.sh zuerst,
-  dann evil.sh. shown, expect() in mouse.py, mwtlib.Window und keys() warten
-  schon auf einen Zustand.
+  wtype KEY_PAUSE Sekunden (0,3), in evil.sh 194 und in evil-mwc.sh 25
+  Aufrufe. Wo eine Prüfung pollt, kann die Pause weg; wo zwei Eingaben
+  aufeinander folgen, braucht jede Stelle einen Zustand, auf den sie wartet.
+  run.sh setzt KEY_PAUSE=0 und zeigt die Mittel: die Modi des pty (stty -F),
+  die Prompts über DSR gezählt, die Bytes in seiner Warteschlange (FIONREAD),
+  seine Größe, Pixel des Menüs.
 * Die Black-box-Tests durchsehen, welche Prüfungen zufällig grün sind: in
   run.sh las "Shift+Home goes to the program" bei Mode 1000 die alte
   Primärauswahl. Je Prüfung ein Mutant, der sie scheitern lässt; Muster:

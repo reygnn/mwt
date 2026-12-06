@@ -24,9 +24,14 @@ done
 harness_dir test
 LOG=$DIR/log
 # Programs that take the terminal raw and put it back: bash keeps what they leave.
+# Each prompt counts in ~/.prompts: a line typed waits for the next one. The
+# count comes after mwt answered DSR, which it does once it has read all
+# output before it: then keys that mean something else to it, Shift+Home on
+# the alternate screen, Ctrl+Shift+A, a click in a mouse mode, find it there.
+# The echo is off before DSR: the answer may come before read turns it off.
 cat >"$HOME/.bashrc" <<'RC'
 PS1="\w\$ "
-unset PROMPT_COMMAND
+PROMPT_COMMAND='__t=$(stty -g); stty -echo; printf "\033[5n"; read -rs -t 5 -d n; stty "$__t"; __prompts=$((__prompts + 1)); echo $__prompts >"$HOME/.prompts"'
 RAW='import termios,tty,sys; a=termios.tcgetattr(0); tty.setraw(0); c=sys.stdin.read(%d); termios.tcsetattr(0,termios.TCSANOW,a); %s'
 RAW3=$(printf "$RAW" 3 'sys.stdout.write(repr(c)+chr(10))')
 RAW1=$(printf "$RAW" 1 'sys.stdout.write(c)')
@@ -34,6 +39,7 @@ RC
 sway_conf
 SWAY=
 VIN_PID=
+KEY_PAUSE=0 # each step waits for what it needs
 cleanup() {
 	pkill -f "^$MWT" 2>/dev/null
 	harness_cleanup
@@ -55,32 +61,98 @@ fail() {
 
 sway_start || die "sway did not start"
 
-# expect <description> <grep -x pattern>: a line like that shows up
+# expect <description> <grep -x pattern>: a line like that shows up, within
+# TIMEOUT seconds
 expect() {
-	local i
-	for ((i = 0; i < TIMEOUT; i++)); do
+	local end=$((SECONDS + TIMEOUT))
+	while [ "$SECONDS" -le "$end" ]; do
 		shown | grep -qx -- "$2" && { echo "ok: $1"; return 0; }
-		sleep 0.2
+		sleep 0.05
 	done
 	fail "$1: no line \"$2\""
 }
 
 # expect_n <description> <grep -x pattern> <n>: n lines like that
 expect_n() {
-	local i
-	for ((i = 0; i < TIMEOUT; i++)); do
+	local end=$((SECONDS + TIMEOUT))
+	while [ "$SECONDS" -le "$end" ]; do
 		[ "$(shown | grep -cx -- "$2")" = "$3" ] &&
 			{ echo "ok: $1"; return 0; }
-		sleep 0.2
+		sleep 0.05
 	done
 	fail "$1: not $3 lines \"$2\""
 }
 
+# until_shown <grep -x pattern>: wait for a line like that, without a verdict
+until_shown() {
+	local end=$((SECONDS + TIMEOUT))
+	while [ "$SECONDS" -le "$end" ]; do
+		shown | grep -qx -- "$1" && return 0
+		sleep 0.05
+	done
+	return 1
+}
+
+# poll <command...>: until it succeeds, at most TIMEOUT seconds
+poll() {
+	local end=$((SECONDS + TIMEOUT))
+	while [ "$SECONDS" -le "$end" ]; do
+		"$@" && return 0
+		sleep 0.02
+	done
+	return 1
+}
+
+# The shell's prompts so far; TP types a line and waits for the next prompt.
+prompts() { cat "$HOME/.prompts" 2>/dev/null || echo 0; }
+prompted() { [ "$(prompts)" -gt "$1" ]; }
+wait_prompt() { poll prompted "$1" || fail "no prompt came back"; }
+TP() {
+	local n
+	n=$(prompts)
+	T "$@" -k Return
+	wait_prompt "$n"
+}
+
+# tty_is <flag...>: the shell's pty has these modes, as stty -a names them.
+# readline reads with -icanon -echo; cat with icanon echo, read -n 1 with
+# -icanon echo, a program in raw mode with -opost: each tells who reads.
+shell_tty() {
+	local m b
+	m=$(pgrep -xn mwt) && b=$(pgrep -P "$m" | head -1) && TTY=$(readlink "/proc/$b/fd/0")
+}
+has_modes() {
+	local modes f
+	modes=" $(stty -F "$TTY" -a 2>/dev/null | tr -s ' ;\n' ' ') "
+	for f; do [[ $modes == *" $f "* ]] || return 1; done
+}
+tty_is() { poll has_modes "$@" || fail "the pty never got $*"; }
+# the pty's size is not "rows columns"
+size_other() { [ "$(stty -F "$TTY" size 2>/dev/null)" != "$1" ]; }
+
+# the bytes waiting in the pty for the program to read
+queued() { python3 -c 'import fcntl,os,struct,sys,termios
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+print(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0])' "$TTY"; }
+queued_over() { [ "$(queued)" -gt "$1" ]; }
+
+# the clipboard or the primary selection is that, or has such a line
+clip_is() { [ "$(timeout 2 wl-paste -n 2>/dev/null)" = "$1" ]; }
+clip_has() { timeout 2 wl-paste -n 2>/dev/null | grep -qx -- "$1"; }
+primary_is() { [ "$(timeout 2 wl-paste -p -n 2>/dev/null)" = "$1" ]; }
+primary_has() { timeout 2 wl-paste -p -n 2>/dev/null | grep -qx -- "$1"; }
+file_has() { grep -qx -- "$2" "$1" 2>/dev/null; }
+gone() { ! pgrep -f "$1" >/dev/null; }
+running() { pgrep -f "$1" >/dev/null; }
+
 # Started the way an autostart script does it: `mwt &` from sh, which makes
 # mwt ignore SIGINT and SIGQUIT. The shell in it must not.
 start_mwt() {
+	rm -f "$HOME/.prompts"
 	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
 	wait_window mwt || die "mwt did not start"
+	poll prompted 0 || die "no prompt in mwt"
+	shell_tty || die "no pty for the shell"
 }
 start_mwt
 
@@ -89,152 +161,173 @@ read -r W H < <(window_rect mwt)
 cells 80 24 || die "no mwt window in sway's tree"
 at() { px "$1" "$2"; v move "$X" "$Y"; }
 
-T 'echo $TERM' -k Return
+TP 'echo $TERM'
 expect "the terminfo entry is used" 'mwt'
 
-T 'echo hallo-$((6*7)) äöü' -k Return
+TP 'echo hallo-$((6*7)) äöü'
 expect "a command runs, UTF-8 in and out" 'hallo-42 äöü'
 
-T 'printf "abc\bX\n12345\r9\n"' -k Return
+TP 'printf "abc\bX\n12345\r9\n"'
 expect "backspace overwrites" 'abX'
 expect "carriage return overwrites" '92345'
 
-T 'printf "\033[1;31mrot\033[0m \033]0;t\007ok\n"' -k Return
+TP 'printf "\033[1;31mrot\033[0m \033]0;t\007ok\n"'
 expect "escape sequences are dropped" 'rot ok'
 
-T 'printf "a\033[Kb\rxyz\033[2Gq\033[K\n"' -k Return
+TP 'printf "a\033[Kb\rxyz\033[2Gq\033[K\n"'
 expect "erase in line and cursor column" 'xq'
 
-T 'stty size' -k Return
+TP 'stty size'
 expect "the pty knows the size" '24 80'
 
-T 'printf "%0200d\n" 0 | tr 0 x' -k Return
+TP 'printf "%0200d\n" 0 | tr 0 x'
 expect "a wrapped line copies as one" "$(printf '%0200d' 0 | tr 0 x)"
 
+# the second line waits in readline for the Return
 printf 'echo eins\necho zwei' | wl-copy
-sleep 0.3
 K v
-T -k Return
+until_shown '.*echo zwei'
+TP
 expect "paste, first line sent" 'eins'
 expect "paste, second line sent on Return" 'zwei'
 
+# what the tty would echo of the password ends up behind its prompt
 T 'read -s -p "pw: " x; echo; echo "got:$x"' -k Return
+tty_is icanon -echo
 T 'geheim'
-if shown | grep -q geheim; then fail "the password shows while typed"; else echo "ok: a password does not show"; fi
-T -k Return
+TP
 expect "the password reaches the program" 'got:geheim'
+if shown | grep -q 'pw: *geheim'; then fail "the password shows while typed"; else echo "ok: a password does not show"; fi
 
 # the pty has IUTF8: Backspace in a canonical read takes all of ä, not a byte
 T 'read l; echo "[$l]"' -k Return
-T 'aä' -k BackSpace -k Return
+tty_is icanon echo
+TP 'aä' -k BackSpace
 expect "Backspace after ä in a canonical read takes the whole character" '\[a\]'
-T 'stty -a | grep -o -- "-\?iutf8"' -k Return
+TP 'stty -a | grep -o -- "-\?iutf8"'
 expect "the pty has IUTF8" 'iutf8'
 
+n=$(prompts)
 T 'python3 -c "$RAW3"' -k Return
-sleep 0.8
+tty_is -opost
 T 'xyz'
 expect "raw mode sends keys at once" "'xyz'"
-T 'echo wieder-normal' -k Return
+wait_prompt "$n"
+TP 'echo wieder-normal'
 expect "the shell gets its line discipline back" 'wieder-normal'
 
 T 'sleep 3017' -k Return
+poll running '^sleep 3017$' || fail "sleep 3017 did not start"
 C c
-if pgrep -f '^sleep 3017$' >/dev/null; then
+if ! poll gone '^sleep 3017$'; then
 	fail "Ctrl+C does not interrupt"
 	pkill -f '^sleep 3017$'
-	sleep 0.3
+	poll gone '^sleep 3017$'
 else
-	T 'echo status $?' -k Return
+	TP 'echo status $?'
 	expect "Ctrl+C interrupts" 'status 130'
 fi
 
+n=$(prompts)
 T 'read -n 1 -p "key: " k; echo " k=$k"' -k Return
+tty_is -icanon echo
 T 'q'
+wait_prompt "$n"
 expect "read -n 1 keeps its raw mode" 'key: q k=q'
 
+n=$(prompts)
 T 'cat' -k Return
+tty_is icanon echo
 T 'zeile' -k Return
 C d
-T 'echo cat-ende' -k Return
+wait_prompt "$n"
+TP 'echo cat-ende'
 expect "Ctrl+D ends input" 'cat-ende'
 
 C l
-T 'echo eins-zwei' -k Return
-T 'echo drei' -k Return
-T -k Up -k Up -k Return
+TP 'echo eins-zwei'
+TP 'echo drei'
+TP -k Up -k Up
 expect_n "history" 'eins-zwei' 2
 
 # ---- regressions from mt's reviews ----------------------------------------
 
-T 'printf "a\033[2147483647Cx\033[99999999999999999999Dy\n"' -k Return
+TP 'printf "a\033[2147483647Cx\033[99999999999999999999Dy\n"'
 expect "huge CSI parameters are clamped" 'y *x'
 
-T 'grep SigIgn /proc/self/status' -k Return
+TP 'grep SigIgn /proc/self/status'
 expect "children do not inherit ignored signals" 'SigIgn: *0\{16\}'
 
+# the read comes after a job: canonical with echo while it runs, then not
+n=$(prompts)
 T 'sleep 1; read -n 1 -p "key: " k; echo " k=$k"' -k Return
-sleep 1.8
+tty_is -icanon echo
 T 'q'
+wait_prompt "$n"
 expect "read -n 1 after a job keeps its raw mode" 'key: q k=q'
 
+n=$(prompts)
 T 'k=$(python3 -c "$RAW1"); echo "k=[$k]"' -k Return
-sleep 2
+tty_is -opost
 T 'q'
+wait_prompt "$n"
 expect "a raw program in \$(...) keeps its raw mode" 'k=\[q\]'
 
-T 's=$(date +%s%N); python3 -c "import sys; sys.stdout.write(\"e\"+\"́\"*300000+\"\n\")"; echo dauer=$(( ($(date +%s%N) - s) / 1000000 ))' -k Return
+TP 's=$(date +%s%N); python3 -c "import sys; sys.stdout.write(\"e\"+\"́\"*300000+\"\n\")"; echo dauer=$(( ($(date +%s%N) - s) / 1000000 ))'
 expect "combining marks are cheap" 'dauer=[0-9]*'
 ms=$(grep -o 'dauer=[0-9]*' "$DIR/shown" | tail -1 | cut -d= -f2)
 [ "${ms:-99999}" -lt 3000 ] || fail "300000 combining marks took ${ms} ms"
-T 'printf e; python3 -c "import sys; sys.stdout.write(\"⃐\"*3005)"' -k Return
+TP 'printf e; python3 -c "import sys; sys.stdout.write(\"⃐\"*3005)"'
 T 'echo sichtbar'
 expect "the line shows after a row of marks" '.*~\$ echo sichtbar'
-T -k Return
+TP
 
 # Back at 80 columns the zeros are laid out anew, 80 and 20 of them, the cursor
 # behind the last: ESC[1K clears the row it is in up to there, the 20. The 80
 # still go on into that row, so the screen reads as one line.
+# mwt sets the pty's size after the reflow: the shell waits for it.
 size="$W $H"
 swaymsg -q '[app_id="mwt"] resize set 1000 460'
-for ((i = 0; i < 50; i++)); do [ "$(window_rect)" != "$size" ] && break; sleep 0.1; done
+poll size_other "24 80" || fail "the pty stayed at 24 80 in a window of 1000x460"
 C l
-T 'printf "%0100d" 0; sleep 1.5; printf "\033[1K|\n"' -k Return
+n=$(prompts)
+T 'printf "%0100d" 0; until [ "$(stty size)" = "24 80" ]; do sleep 0.05; done; printf "\033[1K|\n"' -k Return
 # the zeros out, the cursor in the last column: then back to 80 columns
-for ((i = 0; i < 10; i++)); do shown | grep -q '^0\{50\}' && break; sleep 0.1; done
+zeros() { shown | grep -q '^0\{100\}'; }
+poll zeros || fail "the 100 zeros did not show"
 swaymsg -q "[app_id=\"mwt\"] resize set $size, move position 20 20"
 expect "ESC[1K after the window shrank" '0\{80\} *|'
+wait_prompt "$n"
 C l
-T 'stty size' -k Return
+TP 'stty size'
 expect "back to 80 columns" '24 80'
 
+# The drag's press is on another cell than shown's last: no double click.
 C l
-T 'echo äöü-string' -k Return
+TP 'echo äöü-string'
 expect "copied" 'äöü-string'
-sleep 0.45
 at 0 1
 v down left
 at 30 1
 v up left
 K c
-if [ "$(timeout 2 wl-paste -n)" = 'äöü-string' ]; then echo "ok: Ctrl+Shift+C copies"; else fail "Ctrl+Shift+C does not copy"; fi
+if poll clip_is 'äöü-string'; then echo "ok: Ctrl+Shift+C copies"; else fail "Ctrl+Shift+C does not copy"; fi
 if timeout 2 wl-paste -l | grep -qx 'STRING'; then
 	fail "STRING, X11's Latin-1, is offered"
 else
 	echo "ok: only UTF-8 types are offered"
 fi
 printf 'echo caf\xe9' | wl-copy -t text/plain
-sleep 0.3
 K v
-T -k Return
+until_shown '~\$ echo café'
+TP
 expect "a byte that is not UTF-8 is pasted as Latin-1" 'café'
 
-T 'printf "%080d\bX\n" 0' -k Return
+TP 'printf "%080d\bX\n" 0'
 expect "backspace on a full row" '0\{78\}X0'
 
-T "printf '\\033]0;bad\\xffdir\\007'" -k Return
-sleep 0.5
-if swaymsg -t get_tree 2>/dev/null | python3 -c '
+title_clean() {
+	swaymsg -t get_tree 2>/dev/null | python3 -c '
 import json, sys
 def walk(n):
     yield n
@@ -243,7 +336,10 @@ def walk(n):
             yield from walk(c)
 t = json.load(sys.stdin.buffer)
 names = [n.get("name") or "" for n in walk(t) if n.get("app_id") == "mwt"]
-sys.exit(0 if any(x.startswith("bad") and x.endswith("dir") for x in names) else 1)'; then
+sys.exit(0 if any(x.startswith("bad") and x.endswith("dir") for x in names) else 1)'
+}
+TP "printf '\\033]0;bad\\xffdir\\007'"
+if poll title_clean; then
 	echo "ok: the title is valid UTF-8"
 else
 	fail "the title is not cleaned up"
@@ -252,121 +348,115 @@ fi
 # ---- unterminated strings: a real terminal waits for the terminator, and the
 # escape sequence bash sends with its next prompt is what ends them.
 
-T 'printf "\033Pverloren\n"' -k Return
-T 'echo nach-dcs' -k Return
+TP 'printf "\033Pverloren\n"'
+TP 'echo nach-dcs'
 expect "an unterminated DCS ends with the next escape" 'nach-dcs'
 printf 'text\033]0;ohne ende\nzeile2\n' >"$HOME/stray"
-T 'cat ~/stray' -k Return
-T 'echo nach-osc' -k Return
+TP 'cat ~/stray'
+TP 'echo nach-osc'
 expect "a stray OSC in a file does not swallow the rest" 'nach-osc'
 
-T 'stty inlcr' -k Return
-sleep 0.3
-T 'stty -inlcr; echo nach-inlcr' -k Return
+TP 'stty inlcr'
+TP 'stty -inlcr; echo nach-inlcr'
 expect "Return works after stty inlcr" 'nach-inlcr'
 
 # ---- Tab belongs to the shell and the program -----------------------------
 
 mkdir -p "$HOME/tabs/unterdir"
-T 'cd tabs' -k Return
-T 'ls -d unt' -k Tab -k Return
+TP 'cd tabs'
+TP 'ls -d unt' -k Tab
 expect "Tab reaches the shell's completion" 'unterdir/'
 C l
+n=$(prompts)
 T 'cat' -k Return
+tty_is icanon echo
 T 'ab' -k Tab 'c' -k Return
 expect_n "in a program, Tab moves to the next stop" 'ab *c' 2
 C d
-T 'cd' -k Return
+wait_prompt "$n"
+TP 'cd'
 
 # ---- mouse ----------------------------------------------------------------
 
+# Each click on a cell of its own: no press counts on another's.
 C l
-sleep 0.2
-T 'echo alpha beta gamma' -k Return
-sleep 0.6
+TP 'echo alpha beta gamma'
 at 7 1
 v click left
 v click left
-sleep 0.3
-[ "$(timeout 2 wl-paste -p -n)" = beta ] && echo "ok: double click selects a word" ||
+poll primary_is beta && echo "ok: double click selects a word" ||
 	fail "double click selects a word: '$(timeout 2 wl-paste -p -n)'"
-sleep 0.45
 at 13 1
 shift_click
-sleep 0.3
-[ "$(timeout 2 wl-paste -p -n)" = 'beta gamma' ] && echo "ok: Shift+click extends" ||
+poll primary_is 'beta gamma' && echo "ok: Shift+click extends" ||
 	fail "Shift+click extends: '$(timeout 2 wl-paste -p -n)'"
-sleep 0.45
 C l
-T 'echo alpha beta gamma' -k Return
-sleep 0.6
+TP 'echo alpha beta gamma'
 at 7 0
 v click left
 v click left
 v click left
-sleep 0.3
-[ "$(timeout 2 wl-paste -p -n)" = '~$ echo alpha beta gamma' ] && echo "ok: triple click selects a line" ||
+poll primary_is '~$ echo alpha beta gamma' && echo "ok: triple click selects a line" ||
 	fail "triple click selects a line: '$(timeout 2 wl-paste -p -n)'"
-sleep 0.45
-C l
-T 'echo '
+# A paste of the primary selection goes to a program that writes it to a file:
+# reading the screen would take the primary selection over.
+n=$(prompts)
+T "stty -icanon; cat >'$DIR/pasted'; stty icanon" -k Return
+tty_is -icanon echo
 at 40 10
 v click middle
-T -k Return
-expect "middle click pastes the primary selection" '~\$ echo alpha beta gamma'
-# reading the screen took over the primary selection
-C l
-T 'echo alpha beta gamma' -k Return
-sleep 0.6
-at 7 0
-v click left
-v click left
-v click left
-sleep 0.6
-C l
-T 'echo '
+poll file_has "$DIR/pasted" '~$ echo alpha beta gamma' && echo "ok: middle click pastes the primary selection" ||
+	fail "middle click pastes the primary selection: '$(cat "$DIR/pasted")'"
+C c
+wait_prompt "$n"
+: >"$DIR/pasted"
+n=$(prompts)
+T "stty -icanon; cat >'$DIR/pasted'; stty icanon" -k Return
+tty_is -icanon echo
 wtype -k Shift_L -M shift -k Insert -m shift
-sleep 0.3
-T -k Return
-expect "Shift+Insert pastes the primary selection" '~\$ echo alpha beta gamma'
+poll file_has "$DIR/pasted" '~$ echo alpha beta gamma' && echo "ok: Shift+Insert pastes the primary selection" ||
+	fail "Shift+Insert pastes the primary selection: '$(cat "$DIR/pasted")'"
+C c
+wait_prompt "$n"
 
 # Shift+Home and Shift+End jump through the scrollback, Shift+wheel goes by pages.
-SH() { wtype -k Shift_L -M shift -k "$1" -m shift; sleep 0.3; }
-T 'clear' -k Return
-T 'seq -f "zeile-%g" 1 300' -k Return
-sleep 0.5
+SH() { wtype -k Shift_L -M shift -k "$1" -m shift; }
+TP 'clear'
+TP 'seq -f "zeile-%g" 1 300'
 SH Home
 expect "Shift+Home goes to the top of the scrollback" 'zeile-1'
 SH End
 expect "Shift+End goes back to the end" 'zeile-300'
 at 5 5
-wtype -k Shift_L -M shift -s 1000 -m shift &
-sleep 0.4
+v hold shift
 v wheel -1
-wait $!
+v release shift
 expect "Shift+wheel goes up a page" 'zeile-255'
 expect_n "and not further" 'zeile-254' 0
 SH End
-# Programs that take the screen or the mouse keep the keys.
-# With the mouse the program's a drag selects nothing: the screen is read
-# once the mode is off, where the line stays; the alternate screen's goes.
+# Programs that take the screen or the mouse keep the keys. cat writes them
+# to a file: with the mouse the program's a drag reads nothing back.
 for m in 1049 1000; do
-	T "printf '\\033[?${m}h'; cat -v" -k Return
+	n=$(prompts)
+	: >"$DIR/sh"
+	T "printf '\\033[?${m}h\\033[5n'; read -rs -t 5 -d n; cat -v >'$DIR/sh'" -k Return
+	poll running '^cat -v$' || fail "cat -v did not start"
 	SH Home
 	T -k Return
-	[ "$m" = 1049 ] && expect "with mode $m Shift+Home goes to the program" '\^\[\[1;2H'
+	poll file_has "$DIR/sh" '.\+' && file_has "$DIR/sh" '\^\[\[1;2H' &&
+		echo "ok: with mode $m Shift+Home goes to the program" ||
+		fail "with mode $m Shift+Home goes to the program: it got '$(cat -A "$DIR/sh")'"
 	C c
-	T "printf '\\033[?${m}l'" -k Return
-	[ "$m" = 1000 ] && expect "with mode $m Shift+Home goes to the program" '\^\[\[1;2H'
+	wait_prompt "$n"
+	TP "printf '\\033[?${m}l'"
 done
 
 # Ctrl+Shift+A selects the scrollback and the screen, without the empty rows below.
-T 'clear' -k Return
-T 'seq -f "zeile-%g" 1 300' -k Return
-sleep 0.5
+TP 'clear'
+TP 'seq -f "zeile-%g" 1 300'
 K a
 K c
-sleep 0.3
+poll clip_has 'zeile-300'
 timeout 3 wl-paste -n >"$DIR/all"
 n=$(grep -c '^zeile-' "$DIR/all")
 if [ "$n" = 300 ] && grep -qx 'zeile-1' "$DIR/all" && [ "$(tail -n 1 "$DIR/all")" = '~$' ]; then
@@ -375,108 +465,118 @@ else
 	fail "Ctrl+Shift+A: $n of 300 lines, the last is '$(tail -n 1 "$DIR/all")'"
 fi
 timeout 3 wl-paste -p -n | cmp -s - "$DIR/all" && echo "ok: and sets the primary selection" || fail "Ctrl+Shift+A: the primary selection differs"
-T "printf '\\033[?1049hnur-alt\\n'" -k Return
-sleep 0.3
+TP "printf '\\033[?1049hnur-alt\\n'"
 K a
 K c
-sleep 0.3
+poll clip_has 'nur-alt'
 timeout 3 wl-paste -n >"$DIR/all"
 if grep -qx 'nur-alt' "$DIR/all" && ! grep -q '^zeile-' "$DIR/all"; then echo "ok: on the alternate screen only the screen"; else fail "Ctrl+Shift+A on the alternate screen: $(wc -l <"$DIR/all") lines"; fi
-T "printf '\\033[?1049l'" -k Return
+TP "printf '\\033[?1049l'"
 FULL=$((HIST + 1000))
-T "seq -f '%078g' 1 $FULL; echo seq-fertig" -k Return
+TP "seq -f '%078g' 1 $FULL; echo seq-fertig"
 expect "$FULL lines written" 'seq-fertig'
 K a
 K c
-sleep 0.5
+poll clip_has 'seq-fertig'
 timeout 5 wl-paste -n >"$DIR/all"
 n=$(wc -l <"$DIR/all")
 if [ "$n" -ge "$HIST" ] && grep -q "0$FULL\$" "$DIR/all"; then echo "ok: Ctrl+Shift+A with a full scrollback: $n lines"; else fail "Ctrl+Shift+A with a full scrollback: $n lines"; fi
 
 # The context menu opens below and right of the pointer: a 1 px border, then rows
-# of a cell and twice the padding. Copy, Paste, Select all.
-menu_at() { at "$1" "$2"; v click right; sleep 0.4; }
-item() { v move $((X + 30)) $((Y + 2 + (CH + 4) * $1 + (CH + 4) / 2)); sleep 0.2; }
+# of a cell and twice the padding. Copy, Paste, Select all. It is a popup: the
+# pointer reaches its items once sway shows it. Its border and its fill differ,
+# so one of them differs from the empty cells left of it, which nothing else makes
+# differ: either may have the colour of the cells, a selection may not be drawn
+# away yet.
+pixel() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+# the left border at X + 1, the fill of the first row's padding at Y + 3
+menu_up() {
+	[ "$(pixel $((X + 1)) $((Y + 10)))" != "$(pixel $((X - 5)) $((Y + 10)))" ] ||
+		[ "$(pixel $((X + 30)) $((Y + 3)))" != "$(pixel $((X - 5)) $((Y + 3)))" ]
+}
+menu_at() {
+	at "$1" "$2"
+	v click right
+	poll menu_up || fail "the menu at $1,$2 did not show"
+}
+item() { v move $((X + 30)) $((Y + 2 + (CH + 4) * $1 + (CH + 4) / 2)); }
 C l
-T 'echo menu-text' -k Return
-sleep 0.4
+TP 'echo menu-text'
 at 2 1
 v click left
 v click left
-sleep 0.5
+poll primary_is menu-text
 menu_at 40 5
 T -k Down -k Return
-sleep 0.3
-[ "$(timeout 2 wl-paste -n)" = menu-text ] && echo "ok: menu by keyboard: Copy" ||
+poll clip_is menu-text && echo "ok: menu by keyboard: Copy" ||
 	fail "menu by keyboard: Copy gave '$(timeout 2 wl-paste -n)'"
 menu_at 40 5
 item 1
 v click left
-sleep 0.3
 expect "menu by mouse: Paste" '~\$ menu-text'
 C u
 menu_at 40 5
 T -k Escape
-T 'echo nach-esc' -k Return
+TP 'echo nach-esc'
 expect "the right click alone runs nothing, Escape closes" 'nach-esc'
 menu_at 40 5
 at 60 20
 v click left
-sleep 0.3
-T 'echo nach-klick' -k Return
+TP 'echo nach-klick'
 expect "a click next to the menu closes it" 'nach-klick'
 menu_at 40 5
 item 2
 v click left
-sleep 0.3
+poll primary_has 'nach-klick'
 timeout 2 wl-paste -p -n >"$DIR/all"
 grep -qx 'menu-text' "$DIR/all" && grep -qx 'nach-klick' "$DIR/all" && echo "ok: menu: Select all" ||
 	fail "menu: Select all gave $(wc -l <"$DIR/all") lines"
-at 60 20
-sleep 0.5
+# a click on a cell of its own ends the selection
+at 62 21
 v click left
-sleep 0.5
 printf keep | wl-copy
-sleep 0.3
 menu_at 40 5
 item 0
 v click left
-sleep 0.3
+# A disabled item takes no click: the menu stays and Escape closes it, else the
+# shell would read Escape e. The line through the shell after it: mwt has taken
+# the click by then.
 T -k Escape
-[ "$(timeout 2 wl-paste -n)" = keep ] && echo "ok: menu: Copy without a selection does nothing" ||
+TP 'echo nach-copy'
+expect "the menu stays after a click on a disabled item" 'nach-copy'
+clip_is keep && echo "ok: menu: Copy without a selection does nothing" ||
 	fail "menu: Copy without a selection gave '$(timeout 2 wl-paste -n)'"
 # With the mouse taken a drag reads nothing back, so cat writes to a file.
-T "printf '\\033[?1000;1006h'; cat -v >'$DIR/mm'" -k Return
-sleep 0.3
+n=$(prompts)
+T "printf '\\033[?1000;1006h\\033[5n'; read -rs -t 5 -d n; cat -v >'$DIR/mm'" -k Return
+poll running '^cat -v$' || fail "cat -v did not start"
 at 40 5
 v click right
-sleep 0.2
 T -k Return
-sleep 0.3
+poll test -s "$DIR/mm"
 grep -q '\^\[\[<2;' "$DIR/mm" && echo "ok: with the mouse taken, a right click goes to the program" ||
 	fail "with the mouse taken, the program got: '$(cat "$DIR/mm")'"
 at 40 5
 shift_click right
-sleep 0.3
 T 'x' -k Escape
 T 'y' -k Return
-sleep 0.3
+poll file_has "$DIR/mm" '.*y'
 [ "$(tail -n 1 "$DIR/mm")" = y ] && echo "ok: and Shift+right click opens the menu, which takes the keys" ||
 	fail "Shift+right click: the last line is '$(tail -n 1 "$DIR/mm")'"
 C c
-T "printf '\\033[?1000;1006l'" -k Return
+wait_prompt "$n"
+TP "printf '\\033[?1000;1006l'"
 
 # Dragging below the window selects what shows, and one row of autoscroll.
 C l
-T 'seq 1 200' -k Return
-sleep 0.5
+TP 'seq 1 200'
 wtype -k Shift_L -M shift -k Prior -m shift
-sleep 0.3
+wl-copy -p -- "$SEL_MARK"
 at 0 0
 v down left
 v move 999 699
 v up left
-sleep 0.3
+poll eval '! primary_is "$SEL_MARK"'
 first=$(timeout 2 wl-paste -p -n | head -1)
 last=$(timeout 2 wl-paste -p -n | grep -xE '[0-9]+' | tail -1)
 n=$(timeout 2 wl-paste -p -n | wc -l)
@@ -485,12 +585,11 @@ if [ "${n:-0}" -ge 22 ] && [ "${n:-0}" -le 25 ] && [ -n "$first" ] && [ "$last" 
 else
 	fail "dragging below the window: $n lines, '$first' to '$last'"
 fi
-T 'echo strg-l-weg' -k Return
+TP 'echo strg-l-weg'
 expect "text to clear" 'strg-l-weg'
 C l
 expect_n "Ctrl+L clears the screen" 'strg-l-weg' 0
-T 'clear' -k Return
-
+TP 'clear'
 # Whatever TERM mwt picks, programs must find its entry. It once set TERM=mwt for
 # an entry in /usr/local, which ncurses does not search.
 mkdir -p "$DIR/noinfo"
@@ -515,31 +614,27 @@ grim "$DIR/shot.png" && echo "ok: screenshot"
 
 # ---- last: this one may leave a stuck program behind ----------------------
 
+# The paste fills the pty's queue, which sleep never reads; Ctrl+C after it.
 python3 -c "print(': %060d\n' * 5000 % tuple(range(5000)), end='')" >"$DIR/lines"
 T 'sleep 3017' -k Return
+poll running '^sleep 3017$' || fail "sleep 3017 did not start"
 wl-copy <"$DIR/lines"
-sleep 0.5
 K v
-sleep 1
+poll queued_over 4000 || fail "the paste did not fill the pty: $(queued) bytes queued"
 C c
-sleep 1
-if pgrep -f '^sleep 3017$' >/dev/null; then
+if ! poll gone '^sleep 3017$'; then
 	fail "Ctrl+C does not get through a paste the program does not read"
 	pkill -f '^sleep 3017$'
 	pkill -f "^$MWT"
-	sleep 0.5
+	poll gone "^$MWT"
 	start_mwt
 else
 	echo "ok: Ctrl+C gets through a paste the program does not read"
-	T 'echo paste-weg' -k Return
+	TP 'echo paste-weg'
 	expect "and the rest of the paste is gone" 'paste-weg'
 fi
 
 T 'exit' -k Return
-for ((i = 0; i < 20; i++)); do
-	pgrep -f "^$MWT" >/dev/null || break
-	sleep 0.2
-done
-if pgrep -f "^$MWT" >/dev/null; then fail "mwt stays after the shell exits"; else echo "ok: mwt ends with the shell"; fi
+if poll gone "^$MWT"; then echo "ok: mwt ends with the shell"; else fail "mwt stays after the shell exits"; fi
 grep -q "ERROR: AddressSanitizer\|runtime error" "$LOG" && { fail "sanitizer"; grep -m1 -A14 "AddressSanitizer\|runtime error" "$LOG"; }
 if [ "$FAILS" = 0 ]; then echo "PASS"; else echo "=== $FAILS checks failed ==="; exit 1; fi
