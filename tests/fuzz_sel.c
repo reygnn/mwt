@@ -233,9 +233,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 				break; /* out of memory */
 			same(&r[0], &r[1], "reads of their lengths");
 			same(&r[0], &r[2], "a byte a read");
+			/* and a press after it, which counts from there */
 			for (int i = 0; i < 3; i++) {
-				struct clicks c;
-				pick(r[i].vt, data + 2, &r[i].sel, &c, &(int64_t){ 0 }, &(int){ 0 });
+				pick(r[i].vt, data + 2, &r[i].sel, &r[i].clicks, &(int64_t){ 0 }, &(int){ 0 });
 				r[i].cut = false;
 			}
 			data += NEXT;

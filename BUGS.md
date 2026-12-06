@@ -109,8 +109,10 @@ fontconfig and libxkbcommon crash short of memory where mwt starts. Under
 of `make evil`: fontconfig 2.18.4 with SIGSEGV in `FcRuleDestroy()` while it parses
 its configuration (7680 and 7808 kB), libxkbcommon 1.13.2 in
 `xkb_compose_table_new_from_locale()` with a valid context (10624 to 14592 kB, four
-limits). The image of Ubuntu 24.04 (libxkbcommon 1.6.0) crashed at two limits, where
-is not known there; a review saw the same backtrace with 1.6.0. mwt cannot catch a
+limits). In the image of Ubuntu 24.04 mwt crashed at two limits, where is not known
+there; a review saw the backtrace in libxkbcommon with 1.6.0. fontconfig 2.15.0
+crashes too: `fc-list` there at 5500 to 5700 kB, a review's at 5632 and 5824 kB,
+where in it is not known. mwt cannot catch a
 crash inside a library; `low_memory` in `tests/evil.sh` starts at whole multiples of
 8 MB, none in those ranges, and would report one as a gap. Not reported upstream as
 of 2026-12-06.
