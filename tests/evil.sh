@@ -1452,9 +1452,15 @@ low_memory() {
 		info "skipped: built with ASan, which cannot run under a limit"
 		return 0
 	fi
+	# root's fontconfig writes the system's cache, whatever XDG_CACHE_HOME says
+	if [ "$(id -u)" = 0 ]; then
+		info "skipped as root: fontconfig short of memory could empty the system's font cache (BUGS.md)"
+		return 0
+	fi
 	local mb pid vm room now
 	# fontconfig short of memory can cache a font directory as empty, and
-	# every start after it finds no font (BUGS.md): a cache for each limit
+	# every start after it finds no font (BUGS.md): a cache for each limit,
+	# and one for the start that runs into a limit later
 	for mb in 8 16 24 32 48 64 96 128; do
 		start_rc env XDG_CACHE_HOME="$DIR/cache.$mb" prlimit --as=$((mb * 1048576)) "$MWT"
 		T 'seq 1 300' -k Return
@@ -1466,7 +1472,7 @@ low_memory() {
 	# Used up while it runs: history, a large window, zoom, a large selection.
 	# A line of the scrollback takes about 1 kB: half as many kB as config.h
 	# has lines are room to start in, and not enough for all of them.
-	start_rc "$MWT"
+	start_rc env XDG_CACHE_HOME="$DIR/cache.run" "$MWT"
 	pid=$(mwtpid)
 	if [ -z "$pid" ]; then
 		gap "mwt does not start without a limit: $(grep -v Fontconfig "$LOG" | tail -1)"

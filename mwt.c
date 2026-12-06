@@ -2797,6 +2797,8 @@ done:;
 	t.vt->allow_checksum = allow_checksum;
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!t.xkb) /* the compose table and every keymap need it */
+		die("cannot create an xkb context");
 	const char *loc = getenv("LC_ALL");
 	if (!loc || !*loc) loc = getenv("LC_CTYPE");
 	if (!loc || !*loc) loc = getenv("LANG");

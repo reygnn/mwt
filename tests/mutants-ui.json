@@ -191,5 +191,14 @@
   "run": [
    "tests/headless.sh tests/mouse.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "no xkb context goes on to the compose table",
+  "old": "\tif (!t.xkb) /* the compose table and every keymap need it */\n\t\tdie(\"cannot create an xkb context\");\n",
+  "new": "",
+  "run": [
+   "tests/args.sh"
+  ]
  }
 ]

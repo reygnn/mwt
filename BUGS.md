@@ -90,15 +90,30 @@ fontconfig short of memory can write an empty cache for a font directory it coul
 read, and every program of that user then finds no font in it until the cache is
 removed. Under a limit of 8 MB (`prlimit --as`) mwt ends with 125, and every mwt after
 it with "no scalable font"; `fc-list` under 6320 kB does the same: after it `fc-list`
-lists no font. Seen with fontconfig 2.18.4 in the image of `make evil`.
-`tests/evil.sh` (`low_memory`) gives each limit a cache of its own. Not reported
-upstream as of 2026-12-05; no commit on fontconfig's main since 2.18.4 is about it.
-Of the same kind, an empty entry written by a fontconfig that could not read a font
-and trusted by every other one, is #573, open
+lists no font. Seen with fontconfig 2.18.4 in the image of `make evil`, and in a
+review with 2.15.0 (Ubuntu 24.04), so it is not new. As root it writes the system's
+cache in `/var/cache/fontconfig`, whatever `XDG_CACHE_HOME` says, and every user
+loses those fonts: `fc-list` as root under 6650 to 7800 kB, in the image, left 0
+of 22. `tests/evil.sh` (`low_memory`) gives each start a cache of its own and skips
+as root. Not reported upstream as of 2026-12-06; no commit on fontconfig's main
+since 2.18.4 is about it. Of the same kind, an empty entry written by a fontconfig
+that could not read a font and trusted by every other one, is #573, open
 (https://gitlab.freedesktop.org/fontconfig/fontconfig/-/issues/573), for WOFF2 fonts.
-The remedy:
+The remedy, for a user and for root:
 
     rm -r ~/.cache/fontconfig
+    fc-cache -f
+
+fontconfig and libxkbcommon crash short of memory where mwt starts. Under
+`prlimit --as` without a compositor, from 4 to 40 MB in steps of 128 kB, in the image
+of `make evil`: fontconfig 2.18.4 with SIGSEGV in `FcRuleDestroy()` while it parses
+its configuration (7680 and 7808 kB), libxkbcommon 1.13.2 in
+`xkb_compose_table_new_from_locale()` with a valid context (10624 to 14592 kB, four
+limits). The image of Ubuntu 24.04 (libxkbcommon 1.6.0) crashed at two limits, where
+is not known there; a review saw the same backtrace with 1.6.0. mwt cannot catch a
+crash inside a library; `low_memory` in `tests/evil.sh` starts at whole multiples of
+8 MB, none in those ranges, and would report one as a gap. Not reported upstream as
+of 2026-12-06.
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does

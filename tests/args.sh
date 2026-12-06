@@ -73,6 +73,19 @@ if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	90 | 100 | 110) ;;
 	*) run 125 'not monospaced' -f NoSuchFamilyMwt ;;
 	esac
+	# no xkb context, as short of memory: an end of its own, not a crash
+	if cc -std=c11 -shared -fPIC -o "$DIR/failxkb.so" tests/failxkb.c 2>/dev/null; then
+		n=$((n + 1))
+		LD_PRELOAD=$DIR/failxkb.so ASAN_OPTIONS=verify_asan_link_order=0 \
+			"$MWT" -g 80x24 >"$DIR/out" 2>"$DIR/err" </dev/null
+		rc=$?
+		if [ "$rc" != 125 ] || ! grep -q '^mwt: cannot create an xkb context' "$DIR/err"; then
+			echo "args: FAIL mwt without an xkb context: exit $rc, '$(head -1 "$DIR/err")'"
+			fails=$((fails + 1))
+		fi
+	else
+		echo "args: no cc, the check without an xkb context is skipped"
+	fi
 	n=$((n + 1))
 	"$MWT" -f monospace -g 80x24 >"$DIR/out" 2>"$DIR/err" </dev/null
 	if grep -q 'not monospaced' "$DIR/err"; then
