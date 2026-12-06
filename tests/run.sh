@@ -24,14 +24,16 @@ done
 harness_dir test
 LOG=$DIR/log
 # Programs that take the terminal raw and put it back: bash keeps what they leave.
-# Each prompt counts in ~/.prompts: a line typed waits for the next one. The
-# count comes after mwt answered DSR, which it does once it has read all
+# Each prompt counts in PROMPTS (lib.sh): a line typed waits for the next one.
+# The count comes after mwt answered DSR, which it does once it has read all
 # output before it: then keys that mean something else to it, Shift+Home on
 # the alternate screen, Ctrl+Shift+A, a click in a mouse mode, find it there.
-# The echo is off before DSR: the answer may come before read turns it off.
-cat >"$HOME/.bashrc" <<'RC'
-PS1="\w\$ "
-PROMPT_COMMAND='__t=$(stty -g); stty -echo; printf "\033[5n"; read -rs -t 5 -d n; stty "$__t"; __prompts=$((__prompts + 1)); echo $__prompts >"$HOME/.prompts"'
+cat >"$HOME/.bashrc" <<RC
+PS1="\\w\\$ "
+PROMPT_COMMAND='synced; $COUNT_PROMPT'
+$SYNCED
+RC
+cat >>"$HOME/.bashrc" <<'RC'
 RAW='import termios,tty,sys; a=termios.tcgetattr(0); tty.setraw(0); c=sys.stdin.read(%d); termios.tcsetattr(0,termios.TCSANOW,a); %s'
 RAW3=$(printf "$RAW" 3 'sys.stdout.write(repr(c)+chr(10))')
 RAW1=$(printf "$RAW" 1 'sys.stdout.write(c)')
@@ -93,19 +95,7 @@ until_shown() {
 	return 1
 }
 
-# poll <command...>: until it succeeds, at most TIMEOUT seconds
-poll() {
-	local end=$((SECONDS + TIMEOUT))
-	while [ "$SECONDS" -le "$end" ]; do
-		"$@" && return 0
-		sleep 0.02
-	done
-	return 1
-}
-
-# The shell's prompts so far; TP types a line and waits for the next prompt.
-prompts() { cat "$HOME/.prompts" 2>/dev/null || echo 0; }
-prompted() { [ "$(prompts)" -gt "$1" ]; }
+# Each step waits for the shell's prompt (TP) or a state (poll, lib.sh).
 wait_prompt() { poll prompted "$1" || fail "no prompt came back"; }
 TP() {
 	local n
@@ -113,42 +103,12 @@ TP() {
 	T "$@" -k Return
 	wait_prompt "$n"
 }
-
-# tty_is <flag...>: the shell's pty has these modes, as stty -a names them.
-# readline reads with -icanon -echo; cat with icanon echo, read -n 1 with
-# -icanon echo, a program in raw mode with -opost: each tells who reads.
-shell_tty() {
-	local m b
-	m=$(pgrep -xn mwt) && b=$(pgrep -P "$m" | head -1) && TTY=$(readlink "/proc/$b/fd/0")
-}
-has_modes() {
-	local modes f
-	modes=" $(stty -F "$TTY" -a 2>/dev/null | tr -s ' ;\n' ' ') "
-	for f; do [[ $modes == *" $f "* ]] || return 1; done
-}
 tty_is() { poll has_modes "$@" || fail "the pty never got $*"; }
-# the pty's size is not "rows columns"
-size_other() { [ "$(stty -F "$TTY" size 2>/dev/null)" != "$1" ]; }
-
-# the bytes waiting in the pty for the program to read
-queued() { python3 -c 'import fcntl,os,struct,sys,termios
-fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
-print(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0])' "$TTY"; }
-queued_over() { [ "$(queued)" -gt "$1" ]; }
-
-# the clipboard or the primary selection is that, or has such a line
-clip_is() { [ "$(timeout 2 wl-paste -n 2>/dev/null)" = "$1" ]; }
-clip_has() { timeout 2 wl-paste -n 2>/dev/null | grep -qx -- "$1"; }
-primary_is() { [ "$(timeout 2 wl-paste -p -n 2>/dev/null)" = "$1" ]; }
-primary_has() { timeout 2 wl-paste -p -n 2>/dev/null | grep -qx -- "$1"; }
-file_has() { grep -qx -- "$2" "$1" 2>/dev/null; }
-gone() { ! pgrep -f "$1" >/dev/null; }
-running() { pgrep -f "$1" >/dev/null; }
 
 # Started the way an autostart script does it: `mwt &` from sh, which makes
 # mwt ignore SIGINT and SIGQUIT. The shell in it must not.
 start_mwt() {
-	rm -f "$HOME/.prompts"
+	rm -f "$PROMPTS"
 	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
 	wait_window mwt || die "mwt did not start"
 	poll prompted 0 || die "no prompt in mwt"

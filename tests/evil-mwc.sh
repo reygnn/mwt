@@ -17,15 +17,13 @@ CRASHES=0
 for b in "$MWT" "$MWC" "$VINPUT"; do
 	[ -x "$b" ] || { echo "evil: $b not built"; exit 1; }
 done
-DIR=$(mktemp -d /tmp/ev.XXXXXX) || exit 1
-mkdir -p "$DIR/home" "$DIR/config"
-export XDG_RUNTIME_DIR=$DIR HOME=$DIR/home SHELL=/bin/bash XDG_CONFIG_HOME=$DIR/config
-export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
-export LANG=C.UTF-8 LC_ALL=C.UTF-8 ASAN_OPTIONS=detect_leaks=0
-tic -x -o "$HOME/.terminfo" mwt.info || exit 1
-export MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
-unset WAYLAND_DISPLAY DISPLAY MWC_ACTIVE MWC_INACTIVE
-printf 'PS1="\\w\\$ "\nunset PROMPT_COMMAND\n' >"$HOME/.bashrc"
+# lib.sh for the directory, the keys and the waits; mwc in place of sway
+. tests/lib.sh
+harness_dir evil-mwc
+export ASAN_OPTIONS=detect_leaks=0 MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
+# the prompts counted, as in evil.sh; synced for mwt to have read the output
+printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
+KEY_PAUSE=0 # each step waits for what it needs
 CASE=none; LOG=$DIR/log.none; PID=
 trap 'kill "${PID:-}" 2>/dev/null; pkill -x "$NAME" 2>/dev/null; rm -rf "$DIR"' EXIT
 start_mwc() {
@@ -34,24 +32,60 @@ start_mwc() {
 	PID=$!
 	for ((i = 0; i < 50; i++)); do [ -S "$DIR/wayland-0" ] && break; sleep 0.1; done
 	export WAYLAND_DISPLAY=wayland-0
-	sleep 0.3
+	# mwc answers SIGUSR1 once its loop runs; vinput answers each line
+	refresh
 	coproc VIN { "$VINPUT" 1280 720; }
-	sleep 0.3
 }
 v() { echo "$*" >&"${VIN[1]}"; read -r -t 3 _ <&"${VIN[0]}"; }
-start_mwc
-T() { wtype -k Shift_L "$@"; sleep 0.3; }
-K() { wtype -k Shift_L -M ctrl -M shift -k "$1" -m shift -m ctrl; sleep 0.3; }
-C() { wtype -k Shift_L -M ctrl -k "$1" -m ctrl; sleep 0.3; }
 # Selects by dragging from inside the view to its corner, which mwt takes as cell
 # 0,0: x and y may be the frame's, and a drag that starts there moves the window.
-sel_view() { local x y; x=$(get x); y=$(get y); v move $((x + 400)) $((y + 200)); v down left; v move "$x" "$y"; v up left; sleep 0.2; }
+sel_view() { local x y; x=$(get x); y=$(get y); v move $((x + 400)) $((y + 200)); v down left; v move "$x" "$y"; v up left; }
 alive() { pgrep -x "$NAME" >/dev/null; }
+dead() { ! alive; }
 count() { pgrep -xc "$NAME"; }
+count_is() { [ "$(count)" = "$1" ]; }
 refresh() { rm -f "$DIR/state"; kill -USR1 "$PID"; for ((i = 0; i < 100; i++)); do [ -e "$DIR/state" ] && return; sleep 0.02; done; }
 get() { refresh; awk -v k="$1=" '$1 == "view" && $2 == "app=mwt" { for (i = 3; i <= NF; i++) if (index($i, k) == 1) { print substr($i, length(k) + 1); exit } }' "$DIR/state"; }
-start_mwt() { LOG=$DIR/log.$CASE; (cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG"); sleep 1.5; }
-stop_mwt() { pkill -x "$NAME" 2>/dev/null; sleep 0.3; pkill -9 -x "$NAME" 2>/dev/null; pkill -x yes 2>/dev/null; pkill -x seq 2>/dev/null; pkill -f 'sleep 7[0-9][0-9]' 2>/dev/null; sleep 0.3; }
+# mwt's windows in mwc's state: their ids; one not in IDS has the keyboard
+ids() { refresh; awk '$1 == "view" && $2 == "app=mwt" { for (i = 3; i <= NF; i++) if ($i ~ /^id=/) print substr($i, 4) }' "$DIR/state"; }
+new_focused() {
+	refresh
+	awk -v old=" $(echo $IDS) " '$1 == "view" && $2 == "app=mwt" {
+		id = f = ""
+		for (i = 3; i <= NF; i++) {
+			if ($i ~ /^id=/) id = substr($i, 4)
+			if ($i ~ /^kbfocus=/) f = substr($i, 9)
+		}
+		if (index(old, " " id " ") == 0 && f == 1) found = 1
+	} END { exit !found }' "$DIR/state"
+}
+minimized() { refresh; grep -q '^view app=mwt .* min=1 ' "$DIR/state"; }
+# A new window, until it has the keyboard and its shell its first prompt. The
+# others' shells wait at theirs and count no more.
+start_mwt() {
+	LOG=$DIR/log.$CASE
+	IDS=$(ids)
+	rm -f "$PROMPTS"
+	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
+	poll new_focused || gap "no new mwt window with the keyboard"
+	poll prompted 0
+	shell_tty
+}
+TP() {
+	local n
+	n=$(prompts)
+	T "$@" -k Return
+	poll prompted "$n"
+}
+cleared() { ! { pgrep -x "$NAME" || pgrep -x yes || pgrep -x seq || pgrep -f 'sleep 7[0-9][0-9]'; } >/dev/null; }
+stop_mwt() {
+	pkill -x "$NAME" 2>/dev/null
+	TIMEOUT=1 poll dead
+	pkill -9 -x "$NAME" 2>/dev/null; pkill -x yes 2>/dev/null; pkill -x seq 2>/dev/null; pkill -f 'sleep 7[0-9][0-9]' 2>/dev/null
+	poll cleared
+}
+file_grep() { grep -q -- "$2" "$1" 2>/dev/null; }
+start_mwc
 ok() { echo "OK    [$CASE] $*"; }
 gap() { GAPS=$((GAPS + 1)); echo "GAP   [$CASE] $*"; }
 info() { echo "INFO  [$CASE] $*"; }
@@ -75,23 +109,23 @@ basic() {
 }
 states() {
 	start_mwt
-	T 'stty size >~/res0' -k Return; sleep 0.5
-	local n=0
-	v key alt+F10; sleep 0.6
-	T 'stty size >~/res1' -k Return; sleep 0.5
-	v key alt+F5; sleep 0.6
-	T 'stty size >~/res2' -k Return; sleep 0.5
-	v key alt+F11; sleep 0.6
-	T 'stty size >~/res3' -k Return; sleep 0.5
-	v key alt+F11; sleep 0.6
-	T 'stty size >~/res4' -k Return; sleep 0.5
+	# each change of state waited for at the pty's size
+	local i
+	TP 'stty size >~/res0'
+	for i in 1 2 3 4; do
+		v key "alt+$(echo F10 F5 F11 F11 | cut -d' ' -f$i)"
+		poll size_other "$(cat "$HOME/res$((i - 1))")"
+		TP "stty size >~/res$i"
+	done
 	info "stty size normal/max/restored/full/back: $(cat "$HOME"/res0 "$HOME"/res1 "$HOME"/res2 "$HOME"/res3 "$HOME"/res4 | tr '\n' '/')"
 	if [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res2")" ] && [ "$(cat "$HOME/res0")" != "$(cat "$HOME/res1")" ] && [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res4")" ]; then ok "maximize, restore, fullscreen, back all reach the pty"; else gap "window state and pty size disagree"; fi
 }
 minimized_flood() {
 	start_mwt
-	T 'sleep 2; seq 1 400000; echo fertig >~/res' -k Return
-	v key alt+F9; sleep 0.3
+	T 'until [ -e ~/go ]; do sleep 0.05; done; seq 1 400000; echo fertig >~/res' -k Return
+	v key alt+F9
+	poll minimized || gap "Alt+F9 does not minimize mwt"
+	touch "$HOME/go"
 	if waitfile "$HOME/res" 25; then ok "minimized (no frame callbacks): output still drains"; else gap "minimized mwt stops reading output"; fi
 	alive || gap "mwt died while minimized"
 }
@@ -99,75 +133,95 @@ flood_states() {
 	start_mwt
 	T 'yes "äöü 漢字 $(printf x%.0s {1..150})"' -k Return
 	local i
+	# a change of state every 0.15 s, through the flood
 	for i in 1 2 3 4 5 6 7 8; do v key alt+F10; sleep 0.15; v key alt+F5; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F9; sleep 0.15; v key alt+Tab; sleep 0.15; done
 	alive || { gap "mwt died during window state changes in a flood"; return; }
-	C c; sleep 1
+	C c
+	poll gone '^yes '
 	T 'echo ja >~/res' -k Return
 	if waitfile "$HOME/res" 5; then ok "window state changes through a flood"; else info "mwt alive, input did not arrive (focus left it?)"; fi
 }
 close_keys() {
 	start_mwt
-	T 'sleep 777' -k Return; sleep 0.4
-	v key alt+F4; sleep 1.5
-	if alive; then gap "Alt+F4 does not close mwt"; else ok "Alt+F4 ends mwt"; fi
-	if pgrep -f 'sleep 777' >/dev/null; then gap "the program in the window survives Alt+F4"; else ok "the program in the window gets its hangup"; fi
+	T 'sleep 777' -k Return
+	poll running '^sleep 777$'
+	v key alt+F4
+	if ! TIMEOUT=3 poll dead; then gap "Alt+F4 does not close mwt"; else ok "Alt+F4 ends mwt"; fi
+	if ! TIMEOUT=1 poll gone 'sleep 777'; then gap "the program in the window survives Alt+F4"; else ok "the program in the window gets its hangup"; fi
 }
 copy_between() {
-	start_mwt; sleep 0.2
-	T 'echo kopier-mich' -k Return; sleep 0.3
+	start_mwt
+	TP 'echo kopier-mich'
 	sel_view; K c
 	start_mwt
-	T 'cat >~/res' -k Return; sleep 0.3
-	K v; sleep 0.5
-	C d; sleep 0.5
+	T 'synced; cat >~/res' -k Return
+	poll running '^cat$'
+	K v
+	poll file_grep "$HOME/res" kopier-mich
+	C d
+	poll gone '^cat$'
 	if grep -q 'kopier-mich' "$HOME/res" 2>/dev/null; then ok "Ctrl+Shift+C in one mwt, Ctrl+Shift+V in another"; else gap "clipboard between two mwt windows: got '$(head -c 80 "$HOME/res" 2>/dev/null)'"; fi
 }
 primary_between() {
 	start_mwt
-	T 'echo prim-text' -k Return; sleep 0.3
+	TP 'echo prim-text'
 	sel_view
 	start_mwt
-	T 'cat >~/res' -k Return; sleep 0.3
+	T 'synced; cat >~/res' -k Return
+	poll running '^cat$'
 	local x y
 	x=$(get x); y=$(get y)
-	v move $((x + 200)) $((y + 100)); v click middle; sleep 0.6
-	C d; sleep 0.5
+	v move $((x + 200)) $((y + 100)); v click middle
+	poll file_grep "$HOME/res" prim-text
+	C d
+	poll gone '^cat$'
 	if grep -q 'prim-text' "$HOME/res" 2>/dev/null; then ok "primary selection between two mwt windows"; else gap "primary between two mwt windows: got '$(head -c 80 "$HOME/res" 2>/dev/null)'"; fi
 }
 mwc_spawns() {
 	start_mwt
-	v key ctrl+alt+Return; sleep 1.5
-	if [ "$(count)" = 2 ]; then ok "Ctrl+Alt+Return starts mwt from mwc"; else gap "mwc's terminal key: $(count) mwt"; fi
-	T 'exit' -k Return; sleep 1.5
-	[ "$(count)" = 1 ] && ok "that window closes on exit" || gap "window did not close on exit: $(count)"
+	IDS=$(ids)
+	rm -f "$PROMPTS"
+	v key ctrl+alt+Return
+	if poll new_focused && count_is 2; then ok "Ctrl+Alt+Return starts mwt from mwc"; else gap "mwc's terminal key: $(count) mwt"; fi
+	poll prompted 0
+	T 'exit' -k Return
+	poll count_is 1 && ok "that window closes on exit" || gap "window did not close on exit: $(count)"
 }
 # mwc has to hand on the notches: six of them, six reports.
 wheel_notches() {
 	start_mwt
-	T "printf '\\033[?1000;1006h'; cat -v >~/res" -k Return; sleep 0.3
+	T "printf '\\033[?1000;1006h'; synced; cat -v >~/res" -k Return
+	poll running '^cat -v$'
 	local x y i n
 	x=$(get x); y=$(get y)
 	v move $((x + 200)) $((y + 100))
+	# a notch every 0.1 s, as a hand turns the wheel; the reports go before Return
 	for i in 1 2 3 4 5 6; do v wheel 1; sleep 0.1; done
-	sleep 0.3
-	T -k Return; sleep 0.2
-	C d; sleep 0.5
+	T -k Return
+	poll test -s "$HOME/res"
+	C d
+	poll gone '^cat -v$'
 	n=$(grep -o '\[<65;' "$HOME/res" 2>/dev/null | wc -l)
 	if [ "$n" = 6 ]; then ok "six wheel notches under mwc are six reports"; else gap "six wheel notches under mwc gave $n reports"; fi
 }
 tiling() {
 	start_mwt; start_mwt; start_mwt
-	v key super+t 2>/dev/null; sleep 0.8
-	T 'stty size >~/res' -k Return; sleep 0.5
+	local size
+	size=$(stty -F "$TTY" size)
+	v key super+t 2>/dev/null
+	poll size_other "$size"
+	T 'stty size >~/res' -k Return
+	poll test -s "$HOME/res"
 	info "with 3 windows, tiling key: size $(cat "$HOME/res" 2>/dev/null)"
 	[ "$(count)" = 3 ] && ok "3 windows survive" || gap "only $(count) of 3 left"
 }
 compositor_dies() {
 	start_mwt
-	T 'sleep 778' -k Return; sleep 0.4
-	kill -9 "$PID"; sleep 2
-	if alive; then gap "mwt survives mwc"; else ok "mwt ends with mwc"; fi
-	if pgrep -f 'sleep 778' >/dev/null; then gap "program stays after mwc died"; else ok "program ended with it"; fi
+	T 'sleep 778' -k Return
+	poll running '^sleep 778$'
+	kill -9 "$PID"
+	if ! TIMEOUT=2 poll dead; then gap "mwt survives mwc"; else ok "mwt ends with mwc"; fi
+	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
 for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches tiling compositor_dies; do run "$c"; done

@@ -26,7 +26,69 @@ harness_dir() {
 	export LANG=C.UTF-8 LC_ALL=C.UTF-8
 	unset WAYLAND_DISPLAY DISPLAY TERMINFO TERMINFO_DIRS MWC_ACTIVE MWC_INACTIVE TMUX
 	tic -x -o "$HOME/.terminfo" mwt.info || { echo "FAIL: mwt.info does not compile"; exit 1; }
+	PROMPTS=$DIR/prompts
+	COUNT_PROMPT="__prompts=\$((__prompts + 1)); echo \$__prompts >$PROMPTS"
 }
+
+# For a shell's .bashrc. COUNT_PROMPT, in PROMPT_COMMAND, counts its prompts in
+# PROMPTS, whatever HOME it has: prompts() and prompted() read it. synced asks
+# mwt for DSR and waits for the answer, which comes once mwt has read all
+# output before it: what readline sent on Return, the end of bracketed paste,
+# is then in effect. The echo is off first: the answer may come before read
+# turns it off.
+SYNCED='synced() { local t; t=$(stty -g); stty -echo; printf "\033[5n"; read -rs -t 5 -d n; stty "$t"; }'
+prompts() { cat "$PROMPTS" 2>/dev/null || echo 0; }
+prompted() { [ "$(prompts)" -gt "$1" ]; }
+
+# poll <command...>: until it succeeds, at most TIMEOUT seconds (10)
+poll() {
+	local end=$((SECONDS + ${TIMEOUT:-10}))
+	while [ "$SECONDS" -le "$end" ]; do
+		"$@" && return 0
+		sleep 0.02
+	done
+	return 1
+}
+
+# shell_tty sets TTY, the pty of the newest mwt's shell, and SHELL_PID. has_modes <flag...>:
+# it has these modes, as stty -a names them. readline reads with -icanon -echo;
+# cat with icanon echo, read -n 1 with -icanon echo, a program in raw mode with
+# -opost: each tells who reads.
+shell_tty() {
+	local m b
+	m=$(pgrep -xn "${NAME:-mwt}") && b=$(pgrep -P "$m" | head -1) && TTY=$(readlink "/proc/$b/fd/0") &&
+		SHELL_PID=$b
+}
+has_modes() {
+	local modes f
+	modes=" $(stty -F "$TTY" -a 2>/dev/null | tr -s ' ;\n' ' ') "
+	for f; do [[ $modes == *" $f "* ]] || return 1; done
+}
+# the pty's size is not "rows columns"
+size_other() { [ "$(stty -F "$TTY" size 2>/dev/null)" != "$1" ]; }
+
+# the bytes waiting in the pty for the program to read
+queued() { python3 -c 'import fcntl,os,struct,sys,termios
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+print(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0])' "$TTY"; }
+queued_over() { [ "$(queued)" -gt "$1" ]; }
+
+# the clipboard or the primary selection is that, or has such a line
+clip_is() { [ "$(timeout 2 wl-paste -n 2>/dev/null)" = "$1" ]; }
+clip_has() { timeout 2 wl-paste -n 2>/dev/null | grep -qx -- "$1"; }
+primary_is() { [ "$(timeout 2 wl-paste -p -n 2>/dev/null)" = "$1" ]; }
+primary_has() { timeout 2 wl-paste -p -n 2>/dev/null | grep -qx -- "$1"; }
+# copy <file> [type]: the file into the clipboard, waited for until it serves it
+clip_same() { timeout 10 wl-paste -n ${2:+-t "$2"} 2>/dev/null | cmp -s - "$1"; }
+copy() {
+	wl-copy ${2:+-t "$2"} <"$1"
+	poll clip_same "$@"
+}
+file_has() { grep -qx -- "$2" "$1" 2>/dev/null; }
+# the file is that many bytes
+file_size() { [ "$(stat -c %s "$1" 2>/dev/null)" = "$2" ]; }
+gone() { ! pgrep -f "$1" >/dev/null; }
+running() { pgrep -f "$1" >/dev/null; }
 
 # sway_conf [line...]: a 1000x700 output, no borders, mwt floating at MWT_X,
 # MWT_Y and a window with the app_id other below it; more lines after.
@@ -91,7 +153,8 @@ v() { echo "$*" >&7; read -r -t 3 _ <&8; }
 # A new virtual keyboard per wtype call: sway hands its first key over in
 # wl_keyboard.enter, which a client must not take as a press. So each call
 # starts with a key mwt ignores. Each waits KEY_PAUSE seconds after (0.3);
-# run.sh waits for what the keys do instead and sets it to 0.
+# run.sh, evil.sh and evil-mwc.sh wait for what the keys do instead and set
+# it to 0. width.sh still pauses.
 key_pause() { [ "${KEY_PAUSE:-0.3}" = 0 ] || sleep "${KEY_PAUSE:-0.3}"; }
 T() { wtype -k Shift_L "$@"; key_pause; }
 K() { wtype -k Shift_L -M ctrl -M shift -k "$1" -m shift -m ctrl; key_pause; }
@@ -122,12 +185,16 @@ px() { X=$((MWT_X + PAD + $1 * CW + CW / 2)); Y=$((MWT_Y + PAD + $2 * CH + CH / 
 # at most 3 s. shown [file] prints it, one line per row, and keeps it in
 # DIR/file (shown).
 SEL_MARK="mwt-test-no-copy-yet-$$"
-sel_screen() {
-	local w h i
+click_middle() {
+	local w h
 	read -r w h < <(window_rect mwt)
-	wl-copy -p -- "$SEL_MARK"
 	v move $((MWT_X + ${w:-2} / 2)) $((MWT_Y + ${h:-2} / 2))
 	v click left
+}
+sel_screen() {
+	local i
+	wl-copy -p -- "$SEL_MARK"
+	click_middle
 	v move $((MWT_X + 1)) $((MWT_Y + 1))
 	v down left
 	v move 999 699

@@ -113,19 +113,17 @@ und die Selektion über zufällige Ströme (test_property in test_sel).
 
 Tests, die noch fehlen, als Kür:
 
-* Noch feste Pausen in den Tests: T, K und C (lib.sh) warten nach jedem
-  wtype KEY_PAUSE Sekunden (0,3), in evil.sh 194 und in evil-mwc.sh 25
-  Aufrufe. Wo eine Prüfung pollt, kann die Pause weg; wo zwei Eingaben
-  aufeinander folgen, braucht jede Stelle einen Zustand, auf den sie wartet.
-  run.sh setzt KEY_PAUSE=0 und zeigt die Mittel: die Modi des pty (stty -F),
-  die Prompts über DSR gezählt, die Bytes in seiner Warteschlange (FIONREAD),
-  seine Größe, Pixel des Menüs.
+* width.sh wartet noch fest: KEY_PAUSE (0,3 s nach T) und drei sleep vor
+  dem Zurücklesen; ein Bericht, kein Bestehen oder Scheitern. Die Mittel von
+  run.sh und evil.sh (lib.sh) reichen dafür.
 * Die Black-box-Tests durchsehen, welche Prüfungen zufällig grün sind: in
   run.sh las "Shift+Home goes to the program" bei Mode 1000 die alte
-  Primärauswahl. Je Prüfung ein Mutant, der sie scheitern lässt; Muster:
-  alter Zustand aus einem früheren Schritt, Prüfungen auf "nichts", die
-  nichts hätten sehen können, Fälle, die nur info sagen oder still
-  überspringen.
+  Primärauswahl; der Soak in evil.sh tippte nach einer Größenänderung ins
+  Leere (sway schrumpft um die Mitte, sel_screen drückte neben das Fenster),
+  sichtbar erst, als er auf die Wirkung der Tasten wartete. Je Prüfung ein
+  Mutant, der sie scheitern lässt; Muster: alter Zustand aus einem früheren
+  Schritt, Prüfungen auf "nichts", die nichts hätten sehen können, Fälle,
+  die nur info sagen oder still überspringen.
 * font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
   strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
   Bitmaps.
