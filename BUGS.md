@@ -39,6 +39,13 @@ Terminal, Alacritty, kitty, WezTerm); not fixed upstream as of bash 5.3. Reporte
 bug-bash in 2017 (https://lists.gnu.org/archive/html/bug-bash/2017-06/msg00094.html)
 and for Ubuntu as LP #1927063 (https://bugs.launchpad.net/bugs/1927063).
 
+bash dies of SIGFPE, a division by zero in readline, on a terminal of one row and one
+or two columns: a character typed and Left or Ctrl+U are enough. Three columns or two
+rows are not. In mwt the window ends then with 136, the shell's code (128 + 8). Seen with
+bash 5.3.20 on a pty, without mwt, and in `tiny` of `tests/evil.sh`, which sends no keys
+that move back to readline at that size since. Not found reported upstream as of
+2026-12-06.
+
 Emacs in a terminal ignores a size below its minimum and then, back at the size it had,
 draws nothing: it never took the small one, so to Emacs nothing changed. A smaller
 window cut the alternate screen (RESIZE.md X1), and the rows cut stay empty until

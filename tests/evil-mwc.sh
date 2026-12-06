@@ -60,6 +60,9 @@ new_focused() {
 	} END { exit !found }' "$DIR/state"
 }
 minimized() { refresh; grep -q '^view app=mwt .* min=1 ' "$DIR/state"; }
+view_size() { [ "$(get w)x$(get h)" = "$1" ]; }
+# the newest mwt window has the keyboard and is not minimized
+focused() { refresh; grep '^view app=mwt ' "$DIR/state" | tail -1 | grep -q ' kbfocus=1 .*min=0 '; }
 # A new window, until it has the keyboard and its shell its first prompt. The
 # others' shells wait at theirs and count no more.
 start_mwt() {
@@ -93,8 +96,14 @@ waitfile() { local i; for ((i = 0; i < $2 * 5; i++)); do [ -s "$1" ] && return 0
 run() {
 	CASE=$1
 	if [ -n "${ONLY:-}" ] && ! [[ " $ONLY " == *" $1 "* ]]; then return; fi
-	local t0=$SECONDS
+	local t0=$SECONDS m0
+	# a window mwc starts writes to mwc's log
+	m0=$(stat -c %s "$DIR/mwc.log" 2>/dev/null || echo 0)
 	"$1"
+	if tail -c +$((m0 + 1)) "$DIR/mwc.log" 2>/dev/null | grep -q 'AddressSanitizer\|runtime error\|protocol error'; then
+		CRASHES=$((CRASHES + 1)); echo "CRASH [$CASE] in mwc's log:"
+		tail -c +$((m0 + 1)) "$DIR/mwc.log" | grep -m1 -A14 'AddressSanitizer\|runtime error\|protocol error'
+	fi
 	if grep -q 'AddressSanitizer\|runtime error' "$LOG" 2>/dev/null; then CRASHES=$((CRASHES + 1)); echo "CRASH [$CASE]"; grep -m1 -A14 'AddressSanitizer\|runtime error' "$LOG"; fi
 	if grep -qi 'protocol error' "$LOG" 2>/dev/null; then gap "Wayland protocol error: $(grep -i -m1 'protocol error' "$LOG" | cut -c1-160)"; fi
 	if grep -qi 'critical\|lost the connection' "$LOG" 2>/dev/null; then echo "LOG   [$CASE] $(grep -i -m3 'critical\|lost the connection' "$LOG" | cut -c1-160 | tr '\n' '|')"; fi
@@ -110,15 +119,22 @@ basic() {
 states() {
 	start_mwt
 	# each change of state waited for at the pty's size
-	local i
+	local i out
 	TP 'stty size >~/res0'
 	for i in 1 2 3 4; do
 		v key "alt+$(echo F10 F5 F11 F11 | cut -d' ' -f$i)"
-		poll size_other "$(cat "$HOME/res$((i - 1))")"
+		poll size_other "$(cat "$HOME/res$((i - 1))")" || gap "alt+$(echo F10 F5 F11 F11 | cut -d' ' -f$i) did not change the pty's size"
 		TP "stty size >~/res$i"
+		# fullscreen, mwt takes the size it is given, not one of whole cells
+		# (xdg-shell)
+		if [ "$i" = 3 ]; then
+			out=$(awk '$1 ~ /^output_/ { for (i = 2; i <= NF; i++) if ($i ~ /^[wh]=/) s = s substr($i, 3) "x"; print substr(s, 1, length(s) - 1); exit }' "$DIR/state")
+			if poll view_size "$out"; then ok "fullscreen, the window is the output's $out"; else gap "fullscreen, the window is $(get w)x$(get h), the output $out"; fi
+		fi
 	done
 	info "stty size normal/max/restored/full/back: $(cat "$HOME"/res0 "$HOME"/res1 "$HOME"/res2 "$HOME"/res3 "$HOME"/res4 | tr '\n' '/')"
-	if [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res2")" ] && [ "$(cat "$HOME/res0")" != "$(cat "$HOME/res1")" ] && [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res4")" ]; then ok "maximize, restore, fullscreen, back all reach the pty"; else gap "window state and pty size disagree"; fi
+	if [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res2")" ] && [ "$(cat "$HOME/res0")" != "$(cat "$HOME/res1")" ] &&
+		[ "$(cat "$HOME/res0")" != "$(cat "$HOME/res3")" ] && [ "$(cat "$HOME/res0")" = "$(cat "$HOME/res4")" ]; then ok "maximize, restore, fullscreen, back all reach the pty"; else gap "window state and pty size disagree"; fi
 }
 minimized_flood() {
 	start_mwt
@@ -136,10 +152,18 @@ flood_states() {
 	# a change of state every 0.15 s, through the flood
 	for i in 1 2 3 4 5 6 7 8; do v key alt+F10; sleep 0.15; v key alt+F5; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F9; sleep 0.15; v key alt+Tab; sleep 0.15; done
 	alive || { gap "mwt died during window state changes in a flood"; return; }
+	# Alt+F9 minimized it last, Alt+Tab has no other window to go to: a double
+	# click on its icon brings it back, and the keys go to mwt once mwc says it
+	# has them
+	poll minimized || gap "the last Alt+F9 left mwt shown"
+	v move $(($(get icon_x) + 10)) $(($(get icon_y) + 10))
+	v click left
+	v click left
+	poll focused || gap "after the changes mwt has not the keyboard: $(grep '^view app=mwt ' "$DIR/state" | cut -c1-120)"
 	C c
-	poll gone '^yes '
+	poll gone '^yes ' || gap "Ctrl+C did not end the flood"
 	T 'echo ja >~/res' -k Return
-	if waitfile "$HOME/res" 5; then ok "window state changes through a flood"; else info "mwt alive, input did not arrive (focus left it?)"; fi
+	if waitfile "$HOME/res" 5; then ok "window state changes through a flood"; else gap "mwt has the keyboard, but the line did not arrive"; fi
 }
 close_keys() {
 	start_mwt
@@ -209,10 +233,7 @@ tiling() {
 	local size
 	size=$(stty -F "$TTY" size)
 	v key super+t 2>/dev/null
-	poll size_other "$size"
-	T 'stty size >~/res' -k Return
-	poll test -s "$HOME/res"
-	info "with 3 windows, tiling key: size $(cat "$HOME/res" 2>/dev/null)"
+	if poll size_other "$size"; then ok "the tiling key reaches the pty: $size to $(stty -F "$TTY" size)"; else gap "the tiling key left the pty at $size"; fi
 	[ "$(count)" = 3 ] && ok "3 windows survive" || gap "only $(count) of 3 left"
 }
 compositor_dies() {
