@@ -114,15 +114,27 @@ cells() {
 px() { X=$((MWT_X + PAD + $1 * CW + CW / 2)); Y=$((MWT_Y + PAD + $2 * CH + CH / 2)); }
 
 # The whole screen into the primary selection, from its first cell past its
-# last; the pause keeps two drags from counting as a double click. shown [file]
-# prints it, one line per row, and keeps it in DIR/file (shown).
+# last. A click in the window's middle first: a press on another cell counts
+# one (SEL11), so the drag is no double click however soon it comes. A mark
+# in the primary selection before: it is there once mwt's copy replaced it,
+# at most 3 s. shown [file] prints it, one line per row, and keeps it in
+# DIR/file (shown).
+SEL_MARK="mwt-test-no-copy-yet-$$"
 sel_screen() {
-	sleep 0.45
+	local w h i
+	read -r w h < <(window_rect mwt)
+	wl-copy -p -- "$SEL_MARK"
+	v move $((MWT_X + ${w:-2} / 2)) $((MWT_Y + ${h:-2} / 2))
+	v click left
 	v move $((MWT_X + 1)) $((MWT_Y + 1))
 	v down left
 	v move 999 699
 	v up left
-	sleep 0.1
+	for ((i = 0; i < 150; i++)); do
+		[ "$(timeout 1 wl-paste -p -n 2>/dev/null)" != "$SEL_MARK" ] && return 0
+		sleep 0.02
+	done
+	return 0
 }
 shown() {
 	sel_screen

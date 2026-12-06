@@ -348,13 +348,16 @@ expect "Shift+wheel goes up a page" 'zeile-255'
 expect_n "and not further" 'zeile-254' 0
 SH End
 # Programs that take the screen or the mouse keep the keys.
+# With the mouse the program's a drag selects nothing: the screen is read
+# once the mode is off, where the line stays; the alternate screen's goes.
 for m in 1049 1000; do
 	T "printf '\\033[?${m}h'; cat -v" -k Return
 	SH Home
 	T -k Return
-	expect "with mode $m Shift+Home goes to the program" '\^\[\[1;2H'
+	[ "$m" = 1049 ] && expect "with mode $m Shift+Home goes to the program" '\^\[\[1;2H'
 	C c
 	T "printf '\\033[?${m}l'" -k Return
+	[ "$m" = 1000 ] && expect "with mode $m Shift+Home goes to the program" '\^\[\[1;2H'
 done
 
 # Ctrl+Shift+A selects the scrollback and the screen, without the empty rows below.

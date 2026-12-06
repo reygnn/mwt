@@ -92,6 +92,7 @@ class Logger:
                 break
             time.sleep(0.05)
         self.seen = self._read()
+        self.extra = b""  # what came after the sentinel until() waited for
 
     def _read(self):
         with open(self.log) as f:
@@ -101,12 +102,28 @@ class Logger:
         """What arrived since the last call, waiting a little for what is due."""
         for _ in range(20):
             lines = self._read()
-            got = bytes.fromhex("".join(lines[len(self.seen):]))
+            got = self.extra + bytes.fromhex("".join(lines[len(self.seen):]))
             if want is not None and got == want:
                 break
             time.sleep(0.03)
         self.seen = lines
+        self.extra = b""
         return got
+
+    def until(self, pattern, limit=5.0):
+        """What arrived before pattern, waiting for it at most limit seconds;
+        None when it did not come."""
+        end = time.monotonic() + limit
+        while True:
+            lines = self._read()
+            got = self.extra + bytes.fromhex("".join(lines[len(self.seen):]))
+            m = pattern.search(got)
+            if m or time.monotonic() > end:
+                break
+            time.sleep(0.01)
+        self.seen = lines
+        self.extra = got[m.end():] if m else b""
+        return got[:m.start()] if m else None
 
     def close(self):
         self.win.close()

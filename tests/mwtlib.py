@@ -173,7 +173,14 @@ class Window:
             if rect(app_id):
                 break
             time.sleep(0.05)
-        time.sleep(0.3)
+        # Keys typed before the focus would go elsewhere. sway sends the
+        # enter when it focuses, so it reaches mwt ahead of any key after.
+        # A window that is not given the focus gives up after 2 s.
+        for _ in range(200):
+            n = node(app_id)
+            if n is None or n.get("focused"):
+                break
+            time.sleep(0.01)
 
     def feed(self, data):
         self.out.write(data)
@@ -201,9 +208,10 @@ class Window:
 
 def keys(*args):
     """A wtype call. Its first key is one mwt ignores: sway hands a new keyboard's
-    first key over in wl_keyboard.enter, which a client must not take as a press."""
+    first key over in wl_keyboard.enter, which a client must not take as a press.
+    wtype ends once sway has the keys; what they do comes after, and the
+    caller waits for that."""
     subprocess.run(["wtype", "-k", "Shift_L", *args], check=True)
-    time.sleep(0.15)
 
 
 def combo(key, *mods):

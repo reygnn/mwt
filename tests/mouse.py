@@ -4,6 +4,7 @@ the wheel and modifiers, in SGR and in the old X10 form. A program in raw mode
 logs what it gets, as in tests/keys.py. Run with `make mouse`, which goes through
 tests/headless.sh. Selection and the menu under Shift are in tests/run.sh."""
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,12 +33,22 @@ def x10(code, col, row):
     return b"\033[M" + bytes((32 + code, 33 + col, 33 + row))
 
 
+# Delete, with or without modifiers. Not an F key: Ctrl+Alt+F11 switches the
+# virtual terminal, and sway never hands it on.
+SENTINEL = re.compile(rb"\033\[3(?:;[0-9]+)?~")
+
+
 def expect(log, what, want):
-    """Exactly these bytes, and nothing more behind them."""
-    got = log.take(want)
-    time.sleep(0.15)
-    got += log.take(b"")
-    check(got == want, what, f"got {got!r}, expected {want!r}")
+    """Exactly these bytes, and nothing more behind them: Delete pressed after
+    them comes next, as mwt answers events in their order. On vinput's
+    keyboard, which is on the seat all along: a new one, as each wtype is,
+    brings a leave and an enter under sway 1.9. Without vinput, wtype's."""
+    if Mouse.live:
+        Mouse.live[-1].send("key", "Delete")
+    else:
+        mwtlib.keys("-k", "Delete")
+    got = log.until(SENTINEL)
+    check(got == want, what, "Delete behind it never came" if got is None else f"got {got!r}, expected {want!r}")
 
 
 def session(init, **kw):
@@ -323,11 +334,14 @@ def test_release_with_menu_open():
     mouse.send("release", "shift")
     time.sleep(0.4)
     mouse.send("up", "left")
-    expect(log, "the program's release with the menu open", sgr(0, 6, 6, False))
-    # the menu takes the keys: a key the program does not get shows it was open
+    want = sgr(0, 6, 6, False)
+    got = log.take(want)
+    check(got == want, "the program's release with the menu open", f"got {got!r}, expected {want!r}")
+    # the menu takes the keys, and Escape closes it: keys the program does
+    # not get show it was open, and then the program gets them again
     mwtlib.keys("-k", "x")
-    expect(log, "and the menu was open", b"")
     mwtlib.keys("-k", "Escape")
+    expect(log, "and the menu was open", b"")
     log.close()
 
 
@@ -392,7 +406,10 @@ def test_device_gone():
     log.take(sgr(0, 5, 5))
     mouse.p.kill()
     mouse.p.wait()
-    expect(log, "a device gone with a button down: focus out and a release", b"\033[O" + sgr(0, 5, 5, False))
+    # no keyboard is left for Delete, and a new one would bring the focus back
+    want = b"\033[O" + sgr(0, 5, 5, False)
+    got = log.take(want)
+    check(got == want, "a device gone with a button down: focus out and a release", f"got {got!r}")
     log.close()
 
 

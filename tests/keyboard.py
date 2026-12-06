@@ -85,7 +85,6 @@ def test_repeat():
     log = session(b"")
     # sway's defaults: 600 ms until it starts, then 25 a second
     hold("x", 300).wait()
-    time.sleep(0.3)
     expect(log, "held shorter than the delay: one x", b"x")
     hold("x", 1100).wait()
     got = log.take()
@@ -100,7 +99,6 @@ def test_repeat():
     got = log.take()
     check(len(got) >= 3 and set(got) == {0x18}, "Ctrl+X repeats too", repr(got))
     hold("Shift_R", 1000).wait()
-    time.sleep(0.2)
     expect(log, "a modifier alone does not", b"")
     log.close()
 
@@ -166,7 +164,6 @@ def test_keyboard_removed():
     got = log.take(b"")
     check(got == b"", "the last keyboard gone with a key down ends the repeat", f"{len(got)} more bytes in 1 s")
     combo("q")
-    time.sleep(0.3)
     expect(log, "a new keyboard works", b"q")
     log.close()
 
