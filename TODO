@@ -113,9 +113,6 @@ und die Selektion über zufällige Ströme (test_property in test_sel).
 
 Tests, die noch fehlen, als Kür:
 
-* width.sh wartet noch fest: KEY_PAUSE (0,3 s nach T) und drei sleep vor
-  dem Zurücklesen; ein Bericht, kein Bestehen oder Scheitern. Die Mittel von
-  run.sh und evil.sh (lib.sh) reichen dafür.
 * Die Black-box-Tests durchsehen, welche Prüfungen zufällig grün sind: in
   run.sh las "Shift+Home goes to the program" bei Mode 1000 die alte
   Primärauswahl; der Soak in evil.sh tippte nach einer Größenänderung ins

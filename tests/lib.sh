@@ -153,8 +153,8 @@ v() { echo "$*" >&7; read -r -t 3 _ <&8; }
 # A new virtual keyboard per wtype call: sway hands its first key over in
 # wl_keyboard.enter, which a client must not take as a press. So each call
 # starts with a key mwt ignores. Each waits KEY_PAUSE seconds after (0.3);
-# run.sh, evil.sh and evil-mwc.sh wait for what the keys do instead and set
-# it to 0. width.sh still pauses.
+# run.sh, evil.sh, evil-mwc.sh and width.sh wait for what the keys do instead
+# and set it to 0.
 key_pause() { [ "${KEY_PAUSE:-0.3}" = 0 ] || sleep "${KEY_PAUSE:-0.3}"; }
 T() { wtype -k Shift_L "$@"; key_pause; }
 K() { wtype -k Shift_L -M ctrl -M shift -k "$1" -m shift -m ctrl; key_pause; }

@@ -21,6 +21,7 @@ done
 harness_dir width
 export TMUX_TMPDIR=$DIR
 sway_conf
+KEY_PAUSE=0 # each step waits for what it needs
 
 SWAY=
 MPID=
@@ -54,10 +55,7 @@ report() {
 
 echo "=== widths: mwt (CPR), bash (readline, as mwt), vim, tmux"
 start_mwt -e $W probe "$DIR/mwt.json"
-for ((i = 0; i < 50; i++)); do
-	[ -s "$DIR/mwt.json" ] && break
-	sleep 0.1
-done
+poll test -s "$DIR/mwt.json"
 stop_mwt
 [ -s "$DIR/mwt.json" ] || { echo "GAP   the probe in mwt gave nothing"; GAPS=$((GAPS + 1)); echo '{}' >"$DIR/mwt.json"; }
 $W vim "$DIR/vim.json"
@@ -65,11 +63,14 @@ $W tmux "$DIR/tmux.json"
 report < <($W table "$DIR/mwt.json" "$DIR/vim.json" "$DIR/tmux.json")
 
 echo "=== bash: a prompt with all samples, then an edit in the middle of the line"
-printf 'PS1="%s \\$ "\nunset PROMPT_COMMAND\n' "$($W prompt)" >"$HOME/.bashrc"
+printf 'PS1="%s \\$ "\nPROMPT_COMMAND=%q\n' "$($W prompt)" "$COUNT_PROMPT" >"$HOME/.bashrc"
 start_mwt
+poll prompted 0
 T 'echo hallo' -k Left -k Left -k Left
 T 'X'
-screen bash
+# readline has drawn the X, in its place or not, once the line's row has one
+x_drawn() { screen bash; grep -F 'echo' "$DIR/bash" | grep -q X; }
+poll x_drawn
 want="$($W prompt-visible) \$ echo haXllo"
 if grep -qxF -- "$want" "$DIR/bash"; then
 	echo "OK    bash: the line reads '$want'"
@@ -82,25 +83,36 @@ stop_mwt
 echo "=== vim: replace the last character of each sample row"
 $W list "$DIR/samples.txt"
 start_mwt -e vim -u NONE -N -i NONE -c 'set nowrap' "$DIR/samples.txt"
-screen vim-before
-T ':%normal $rX' -k Return
-sleep 0.5
-screen vim-after
+# vim has drawn the file once its message is there, last; after the change
+# it redraws first and then says it is done
+vim_drawn() { screen vim-before; grep -qF samples.txt "$DIR/vim-before"; }
+vim_done() { screen vim-after; grep -qF vim-fertig "$DIR/vim-after"; }
+poll vim_drawn
+T ':%normal $rX' -k Return ':redraw | echo "vim-fertig"' -k Return
+poll vim_done
 report < <($W vim-check "$DIR/vim-before" "$DIR/vim-after")
 stop_mwt
 
 echo "=== tmux: each sample filled with dots to the edge of the left pane"
 # The left pane waits for its text, which needs the pane width first. The mouse
-# stays mwt's, for the screen read back: tmux 3.8 has it on by itself.
-start_mwt -e tmux -L width -f /dev/null new-session \
+# stays mwt's, for the screen read back: tmux 3.8 has it on by itself, so it is
+# off before the client attaches and asks mwt for it.
+start_mwt -e tmux -L width -f /dev/null start-server \; set -g mouse off \; new-session \
 	"while [ ! -s '$DIR/padded.txt' ]; do sleep 0.1; done; cat '$DIR/padded.txt'; exec sleep 600" \; \
-	split-window -h "exec sleep 600" \; select-pane -L \; set -g mouse off
-sleep 1
-pw=$(tmux -L width display -p -t '{left}' '#{pane_width}' 2>/dev/null)
+	split-window -h "exec sleep 600" \; select-pane -L
+pane_width() { pw=$(tmux -L width display -p -t '{left}' '#{pane_width}' 2>/dev/null); [ -n "$pw" ]; }
+# tmux has written the rows once each has the mark. A character mwt draws wider
+# than tmux counts pushes the dots over the border, which tmux draws again at a
+# time of its own: a redraw asked for, panes then borders, is the state read,
+# there once each row has a border after the mark. One mwt pushed out of the
+# row waits out the time.
+rows_with() { screen tmux; [ "$(grep -c -- "$1" "$DIR/tmux")" -ge "$($W names | wc -l)" ]; }
+poll pane_width
 if [ -n "$pw" ]; then
 	$W tmux-list "$DIR/padded.txt" "$pw" "$DIR/tmux.json"
-	sleep 1
-	screen tmux
+	poll rows_with '|end'
+	tmux -L width refresh-client -t "$(tmux -L width list-clients -F '#{client_name}' | head -1)"
+	poll rows_with '|end.*│'
 	report < <($W tmux-check "$DIR/tmux" "$pw" "$DIR/tmux.json")
 else
 	echo "GAP   tmux did not start in mwt"
