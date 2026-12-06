@@ -182,5 +182,14 @@
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a resize keeps the press before",
+  "old": "\t\tsel_resized(&t.sel, &t.clicks);\n",
+  "new": "\t\tt.sel.active = t.sel.dragging = false;\n",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
  }
 ]

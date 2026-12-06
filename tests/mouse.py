@@ -9,7 +9,7 @@ import sys
 import time
 
 import mwtlib
-from mwtlib import Mouse, check, finish, rect
+from mwtlib import Mouse, check, finish, rect, swaymsg
 from keys import Logger
 
 mouse = None
@@ -424,6 +424,55 @@ def test_shift_let_go_first():
     log.close()
 
 
+def test_resize_forgets_press():
+    """SEL20: a resize forgets the press before, so a press on the same cell
+    soon after counts one and selects nothing. The same two clicks as far
+    apart without the resize first: they make a double click, else the
+    resize took too long to tell anything."""
+    log = session(b"wort-eins zwei\r\n")
+    # the pty's size, which update_grid() sets after the selection's end
+    child = subprocess.run(["pgrep", "-P", str(log.win.proc.pid)], capture_output=True,
+                           text=True).stdout.split()[0]
+    tty = os.readlink(f"/proc/{child}/fd/0")
+
+    def rows():
+        out = subprocess.run(["stty", "-F", tty, "size"], capture_output=True, text=True).stdout
+        return int(out.split()[0]) if out else 0
+
+    def clicks(resize, wait=0.0):
+        subprocess.run(["wl-copy", "-p", "vorher"], check=True)
+        time.sleep(0.3)
+        _, _, ch = at(2, 0)
+        x, y, w, h = rect()
+        cw = (w - 2 * mwtlib.PAD) // 80
+        t0 = time.monotonic()
+        mouse.send("click", "left")
+        if resize:
+            before = rows()
+            swaymsg(f'[app_id="mwt"] resize set {w} {h + 3 * ch}')
+            for _ in range(200):
+                if rows() != before:
+                    break
+                time.sleep(0.002)
+        else:
+            time.sleep(wait)
+        # sway grows a floating window about its middle: the same cell again
+        x, y, _, _ = rect()
+        mouse.send("move", x + mwtlib.PAD + 2 * cw + cw // 2, y + mwtlib.PAD + ch // 2)
+        mouse.send("click", "left")
+        took = time.monotonic() - t0
+        time.sleep(0.3)
+        got = subprocess.run(["wl-paste", "-p", "-n"], capture_output=True, text=True, timeout=5).stdout
+        return got, took
+
+    got, took = clicks(True)
+    control, took2 = clicks(False, took)
+    check(control == "wort-eins", f"two clicks {took2 * 1000:.0f} ms apart are a double click",
+          f"primary is {control!r}: the resize took too long to tell")
+    check(got == "vorher", "a click after a resize counts one", f"primary is {got!r}")
+    log.close()
+
+
 def main():
     global mouse
     # Its virtual keyboard also keeps one on the seat, without one no window has focus.
@@ -443,6 +492,7 @@ def main():
     test_release_with_menu_open()
     test_menu_click_keeps_primary()
     test_shift_during_drag()
+    test_resize_forgets_press()
     test_device_gone()  # last: it takes the mouse away
     mouse.close()
     return finish()
