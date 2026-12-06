@@ -124,7 +124,6 @@
   "new": "\tt.focused = false;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
-   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py",
    "tests/headless.sh tests/pixel.py"
   ]
  },
@@ -199,6 +198,142 @@
   "new": "",
   "run": [
    "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "menu Select all selects nothing",
+  "old": "{ \"Select all\", \"Ctrl+Shift+A\", select_all },",
+  "new": "{ \"Select all\", \"Ctrl+Shift+A\", copy_clipboard },",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "menu Paste takes the primary selection",
+  "old": "static void paste_clipboard(void)\n{\n\tpaste(false);",
+  "new": "static void paste_clipboard(void)\n{\n\tpaste(true);",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "Shift+wheel scrolls a full page",
+  "old": "mods & VT_MOD_SHIFT ? t.vt->rows - 1 : wheel_lines",
+  "new": "mods & VT_MOD_SHIFT ? t.vt->rows : wheel_lines",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a drag below the window does not scroll",
+  "old": "\telse if (t.py * t.scale >= t.pad + t.vt->rows * t.ch)\n\t\tvt_scroll_view(t.vt, -1);",
+  "new": "\telse if (0)\n\t\tvt_scroll_view(t.vt, -1);",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the rest of a paste goes after the Ctrl+C",
+  "old": "\t\tpaste_free();\n\t}\n\tout_drop(&t.out, t.pty);",
+  "new": "\t\tpaste_free();\n\t}\n\tsize_t keep_n = t.out.len;\n\tchar *keep = malloc(keep_n ? keep_n : 1);\n\tmemcpy(keep, t.out.buf + t.out.off, keep_n);\n\tout_drop(&t.out, t.pty);\n\t(void)!write(t.pty, &c, 1);\n\tout_write(&t.out, t.pty, keep, keep_n);\n\tfree(keep);",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the exit code is always 0",
+  "old": "return t.failed ? EXIT_MWT : child_exit_code(&t.child);",
+  "new": "return t.failed ? EXIT_MWT : 0;",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-g of bad syntax taken",
+  "old": "\t\t\tcase GEOM_SYNTAX:\n\t\t\t\tusage(false);\n",
+  "new": "\t\t\tcase GEOM_SYNTAX:\n",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-g out of range without its message",
+  "old": "\t\t\t\tfprintf(stderr, \"mwt: -g takes 1x1 up to %dx%d\\n\",\n\t\t\t\t\tVT_MAX_COLS, VT_MAX_ROWS);\n",
+  "new": "",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "links no hand over a URL with Ctrl",
+  "old": "\tt.need_redraw = true;\n\tcursor_update(false);\n}",
+  "new": "\tt.need_redraw = true;\n}",
+  "run": [
+   "tests/headless.sh tests/links.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "links the token of a click has another serial",
+  "old": "\t\tlink_open(url, serial);",
+  "new": "\t\tlink_open(url, t.enter_serial);",
+  "run": [
+   "tests/headless.sh tests/links.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "links the token of the menu's Open link has another serial",
+  "old": "\t\tlink_open(url, t.serial);",
+  "new": "\t\tlink_open(url, t.enter_serial);",
+  "run": [
+   "tests/headless.sh tests/links.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "redraw a selection ended while rows move keeps its pixels",
+  "old": "(t.sel.active || t.link_on || t.drawn_marked) && !vt->shift_hist",
+  "new": "(t.sel.active || t.link_on) && !vt->shift_hist",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the moved rows without damage",
+  "old": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);",
+  "new": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, 1);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel a scroll's buffer a row off in its pool",
+  "old": "wl_shm_pool_create_buffer(b->pool, off * b->w * 4,",
+  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * b->w * 4,",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel tiled, mwt takes a size of whole cells",
+  "old": "\t\tcase XDG_TOPLEVEL_STATE_TILED_LEFT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_RIGHT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_TOP:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_BOTTOM:\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
   ]
  }
 ]

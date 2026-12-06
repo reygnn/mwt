@@ -113,14 +113,22 @@ und die Selektion über zufällige Ströme (test_property in test_sel).
 
 Tests, die noch fehlen, als Kür:
 
-* Die Black-box-Tests durchsehen, welche Prüfungen zufällig grün sind: in
-  run.sh las "Shift+Home goes to the program" bei Mode 1000 die alte
-  Primärauswahl; der Soak in evil.sh tippte nach einer Größenänderung ins
-  Leere (sway schrumpft um die Mitte, sel_screen drückte neben das Fenster),
-  sichtbar erst, als er auf die Wirkung der Tasten wartete. Je Prüfung ein
-  Mutant, der sie scheitern lässt; Muster: alter Zustand aus einem früheren
-  Schritt, Prüfungen auf "nichts", die nichts hätten sehen können, Fälle,
-  die nur info sagen oder still überspringen.
+* Die Mutanten der Durchsicht der Black-box-Tests (2026-12-06), die nicht in
+  tests/mutants-ui.json stehen: evil.sh und evil-mwc.sh beenden und zählen
+  jedes mwt ihres Containers (pkill -x, pgrep -x), make mutants-ui lässt aber
+  vier nebeneinander laufen. Mit own_mwt() aus tests/lib.sh auf das eigene
+  mwt begrenzt kämen sie dazu: eine Paste über 16 MiB verworfen, die Shell
+  ohne die aus passwd, pidfd_open der glibc, nichts mehr gezeichnet nach
+  einem gescheiterten Buffer, kein Menü, U+202E aus einer Paste verworfen,
+  Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs.
+  Dazu fallback.py, das nur im Image von make fonts läuft: Ctrl+Shift+=
+  ohne Wirkung.
+* make redraw zählt nicht, welche Wege es nimmt: buffer_scroll, move_whole,
+  das memmove einer Region, buffer_catch_up, den Zweig von draw_shift für
+  eine Markierung. Im Build mit MWT_CHECK_REDRAW je Weg einen Zähler nach
+  stderr, und redraw.py verlangt jeden über 0. Ein Schritt, der den Fokus
+  wechselt, fehlt auch: den Mutanten der Cursorzeile beim Fokusverlust fängt
+  nur pixel.py.
 * font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
   strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
   Bitmaps.
@@ -136,7 +144,8 @@ Tests, die noch fehlen, als Kür:
   rediwm-msg statt swaymsg liest. Fälle mit sway-Befehlen
   (floating_maximum_size, input, seat) entfallen dort. Zu sehen: ob ein
   abgezogenes Gerät dort Release und Leave schickt (mouse.py
-  test_device_gone).
+  test_device_gone, keyboard.py test_keyboard_removed: sway schickt beides,
+  mwts Leave für eine Tastatur ohne Leave erreicht dort kein Test).
 * Andere Compositoren als sway und mwc, etwa labwc. Weston und GNOME nicht:
   ohne xdg-decoration hat mwt dort keinen Rahmen, mit Absicht (CAVEATS). vttest.
   Bildschirmvergleich gegen tmux capture-pane mit aufgezeichneten Sitzungen von
