@@ -59,9 +59,15 @@ run 125 '^usage: mwt' -g
 # UTIL17: no blank in an app-id, which no mwtrc line could name (RC2)
 run 125 'app-id without blanks' -a 'my app'
 run 125 'app-id without blanks' -a 'a:b'
-for g in 0x0 10x x 10 -1x-1 80x0 99999999999999999999x1 1x99999999999999999999 \
-	4097x1 1x2049 '80x24 ' 80X24; do
-	run 125 - -g "$g"
+# UTIL1: a geometry mwt cannot read ends with the usage, one out of range says so
+# first; both exit 125, as no display would, so the words tell them apart
+for g in 10x x 10 99999999999999999999x1 1x99999999999999999999 '80x24 ' 80X24; do
+	run 125 '^usage: mwt' -g "$g"
+done
+for g in 0x0 -1x-1 80x0 4097x1 1x2049; do
+	run 125 '^usage: mwt' -g "$g"
+	grep -q '^mwt: -g takes 1x1 up to 4096x2048$' "$DIR/err" ||
+		{ echo "args: FAIL mwt -g $g: no range on stderr"; fails=$((fails + 1)); }
 done
 if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	run 125 'needs a buffer over 2 GiB' -g 4096x2048
@@ -88,8 +94,9 @@ if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	fi
 	n=$((n + 1))
 	"$MWT" -f monospace -g 80x24 >"$DIR/out" 2>"$DIR/err" </dev/null
-	if grep -q 'not monospaced' "$DIR/err"; then
-		echo "args: FAIL mwt -f monospace warns: $(head -1 "$DIR/err")"
+	# it got to the display, so past the font: the warning would have come
+	if grep -q 'not monospaced' "$DIR/err" || ! grep -q 'cannot connect to Wayland display' "$DIR/err"; then
+		echo "args: FAIL mwt -f monospace warns or ends early: $(head -1 "$DIR/err")"
 		fails=$((fails + 1))
 	fi
 else

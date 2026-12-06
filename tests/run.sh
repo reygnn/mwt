@@ -104,6 +104,16 @@ TP() {
 	wait_prompt "$n"
 }
 tty_is() { poll has_modes "$@" || fail "the pty never got $*"; }
+# make mutants-ui runs this beside tests of other trees, which have programs of
+# the same names: only those in this mwt's shell's session count, and mwt by
+# its path
+running() { pgrep -s "$SHELL_PID" -f "$1" >/dev/null; }
+gone() { ! running "$1"; }
+mwt_gone() { ! pgrep -f "^$MWT" >/dev/null; }
+# the bytes mwt has written with write(): to the pty, to a clipboard reader,
+# to stderr; Wayland goes by sendmsg. The shell's rchar would count what its
+# children read, once reaped.
+mwt_wchar() { awk '/^wchar/ { print $2 }' "/proc/$(own_mwt)/io" 2>/dev/null || echo 0; }
 
 # Started the way an autostart script does it: `mwt &` from sh, which makes
 # mwt ignore SIGINT and SIGQUIT. The shell in it must not.
@@ -147,6 +157,9 @@ expect "a wrapped line copies as one" "$(printf '%0200d' 0 | tr 0 x)"
 printf 'echo eins\necho zwei' | wl-copy
 K v
 until_shown '.*echo zwei'
+shown >/dev/null
+grep -qx eins "$DIR/shown" && fail "a paste of two lines runs one before the Return" ||
+	echo "ok: a paste of two lines waits for the Return"
 TP
 expect "paste, first line sent" 'eins'
 expect "paste, second line sent on Return" 'zwei'
@@ -157,7 +170,10 @@ tty_is icanon -echo
 T 'geheim'
 TP
 expect "the password reaches the program" 'got:geheim'
-if shown | grep -q 'pw: *geheim'; then fail "the password shows while typed"; else echo "ok: a password does not show"; fi
+shown >/dev/null
+if ! grep -qx 'got:geheim' "$DIR/shown" || grep -q 'pw: *geheim' "$DIR/shown"; then
+	fail "the password shows while typed: $(grep 'pw:' "$DIR/shown")"
+else echo "ok: a password does not show"; fi
 
 # the pty has IUTF8: Backspace in a canonical read takes all of ä, not a byte
 T 'read l; echo "[$l]"' -k Return
@@ -181,7 +197,7 @@ poll running '^sleep 3017$' || fail "sleep 3017 did not start"
 C c
 if ! poll gone '^sleep 3017$'; then
 	fail "Ctrl+C does not interrupt"
-	pkill -f '^sleep 3017$'
+	pkill -s "$SHELL_PID" -f '^sleep 3017$'
 	poll gone '^sleep 3017$'
 else
 	TP 'echo status $?'
@@ -213,7 +229,7 @@ expect_n "history" 'eins-zwei' 2
 # ---- regressions from mt's reviews ----------------------------------------
 
 TP 'printf "a\033[2147483647Cx\033[99999999999999999999Dy\n"'
-expect "huge CSI parameters are clamped" 'y *x'
+expect "huge CSI parameters are clamped" 'y \{78\}x'
 
 TP 'grep SigIgn /proc/self/status'
 expect "children do not inherit ignored signals" 'SigIgn: *0\{16\}'
@@ -316,9 +332,20 @@ TP 'cat ~/stray'
 TP 'echo nach-osc'
 expect "a stray OSC in a file does not swallow the rest" 'nach-osc'
 
-TP 'stty inlcr'
-TP 'stty -inlcr; echo nach-inlcr'
-expect "Return works after stty inlcr" 'nach-inlcr'
+# With INLCR the kernel turns \n into \r, which ends no canonical line: a
+# Return that sent \n would leave head waiting. readline takes either.
+n=$(prompts)
+T 'stty inlcr; head -n1 | sed "s/^/got-/"; stty -inlcr' -k Return
+tty_is icanon inlcr
+T 'nach-inlcr' -k Return
+if poll prompted "$n"; then
+	expect "Return ends a canonical line after stty inlcr" 'got-nach-inlcr'
+else
+	fail "Return ends no canonical line after stty inlcr"
+	C c
+	wait_prompt "$n"
+	TP 'stty -inlcr'
+fi
 
 # ---- Tab belongs to the shell and the program -----------------------------
 
@@ -331,7 +358,7 @@ n=$(prompts)
 T 'cat' -k Return
 tty_is icanon echo
 T 'ab' -k Tab 'c' -k Return
-expect_n "in a program, Tab moves to the next stop" 'ab *c' 2
+expect_n "in a program, Tab moves to the next stop" 'ab \{6\}c' 2
 C d
 wait_prompt "$n"
 TP 'cd'
@@ -391,8 +418,12 @@ at 5 5
 v hold shift
 v wheel -1
 v release shift
-expect "Shift+wheel goes up a page" 'zeile-255'
-expect_n "and not further" 'zeile-254' 0
+# until_shown's read is the one: each read's drag scrolls the view a row
+until_shown 'zeile-2[0-9][0-9]'
+grep -qx 'zeile-255' "$DIR/shown" && echo "ok: Shift+wheel goes up a page" ||
+	fail "Shift+wheel goes up a page: the top is '$(head -1 "$DIR/shown")'"
+grep -qx 'zeile-254' "$DIR/shown" && fail "Shift+wheel goes further than a page" ||
+	echo "ok: and not further"
 SH End
 # Programs that take the screen or the mouse keep the keys. cat writes them
 # to a file: with the mouse the program's a drag reads nothing back.
@@ -470,6 +501,9 @@ menu_at 40 5
 T -k Down -k Return
 poll clip_is menu-text && echo "ok: menu by keyboard: Copy" ||
 	fail "menu by keyboard: Copy gave '$(timeout 2 wl-paste -n)'"
+# the primary something else, so that a Paste of it shows
+wl-copy -p -- "$SEL_MARK"
+poll primary_is "$SEL_MARK"
 menu_at 40 5
 item 1
 v click left
@@ -484,17 +518,22 @@ at 60 20
 v click left
 TP 'echo nach-klick'
 expect "a click next to the menu closes it" 'nach-klick'
+wl-copy -p -- "$SEL_MARK"
+poll primary_is "$SEL_MARK"
 menu_at 40 5
 item 2
 v click left
-poll primary_has 'nach-klick'
+# the lines of seq above the screen went to the history, those on it went with
+# Ctrl+L: the history has them, not the screen
+poll primary_has '^0\{70\}'
 timeout 2 wl-paste -p -n >"$DIR/all"
-grep -qx 'menu-text' "$DIR/all" && grep -qx 'nach-klick' "$DIR/all" && echo "ok: menu: Select all" ||
+grep -q '^0\{70\}' "$DIR/all" && grep -qx 'nach-klick' "$DIR/all" && echo "ok: menu: Select all" ||
 	fail "menu: Select all gave $(wc -l <"$DIR/all") lines"
 # a click on a cell of its own ends the selection
 at 62 21
 v click left
-printf keep | wl-copy
+printf keep >"$DIR/keep"
+copy "$DIR/keep"
 menu_at 40 5
 item 0
 v click left
@@ -527,7 +566,9 @@ C c
 wait_prompt "$n"
 TP "printf '\\033[?1000;1006l'"
 
-# Dragging below the window selects what shows, and one row of autoscroll.
+# Dragging below the window selects what shows, and one row of autoscroll: the
+# shell's line, 1 to 200 and its prompt, the view a page (23 rows) up from 178
+# at the top, so 155 to 178 show, and the drag below brings 179.
 C l
 TP 'seq 1 200'
 wtype -k Shift_L -M shift -k Prior -m shift
@@ -539,8 +580,8 @@ v up left
 poll eval '! primary_is "$SEL_MARK"'
 first=$(timeout 2 wl-paste -p -n | head -1)
 last=$(timeout 2 wl-paste -p -n | grep -xE '[0-9]+' | tail -1)
-n=$(timeout 2 wl-paste -p -n | wc -l)
-if [ "${n:-0}" -ge 22 ] && [ "${n:-0}" -le 25 ] && [ -n "$first" ] && [ "$last" -gt "$first" ]; then
+n=$(timeout 2 wl-paste -p -n | grep -c '')
+if [ "${n:-0}" = 25 ] && [ "$first" = 155 ] && [ "$last" = 179 ]; then
 	echo "ok: dragging below the window selects what shows"
 else
 	fail "dragging below the window: $n lines, '$first' to '$last'"
@@ -548,7 +589,9 @@ fi
 TP 'echo strg-l-weg'
 expect "text to clear" 'strg-l-weg'
 C l
-expect_n "Ctrl+L clears the screen" 'strg-l-weg' 0
+TP 'echo nach-l'
+expect "after Ctrl+L" 'nach-l'
+grep -q 'strg-l-weg' "$DIR/shown" && fail "Ctrl+L leaves the screen" || echo "ok: Ctrl+L clears the screen"
 TP 'clear'
 # Whatever TERM mwt picks, programs must find its entry. It once set TERM=mwt for
 # an entry in /usr/local, which ncurses does not search.
@@ -557,7 +600,8 @@ HOME=$DIR/noinfo "$MWT" -e sh -c "tput clear >/dev/null && echo \"\$TERM\" >'$DI
 if [ -s "$DIR/term" ]; then echo "ok: without ~/.terminfo tput knows TERM=$(cat "$DIR/term")"; else fail "without ~/.terminfo tput does not know the TERM mwt set"; fi
 if [ -x mwt ] && make -s -o mwt install DESTDIR="$DIR/dest" >>"$LOG" 2>&1 &&
 	infocmp -D | grep -qx /usr/share/terminfo &&
-	TERMINFO_DIRS=$DIR/dest/usr/share/terminfo infocmp -x mwt >/dev/null 2>&1; then
+	ls "$DIR"/dest/usr/share/terminfo/*/mwt >/dev/null 2>&1 &&
+	HOME=$DIR/noinfo TERMINFO_DIRS=$DIR/dest/usr/share/terminfo infocmp -x mwt >/dev/null 2>&1; then
 	echo "ok: make install puts the terminfo where ncurses searches"
 else
 	fail "make install: the terminfo is not in /usr/share/terminfo"
@@ -565,12 +609,15 @@ fi
 make -s uninstall DESTDIR="$DIR/dest" >>"$LOG" 2>&1
 if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: make uninstall leaves no files"; else fail "make uninstall leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
 
-"$MWT" -e sh -c 'exit 7'
-echo "info: mwt -e of 'exit 7' ends with code $? (mt passes it on)"
+# SHELL20: the child's code; SHELL15: 127 for a program that is not there, and why
+"$MWT" -e sh -c 'exit 7' 2>>"$LOG"
+rc=$?
+[ "$rc" = 7 ] && echo "ok: mwt ends with the child's code" || fail "mwt -e of 'exit 7' ends with $rc"
 "$MWT" -e /nichtda/prog 2>"$DIR/err"
-echo "info: mwt -e of a missing program ends with code $?, stderr '$(head -1 "$DIR/err" | cut -c1-60)'"
-
-grim "$DIR/shot.png" && echo "ok: screenshot"
+rc=$?
+cat "$DIR/err" >>"$LOG"
+[ "$rc" = 127 ] && grep -q '/nichtda/prog' "$DIR/err" && echo "ok: a missing program ends mwt with 127 and says so" ||
+	fail "mwt -e of a missing program ends with $rc, stderr '$(head -1 "$DIR/err")'"
 
 # ---- last: this one may leave a stuck program behind ----------------------
 
@@ -584,17 +631,24 @@ poll queued_over 4000 || fail "the paste did not fill the pty: $(queued) bytes q
 C c
 if ! poll gone '^sleep 3017$'; then
 	fail "Ctrl+C does not get through a paste the program does not read"
-	pkill -f '^sleep 3017$'
+	pkill -s "$SHELL_PID" -f '^sleep 3017$'
 	pkill -f "^$MWT"
-	poll gone "^$MWT"
+	poll mwt_gone
 	start_mwt
 else
 	echo "ok: Ctrl+C gets through a paste the program does not read"
+	# The rest would go to the shell, before the line typed: a read of the
+	# shell's (synced) could take it unseen, mwt's writes count it. No read of
+	# the screen in between, which writes to wl-paste.
+	r0=$(mwt_wchar)
 	TP 'echo paste-weg'
-	expect "and the rest of the paste is gone" 'paste-weg'
+	r=$(($(mwt_wchar) - r0))
+	expect "after Ctrl+C the shell reads again" 'paste-weg'
+	[ "$r" -lt 2000 ] && echo "ok: and the rest of the paste is gone" ||
+		fail "the rest of the paste reached the shell: mwt wrote $r bytes"
 fi
 
 T 'exit' -k Return
-if poll gone "^$MWT"; then echo "ok: mwt ends with the shell"; else fail "mwt stays after the shell exits"; fi
+if poll mwt_gone; then echo "ok: mwt ends with the shell"; else fail "mwt stays after the shell exits"; fi
 grep -q "ERROR: AddressSanitizer\|runtime error" "$LOG" && { fail "sanitizer"; grep -m1 -A14 "AddressSanitizer\|runtime error" "$LOG"; }
 if [ "$FAILS" = 0 ]; then echo "PASS"; else echo "=== $FAILS checks failed ==="; exit 1; fi
