@@ -50,13 +50,21 @@ poll() {
 	return 1
 }
 
-# shell_tty sets TTY, the pty of the newest mwt's shell, and SHELL_PID. has_modes <flag...>:
-# it has these modes, as stty -a names them. readline reads with -icanon -echo;
-# cat with icanon echo, read -n 1 with -icanon echo, a program in raw mode with
-# -opost: each tells who reads.
+# shell_tty sets TTY, the pty of the newest mwt's shell, and SHELL_PID: of an
+# mwt built from this tree (MWT), as make mutants-ui runs tests of other trees
+# beside it. has_modes <flag...>: it has these modes, as stty -a names them.
+# readline reads with -icanon -echo; cat with icanon echo, read -n 1 with
+# -icanon echo, a program in raw mode with -opost: each tells who reads.
+own_mwt() {
+	local p e
+	e=$(readlink -f "${MWT:-mwt}")
+	for p in $(pgrep -x "${NAME:-mwt}"); do
+		[ "$(readlink "/proc/$p/exe")" = "$e" ] && echo "$p"
+	done | tail -1
+}
 shell_tty() {
 	local m b
-	m=$(pgrep -xn "${NAME:-mwt}") && b=$(pgrep -P "$m" | head -1) && TTY=$(readlink "/proc/$b/fd/0") &&
+	m=$(own_mwt) && [ -n "$m" ] && b=$(pgrep -P "$m" | head -1) && TTY=$(readlink "/proc/$b/fd/0") &&
 		SHELL_PID=$b
 }
 has_modes() {

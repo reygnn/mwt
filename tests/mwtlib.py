@@ -23,6 +23,8 @@ def _padding():
 PAD = _padding()
 fails = 0
 _count = 0
+# where mwt's stderr goes: the log, and each file a Window was given instead
+_logs = [LOG]
 
 
 def ok(what):
@@ -48,12 +50,14 @@ def check(cond, what, detail=""):
 
 
 def finish():
-    if os.path.exists(LOG):
-        with open(LOG, errors="replace") as f:
+    for path in _logs:
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
             log = f.read()
         m = re.search(r"AddressSanitizer|runtime error|redraw check failed", log)
         if m:
-            fail("report from mwt:\n" + log[m.start():m.start() + 1500])
+            fail(f"report from mwt in {os.path.basename(path)}:\n" + log[m.start():m.start() + 1500])
     print("PASS" if not fails else f"=== {fails} checks failed ===")
     return 1 if fails else 0
 
@@ -91,6 +95,16 @@ def rect(app_id="mwt"):
         return None
     r = n["rect"]
     return r["x"], r["y"], r["width"], r["height"]
+
+
+def until(cond, limit=5.0):
+    """cond() polled until it is true, at most limit seconds: its last value."""
+    end = time.time() + limit
+    while True:
+        v = cond()
+        if v or time.time() >= end:
+            return v
+        time.sleep(0.05)
 
 
 def urgent(app_id="mwt"):
@@ -150,15 +164,20 @@ class Window:
     """mwt with a program in raw mode that writes what feed() gets, unchanged."""
 
     def __init__(self, *args, app_id="mwt", geometry="80x24", font=None, env=None, stderr=None,
-                 opts=()):
+                 opts=(), keep_input=None):
         global _count
         _count += 1
         self.app_id = app_id
         self.fifo = os.path.join(DIR, f"fifo{_count}")
         os.mkfifo(self.fifo)
         log = open(LOG, "a")
-        prog = args or ("sh", "-c", f"stty raw -echo; exec cat '{self.fifo}'")
+        # keep_input: what the program reads from the pty, appended to that file;
+        # through fd 3, as a job in the background reads /dev/null otherwise
+        keep = f"exec 3<&0; cat <&3 >>'{keep_input}' 3<&- & " if keep_input else ""
+        prog = args or ("sh", "-c", f"stty raw -echo; {keep}exec cat '{self.fifo}'")
         err = open(stderr, "w") if stderr else log
+        if stderr and stderr not in _logs:
+            _logs.append(stderr)
         self.proc = subprocess.Popen([MWT, "-a", app_id, "-g", geometry, *(["-f", font] if font else []),
                                       *opts, "-e", *prog],
                                      stdout=log, stderr=err, cwd=os.environ["HOME"],
