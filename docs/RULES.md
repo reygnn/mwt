@@ -430,6 +430,10 @@ The mouse:
   It does not end: it is what lies between its anchor and its end when it is
   let go, and rows that come in between them are part of it, as they are
   drawn.
+- **SEL20.** A resize ends any selection, also one being dragged: the reflow
+  puts other text on its rows and numbers them anew (RESIZE.md). The primary
+  selection keeps the text it took. The press before goes with it: the next
+  press counts one, also on the same cell.
 
 ### 2.7 shell: the pty and the child
 
@@ -964,9 +968,9 @@ contrast of colours is rc's (RC7 to RC9).
   random output, scrolls, regions, erases and switches both ways, as
   `read_pty()` handles a read, and compares the selection, done or dragged,
   and the press before. `make fuzz FUZZ=sel` does it under libFuzzer
-  (`tests/fuzz_sel.c`), with reads of the lengths the input says too, and
-  that a selection by lines copies only lines it held; its findings stay in
-  `tests/fuzz-sel-regress`.
+  (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
+  sizes and with resizes the input says, and that a selection that is done
+  copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 
 
 ## 4. Open questions

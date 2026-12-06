@@ -62,3 +62,5 @@ qmark=";?"
 decrqm="\x1b[?5$p"
 decrqm_ansi="\x1b[2$p"
 decnkm="\x1b[?66h"
+# fuzz_sel: the next round, a resize and a selection anew
+sel_round="\xff\xfe"

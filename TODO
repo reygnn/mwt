@@ -119,11 +119,6 @@ Tests, die noch fehlen, als Kür:
   0,15 s, und die Prüfungen auf "nichts mehr" in mouse.py und keyboard.py
   feste Fenster. Besser: ein Sentinel, auf den gewartet wird, und die Tests
   klicken erst in eine andere Zelle statt zu warten.
-* tests/fuzz_sel.c (make fuzz FUZZ=sel) breiter: Resizes zwischen den Reads,
-  wie fuzz_vt sie macht; der kopierte Text auch für Selektionen nach
-  Zeichen und Wörtern prüfen, bisher nur nach Zeilen; andere Größen als
-  12x8 mit 40 Zeilen History. Für die Resizes zuerst eine Regel: dass ein
-  Resize die Selektion beendet, steht nur in mwt.c (update_grid()).
 * font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
   strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
   Bitmaps.

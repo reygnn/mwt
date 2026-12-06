@@ -6139,5 +6139,23 @@
   "name": "SEL19 sel_moved it goes the other way",
   "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
   "new": "\ts->aa += n;\n\ts->ea += n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps one that is done",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->dragging = false;\n\tc->abs = INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps one being dragged",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->active = false;\n\tc->abs = INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps the press before",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->dragging = s->active = false;"
  }
 ]

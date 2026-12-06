@@ -88,6 +88,10 @@ enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t
  * line went no press is on its cell, so the next counts one (SEL11). */
 void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n);
 
+/* The terminal was resized: s ends, also one being dragged, and the next
+ * press counts one (SEL20). */
+void sel_resized(struct sel *s, struct clicks *c);
+
 /* Whether output ends s: one that is done, not one being dragged, where
  * vt_changed() says one of its lines changed; and any, also one being
  * dragged, where vt_switched() says the screens were switched (SEL18). */

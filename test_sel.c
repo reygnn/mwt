@@ -1640,6 +1640,26 @@ static void test_clicks_moved(void)
 	CHECK(c.count == 3); /* outside the lines that moved: it stays */
 }
 
+/* SEL20 */
+static void test_resized(void)
+{
+	struct sel s = sel_of(SEL_WORD, 3, 1, 5, 2);
+	struct clicks c = { 0 };
+	sel_resized(&s, &c);
+	CHECK(!s.active && !s.dragging);
+	sel_press(&s, &c, 100, 5, 2, 500);
+	CHECK(s.dragging && c.count == 1);
+	sel_resized(&s, &c);
+	CHECK(!s.active && !s.dragging);
+	sel_press(&s, &c, 200, 5, 2, 500);
+	sel_press(&s, &c, 300, 5, 2, 500);
+	CHECK(s.active && s.dragging && c.count == 2);
+	sel_resized(&s, &c);
+	CHECK(!s.active && !s.dragging);
+	sel_press(&s, &c, 400, 5, 2, 500);
+	CHECK(c.count == 1); /* the same cell, but its text may have moved */
+}
+
 static void test_cut_word_begin(void)
 {
 	struct vt *vt = vt_new(20, 10, 100, NULL);
@@ -1683,6 +1703,7 @@ int main(void)
 	test_moved();
 	test_cut_word_begin();
 	test_clicks_moved();
+	test_resized();
 	test_split();
 	test_renumber_chain();
 	test_property();

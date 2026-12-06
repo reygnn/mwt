@@ -240,6 +240,13 @@ void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 	c->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;
 }
 
+/* SEL20: the reflow numbers the lines anew, so neither keeps its text */
+void sel_resized(struct sel *s, struct clicks *c)
+{
+	s->dragging = s->active = false;
+	c->abs = INT64_MIN;
+}
+
 /* SEL19 */
 enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t hi, int64_t n)
 {

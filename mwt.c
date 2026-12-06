@@ -1770,7 +1770,9 @@ static void update_grid(void)
 		if (!vt_resize(t.vt, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
 				cols, rows, t.vt->cols, t.vt->rows);
-		sel_clear();
+		/* marks the old grid's rows should the resize have failed */
+		sel_mark(t.vt, &t.sel);
+		sel_resized(&t.sel, &t.clicks);
 		struct winsize ws = { t.vt->rows, t.vt->cols,
 				      MIN(t.width * t.scale, 65535), MIN(t.height * t.scale, 65535) };
 		if (t.pty >= 0)
