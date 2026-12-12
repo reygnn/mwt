@@ -1,0 +1,336 @@
+# Caveats
+
+Decisions in mwt's code where no clear rule says what is right. What goes wrong, in
+mwt or outside it, is in BUGS.md.
+
+
+## The shell
+
+The shell gets mwt's environment as it is, apart from `TERM`, `COLORTERM`, `LINES` and
+`COLUMNS`, and `SHELL` where another shell than `$SHELL` starts. Started from within
+tmux or kitty, `TMUX`, `TERM_PROGRAM` and the like come along and mislead programs into
+tmux passthrough or kitty's protocols; unset them where mwt is started.
+
+`mwt -e` exits with the command's code, 127 when it is not there and 126 when it does
+not start otherwise, as in sh, and 128 and the signal for one it died of. When the
+window is closed, mwt exits with 0 whatever the shell ends with: closing is how a
+terminal ends, and a launcher that runs mwt as a systemd unit would mark it failed.
+mwt's own errors exit with 125, as those of env and timeout do, and so does a
+compositor that goes away or a protocol error; a command may end with 125 too.
+
+mwt ends when the shell ends, also while jobs it left in the background keep the pty
+open. It learns of the end through a pidfd; without one (Linux before 5.3, or a seccomp
+filter that denies it) it asks every 250 ms. SIGCHLD is set back to its default, so that
+the kernel does not reap the shell where what started mwt left it ignored.
+
+When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
+exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on
+without a terminal; mwt does not kill it.
+
+A program that makes mwt its tracer (`PTRACE_TRACEME`, as some do to keep a debugger
+away) and is mwt's own child, as with `mwt -e`, stops at the first signal it gets, a
+resize being one, and stands until the window is closed: mwt is no debugger and does
+not let it go on. Once mwt has ended it gets the SIGHUP as any other. Under a shell the
+shell is its tracer, not mwt.
+
+Output that floods the window, as `yes` or `cat` of a large file, is read in pieces with
+a pause of 50 µs between short reads. That halves the CPU mwt takes, and such a flood
+ends 25 to 35 % later than without the pause. An echo of typed input waits once. A frame
+callback that has just come is drawn before the pty is read again: in a flood the
+picture keeps up, and the output waits that much longer.
+
+A token mwt was started with (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`) is
+taken out of the shell's environment and not used: the compositor decides
+whether a new window gets the focus.
+
+
+## Window size
+
+`-g` and the window are limited to a grid of 4096x2048 and a buffer under 2 GiB. With a
+9x18 pixel font that is about 1800x1800 cells; `-g` refuses more with exit code 125, and
+the grid stays at 4096x2048 in the largest window.
+
+mwt draws no frame of its own and uses no libdecor: frames are the compositor's job,
+asked for through xdg-decoration. Where that is missing, as in GNOME and Weston, or the
+compositor answers that the client draws them, the window has no frame, no title bar and
+no border.
+
+mwt draws at scale 1. On an output with a larger one the compositor scales the picture
+up, which blurs it.
+
+The window's minimum size is one cell and the padding around it. A window hidden by the
+compositor gets no frame callbacks; a configure it acked is drawn and committed all the
+same, as some compositors wait for that commit. Without the memory for a new size, the
+grid and the picture stay at the old one, and the rest of the window is empty until a
+later size works.
+
+A window of another width cuts the rows of both screens and of the history on the
+right, or pads them with blanks in the default background, as xterm does: no line is
+wrapped anew. What a narrower window cut is gone, also in a wider one again. A wide
+character cut in half is erased. A line that went on past the new last column ends
+there; one that went on before a window grew wider still goes on where it did, so a copy
+keeps it one line. A row erased in a color (`CSI K` after `CSI 44 m`) is padded in the
+default background all the same, as in xterm. A pending wrap stays only at the same
+width: in another one the cursor stays in its column, or the last one.
+
+Text that reached the last row of the screen still does afterwards: a shorter window
+moves rows into the history from the top, as far as the cursor's row stays, and only
+what is below the screen then is cut off. Text that ended further up stays where it is.
+A taller window takes the newest rows of the history back onto the screen, as xterm
+does, also above a screen that was erased while its history stayed; shorter and taller
+again, it is the screen it was, as long as nothing was cut below. Behind the alternate
+screen the main one gives and takes rows the same way; xterm leaves it as it is there.
+A shorter window there lost the first lines in xterm 390, not the last: six lines,
+1049h, three rows, 1049l with the cursor in the last row shows the last three (one case,
+not xterm 407).
+
+A cursor a program saved (DECSC, `CSI s`, `?1048`, `?1049`) moves with its row, to the
+first or the last row of the screen where that row left it. Without one, DECRC goes to
+the first row and column, as in any window of that size.
+
+The alternate screen is cut and padded the same way: its program draws it again. A
+shorter one loses rows at the top only as far as its cursor needs. A resize
+leaves the tab stops alone, as xterm does: they are kept for 4096 columns, so a
+narrower window and back loses none, and a wider one gets no new ones. foot and kitty
+set them back to every eighth column, Alacritty keeps those that still fit.
+
+
+## Selection and paste
+
+The selected text reaches only as far as the scrollback, 1000 lines (`config.h`).
+
+A selection goes with text that scrolls in place, as in less, and loses the lines that
+scroll out (RULES.md SEL19). It ends when the program writes into one of its lines, by
+the line, as xterm and kitty, or switches screens (RULES.md SEL18). The primary
+selection keeps what was selected, so a middle click still pastes it; Ctrl+Shift+C then
+copies nothing, as nothing is selected. In top, whose numbers change every second,
+select and paste with the middle button.
+
+A paste over 64 MiB is dropped whole, with a message on stderr. It counts as UTF-8,
+where a byte that was none is taken as Latin-1 and takes two, and together with what
+still waits for the program: a program that does not read takes 64 MiB of pastes at
+most. Of the controls only tab, CR and LF are pasted, LF and CR LF as CR; C1 controls
+are dropped as well, also as UTF-8.
+
+The clipboard and the primary selection are offered and taken as UTF-8 only
+(`text/plain;charset=utf-8`, `UTF8_STRING`, `text/plain`, `TEXT`). X11's `STRING`,
+which is Latin-1, is left out: a client that has only that cannot paste into mwt.
+
+With Ctrl+Shift+letter on non-Latin layouts without a Latin second layout, the key's
+QWERTY position counts.
+
+
+## Replies and the line discipline
+
+A program that stops output with `tcflow(TCOOFF)` is the only one that can start it
+again. The stop is in the kernel; no key helps.
+
+An unterminated DCS or OSC (ESC P or ESC ] without its end) swallows output up to the
+next ESC, CAN or SUB, an OSC also up to BEL. bash usually ends it with the sequence of
+its next prompt.
+
+An OSC holds 1023 bytes, its number among them. A longer title is cut at a whole
+character; a longer color query gets no answer. Of the titles a program sets, only the
+last goes to the compositor, once a turn of the event loop and only once it has read what
+mwt sent before: a flood of titles costs no messages. `-T` and `-a` are cut to 1023
+bytes too, at a whole character, as each goes out in one Wayland message.
+
+
+## Keypad mode
+
+The application keypad mode (ESC =, ESC >, CSI ? 66 h and l) is kept and reported by
+DECRQM but does not change the keys. With NumLock the digits send digits and Enter sends
+`\r`; without it xkb gives KP_Home, KP_Up and so on, which send
+the normal cursor and tilde sequences. This is xterm's behaviour with its default mode
+1035. If the mode took effect, the keypad would send ESC O q instead of 1 as soon as a
+curses program starts (`smkx` in `mwt.info` turns it on), and without `ka1`, `kent` and
+the like in the terminfo no program would understand it. `kb2` in `mwt.info` is the
+keypad's 5 without NumLock, ESC O E under `smkx` as cursor keys go; xterm's entries have
+the keypad mode's ESC O u. With NumLock a keypad key is a cursor key only with Shift, so
+`kUP5` and the like come from it only without NumLock; Ctrl+8 there sends DEL, Alt+8
+ESC 8. From xkeyboard-config 2.49 on Shift leaves the digit as well, unless the keymap
+has the option `numpad:microsoft` or `numpad:pc`.
+
+
+## Character widths
+
+mwt counts as glibc and bash do, code point by code point with `wcwidth()`. Characters
+without width (ZWJ, VS16, combining accents) are dropped, also when copying. tmux 3.8
+counts ❤️ (with VS16), skin tones such as 👍🏽 and ZWJ sequences such as 👨‍👩‍👧
+differently, vim 9.2 flags and Hangul jamo; there the cursor drifts. `make width` shows where. To a query for mode 2027
+(CSI ? 2027 $ p) mwt answers "unknown"; see TODO.
+
+
+## Sequences left out
+
+DECRQM reports the modes mwt knows of but does not have as permanently reset (4).
+Mode 1048 (save and restore the cursor) works, but DECRQM answers "unknown" for it:
+xterm reports whether a cursor is saved, which mwt does not keep track of.
+
+There is no newline mode (LNM, `CSI 20 h`): a line feed never returns the carriage,
+Return sends CR, and DECRQM reports the mode as permanently reset.
+
+Of the VT100's own sequences, the alignment pattern (DECALN, `ESC # 8`) and DECID
+(`ESC Z`) are left out too: only test programs send them.
+
+The cursor never blinks: the blinking styles of DECSCUSR (1, 3, 5) are drawn steady,
+and DECRQM reports mode 12 as permanently reset.
+
+Of SGR, blinking (5, 6) is ignored. In a selection and under a block cursor the
+underline has the text's color (RULES.md LOOK11).
+
+A cell has 16 bits for the underline's color, the number of one of up to 65535 a
+terminal keeps; a cell of 20 bytes with the color itself made the VT core 13 to 17 %
+slower. A program that sends more colors than fit loses new ones until those no cell
+holds are let go (RULES.md VT40).
+
+The wheel in the alternate screen sends arrow keys when no program has the mouse, as
+xterm's alternate scroll mode (1007). In mwt it is always on: `CSI ? 1007 l` is ignored
+and DECRQM answers "unknown".
+
+Shift+PgUp and Shift+PgDn reach the program only in the alternate screen, Shift+Home
+and Shift+End also when it has the mouse; otherwise they scroll the history. `kPRV`,
+`kNXT`, `kHOM` and `kEND` in `mwt.info` hold only then. There is no `kIC`: Shift+Insert
+always pastes. The keys of the keypad with NumLock and Shift always reach the program,
+as in xterm.
+
+Of the VT420 and xterm features esctest checks, these are left out, so most of what
+`make esctest` reports fails by design: left and right margins (DECLRMM, DECSLRM),
+rectangle operations (DECCRA, DECFRA, DECERA), inserting and deleting columns (DECIC,
+DECDC, DECBI, DECFI), protected areas and selective erase (DECSCA, SPA, EPA, DECSED,
+DECSEL), window operations beyond CSI 18 t, setting colors (OSC 4, 10 to 19, 104),
+reverse wraparound (`?45`), 132 columns (DECCOLM), reverse screen (DECSCNM), double size
+lines (`ESC # 3` to `6`), national character sets and G2 and G3, XTSAVE and XTRESTORE,
+DECSCL, and the DECDSR reports for printer, keyboard and locator.
+
+DA2 answers `CSI > 1 ; 10 ; 0 c`, a VT220 as DA does, with a version below xterm's:
+esctest wants xterm's 41 and 314 or more, and programs like vim would take mwt for xterm.
+
+Combining characters are discarded, see Character widths. Setting colors through OSC is
+ignored; queries are answered.
+
+REP past two screenfuls and a row leaves the screen as all the copies would, but puts
+fewer lines in the history: 8 bytes could ask for 65535 rows of work. DECSTR resets all of
+SGR, as DEC has it; xterm keeps faint, crossed out and double underline. A tab back
+(CBT) at the end of a full line moves the cursor and the next character is written
+there; in xterm 407 it goes to the next line all the same, as after a tab forward, which
+leaves the wrap pending in mwt too. DECSTR sends the saved cursor it resets home with no wrap pending;
+xterm keeps the cursor's pending wrap in it, so that DECRC and a character go to the
+next line, which foot, kitty and Alacritty do not.
+
+A character that is not ASCII ends a sequence. xterm puts a combining mark on the
+character before, ignores a C1, and reads U+00A0 to U+00FF as their ASCII counterparts.
+SUB is dropped where xterm prints ␦.
+
+
+## Input
+
+mwt binds the first seat the compositor announces. Other globals that go away
+(clipboard, primary selection, decorations, activation) are kept; what mwt asks of them then does nothing.
+
+With Ctrl, a letter of a layout that is not Latin is taken as the Latin letter in its
+place, so Ctrl+C interrupts on a Russian layout. In a keymap with no Latin layout (a
+Latin one has a-z on most letter keys), so are the keys of `` ` [ \ ] / `` on QWERTY,
+and of `@ [ ] \ ^` on JIS where the layout has kana, without and with Shift, for the
+controls they make: Ctrl+\ raises SIGQUIT on a Ukrainian layout, Ctrl+Shift+ё is RS. Not
+AltGr's levels, and not a key another layout of the keymap has ASCII on: xkbcommon takes
+that one. The keys of `; ' , .` make none and keep their letter, as ж on Russian does.
+With a Latin layout beside it, xkbcommon gives for Ctrl what that layout has on the key:
+ESC and GS for the keys of [ and ] beside `us`, the letter and `+` beside `de`. Beside
+`us` that holds for Latin layouts too: Ctrl+Shift on the key of § on `fr,us` is Ctrl+?
+there.
+
+Caps Lock still counts on a key a layout without Latin letters has ASCII on, as
+xkbcommon takes that one. On `us(chr)` and `il(biblical)` Caps Lock moves it to a level
+without ASCII, and Ctrl sends the character there as text, Ctrl+Shift the control of the
+first level: Ctrl+Caps Lock on the key of `` ` `` on `us(chr)` sends Ꮚ, not NUL, and so
+on the number row of both and on the keys of `[` and `]` on `il(biblical)`. On `kz(ext)`
+both levels of the key of `\` are ASCII and Caps Lock swaps them: Ctrl sends 0x1F,
+Ctrl+Shift 0x1C. With xkeyboard-config 2.41 (Ubuntu 24.04) Ctrl+Shift+Caps Lock on the
+key of `\` sends nothing on `dz(ber)` and six variants of `ma(tifinagh)`; 2.49 sends
+0x1C. Left so on purpose: mwt is made for German and English, and a fix needs a second
+xkbcommon state for every Ctrl on those keys.
+
+Keys repeat at the compositor's rate and delay, 25 a second after 600 ms until it tells
+them. A delay of 0 repeats at once, a rate of 0 does not repeat. After the event loop was
+held up, a key sends at most 32 of the repeats it owes.
+
+When the pointer leaves with a button down, or the seat loses its pointer, the buttons
+held count as let go: a program that had their press gets their release. A sideways
+wheel step sends a press and a release, as xterm does for buttons 6 and 7; a step up or
+down a press only.
+
+A selection dragged past the top or the bottom of the text scrolls a row every 25 ms
+(`drag_scroll_ms` in `config.h`) while the pointer rests there. It stops when the drag
+ends, the pointer is back over the text or gone, the window changes size, or the history
+ends.
+
+Ctrl+? sends DEL, unless Ctrl+Shift on the key of `?` is a shortcut of mwt: on the key of
+A, C or V, where a layout that is not Latin may have `?` (`ca(ike)`), it selects, copies
+or pastes.
+
+
+## Bell
+
+BEL makes no sound and does not flash. Without the focus the window asks for attention
+through xdg-activation, once until it gets the focus back: sway marks it urgent. With
+the focus nothing happens, nor before the window first shows.
+mwc marks the desktop of a window on another desktop urgent
+(ext-workspace-v1) and shows nothing on the current one. Compositors without
+xdg-activation show nothing.
+
+
+## Fonts
+
+A character the font has only in a bold or italic face, as U+27BF only in DejaVu Sans
+Mono Bold, is drawn from another font in the other styles, and from that face only when
+no font on the system has it.
+
+Regular takes the style a `-f` names; bold, italic and bold italic are regular's pattern
+with weight and slant set, and its width kept. A character missing in bold is taken
+from regular, in italic from regular, in bold italic from bold, then italic, then
+regular, and only then from other fonts; bold is made up from a face that is not bold,
+and the slant is lost. A family that is not monospaced gets a warning on stderr. The size
+goes to fontconfig in points and in pixels, so that it picks the optical size. The cell
+is as wide as `M`, loaded as the glyphs are.
+
+A glyph of the font may reach a cell into its neighbours, as an italic does. It is cut
+at its row, not at its cell.
+
+At most 16 fallback faces are open; a new one takes the place of the one used longest
+ago, and its glyphs drawn stay. The glyph cache is emptied at 65536 glyphs or 64 MiB of
+bitmaps. A character no font has is looked up again each time it is drawn: that costs
+about 0.18 ms, and a cache of misses would grow with output. The cache's hash takes a
+random seed, so output cannot choose characters that collide.
+
+A glyph from another font is drawn smaller where it does not fit its one or two cells,
+and not at all where it would be less than a pixel high then: U+FDFD from Noto Sans
+Arabic, about 12 cells wide, at 6 pt. Characters a monospaced font has come from it
+rather than from a proportional one, but only as fontconfig tells them apart: Noto Sans
+Mono sets no spacing and counts as proportional.
+
+Box drawing and block elements, U+2500 to U+259F, and the DEC scan lines U+23BA to
+U+23BD come from mwt and not from the font: lines in the middle of the cell, as thick as
+the font's underline and at least a pixel, heavy lines and light ones in bold
+twice that, double lines two light strokes also in bold. A font's own design of them is
+not used, nor its italic. Arcs and diagonals are thinner to the eye than straight lines,
+being smoothed. A cell narrower than two pixels a dash runs some of the dashes of ┄ and ┈
+together.
+
+Out of memory a glyph may be blank. Left so by its bitmap or by the list of the system's
+fonts, tried again at most once a second, it shows once its row is drawn again; where
+loading the fallback face failed, only once the glyph cache empties.
+
+
+## Installation
+
+`make install` puts the terminfo entry in `/usr/share/terminfo` whatever `PREFIX` is,
+since ncurses does not look under `/usr/local`.
+
+Without the entry mwt falls back to `TERM=xterm-256color`, which promises more than mwt
+does: changing colors (`ccc`, `initc`, `oc`, `Cs`, `Cr`), a visual bell (`flash`,
+reverse screen), meta mode (`km`, `smm`, `rmm`), blinking text (`blink`), left and right
+margins (`smglr`, `smglp`, `smgrp`, `mgc`), the printer (`mc0`, `mc4`, `mc5`, `mc5i`),
+memory lock (`meml`, `memu`), setting the selection (`Ms`), `kIC`, which pastes (see
+Sequences left out), and the keypad keys `ka1` to `kc3`, which mwt sends as the normal
+cursor keys (see Keypad mode). Install the entry.

@@ -1,0 +1,8 @@
+# What `make terms` runs in: the image of `make evil` and other terminals to
+# compare mwt with, emacs for the daily loads, Xwayland for the X11 ones, Mesa
+# for those that draw with OpenGL, and a CJK face: DejaVu has none.
+FROM localhost/mwt-test:latest
+USER root
+RUN pacman -Sy --noconfirm --needed foot alacritty kitty xterm rxvt-unicode \
+    xorg-xwayland mesa emacs-nox wqy-zenhei && pacman -Scc --noconfirm
+USER tester

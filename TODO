@@ -1,0 +1,83 @@
+TODO
+
+* Mode 2027 (Graphem-Cluster), sobald die Spezifikation der Terminal-WG bei
+  freedesktop.org verabschiedet ist. Standard bleibt wcwidth, Programme
+  schalten per CSI ? 2027 h um. Dazu gehört: Cluster in einer Zelle
+  speichern, als ein Glyph zeichnen, beim Kopieren erhalten, und die
+  DECRQM-Antwort in vt.c (private_mode_state) auf 1/2 umstellen.
+  Abnahme: tests/width.sh schaltet den Modus ein, und die tmux-Fälle laufen
+  ohne GAP. Die vim-Fälle (Flaggen, Jamo) zählen nicht: vim zählt selbst.
+  Ein erster Teil war gebaut und ist wieder draußen (im Backup maroonedwt):
+  Zellen hielten, was ohne Breite auf ihr Zeichen folgt, für die Kopie. Für
+  deutschen und englischen Text brachte es nichts; wer es braucht, findet
+  dort die Tabelle, die Regel für das Ziel eines Akzents und die Tests.
+
+Performance:
+
+* Beim Resize bei jedem Schritt zwei neue memfd-Puffer; ein Pool,
+  der nur wächst, sparte die Seitenfehler.
+* buffer_catch_up() kopiert die Zeilen außerhalb eines Scrollbereichs ganz,
+  die der Frame danach ohnehin neu zeichnet: drawn_anew() nimmt sie als
+  unbewegt, draw_shift() markiert sie erst später, wenn move_whole() gilt.
+  Bei emacs Modeline und Echo-Bereich, zwei Zeilen Fensterbreite pro Frame.
+  Keine falschen Pixel, nur Arbeit. Gelesen, nicht gemessen.
+* IL und DL im Wechsel sind seit der Arbeit an der Selektion 5,8 % langsamer
+  (make bench, gegen den Stand davor): jeder Wechsel der Richtung meldet die
+  wartende Verschiebung über moved_start() (VT39). Ohne cold und noinline
+  daran gewann IL/DL 2,3 %, SGR verlor 5,7 %. Zu versuchen: die Verschiebung
+  nur führen, wo es den Callback gibt, oder Verschiebungen derselben Zeilen
+  in beide Richtungen zusammenfassen. Akzeptiert am 2026-12-04, wie seq
+  -2,5 % für die Zeilen, die aus der History fallen.
+
+Resize:
+
+* Ein verzögertes Resize beim Ziehen, wie foots resize-delay-ms (100 ms):
+  solange xdg_toplevel resizing meldet, die neue Größe zurückhalten, bis sie
+  so lange ruht oder das Ziehen endet; dann einmal vt_resize() und TIOCSWINSZ.
+  Spart die Neuzeichnungen der Shell und die Zwischengrößen, die schneiden
+  (RESIZE.md R1). Bringt nur, wo Zwischengrößen kommen: unter
+  sway immer, unter mwc nur mit moveOpaque 1 (sonst ein Rahmen und eine
+  Größe beim Loslassen; mit moveOpaque wartet mwc auf das Ack jeder Größe).
+  Dazu: resizing in tl_configure() (bisher maximiert, Vollbild, gekachelt);
+  was das Fenster in der Wartezeit zeigt, mit einem Grid, das nicht zum
+  Fenster passt, wie update_grid() es bei Speichermangel schon behält; ob
+  draw_row() ein Grid sauber beschneidet, das größer ist als das Fenster,
+  ist ungelesen. Testbar mit mwcs vinput.
+
+Tests, die noch fehlen, als Kür:
+
+* Die Mutanten der Durchsicht der Black-box-Tests (2026-12-06), die nicht in
+  tests/mutants-ui.json stehen: evil.sh und evil-mwc.sh beenden und zählen
+  jedes mwt ihres Containers (pkill -x, pgrep -x), make mutants-ui lässt aber
+  vier nebeneinander laufen. Mit own_mwt() aus tests/lib.sh auf das eigene
+  mwt begrenzt kämen sie dazu: eine Paste über 16 MiB verworfen, die Shell
+  ohne die aus passwd, pidfd_open der glibc, nichts mehr gezeichnet nach
+  einem gescheiterten Buffer, kein Menü, U+202E aus einer Paste verworfen,
+  Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs,
+  TERMINFO nicht gelesen, beim 17. hängenden Leser der zweitälteste
+  abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt.
+  Dazu fallback.py, das nur im Image von make fonts läuft: Ctrl+Shift+=
+  ohne Wirkung.
+* make redraw zählt nicht, welche Wege es nimmt: buffer_scroll, move_whole,
+  das memmove einer Region, buffer_catch_up, den Zweig von draw_shift für
+  eine Markierung. Im Build mit MWT_CHECK_REDRAW je Weg einen Zähler nach
+  stderr, und redraw.py verlangt jeden über 0. Ein Schritt, der den Fokus
+  wechselt, fehlt auch: den Mutanten der Cursorzeile beim Fokusverlust fängt
+  nur pixel.py.
+* font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
+  strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
+  Bitmaps.
+* leaks.py überspringt ohne ASan-Build mit "info" und Exit 0; nur
+  container-run.sh sorgt für einen. Ein eigener Exit-Code fürs Überspringen,
+  den die Aufrufer prüfen.
+* Ein CI-Job unter headless sway (make keys, make mouse, make pixel); die CI
+  prüft bisher nur, was keinen Compositor braucht.
+* Was laut gcov kein Test erreicht: die headless Module sind seit
+  test/gcov-gaps ganz erreicht, bis auf die Seite des Kindes in shell.c,
+  die gcov nach fork und exec nicht zählt, den Fall, den SHELL6 nennt, und
+  das default in vt_key(), das bleibt (VT37: ein Key, der später dazukommt,
+  sendet nichts).
+  mwt.c lief am 2026-12-06 unter allen Black-box-Tests (90 %); offen davon
+  nur, was nur ein Compositor zeigt: ein Seat, der geht, popup_done,
+  DnD, gles, configure_bounds (sway schickt keine; UTIL4 in test_util).
+  font.c nur in make fonts, nicht gemessen.

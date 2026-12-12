@@ -1,0 +1,339 @@
+PREFIX ?= /usr/local
+CC ?= cc
+PKGS = wayland-client wayland-cursor xkbcommon fontconfig freetype2
+WP != pkg-config --variable=pkgdatadir wayland-protocols
+SCANNER != pkg-config --variable=wayland_scanner wayland-scanner
+
+# override: make CFLAGS=... sets the optimization and the like, and keeps these
+CFLAGS ?= -O2 -g
+override CFLAGS += -std=c11 -Wall -Wextra $(shell pkg-config --cflags $(PKGS)) -I.
+override LDLIBS += $(shell pkg-config --libs $(PKGS)) -lutil -lm
+
+# The tests, under sanitizers that stop at the first report.
+SAN = -fsanitize=address,undefined -fno-sanitize-recover=all
+TEST_CFLAGS = -std=c11 -Wall -Wextra -g $(SAN)
+FONT_CFLAGS = $(TEST_CFLAGS) -O1 -I. $(shell pkg-config --cflags fontconfig freetype2)
+FONT_LIBS = $(shell pkg-config --libs fontconfig freetype2) -lm
+
+PROTOS = xdg-shell xdg-decoration-unstable-v1 primary-selection-unstable-v1 xdg-activation-v1
+xdg-shell_XML = $(WP)/stable/xdg-shell/xdg-shell.xml
+xdg-activation-v1_XML = $(WP)/staging/xdg-activation/xdg-activation-v1.xml
+xdg-decoration-unstable-v1_XML = $(WP)/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
+primary-selection-unstable-v1_XML = $(WP)/unstable/primary-selection/primary-selection-unstable-v1.xml
+
+PROTO_H = $(PROTOS:=-client-protocol.h)
+PROTO_C = $(PROTOS:=-protocol.c)
+OBJ = mwt.o vt.o font.o box.o look.o input.o paste.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+
+# version.h and the commit it appends to the version
+VERSION_H = version.h build/gitversion.h
+
+all: mwt
+
+# The commit a build is from, after the version: +DATE.TIME.HASH, its commit time
+# in UTC, and .dirty for changes not committed. Rewritten only when it changes, so
+# what includes version.h is built again only then; empty without git.
+build/gitversion.h: FORCE
+	@mkdir -p build
+	@v=$$(TZ=UTC0 git log -1 --format=%cd.%h --date=format-local:%Y%m%d.%H%M 2>/dev/null); \
+	if [ -n "$$v" ] && ! git diff --quiet HEAD 2>/dev/null; then v=$$v.dirty; fi; \
+	line="#define MWT_GIT \"$${v:++$$v}\""; \
+	[ "$$(cat $@ 2>/dev/null)" = "$$line" ] || echo "$$line" >$@
+
+FORCE:
+.PHONY: FORCE
+
+mwt: $(OBJ)
+	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
+
+# mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
+
+mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
+vt.o: vt.c vt.h $(VERSION_H)
+font.o: font.c font.h box.h
+box.o: box.c box.h
+look.o: look.c look.h vt.h box.h
+input.o: input.c input.h vt.h
+paste.o: paste.c paste.h
+sel.o: sel.c sel.h vt.h paste.h
+shell.o: shell.c shell.h paste.h
+util.o: util.c util.h
+
+# each from its XML, made again when that changes
+.SECONDEXPANSION:
+%-client-protocol.h: $$($$*_XML)
+	$(SCANNER) client-header $< $@
+
+%-protocol.c: $$($$*_XML)
+	$(SCANNER) private-code $< $@
+
+# The unit tests are linked from objects in build/t (build/t1 for -O1), each
+# file built once: tests/mutants.py builds them all once and then only what a
+# mutant changes. A test's rule names its sources too, which tests/mutants.py
+# reads to know which modules a change takes (modules_for).
+TEST_XKB = $(shell pkg-config --cflags xkbcommon)
+build/t/%.o: %.c | build/gitversion.h
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
+build/t1/%.o: %.c | build/gitversion.h
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
+build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
+build/t1/tests/fuzz_sel.o: TEST_DEFS = -DFUZZ_STANDALONE
+-include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
+TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
+
+test_vt: build/t/test_vt.o build/t/vt.o test_vt.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
+
+# What a cell looks like, with box.c's blocks
+test_look: build/t/test_look.o build/t/look.o build/t/box.o test_look.c look.c look.h box.c box.h vt.h
+	$(TEST_LINK) -lm
+
+# Keys and the mouse with keymaps compiled here: xkbcommon and its layouts, no
+# compositor.
+test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input.c input.h vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) $(shell pkg-config --libs xkbcommon) -lm
+
+# What a paste becomes, and the clipboard's Latin-1; each allocation fails once
+# through --wrap.
+test_paste: build/t/test_paste.o build/t/paste.o test_paste.c paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=realloc
+
+# The selection over lines the VT core holds; each allocation fails once through
+# --wrap.
+test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
+
+# The shell and its pty with real ptys, pipes and processes, close_range refused
+# by seccomp; kill, realloc, opendir, fork and dup3 through --wrap, as small working fakes.
+test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c shell.c shell.h paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty,--wrap=close,--wrap=fcntl \
+		-lutil
+
+test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
+	$(TEST_LINK) -Wl,--wrap=setlocale
+
+# Box drawing and block elements at many cell sizes: where lines meet the edges,
+# how thick they are, how blocks tile; no font.
+test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
+	$(TEST_LINK) -lm
+
+test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -O1
+
+# The unit tests (test_vt, test_look, test_input, test_paste, test_sel,
+# test_shell, test_util, test_box, test_resize), mwt's command line without a compositor (tests/args.sh),
+# the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (tests/buildflags.sh),
+# each rule of docs/RESIZE.md named at the code and in a test (tests/a7.py), then
+# every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
+# and in tests/fuzz-sel-regress through those of tests/fuzz_sel.c; no clang needed.
+check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize fuzz_regress fuzz_sel_regress mwt
+	./test_vt
+	./test_look
+	./test_input
+	./test_paste
+	./test_sel
+	./test_shell
+	./test_util
+	./test_box
+	./test_resize
+	tests/args.sh
+	tests/a7.py
+	tests/mutants_select.py
+	tests/container_env.sh
+	tests/buildflags.sh
+	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
+	@./fuzz_sel_regress tests/fuzz-sel-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
+	@rm -f fuzz_regress.log
+
+# font.c with each strdup and FcPatternDuplicate failing once in turn, under
+# sanitizers; needs fallback fonts to mean anything, so make fonts runs it
+# (tests/fonts-run.sh).
+font_oom: tests/font_oom.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=strdup -Wl,--wrap=FcPatternDuplicate -o $@ tests/font_oom.c font.c \
+		box.c $(FONT_LIBS)
+
+# The glyph cache emptied at small limits, font.c built into the test; under
+# sanitizers, with a font that has Latin glyphs. make fonts runs it.
+font_cache: tests/font_cache.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -o $@ tests/font_cache.c box.c $(FONT_LIBS)
+
+# Glyphs no open face has: one FcFontSort for all, counted through --wrap; under
+# sanitizers, with the fonts of make fonts.
+font_lookup: tests/font_lookup.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FcFontMatch -Wl,--wrap=FcFontSort -Wl,--wrap=malloc -o $@ tests/font_lookup.c \
+		box.c $(FONT_LIBS)
+
+# Each style draws what regular has, where its own face lacks it; under
+# sanitizers, with DejaVu Sans Mono. make fonts runs it.
+font_style: tests/font_style.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -o $@ tests/font_style.c box.c $(FONT_LIBS)
+
+# Two faces of one .ttc, by index; one fails to load through --wrap. Under
+# sanitizers, with mwt-test.ttc of make fonts.
+font_ttc: tests/font_ttc.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_New_Face -o $@ tests/font_ttc.c \
+		box.c $(FONT_LIBS)
+
+# Fallback glyphs fitted to their cells, monospaced faces first; FT_New_Face
+# counted and a strdup failed through --wrap; under sanitizers, with the fonts of make fonts.
+font_fallback: tests/font_fallback.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_New_Face -Wl,--wrap=strdup -o $@ tests/font_fallback.c \
+		box.c $(FONT_LIBS)
+
+fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
+	$(TEST_LINK) -O1
+
+fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t1/paste.o \
+		tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+	$(TEST_LINK) -O1
+
+test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
+	$(CC) $(TEST_CFLAGS) -O1 -I. -o $@ tests/replay.c vt.c
+
+# About 290 recorded VT100 animations and ANSI files through the VT core, whole,
+# byte by byte, in random chunks and while resizing; fetched on the first run.
+# REPORT=1 lists what each file uses that mwt does not support. The end state of
+# each at 80x24 is compared with tests/replay.sums; UPDATE=1 writes it anew.
+replay: test_replay
+	tests/replay.sh $(if $(REPORT),-r) $(if $(UPDATE),-u)
+
+# Coverage-guided fuzzing of the VT core with libFuzzer, see tests/fuzz_vt.c,
+# or with FUZZ=sel of the selection over it, see tests/fuzz_sel.c. Ten minutes
+# by default (FUZZ_TIME=seconds), on all cores. Uses clang on the host if it
+# has libFuzzer, otherwise the container of make evil (tests/fuzz.sh). The
+# corpus grows in tests/fuzz/corpus (tests/fuzz/sel), a finding is
+# tests/fuzz/crash-* (tests/fuzz/sel/crash-*).
+FUZZ_TIME ?= 600
+FUZZ ?= vt
+fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
+	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
+		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
+
+fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
+		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
+
+fuzz:
+	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
+
+# That a test fails with the code broken: each change of tests/mutants.json to a
+# headless module, built as make check builds its tests, must fail one of them;
+# each rule of RESIZE.md (A7) and each function of a module's header has one.
+# MUTANTS_JOBS at once (nproc / 2).
+# Only the modules changed since the branch left main; ALL=1 for all of them.
+mutants: $(VERSION_H)
+	tests/mutants.py $(if $(ALL),,-c)
+
+# Each capability of mwt.info against the VT core. Needs python3 and ncurses.
+vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
+	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtdump.c vt.c
+
+terminfo: vtdump
+	tests/terminfo.py
+
+# What mwt sends for keys and the mouse, and what it draws, under a headless sway.
+keys: mwt
+	tests/headless.sh tests/keys.py
+
+bell: mwt
+	tests/headless.sh tests/bell.py
+
+wayland: mwt
+	SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py
+
+pixel: mwt
+	tests/headless.sh tests/pixel.py
+
+mouse: mwt
+	tests/headless.sh tests/mouse.py
+
+keyboard: mwt
+	tests/headless.sh tests/keyboard.py
+
+# Runs mwt under a headless sway with wtype, wl-clipboard, grim and mwc's vinput.
+test: mwt
+	tests/run.sh
+
+# The tests and the adversarial cases in a Podman container, with sanitizers too;
+# needs no compositor or tools on the host. The mutants of what changed since
+# the branch left main, ALL=1 all of them.
+evil:
+	ALL=$(ALL) tests/container.sh
+
+# The mutants of mwt.c in tests/mutants-ui.json against the black-box tests, in
+# the image of `make evil`: those a change takes, ALL=1 all of them.
+mutants-ui:
+	ALL=$(ALL) tests/container.sh mutants-ui
+
+# Glyphs from fallback faces (CJK, emoji, many scripts) in an image with more
+# fonts than the one of `make evil`; see tests/Containerfile.fonts.
+fonts:
+	tests/fonts.sh
+
+# The cases that flood the compositor with requests, against libwayland 1.22,
+# which ends the connection where newer ones grow their buffer; Ubuntu 24.04 in
+# Podman (tests/Containerfile.2404).
+oldwayland:
+	tests/oldwayland.sh
+
+# Where mwt and bash, vim or tmux count a character's width differently.
+# Needs what `make test` needs plus vim and tmux.
+width: mwt
+	tests/width.sh
+
+# esctest under a headless sway, a report (see tests/esctest.sh); fetched on the
+# first run. Needs sway and python3.
+esctest: mwt-esctest
+	tests/esctest.sh
+
+# The VT core of the working tree against BASE (main), from memory, at four code
+# offsets (RESIZE.md M1). Measures only, about half a minute; ROUNDS (9) a load.
+bench:
+	python3 tests/bench.py
+
+# Where mwt spends its time, under a headless sway in the container of `make evil`.
+# Measures only, about 3 minutes. PROFILE_WORK picks loads (see tests/profile-run.sh).
+profile:
+	tests/profile.sh
+
+# pixel.py with each frame checked against a full redraw, under a sway that draws
+# with gles2 on the GPU: it lets go of a buffer at once, so mwt draws in one, a
+# path pixman never takes. Needs /dev/dri/renderD128 and MWC_DIR, as make evil.
+gles:
+	tests/gles.sh
+
+# Random scenes of output, resizes, selections and
+# the view scrolled back, with a build that checks each frame against a full
+# redraw (tests/redraw.py), in Podman as make evil; REDRAW_SECONDS (120).
+redraw:
+	tests/redraw.sh
+
+# mwt against other terminals: throughput and CPU in daily use, in Podman under a
+# headless sway, with the GPU where there is one. Measures only, about 30 minutes;
+# TERMS, LOADS, ROUNDS and TERMS_REF (main) as in tests/terms.sh.
+terms:
+	tests/terms.sh
+
+install: mwt
+	install -Dm755 mwt $(DESTDIR)$(PREFIX)/bin/mwt
+	# Not under PREFIX: ncurses does not search /usr/local/share/terminfo.
+	install -d $(DESTDIR)/usr/share/terminfo
+	tic -x -o $(DESTDIR)/usr/share/terminfo mwt.info
+
+# Also removes the entry older versions put under PREFIX. tic picks m/ or 6d/.
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/mwt
+	rm -f $(DESTDIR)/usr/share/terminfo/m/mwt $(DESTDIR)/usr/share/terminfo/6d/mwt
+	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
+
+clean:
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize vtdump test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f build/gitversion.h
+	rm -rf build/t build/t1
+	rmdir build 2>/dev/null || true
+
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean

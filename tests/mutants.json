@@ -1,0 +1,5013 @@
+[
+ {
+  "name": "W1 printing does not mark the cell written (put)",
+  "old": "uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx | ATTR_TEXT;",
+  "new": "uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx;"
+ },
+ {
+  "name": "W1 REP's copies are not written cells",
+  "old": "l->c[x + i] = cell[i % w == 0 ? 0 : 1];",
+  "new": "l->c[x + i] = cell[i % w == 0 ? 0 : 1], l->c[x + i].attr &= ~ATTR_TEXT;"
+ },
+ {
+  "name": "W1 a wide character's right half has no underline colour (put)",
+  "old": "\t\tl[c->x + 1].cp = 0;\n",
+  "new": "\t\tl[c->x + 1].cp = 0;\n\t\tl[c->x + 1].ul = 0;\n"
+ },
+ {
+  "name": "W3 a glyph wider than the screen is printed as one cell",
+  "old": "\tif (w > vt->cols)\n\t\treturn false;\n\n\tbool wrap",
+  "new": "\tif (w > vt->cols)\n\t\tw = 1;\n\n\tbool wrap"
+ },
+ {
+  "name": "E2 a wide glyph the shift cuts at the last column is kept",
+  "old": "\tif (l->c[vt->cols - 1].attr & ATTR_WIDE)\n\t\tset_cell(l, vt->cols - 1, blank(vt));\n\tl->wrap = x < wrap",
+  "new": "\tl->wrap = x < wrap"
+ },
+ {
+  "name": "E3/J3d DCH before a join keeps it",
+  "old": "\t\tif (c->x < l->wrap)\n\t\t\tl->wrap = 0;\n\t\tmemmove(&l->c[c->x], &l->c[c->x + n]",
+  "new": "\t\tmemmove(&l->c[c->x], &l->c[c->x + n]"
+ },
+ {
+  "name": "E4 the other half of a glyph written over stays",
+  "old": "\tif (x1 + 1 < vt->cols && (l->c[x1].attr & ATTR_WIDE))\n\t\tset_cell(l, x1 + 1, blank(vt));",
+  "new": ""
+ },
+ {
+  "name": "J1 a join also where the cursor stays in its row",
+  "old": "\t\tif (c->y == vt->bot || c->y < vt->rows - 1) {\n\t\t\t/* a row that ended its line",
+  "new": "\t\tif (1) {\n\t\t\t/* a row that ended its line"
+ },
+ {
+  "name": "J1 no join when a character wraps",
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : 0;"
+ },
+ {
+  "name": "J2 the join is cols also where the last cell is not content",
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint wrap = vt->cols;"
+ },
+ {
+  "name": "J3c EL behind a join keeps it",
+  "old": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "J4 ICH before the join does not move it",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = wrap;"
+ },
+ {
+  "name": "J5 the row above a region that scrolls up keeps its join",
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\tbool hist = orig == 0",
+  "new": "\tbool hist = orig == 0"
+ },
+ {
+  "name": "J5 the last row that moves up keeps its join",
+  "old": "\tif (!goes_on)\n\t\tend_line(vt->line[vt->bot]);\n",
+  "new": ""
+ },
+ {
+  "name": "J5 scrolling down: the row above keeps its join",
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\telse\n\t\thist_unwrap(vt);",
+  "new": "\tif (orig == 0)\n\t\thist_unwrap(vt);"
+ },
+ {
+  "name": "J5 scrolling down: the history's newest keeps its join",
+  "old": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);\n\telse\n\t\thist_unwrap(vt);",
+  "new": "\tif (orig > 0)\n\t\tend_line(vt->line[orig - 1]);"
+ },
+ {
+  "name": "J5 scrolling down: the last row that stays keeps its join",
+  "old": "\tif (n <= vt->bot - orig)\n\t\tend_line(vt->line[vt->bot - n]);\n",
+  "new": ""
+ },
+ {
+  "name": "J7 ED 2 leaves the history's newest line going on",
+  "old": "\t\tcase 2:\n\t\t\thist_unwrap(vt);\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
+  "new": "\t\tcase 2:\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
+ },
+ {
+  "name": "J7 ED 1 leaves the history's newest line going on",
+  "old": "\t\tcase 1:\n\t\t\thist_unwrap(vt);\n",
+  "new": "\t\tcase 1:\n"
+ },
+ {
+  "name": "J7 ED 0 from the first cell leaves it going on",
+  "old": "\t\t\tif (c->y == 0 && c->x == 0)\n\t\t\t\thist_unwrap(vt);\n",
+  "new": ""
+ },
+ {
+  "name": "J7 RIS leaves it going on",
+  "old": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);\n",
+  "new": "\tset_altscreen(vt, false, false);\n"
+ },
+ {
+  "name": "H1 DL in the first row does not feed the history",
+  "old": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);",
+  "new": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN) && goes_on == goes_on && vt->c.y == vt->bot;"
+ },
+ {
+  "name": "H4 ED 3 leaves the history",
+  "old": "\t\t\tvt->hist_count = 0;\n\t\t\tvt->view = 0;\n\t\t\tvt_mark_all(vt);",
+  "new": "\t\t\tvt->view = 0;\n\t\t\tvt_mark_all(vt);"
+ },
+ {
+  "name": "R1 a row keeps a join behind the cut",
+  "old": "\t\ts[r]->wrap = o->wrap <= cols ? o->wrap : 0;",
+  "new": "\t\ts[r]->wrap = MIN(o->wrap, cols);"
+ },
+ {
+  "name": "A4 a resize to the same size resets the view",
+  "old": "\tif (cols == vt->cols && rows == vt->rows)\n\t\treturn true;",
+  "new": "\tif (cols == vt->cols && rows == vt->rows) {\n\t\tvt->view = 0;\n\t\treturn true;\n\t}"
+ },
+ {
+  "name": "J4 the join moves past the last column",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = x < wrap ? wrap + n : wrap;"
+ },
+ {
+  "name": "J4 a cut wide glyph ends the line (J3a applied to it)",
+  "old": "\tl->wrap = x < wrap ? MIN(wrap + n, vt->cols) : wrap;",
+  "new": "\tl->wrap = x < l->wrap ? MIN(l->wrap + n, vt->cols) : l->wrap;"
+ },
+ {
+  "name": "J5 the row a print has just wrapped loses its join at the bottom of the region",
+  "old": "\tif (!goes_on)\n\t\tend_line(vt->line[vt->bot]);",
+  "new": "\tend_line(vt->line[vt->bot]);"
+ },
+ {
+  "name": "I5 a line into the history loses the right half at its end (push_hist)",
+  "old": "int len = hist_cells(row), slot = vt->hist_head;",
+  "new": "int len = hist_cells(row), slot = vt->hist_head; if (len && (row->c[len - 1].attr & ATTR_WDUMMY) && row->wrap < len) len--;"
+ },
+ {
+  "name": "R1 a wide glyph cut in half stays on a screen",
+  "old": "\t\tif (cols < vt->cols && (s[r]->c[cols - 1].attr & ATTR_WIDE))\n\t\t\ts[r]->c[cols - 1] = b;",
+  "new": ""
+ },
+ {
+  "name": "V5 the last row keeps its join into the rows lost",
+  "old": "\tif (rows + shift < vt->rows)\n\t\ts[rows - 1]->wrap = 0;",
+  "new": ""
+ },
+ {
+  "name": "S5 DECSTR leaves the saved cursor a saved one",
+  "old": "\tif (saved == &vt->saved_pri)\n\t\tvt->pri_saved = false;",
+  "new": ""
+ },
+ {
+  "name": "S5 RIS leaves the saved cursor a saved one",
+  "old": "\tvt->saved_pri = vt->saved_alt = vt->c;\n\tvt->pri_saved = false;",
+  "new": "\tvt->saved_pri = vt->saved_alt = vt->c;"
+ },
+ {
+  "name": "2.9 a resize resets DECOM",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->c.origin = false;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n"
+ },
+ {
+  "name": "2.9 a resize keeps the scroll region",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n\tvt->bot = rows - 1;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = MIN(vt->top, rows - 1);\n\tvt->bot = MIN(vt->bot, rows - 1);\n\tif (vt->top >= vt->bot) { vt->top = 0; vt->bot = rows - 1; }\n"
+ },
+ {
+  "name": "2.9 DL leaves the cursor in its column",
+  "old": "\t\t\tscroll_up(vt, c->y, n, false);\n\t\t\tc->x = 0;\n",
+  "new": "\t\t\tscroll_up(vt, c->y, n, false);\n"
+ },
+ {
+  "name": "2.9 EL keeps a pending wrap",
+  "old": "\t\tc->wrapnext = false; /* any value, as xterm: nothing left to wrap onto (VT17) */",
+  "new": ""
+ },
+ {
+  "name": "J7 ED 0 ends the history's line from any cell of the first row",
+  "old": "\t\t\tif (c->y == 0 && c->x == 0)\n\t\t\t\thist_unwrap(vt);",
+  "new": "\t\t\tif (c->y == 0)\n\t\t\t\thist_unwrap(vt);"
+ },
+ {
+  "name": "H1 a row that scrolls off the alternate screen feeds the history",
+  "old": "\tbool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);",
+  "new": "\tbool hist = orig == 0;"
+ },
+ {
+  "name": "2.9 a resize resets the tab stops",
+  "old": "\tvt->cols = cols;\n\tvt->rows = rows;\n\tvt->top = 0;\n",
+  "new": "\tvt->cols = cols;\n\tvt->rows = rows;\n\treset_tabs(vt);\n\tvt->top = 0;\n"
+ },
+ {
+  "name": "S5 DECSTR's saved cursor keeps the cursor's pending wrap",
+  "old": "\tsaved->x = saved->y = 0;\n\tsaved->wrapnext = false;\n",
+  "new": "\tsaved->x = saved->y = 0;\n"
+ },
+ {
+  "name": "W1 REP is cut to one screenful and a row",
+  "old": "\t\tint per_row = vt->cols / w, limit = per_row * (2 * vt->rows + 1);\n",
+  "new": "\t\tint per_row = vt->cols / w, limit = vt->cols * vt->rows + per_row;\n"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods Shift is not reported",
+  "old": "(mod_active(st, XKB_MOD_NAME_SHIFT) ? VT_MOD_SHIFT : 0) |",
+  "new": "(mod_active(st, XKB_MOD_NAME_SHIFT) ? 0 : 0) |"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods Alt reads as Ctrl",
+  "old": "(mod_active(st, XKB_MOD_NAME_ALT) ? VT_MOD_ALT : 0) |",
+  "new": "(mod_active(st, XKB_MOD_NAME_ALT) ? VT_MOD_CTRL : 0) |"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods Ctrl is not reported",
+  "old": "(mod_active(st, XKB_MOD_NAME_CTRL) ? VT_MOD_CTRL : 0);",
+  "new": "0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods latched mods do not count",
+  "old": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;",
+  "new": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_DEPRESSED) > 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT2 input_leave keeps the held mods",
+  "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
+  "new": "xkb_state_update_mask(st, xkb_state_serialize_mods(st, XKB_STATE_MODS_DEPRESSED), 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT2 input_leave drops Caps Lock",
+  "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
+  "new": "xkb_state_update_mask(st, 0, 0, 0, 0, 0,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT2 input_leave drops the locked layout",
+  "old": "\t\t\t      xkb_state_serialize_layout(st, XKB_STATE_LAYOUT_LOCKED));",
+  "new": "\t\t\t      0);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT2 input_leave keeps a latched Shift",
+  "old": "xkb_state_update_mask(st, 0, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,",
+  "new": "xkb_state_update_mask(st, 0, xkb_state_serialize_mods(st, XKB_STATE_MODS_LATCHED), xkb_state_serialize_mods(st, XKB_STATE_MODS_LOCKED), 0, 0,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key KP_Up is not Up",
+  "old": "case XKB_KEY_Up: case XKB_KEY_KP_Up: return VT_KEY_UP;",
+  "new": "case XKB_KEY_Up: return VT_KEY_UP;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key ISO_Left_Tab is Tab",
+  "old": "case XKB_KEY_ISO_Left_Tab: return VT_KEY_BACKTAB;",
+  "new": "case XKB_KEY_ISO_Left_Tab: return VT_KEY_TAB;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key KP_Enter is not Enter",
+  "old": "case XKB_KEY_Return: case XKB_KEY_KP_Enter: return VT_KEY_ENTER;",
+  "new": "case XKB_KEY_Return: return VT_KEY_ENTER;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key Menu is no key",
+  "old": "case XKB_KEY_Menu: return VT_KEY_MENU;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key F12 is left out",
+  "old": "sym <= XKB_KEY_F12)",
+  "new": "sym < XKB_KEY_F12)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT3 input_vt_key F keys one off",
+  "old": "return (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F1));",
+  "new": "return (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F1) + 1);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT4 input_vt_key F13 is a key",
+  "old": "sym <= XKB_KEY_F12)",
+  "new": "sym <= XKB_KEY_F13)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT5 input_ctrl_latin ASCII is mapped too",
+  "old": "if (xkb_keysym_to_utf32(sym) < 0x80) /* ASCII, or no text at all */",
+  "new": "if (xkb_keysym_to_utf32(sym) < 0x20)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT5 input_ctrl_latin no other layout's letter",
+  "old": "\t\t    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)\n\t\t\treturn syms[0];",
+  "new": "\t\t    0)\n\t\t\treturn syms[0];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT5 input_ctrl_latin QWERTY place also beside a Latin layout",
+  "old": "\tif (latin_layout(km))\n\t\treturn sym;",
+  "new": "\tif (0)\n\t\treturn sym;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin QWERTY letters one key off",
+  "old": "return (xkb_keysym_t)letter_rows[i].row[k];",
+  "new": "return (xkb_keysym_t)letter_rows[i].row[k ? k - 1 : 0];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin last key of a row has no letter",
+  "old": "if (k >= 0 && k < (int)strlen(letter_rows[i].row))",
+  "new": "if (k >= 0 && k < (int)strlen(letter_rows[i].row) - 1)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin AltGr levels mapped too",
+  "old": "if (!shift_level(km, code, sym) || ascii_elsewhere(km, code, shift))",
+  "new": "if (ascii_elsewhere(km, code, shift))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin no ASCII check elsewhere",
+  "old": "if (!shift_level(km, code, sym) || ascii_elsewhere(km, code, shift))",
+  "new": "if (!shift_level(km, code, sym))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin Shift level ignored",
+  "old": "return kana ? jis[i].sym[shift] : qwerty[i].sym[shift];",
+  "new": "return kana ? jis[i].sym[0] : qwerty[i].sym[0];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin Caps Lock's upper case at no level",
+  "old": "(syms[0] == sym || xkb_keysym_to_upper(syms[0]) == sym))",
+  "new": "syms[0] == sym)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_key Caps Lock counts as Shift",
+  "old": "code, sym, shift);",
+  "new": "code, sym,\n\t\t\tshift != (xkb_state_mod_name_is_active(st, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_EFFECTIVE) > 0));"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin JIS keys never used",
+  "old": "bool kana = kana_layout(km);",
+  "new": "bool kana = false;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin JIS RO key missing",
+  "old": "\t\t{ KEY_RO, { XKB_KEY_backslash, XKB_KEY_underscore } },\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT6 input_ctrl_latin QWERTY right bracket missing",
+  "old": "\t\t{ KEY_RIGHTBRACE, { XKB_KEY_bracketright, XKB_KEY_braceright } },\n\t\t{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },\n\t}, jis[] = {",
+  "new": "\t\t{ KEY_SLASH, { XKB_KEY_slash, XKB_KEY_question } },\n\t}, jis[] = {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT5 input_ctrl_latin Latin with fewer letter keys",
+  "old": "if (latin >= 13)",
+  "new": "if (latin >= 26)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT5 input_ctrl_latin one Latin key makes a layout Latin",
+  "old": "if (latin >= 13)",
+  "new": "if (latin >= 1)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT7 input_key Ctrl+Shift shortcuts off",
+  "old": "if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT7 input_key Ctrl+Shift shortcuts on cursor keys too",
+  "old": "if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
+  "new": "if (ctrl && shift) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT7 input_key shortcut by the symbol not the base letter",
+  "old": "\t\t\t\t\t\t     base_sym(st, code), false));",
+  "new": "\t\t\t\t\t\t     sym, false));"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift keys also with Alt",
+  "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
+  "new": "if (shift && !ctrl && !keypad_shift(st, code, sym)) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift keys also with Ctrl",
+  "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
+  "new": "if (shift && !alt && !keypad_shift(st, code, sym)) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT9 input_key keypad Shift pastes and scrolls",
+  "old": "if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
+  "new": "if (shift && !ctrl && !alt) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT9 input_key keypad Shift without NumLock",
+  "old": "xkb_state_mod_name_is_active(st, XKB_MOD_NAME_NUM, XKB_STATE_MODS_EFFECTIVE) > 0 &&",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT9 input_key keypad Shift on letter keys",
+  "old": "return sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal &&",
+  "new": "return"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift+PgUp scrolls in the alternate screen",
+  "old": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_UP;",
+  "new": "return DO_VIEW_PAGE_UP;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift+PgDn is page up",
+  "old": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_DOWN;",
+  "new": "return vt_mode & MODE_ALTSCREEN ? DO_NONE : DO_VIEW_PAGE_UP;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift+Home taken from a mouse program",
+  "old": "if (vt_mode & (MODE_ALTSCREEN | MODE_MOUSE))",
+  "new": "if (vt_mode & MODE_ALTSCREEN)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift+End is the top",
+  "old": "case XKB_KEY_End: case XKB_KEY_KP_End: return DO_VIEW_BOTTOM;",
+  "new": "case XKB_KEY_End: case XKB_KEY_KP_End: return DO_VIEW_TOP;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT8 input_key Shift+KP_Insert does not paste",
+  "old": "case XKB_KEY_Insert: case XKB_KEY_KP_Insert:\n\t\treturn DO_PASTE_PRIMARY;",
+  "new": "case XKB_KEY_Insert:\n\t\treturn DO_PASTE_PRIMARY;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT7 input_key Ctrl+Shift+V copies",
+  "old": "case XKB_KEY_v: return DO_PASTE;",
+  "new": "case XKB_KEY_v: return DO_COPY;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT4 input_key F13 to F24 without Shift",
+  "old": "\t\tkmods |= VT_MOD_SHIFT;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT4 input_key F13 is F2",
+  "old": "key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));",
+  "new": "key = (enum vt_key)(VT_KEY_F2 + (sym - XKB_KEY_F13));"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT4 input_key F24 is left out",
+  "old": "if (sym >= XKB_KEY_F13 && sym <= XKB_KEY_F24) {",
+  "new": "if (sym >= XKB_KEY_F13 && sym < XKB_KEY_F24) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT10 input_key no Ctrl fallback",
+  "old": "\t\tif (latin != sym) {",
+  "new": "\t\tif (0) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT10 input_key Ctrl fallback drops Alt",
+  "old": "\t\t\tsend(out, alt, &c, 1);",
+  "new": "\t\t\tsend(out, false, &c, 1);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT10 input_key ctrl_char slash is DEL",
+  "old": "\tif (latin == XKB_KEY_slash)\n\t\treturn 0x1f;",
+  "new": "\tif (latin == XKB_KEY_slash)\n\t\treturn 0x7f;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT11 input_key ctrl_char question is US",
+  "old": "\tif (latin == XKB_KEY_question)\n\t\treturn 0x7f;",
+  "new": "\tif (latin == XKB_KEY_question)\n\t\treturn 0x1f;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT10 input_key ctrl_char by upper case only",
+  "old": "\treturn (char)(latin & 0x1f);",
+  "new": "\treturn (char)(latin - XKB_KEY_at);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT10 input_key ctrl_char DEL past the underscore",
+  "old": "\treturn (char)(latin & 0x1f);",
+  "new": "\treturn latin > XKB_KEY_underscore ? 0x7f : (char)(latin & 0x1f);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT12 input_key compose also with Ctrl",
+  "old": "if (compose && !ctrl && !alt) {",
+  "new": "if (compose && !alt) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT12 input_key compose also with Alt",
+  "old": "if (compose && !ctrl && !alt) {",
+  "new": "if (compose && !ctrl) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT12 input_key a cancelled sequence types the key",
+  "old": "\t\t\txkb_compose_state_reset(compose);\n\t\t\treturn true;",
+  "new": "\t\t\txkb_compose_state_reset(compose);\n\t\t\tbreak;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT12 input_key composed text is dropped",
+  "old": "n = xkb_compose_state_get_utf8(compose, buf, sizeof buf);",
+  "new": "n = 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT11 input_key Ctrl+? stays ?",
+  "old": "\t\tbuf[0] = 0x7f;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT11 input_key ? is DEL without Ctrl",
+  "old": "if (ctrl && n == 1 && buf[0] == '?')",
+  "new": "if (n == 1 && buf[0] == '?')"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key Alt puts no ESC",
+  "old": "\t\tout->buf[o++] = '\\033';",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key send never fits",
+  "old": "\tmemcpy(out->buf + o, s, n);\n\tout->act = DO_SEND;",
+  "new": "\tout->act = DO_TOO_LONG;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT13 input_key a dead key's wait is ended by plain keys",
+  "old": "if (!key_bytes(st, compose, vt, code, out) && compose)",
+  "new": "if (compose)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT13 input_key a key outside compose keeps the dead key",
+  "old": "if (!key_bytes(st, compose, vt, code, out) && compose)\n\t\txkb_compose_state_reset(compose);",
+  "new": "key_bytes(st, compose, vt, code, out);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT15 input_key a stale act is kept",
+  "old": "\tout->act = DO_NONE; /* INPUT15: nothing of the press before */\n\tout->n = 0;\n\tif",
+  "new": "\tout->n = 0;\n\tif"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT16 input_mouse_mode Shift does not take it back",
+  "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
+  "new": "return (vt_mode & MODE_MOUSE) != 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT16 input_mouse_mode Ctrl takes it back",
+  "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
+  "new": "return (vt_mode & MODE_MOUSE) && !(mods & (VT_MOD_SHIFT | VT_MOD_CTRL));"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT16 input_mouse_mode SGR alone is a mode",
+  "old": "return (vt_mode & MODE_MOUSE) && !(mods & VT_MOD_SHIFT);",
+  "new": "return (vt_mode & (MODE_MOUSE | MODE_MOUSE_SGR)) && !(mods & VT_MOD_SHIFT);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT17 input_mouse Shift is 8",
+  "old": "code |= (mods & VT_MOD_SHIFT ? 4 : 0) |",
+  "new": "code |= (mods & VT_MOD_SHIFT ? 8 : 0) |"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT17 input_mouse Alt not reported",
+  "old": "(mods & VT_MOD_ALT ? 8 : 0) |",
+  "new": "0 |"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT17 input_mouse Ctrl is 32",
+  "old": "(mods & VT_MOD_CTRL ? 16 : 0);",
+  "new": "(mods & VT_MOD_CTRL ? 32 : 0);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT17 input_mouse cells counted from 0",
+  "old": "int x = col + 1, y = row + 1, n;",
+  "new": "int x = col, y = row, n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT17 input_mouse SGR release ends in M",
+  "old": "press ? 'M' : 'm');",
+  "new": "'M');"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT18 input_mouse X10 release keeps the button",
+  "old": "\t\tif (!press)\n\t\t\tcode = (code & (4 | 8 | 16)) | 3;",
+  "new": "\t\tif (0)\n\t\t\tcode = (code & (4 | 8 | 16)) | 3;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT18 input_mouse X10 release drops the modifiers",
+  "old": "code = (code & (4 | 8 | 16)) | 3;",
+  "new": "code = 3;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT18 input_mouse X10 column 223 is 0 already",
+  "old": "x > 223 ? 0 : 32 + x,",
+  "new": "x > 222 ? 0 : 32 + x,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT18 input_mouse X10 past 223 wraps",
+  "old": "x > 223 ? 0 : 32 + x,",
+  "new": "32 + x,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT18 input_mouse X10 row 223 is 0 already",
+  "old": "y > 223 ? 0 : 32 + y);",
+  "new": "y > 222 ? 0 : 32 + y);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT19 input_mouse a report that just fits is dropped",
+  "old": "return n > 0 && (size_t)n < cap ? (size_t)n : 0;",
+  "new": "return n > 0 && (size_t)n + 1 < cap ? (size_t)n : 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT19 input_mouse a cut report is returned",
+  "old": "return n > 0 && (size_t)n < cap ? (size_t)n : 0;",
+  "new": "return n > 0 && (size_t)n <= cap ? (size_t)n : 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT20 input_button_bit side buttons code from 127",
+  "old": "*code = i < 3 ? i : 128 + i - 3;",
+  "new": "*code = i < 3 ? i : 127 + i - 3;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT20 input_button_bit right is a side button",
+  "old": "*code = i < 3 ? i : 128 + i - 3;",
+  "new": "*code = i < 2 ? i : 128 + i - 3;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT20 input_button_bit BTN_BACK is not reported",
+  "old": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK,",
+  "new": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT20 input_button_bit middle and right swapped",
+  "old": "BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,",
+  "new": "BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT20 input_button_bit an unknown button sets code",
+  "old": "\t\t\treturn i;\n\t\t}\n\treturn -1;",
+  "new": "\t\t\treturn i;\n\t\t}\n\t*code = 0;\n\treturn -1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button side buttons held without a mouse mode",
+  "old": "if (b > 2 && press && !mouse)",
+  "new": "if (0)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button right button is a side button",
+  "old": "if (b > 2 && press && !mouse)",
+  "new": "if (b > 1 && press && !mouse)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button release by the mode now",
+  "old": "bool to_program = press ? mouse : (bs->program & bit) != 0;",
+  "new": "bool to_program = mouse;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button a press is not held",
+  "old": "\t\tbs->held |= bit;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button a press again keeps the program's",
+  "old": "bs->program = mouse ? bs->program | bit : bs->program & ~bit;",
+  "new": "bs->program = mouse ? bs->program | bit : bs->program;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button a release stays held",
+  "old": "\t\tbs->held &= ~bit;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT21 input_button a release stays the program's",
+  "old": "\t\tbs->program &= ~bit;\n\t}",
+  "new": "\t}"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT23 input_move none held goes to the program",
+  "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
+  "new": "return bs->held ? (bs->held & bs->program) != 0 : true;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT23 input_move held goes by the mode",
+  "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
+  "new": "return mouse;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT23 input_move all held must be the program's",
+  "old": "return bs->held ? (bs->held & bs->program) != 0 : mouse;",
+  "new": "return bs->held ? (bs->held & bs->program) == bs->held : mouse;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT24 input_moved X10 clamps at 222",
+  "old": "\t\tcol = MIN(col, 223);",
+  "new": "\t\tcol = MIN(col, 222);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT24 input_moved X10 row not clamped",
+  "old": "\t\trow = MIN(row, 223);",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT24 input_moved SGR clamped too",
+  "old": "if (!(vt_mode & MODE_MOUSE_SGR)) {",
+  "new": "if (1) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT24 input_moved rows ignored",
+  "old": "return col != ocol || row != orow;",
+  "new": "return col != ocol;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT24 input_moved X10 old column not clamped",
+  "old": "\t\tocol = MIN(ocol, 223);",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT22 input_button_report release after the mouse went off",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (0)\n\t\treturn 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT22 input_button_report a press without a mode",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (!press && !(vt_mode & MODE_MOUSE))\n\t\treturn 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT22 input_button_report no release at all",
+  "old": "if (!(vt_mode & MODE_MOUSE))\n\t\treturn 0;",
+  "new": "if (!press || !(vt_mode & MODE_MOUSE))\n\t\treturn 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT27 input_wheel Shift does not take it back",
+  "old": "if (input_mouse_mode(vt_mode, mods))\n\t\treturn WHEEL_REPORT;",
+  "new": "if (vt_mode & MODE_MOUSE)\n\t\treturn WHEEL_REPORT;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT27 input_wheel sideways scrolls",
+  "old": "\tif (sideways)\n\t\treturn WHEEL_NONE;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT27 input_wheel alternate screen scrolls",
+  "old": "\tif (vt_mode & MODE_ALTSCREEN)\n\t\treturn vt_mode & MODE_MOUSE ? WHEEL_NONE : WHEEL_KEYS;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT27 input_wheel Shift in a mouse program's alternate screen sends keys",
+  "old": "return vt_mode & MODE_MOUSE ? WHEEL_NONE : WHEEL_KEYS;",
+  "new": "return WHEEL_KEYS;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT28 input_wheel_code sideways gives the vertical buttons",
+  "old": "return 64 + (sideways ? 2 : 0) + (positive ? 1 : 0);",
+  "new": "return 64 + (positive ? 1 : 0);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT28 input_wheel_code up and down swapped",
+  "old": "return 64 + (sideways ? 2 : 0) + (positive ? 1 : 0);",
+  "new": "return 64 + (sideways ? 2 : 0) + (positive ? 0 : 1);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_value axis 2 counts",
+  "old": "\tif (axis < 2)\n\t\tax->value[axis] += v;",
+  "new": "\tif (axis < 3)\n\t\tax->value[axis & 1] += v;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_value a value replaces the last",
+  "old": "ax->value[axis] += v;",
+  "new": "ax->value[axis] = v;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_discrete a notch replaces the last",
+  "old": "ax->discrete[axis] += n;",
+  "new": "ax->discrete[axis] = n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_discrete not marked notched",
+  "old": "\t\tax->notched[axis] = true;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_discrete axis 2 counts",
+  "old": "\tif (axis < 2) {\n\t\tax->discrete[axis] += n;",
+  "new": "\tif (axis < 3) {\n\t\taxis &= 1;\n\t\tax->discrete[axis] += n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT31 input_axis_stop does nothing",
+  "old": "\t\tax->stopped[axis] = true;\n",
+  "new": "\t\t;\n"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_stop axis 2 stops axis 0",
+  "old": "\tif (axis < 2)\n\t\tax->stopped[axis] = true;",
+  "new": "\tif (axis < 3)\n\t\tax->stopped[axis & 1] = true;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_frame notches ignored",
+  "old": "\t\tif (ax->notched[a]) {",
+  "new": "\t\tif (0) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_frame pixels of a notch build up",
+  "old": "\t\t\tn = ax->discrete[a];\n\t\t} else {",
+  "new": "\t\t\tn = ax->discrete[a];\n\t\t\tax->acc[a] += ax->value[a];\n\t\t} else {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_frame steps rounded not truncated",
+  "old": "n = trunc(total / step);",
+  "new": "n = round(total / step);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT29 input_axis_frame no build up over frames",
+  "old": "double total = ax->acc[a] + ax->value[a];",
+  "new": "double total = ax->value[a];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT30 input_axis_frame the rest past 10 comes later",
+  "old": "ax->acc[a] = fabs(n) > 10 ? 0 : total - n * step;",
+  "new": "ax->acc[a] = total - n * step;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT31 input_axis_frame the stop keeps what built up",
+  "old": "\t\tif (ax->stopped[a])\n\t\t\tax->acc[a] = 0;",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT30 input_axis_frame at most 9",
+  "old": "steps[a] = n < -10 ? -10 : n > 10 ? 10 : (int)n;",
+  "new": "steps[a] = n < -10 ? -10 : n > 9 ? 9 : (int)n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT30 input_axis_frame no lower bound",
+  "old": "steps[a] = n < -10 ? -10 : n > 10 ? 10 : (int)n;",
+  "new": "steps[a] = n > 10 ? 10 : (int)n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_frame values kept for the next frame",
+  "old": "\t\tax->value[a] = 0;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_frame notches kept for the next frame",
+  "old": "\t\tax->discrete[a] = 0;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_frame notched kept for the next frame",
+  "old": "\t\tax->notched[a] = false;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_frame stop kept for the next frame",
+  "old": "\t\tax->stopped[a] = false;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT32 input_axis_frame horizontal axis left out",
+  "old": "for (int a = 0; a < 2; a++) {\n\t\tdouble n;",
+  "new": "for (int a = 0; a < 1; a++) {\n\t\tdouble n;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion moves to the same cell report",
+  "old": "if (!moved || !(",
+  "new": "if (!("
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion 1002 reports without a button",
+  "old": "((vt_mode & MODE_MOUSE_DRAG) && buttons)))",
+  "new": "(vt_mode & MODE_MOUSE_DRAG)))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion 1000 reports moves",
+  "old": "if (!moved || !((vt_mode & MODE_MOUSE_ANY) ||",
+  "new": "if (!moved || !((vt_mode & (MODE_MOUSE_ANY | MODE_MOUSE_BTN)) ||"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion right held first",
+  "old": "for (int i = 0; i < 7; i++)\n\t\tif (buttons & 1u << i)",
+  "new": "for (int i = 6; i >= 0; i--)\n\t\tif (buttons & 1u << i)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion side buttons not reported",
+  "old": "for (int i = 0; i < 7; i++)\n\t\tif (buttons & 1u << i)",
+  "new": "for (int i = 0; i < 3; i++)\n\t\tif (buttons & 1u << i)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion side buttons code from 127",
+  "old": "return 32 + (i < 3 ? i : 128 + i - 3);",
+  "new": "return 32 + (i < 3 ? i : 127 + i - 3);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT25 input_motion no button is 0",
+  "old": "return 32 + 3;\n}",
+  "new": "return 32;\n}"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT26 input_cell padding ignored",
+  "old": "int x = (int)px - pad, y = (int)py - pad;",
+  "new": "int x = (int)px - pad, y = (int)py;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT26 input_cell last column off by one",
+  "old": "*col = x < 0 ? 0 : MIN(x / cw, cols - 1);",
+  "new": "*col = x < 0 ? 0 : MIN(x / cw, cols);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT26 input_cell no clamp below",
+  "old": "*row = y < 0 ? 0 : MIN(y / ch, rows - 1);",
+  "new": "*row = MIN(y / ch, rows - 1);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT26 input_cell rows by cell width",
+  "old": "*row = y < 0 ? 0 : MIN(y / ch, rows - 1);",
+  "new": "*row = y < 0 ? 0 : MIN(y / cw, rows - 1);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT26 input_cell pixels rounded",
+  "old": "int x = (int)px - pad, y = (int)py - pad;",
+  "new": "int x = (int)lround(px) - pad, y = (int)lround(py) - pad;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll top row of pixels not past the edge",
+  "old": "if (py < 1 || py < pad)\n\t\treturn 1;",
+  "new": "if (py < pad)\n\t\treturn 1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll top padding not past the edge",
+  "old": "if (py < 1 || py < pad)\n\t\treturn 1;",
+  "new": "if (py < 1)\n\t\treturn 1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll two top rows of pixels",
+  "old": "if (py < 1 || py < pad)\n\t\treturn 1;",
+  "new": "if (py < 2 || py < pad)\n\t\treturn 1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll above goes forward",
+  "old": "if (py < 1 || py < pad)\n\t\treturn 1;",
+  "new": "if (py < 1 || py < pad)\n\t\treturn -1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll bottom row of pixels not past the edge",
+  "old": "if (py >= height - 1 || py >= pad + rows * ch)\n\t\treturn -1;",
+  "new": "if (py >= pad + rows * ch)\n\t\treturn -1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll bottom padding not past the edge",
+  "old": "if (py >= height - 1 || py >= pad + rows * ch)\n\t\treturn -1;",
+  "new": "if (py >= height - 1)\n\t\treturn -1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll text ends a row early",
+  "old": "if (py >= height - 1 || py >= pad + rows * ch)\n\t\treturn -1;",
+  "new": "if (py >= height - 1 || py >= pad + (rows - 1) * ch)\n\t\treturn -1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll below goes back",
+  "old": "if (py >= height - 1 || py >= pad + rows * ch)\n\t\treturn -1;",
+  "new": "if (py >= height - 1 || py >= pad + rows * ch)\n\t\treturn 1;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT33 input_drag_scroll below wins",
+  "old": "int input_drag_scroll(double py, int pad, int ch, int rows, int height)\n{\n",
+  "new": "int input_drag_scroll(double py, int pad, int ch, int rows, int height)\n{\n\tif (py >= height - 1)\n\t\treturn -1;\n"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_empty keeps the reply count",
+  "old": "o->off = o->len = o->reply_len = 0;",
+  "new": "o->off = o->len = 0;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL4 out_empty keeps a large buffer",
+  "old": "if (o->cap > OUT_KEEP) {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL1 out_flush drops what waits on EAGAIN",
+  "old": "if (errno != EAGAIN) /* the program is gone (SHELL2) */\n\t\t\t\tout_empty(o);",
+  "new": "out_empty(o);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL2 out_flush keeps what waits on an error",
+  "old": "if (errno != EAGAIN) /* the program is gone (SHELL2) */\n\t\t\t\tout_empty(o);",
+  "new": ";"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL6 out_flush gives up on EINTR",
+  "old": "if (errno == EINTR) /* SHELL6 */\n\t\t\t\tcontinue;\n\t\t\tif (errno != EAGAIN) /* the program is gone (SHELL2) */",
+  "new": "if (errno != EAGAIN)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_flush does not track the brackets",
+  "old": "track_brackets(&o->brackets, o->buf + o->off, (size_t)n);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_flush keeps the reply count above what waits",
+  "old": "o->reply_len = MIN(o->reply_len, o->len);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL4 out_flush keeps the emptied buffer",
+  "old": "\t\to->reply_len = MIN(o->reply_len, o->len);\n\t}\n\tout_empty(o);",
+  "new": "\t\to->reply_len = MIN(o->reply_len, o->len);\n\t}"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL1 out_write writes to a negative fd",
+  "old": "if (fd < 0 || !n)",
+  "new": "if (!n)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL4 out_write never moves to the front",
+  "old": "if (o->off && o->off >= o->len) {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL1 out_write grows too little",
+  "old": "o->off + o->len + n + 4096);",
+  "new": "o->off + o->len + 4096);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL3 out_write true when out of memory",
+  "old": "if (!p) /* s dropped, what waits kept (SHELL3) */\n\t\t\t\treturn false;",
+  "new": "if (!p)\n\t\t\t\treturn true;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL1 out_write appends at the wrong place",
+  "old": "memcpy(o->buf + o->off + o->len, s, n);",
+  "new": "memcpy(o->buf + o->len, s, n);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL1 out_write does not flush",
+  "old": "\to->len += n;\n\tout_flush(o, fd);",
+  "new": "\to->len += n;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_reply drops at max already",
+  "old": "if (o->reply_len > max)",
+  "new": "if (o->reply_len >= max)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_reply counts the paste too",
+  "old": "if (o->reply_len > max)",
+  "new": "if (o->len > max)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_reply counts the whole reply though most went out",
+  "old": "o->reply_len += MIN(n, o->len - before);",
+  "new": "o->reply_len += n;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL5 out_reply counts no reply",
+  "old": "o->reply_len += MIN(n, o->len - before);",
+  "new": ";"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL7 shell_signal_char ignores ISIG",
+  "old": "(tm.c_lflag & ISIG) &&",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL7 shell_signal_char without SUSP",
+  "old": " || c == tm.c_cc[VSUSP]);",
+  "new": ");"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL7 shell_signal_char without QUIT",
+  "old": "c == tm.c_cc[VINTR] || c == tm.c_cc[VQUIT] ||",
+  "new": "c == tm.c_cc[VINTR] ||"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL7 shell_signal_char takes NUL for a disabled one",
+  "old": "return fd >= 0 && c && tcgetattr",
+  "new": "return fd >= 0 && tcgetattr"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 shell_signal_drops ignores a paste being read",
+  "old": "return (o->len || pasting) &&",
+  "new": "return o->len &&"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 shell_signal_drops ignores what waits",
+  "old": "return (o->len || pasting) &&",
+  "new": "return pasting &&"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 shell_signal_drops without a signal key",
+  "old": "&& shell_signal_char(fd, c);",
+  "new": "&& c;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_drop with nothing waiting",
+  "old": "if (!o->len || tcgetattr(fd, &tm) < 0)",
+  "new": "if (tcgetattr(fd, &tm) < 0)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_drop keeps the kernel's input",
+  "old": "tcsetattr(fd, TCSAFLUSH, &tm);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_drop keeps what waits",
+  "old": "\tout_empty(o);\n\ttcflush(fd, TCOFLUSH);",
+  "new": "\ttcflush(fd, TCOFLUSH);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_drop does not close an open bracket",
+  "old": "if (o->brackets.open)\n\t\tout_write(o, fd, \"\\033[201~\", 6);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL8 out_drop keeps a half bracket",
+  "old": "o->brackets.seen = 0;",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL14 child_spawn without IUTF8",
+  "old": "tm.c_iflag |= IUTF8;",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 child_spawn without COLORTERM",
+  "old": "setenv(\"COLORTERM\", \"truecolor\", 1);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 child_spawn keeps LINES",
+  "old": "unsetenv(\"LINES\");",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 child_spawn keeps ignored signals",
+  "old": "for (int sig = 1; sig < NSIG; sig++)\n\t\t\tsignal(sig, SIG_DFL);\n\t\tsigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor",
+  "new": "sigset_t none;\n\t\tsigemptyset(&none);\n\t\tsigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 child_spawn keeps blocked signals",
+  "old": "sigprocmask(SIG_SETMASK, &none, NULL);\n\t\t/* nor",
+  "new": "/* nor"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 child_spawn keeps inherited fds",
+  "old": "close_from(3, err);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL14 child_spawn pty blocking",
+  "old": "fcntl(*pty, F_SETFL, fcntl(*pty, F_GETFL) | O_NONBLOCK);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL14 child_spawn pty not close-on-exec",
+  "old": "fcntl(*pty, F_SETFD, FD_CLOEXEC);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL16 child_spawn leaves the pty set after a failed fork",
+  "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = e;",
+  "new": "\t\tclose(*pty);\n\t\terrno = e;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL16 child_spawn loses fork's errno",
+  "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = e;",
+  "new": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = 0;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL15 child_spawn exits 0 when login_tty fails",
+  "old": "_exit(125);",
+  "new": "_exit(0);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL15 exec_code 126 for none there",
+  "old": "return e == ENOENT ? 127 : 126;",
+  "new": "return 126;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL12 exec_shell runs a relative SHELL",
+  "old": "if (sh[i][0] != '/') {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL12 exec_shell does not set SHELL to the fallback",
+  "old": "if (i && setenv(\"SHELL\", sh[i], 1) < 0) {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL12 exec_shell tries one twice",
+  "old": "tried = sh[j] && !strcmp(sh[i], sh[j]);",
+  "new": ";"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL12 exec_shell skips the passwd shell",
+  "old": "for (int i = 0; i < 3; i++) {",
+  "new": "for (int i = 0; i < 3; i += 2) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 close_from closes keep",
+  "old": "if (fd >= lo && fd != dfd && fd != keep)",
+  "new": "if (fd >= lo && fd != dfd)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL13 close_from without /proc closes nothing",
+  "old": "for (long fd = lo; fd < max; fd++)",
+  "new": "for (long fd = lo; fd < lo; fd++)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL17 child_gone not for a child reaped elsewhere",
+  "old": "if (r == c->pid || (r < 0 && errno == ECHILD)) {",
+  "new": "if (r == c->pid) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL17 child_gone a traced child that stopped is gone",
+  "old": "\tif (r == c->pid && !WIFEXITED(st) && !WIFSIGNALED(st))\n\t\treturn false;\n",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL17 child_gone keeps no status",
+  "old": "c->status = st;",
+  "new": ";"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL17 child_gone keeps the pid",
+  "old": "\t\tc->pid = 0;\n\t\treturn true;",
+  "new": "\t\treturn true;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL20 child_exit_code ignores the hangup",
+  "old": "if (c->hung || c->status < 0)",
+  "new": "if (c->status < 0)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL20 child_exit_code signal without 128",
+  "old": "return 128 + WTERMSIG(c->status);",
+  "new": "return WTERMSIG(c->status);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL20 child_exit_code exit status 0",
+  "old": "return WEXITSTATUS(c->status);",
+  "new": "return 0;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read past max",
+  "old": "while (total < turn->max && (!total || now_ms() < end)) {",
+  "new": "while ((!total || now_ms() < end)) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read not one read at least",
+  "old": "while (total < turn->max && (!total || now_ms() < end)) {",
+  "new": "while (total < turn->max && now_ms() < end) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read only one read",
+  "old": "while (total < turn->max && (!total || now_ms() < end)) {",
+  "new": "while (total < turn->max && !total) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL11 shell_read gone at EAGAIN",
+  "old": "if (n < 0 && errno == EAGAIN) /* not now (SHELL11) */\n\t\t\tbreak;",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL11 shell_read not gone at EOF",
+  "old": "*gone = true; /* EOF or EIO (SHELL11) */",
+  "new": ";"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read ignores stop_fd",
+  "old": "if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */\n\t\t\t\tbreak;",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL10 shell_read never pauses",
+  "old": "if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {",
+  "new": "if (0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL10 shell_read pauses after a long read too",
+  "old": "if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {",
+  "new": "if (turn->pause_us > 0) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL6 shell_read gone at EINTR",
+  "old": "if (n < 0 && errno == EINTR) /* SHELL6 */\n\t\t\tcontinue;\n\t\tif (n < 0 && errno == EAGAIN) /* not now (SHELL11) */",
+  "new": "if (n < 0 && errno == EAGAIN)"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL18 child_wait does not wait",
+  "old": "int64_t end = now_ms() + ms;\n\tfor (;;) {",
+  "new": "int64_t end = now_ms();\n\tfor (;;) {"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL19 child_hangup not hung for a running child",
+  "old": "if (!child_gone(c))\n\t\tc->hung = true;",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL19 child_hangup hung for one gone",
+  "old": "if (!child_gone(c))\n\t\tc->hung = true;",
+  "new": "if (child_gone(c))\n\t\tc->hung = true;"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL19 child_hangup keeps the pty",
+  "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t}\n\tif (child_gone(c))",
+  "new": "\t\t*pty = -1;\n\t}\n\tif (child_gone(c))"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL19 child_hangup sends no SIGHUP",
+  "old": "kill(c->pid, SIGHUP);",
+  "new": ""
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL19 child_hangup does not wait",
+  "old": "kill(c->pid, SIGHUP);\n\tchild_wait(c, ms);",
+  "new": "kill(c->pid, SIGHUP);"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL1 parse_geometry takes an empty column count",
+  "old": "if (errno || end == s || *end != 'x')",
+  "new": "if (errno || *end != 'x')"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL1 parse_geometry takes junk after the rows",
+  "old": "if (errno || end == r0 || *end)",
+  "new": "if (errno || end == r0)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL1 parse_geometry takes 0 columns",
+  "old": "if (c < 1 || r < 1 ||",
+  "new": "if (c < 0 || r < 1 ||"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL1 parse_geometry takes one column over the max",
+  "old": "c > max_cols ||",
+  "new": "c > max_cols + 1 ||"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL1 parse_geometry refuses the max rows",
+  "old": "r > max_rows)",
+  "new": "r >= max_rows)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL7 pool_rows refuses exactly one picture",
+  "old": "if (most < h)",
+  "new": "if (most <= h)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL7 pool_rows ignores the 2 GiB cap",
+  "old": "most < (int64_t)h * pictures ? most",
+  "new": "most > (int64_t)h * pictures ? most"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL7 pool_rows counts 2 bytes a pixel",
+  "old": "INT32_MAX / ((int64_t)w * 4)",
+  "new": "INT32_MAX / ((int64_t)w * 2)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL7 pool_rows takes a negative height",
+  "old": "if (w < 1 || h < 1)",
+  "new": "if (w < 1)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL8 scroll_start copies when the picture just fits",
+  "old": "*copy = off + px > pool_h - h;",
+  "new": "*copy = off + px >= pool_h - h;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL8 scroll_start does not move",
+  "old": "return *copy ? 0 : off + px;",
+  "new": "return *copy ? 0 : off;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL10 stdio_fill leaves stderr closed",
+  "old": "for (int fd = 0; fd < 3; fd++) {",
+  "new": "for (int fd = 0; fd < 2; fd++) {"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL10 stdio_fill closes what it opened",
+  "old": "if (n != fd) {",
+  "new": "if (n == fd) {"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL11 start_token_drop leaves DESKTOP_STARTUP_ID set",
+  "old": "\tunsetenv(\"DESKTOP_STARTUP_ID\");\n",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL11 start_token_drop leaves XDG_ACTIVATION_TOKEN set",
+  "old": "\tunsetenv(\"XDG_ACTIVATION_TOKEN\");\n",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL9 utf8_clip cuts without backing up",
+  "old": "size_t n = strnlen(s, max + 1);",
+  "new": "size_t n = strnlen(s, max);"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL9 utf8_clip backs over lead bytes",
+  "old": "((unsigned char)s[n] & 0xc0) == 0x80",
+  "new": "((unsigned char)s[n] & 0x80) == 0x80"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL9 utf8_clip one byte less",
+  "old": "\tn = max;\n",
+  "new": "\tn = max - 1;\n"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL4 fit_bounds grows the columns",
+  "old": "*cols = *cols < n ? *cols : n < 1 ? 1 : (int)n;",
+  "new": "*cols = n < 1 ? 1 : (int)n;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL4 fit_bounds rows ignore the pad",
+  "old": "- 2 * pad) / ch;",
+  "new": ") / ch;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL4 fit_bounds zero rows",
+  "old": "*rows = *rows < n ? *rows : n < 1 ? 1 : (int)n;",
+  "new": "*rows = *rows < n ? *rows : n < 1 ? 0 : (int)n;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL4 fit_bounds bound 0 counts",
+  "old": "if (bw > 0) {",
+  "new": "if (bw >= 0) {"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL3 snap_size width without the padding",
+  "old": "*w = (int)((long long)cols * cw + 2 * pad);",
+  "new": "*w = (int)((long long)cols * cw);"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL3 snap_size height one pad",
+  "old": "rows * ch + 2 * pad",
+  "new": "rows * ch + pad"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL5 shift_span refuses the last row",
+  "old": "return *y1 <= h;",
+  "new": "return *y1 < h;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL5 shift_span drops the bottom row",
+  "old": "*y1 = pad + (bot + 1) * ch;",
+  "new": "*y1 = pad + bot * ch;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL5 shift_span moves by rows not pixels",
+  "old": "*px = n * ch;",
+  "new": "*px = n;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL5 shift_span ignores the pad",
+  "old": "*y0 = pad + top * ch;",
+  "new": "*y0 = top * ch;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL6 move_whole not at exactly five",
+  "old": ">= 5 * (",
+  "new": "> 5 * ("
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL6 move_whole counts the rows that leave",
+  "old": "bot - top + 1 - n >=",
+  "new": "bot - top + 1 >="
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL6 move_whole one row too many outside",
+  "old": "top + rows - 1 - bot",
+  "new": "top + rows - bot"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK12 look_contrast below 1 one way round",
+  "old": "return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);",
+  "new": "return (la + 0.05) / (lb + 0.05);"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK12 look_contrast wrong flare",
+  "old": "(la + 0.05) / (lb + 0.05) :",
+  "new": "(la + 0.1) / (lb + 0.05) :"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK12 luminance green weighted as blue",
+  "old": "0.7152 * lin",
+  "new": "0.0722 * lin"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK12 lin gamma 2.2",
+  "old": "2.4);",
+  "new": "2.2);"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK12 lin no linear segment",
+  "old": "x <= 0.04045 ? x / 12.92 :",
+  "new": "x < 0 ? x / 12.92 :"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK13 look_legible changes fg == bg",
+  "old": "if (c->min_contrast <= 1 || fg == bg)",
+  "new": "if (c->min_contrast <= 1)"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK13 look_legible always replaces",
+  "old": "\tif (have >= c->min_contrast)\n\t\treturn fg;\n",
+  "new": ""
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK13 look_legible picks the weaker",
+  "old": "with_fg >= with_bg ? c->fg : c->bg",
+  "new": "with_fg >= with_bg ? c->bg : c->fg"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK13 look_legible replaces with no better",
+  "old": "fmax(with_fg, with_bg) > have ? best : fg",
+  "new": "best"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK14 look_cursor_rgb never the cursor",
+  "old": "if (look_contrast(cursor, bg) >= CURSOR_MIN_CONTRAST)\n\t\treturn cursor;",
+  "new": "if (0)\n\t\treturn cursor;"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK14 look_cursor_rgb not reversed",
+  "old": "if (look_contrast(fg, bg) >= CURSOR_MIN_CONTRAST)\n\t\treturn fg;",
+  "new": ""
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK14 look_cursor_rgb no theme background",
+  "old": "uint32_t cand[3] = { fg, c->fg, c->bg };",
+  "new": "uint32_t cand[3] = { fg, c->fg, c->fg };"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK14 look_cursor_rgb picks the weakest",
+  "old": "if (look_contrast(cand[i], bg) > have) {",
+  "new": "if (look_contrast(cand[i], bg) < have) {"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK14 look_cursor_rgb no theme colors",
+  "old": "uint32_t cand[3] = { fg, c->fg, c->bg };",
+  "new": "uint32_t cand[3] = { fg, fg, fg };"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes overlong two-byte leads",
+  "old": "s[0] >= 0xc2 && s[0] < 0xe0",
+  "new": "s[0] >= 0xc0 && s[0] < 0xe0"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes leads past U+10FFFF",
+  "old": "s[0] < 0xf5 ? 4",
+  "new": "s[0] < 0xf8 ? 4"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq rejects a sequence that ends the buffer",
+  "old": "(size_t)k > n",
+  "new": "(size_t)k >= n"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes a lead as continuation",
+  "old": "if ((s[i] & 0xc0) != 0x80)",
+  "new": "if ((s[i] & 0x80) != 0x80)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes overlong three-byte forms",
+  "old": "(s[0] == 0xe0 && s[1] < 0xa0) || ",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes surrogates",
+  "old": "(s[0] == 0xed && s[1] >= 0xa0) ||",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes overlong four-byte forms",
+  "old": "(s[0] == 0xf0 && s[1] < 0x90) || ",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes U+110000",
+  "old": "(s[0] == 0xf4 && s[1] >= 0x90))",
+  "new": "(s[0] == 0xf4 && s[1] > 0x90))"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE1 utf8_seq takes 0x80 as ASCII",
+  "old": "s[0] < 0x80 ? 1",
+  "new": "s[0] <= 0x80 ? 1"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 grows too late",
+  "old": "*len + 5 > *cap",
+  "new": "*len + 1 > *cap"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 does not keep the new cap",
+  "old": "*cap = ncap;\n\t}\n\tunsigned",
+  "new": "}\n\tunsigned"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 ignores a failed realloc",
+  "old": "if (!p)\n\t\t\treturn false;",
+  "new": "if (!p && 0)\n\t\t\treturn false;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 encodes U+0800 in two bytes",
+  "old": "else if (cp < 0x800)",
+  "new": "else if (cp <= 0x800)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 encodes U+10000 in three bytes",
+  "old": "cp < 0x10000",
+  "new": "cp <= 0x10000"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 wrong two-byte lead",
+  "old": "p[0] = 0xc0 | cp >> 6;",
+  "new": "p[0] = 0xc0 | cp >> 5;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE2 put_utf8 wrong four-byte tail",
+  "old": "p[3] = 0x80 | (cp & 0x3f); n = 4;",
+  "new": "p[3] = 0x80 | (cp & 0x1f); n = 4;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE6 paste_decode wrong lead mask",
+  "old": "cp &= 0x3f >> (k - 1);",
+  "new": "cp &= 0x3f >> k;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE6 paste_decode steps one byte always",
+  "old": "i += k ? (size_t)k : 1;",
+  "new": "i += 1;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE7 paste_decode drops U+00A0",
+  "old": "(cp < 0x80 || cp >= 0xa0)",
+  "new": "(cp < 0x80 || cp > 0xa0)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE7 paste_decode keeps C1 U+009F",
+  "old": "(cp < 0x80 || cp >= 0xa0)",
+  "new": "(cp < 0x80 || cp >= 0x9f)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE7 paste_decode keeps all C1",
+  "old": "(cp < 0x80 || cp >= 0xa0) && ",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE8 paste_decode a paste of max bytes is too large",
+  "old": "if (*len > max) { /* a byte",
+  "new": "if (*len >= max) { /* a byte"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE5 paste_decode leaks on no memory",
+  "old": "free(buf);\n\t\t\treturn PASTE_NOMEM;",
+  "new": "return PASTE_NOMEM;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE8 paste_decode no limit",
+  "old": "if (*len > max) { /* a byte",
+  "new": "if (0) { /* a byte"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter drops a leading line feed",
+  "old": "if (i == 0 || s[i - 1] != '\\r')",
+  "new": "if (i > 0 && s[i - 1] != '\\r')"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter CR LF becomes two CRs",
+  "old": "if (i == 0 || s[i - 1] != '\\r')\n\t\t\t\t",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter keeps DEL",
+  "old": "(c >= 0x20 && c != 0x7f)",
+  "new": "(c >= 0x20)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter drops tab",
+  "old": "|| c == '\\t' || c == '\\r')",
+  "new": "|| c == '\\r')"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter drops CR",
+  "old": "|| c == '\\t' || c == '\\r')",
+  "new": "|| c == '\\t')"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter drops space",
+  "old": "c >= 0x20 &&",
+  "new": "c > 0x20 &&"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter signed bytes drop UTF-8",
+  "old": "unsigned char c = (unsigned char)s[i];",
+  "new": "char c = s[i];"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE9 paste_filter keeps ESC",
+  "old": "(c >= 0x20 && c != 0x7f) ||",
+  "new": "(c >= 0x1b && c != 0x7f) ||"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE10 paste_filter closes with the opening bracket",
+  "old": "memcpy(out + o, \"\\033[201~\", 6);",
+  "new": "memcpy(out + o, \"\\033[200~\", 6);"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE10 paste_filter no closing bracket",
+  "old": "memcpy(out + o, \"\\033[201~\", 6);\n\t\to += 6;",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets the closing bracket opens",
+  "old": "b->open = k == 5;",
+  "new": "b->open = k == 6;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets an ESC does not restart",
+  "old": "b->seen = c == '\\033';",
+  "new": "b->seen = 0;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets ESC [ 20 ~ closes",
+  "old": "if (k >= 5 && c == '~')",
+  "new": "if (k >= 4 && c == '~')"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets misses the closing bracket",
+  "old": "(c == '0' || c == '1')",
+  "new": "(c == '0')"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets matches only ESC [ 2",
+  "old": "k < 4 && c ==",
+  "new": "k < 3 && c =="
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE11 track_brackets 201 counted as 200",
+  "old": "b->seen = c == '0' ? 5 : 6;",
+  "new": "b->seen = 5;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE12 mime_rank unknown is best",
+  "old": "return MIME_COUNT;",
+  "new": "return 0;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE12 mime_rank misses TEXT",
+  "old": "for (int i = 0; i < MIME_COUNT; i++)",
+  "new": "for (int i = 0; i < MIME_COUNT - 1; i++)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE12 mime_rank prefix match",
+  "old": "!strcmp(mime, mimes[i])",
+  "new": "!strncmp(mime, mimes[i], 4)"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE4 paste_read never reads past max",
+  "old": "size_t want = max + 1 - *len < 4096 ? max + 1 - *len : 4096;",
+  "new": "size_t want = max - *len < 4096 ? max - *len : 4096;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE4 paste_read cap past max + 1",
+  "old": "if (ncap > max + 1)\n\t\t\t\tncap = max + 1;",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE3 paste_read turn used past max is MORE",
+  "old": "return *len > max ? PASTE_TOO_LARGE : PASTE_MORE;\n}",
+  "new": "return PASTE_MORE;\n}"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE3 paste_read the turn never ends",
+  "old": "got += (size_t)n;",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE5 paste_read ignores a failed realloc",
+  "old": "if (!p)\n\t\t\t\treturn PASTE_NOMEM;",
+  "new": "if (!p && 0)\n\t\t\t\treturn PASTE_NOMEM;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE3 paste_read EAGAIN ends the paste",
+  "old": "if (n < 0 && (errno == EAGAIN || errno == EINTR))\n\t\t\treturn PASTE_MORE;",
+  "new": ""
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE4 paste_read too large at max",
+  "old": "if (*len > max)\n\t\t\treturn PASTE_TOO_LARGE;",
+  "new": "if (*len >= max)\n\t\t\treturn PASTE_TOO_LARGE;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL4 is_word semicolon is a word char",
+  "old": "\"\\\"'`()[]{}<>|;,\"",
+  "new": "\"\\\"'`()[]{}<>|,\""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL4 is_word non-ASCII by its low byte",
+  "old": "cp > 0x7f ||",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL4 cell_class a right half is blank",
+  "old": "if (l && col > 0 && col < len && (l[col].attr & ATTR_WDUMMY))\n\t\tcol--;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_range does not order within a line",
+  "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
+  "new": "if (*ea < *ba)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_range does not order lines",
+  "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
+  "new": "if (*ea == *ba && *ec < *bc)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL2 sel_range a line keeps its begin column",
+  "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
+  "new": "*ec = INT_MAX;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL2 sel_range a line keeps its end column",
+  "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
+  "new": "*bc = 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a lone character grows left",
+  "old": "if (k != 2 && *bc < vt->cols)\n\t\t\twhile (*bc > 0",
+  "new": "while (*bc > 0"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a lone character grows right",
+  "old": "if (k != 2)\n\t\t\twhile (*ec <",
+  "new": "while (*ec <"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a word stops short of column 0",
+  "old": "while (*bc > 0 &&",
+  "new": "while (*bc > 1 &&"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a word stops short of the last column",
+  "old": "*ec < vt->cols - 1",
+  "new": "*ec < vt->cols - 2"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a word grows over anything left",
+  "old": "cell_class(vt, *ba, *bc - 1) == k",
+  "new": "cell_class(vt, *ba, *bc - 1) != 2"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a word end uses the begin line",
+  "old": "k = cell_class(vt, *ea, *ec);",
+  "new": "k = cell_class(vt, *ba, *ec);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range word mode not applied",
+  "old": "} else if (s->mode == SEL_WORD) {",
+  "new": "} else if (s->mode == 99) {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_range a word begin past its row grows from there",
+  "old": "\t\tif (k != 2 && *bc < vt->cols)",
+  "new": "\t\tif (k != 2)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL5 sel_covers a wide cell begun left of bc",
+  "old": "col + span - 1 < bc",
+  "new": "col < bc"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_covers excludes the end cell",
+  "old": "col > ec",
+  "new": "col >= ec"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_covers excludes the end line",
+  "old": "abs <= ea",
+  "new": "abs < ea"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_covers includes the line before",
+  "old": "abs >= ba &&",
+  "new": "abs >= ba - 1 &&"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text copies an inactive selection",
+  "old": "if (!s->active) /* SEL6 */\n\t\treturn NULL;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL7 sel_text a wrapped line always ends at its wrap",
+  "old": "bool wrapped = w > 0 && c1 >= w - 1;",
+  "new": "bool wrapped = w > 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL7 sel_text a wrapped line keeps the cell past the wrap",
+  "old": "if (wrapped)\n\t\t\tc1 = w - 1;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL5 sel_text begun on a right half loses the character",
+  "old": "if (c0 > 0 && c0 < n && (l[c0].attr & ATTR_WDUMMY))\n\t\t\tc0--;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL8 sel_text keeps trailing blanks",
+  "old": "while (!more && len > start && buf[len - 1] == ' ')",
+  "new": "while (0)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text ends with a newline",
+  "old": "if (a != ea && !put_utf8",
+  "new": "if (!put_utf8"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL5 sel_text copies right halves",
+  "old": "if (!(l[c].attr & ATTR_WDUMMY) &&\n\t\t\t    !put_utf8",
+  "new": "if (!put_utf8"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL7 sel_text a wrapped line gets a newline",
+  "old": "if (!wrapped) {",
+  "new": "if (1) {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text every line starts at bc",
+  "old": "int c0 = a == ba ? bc : 0;",
+  "new": "int c0 = bc;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text the last line runs to its end",
+  "old": "int c1 = a == ea ? MIN(ec, n - 1) : n - 1;",
+  "new": "int c1 = n - 1;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text the first line is skipped",
+  "old": "for (int64_t a = ba; a <= ea; a++)",
+  "new": "for (int64_t a = ba + 1; a <= ea; a++)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text the last line is skipped",
+  "old": "for (int64_t a = ba; a <= ea; a++)",
+  "new": "for (int64_t a = ba; a < ea; a++)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL9 sel_mark_lines b before a",
+  "old": "MAX(MIN(a, b) - top, 0)",
+  "new": "MAX(a - top, 0)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL9 sel_mark_lines a after b",
+  "old": "MIN(MAX(a, b) - top, vt->rows - 1)",
+  "new": "MIN(b - top, vt->rows - 1)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL9 sel_mark_lines misses the last row",
+  "old": "r <= hi",
+  "new": "r < hi"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL9 sel_mark_lines ignores the view",
+  "old": "int64_t top = (int64_t)vt->scrolled - vt->view;",
+  "new": "int64_t top = (int64_t)vt->scrolled;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL9 sel_mark_lines marks past the screen",
+  "old": "vt->rows - 1)",
+  "new": "vt->rows)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL10 sel_mark marks when not active",
+  "old": "if (s->active) /* a word",
+  "new": "if (1) /* a word"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL10 sel_mark only the anchor row",
+  "old": "sel_mark_lines(vt, s->aa, s->ea);",
+  "new": "sel_mark_lines(vt, s->aa, s->aa);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press counts at double_ms",
+  "old": "time - c->time < double_ms",
+  "new": "time - c->time <= double_ms"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press another column counts on",
+  "old": "&& abs == c->abs && col == c->col",
+  "new": "&& abs == c->abs"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press another line counts on",
+  "old": "&& abs == c->abs && col == c->col",
+  "new": "&& col == c->col"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press stays at three",
+  "old": "c->count % 3 + 1",
+  "new": "MIN(c->count + 1, 3)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL12 sel_press a click selects",
+  "old": "s->active = c->count > 1;",
+  "new": "s->active = true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press time not kept",
+  "old": "c->time = time;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL12 sel_press no drag",
+  "old": "s->dragging = true;\n\ts->active = c->count > 1;",
+  "new": "s->active = c->count > 1;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL12 sel_press the mode is always char",
+  "old": "s->mode = c->count;",
+  "new": "s->mode = SEL_CHAR;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_press the clock wrap breaks a double click",
+  "old": "time - c->time < double_ms",
+  "new": "time < c->time + double_ms && time >= c->time"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL13 sel_extend the column stays",
+  "old": "s->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n}",
+  "new": "s->ea = abs;\n\ts->dragging = true;\n}"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL13 sel_extend moves the anchor",
+  "old": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;",
+  "new": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->aa = abs;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL13 sel_extend no drag",
+  "old": "s->dragging = true;\n}\n\n/* Only",
+  "new": "}\n\n/* Only"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL14 sel_drag reports no change as change",
+  "old": "if (abs == s->ea && col == s->ec && s->active)\n\t\treturn false;",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL14 sel_drag a column change is no change",
+  "old": "abs == s->ea && col == s->ec && s->active",
+  "new": "abs == s->ea && s->active"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL15 sel_drag the anchor row not marked",
+  "old": "sel_mark_lines(vt, s->aa, s->aa);",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL15 sel_drag the old end not marked",
+  "old": "sel_mark_lines(vt, s->ea, abs);",
+  "new": "sel_mark_lines(vt, abs, abs);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL15 sel_drag the first drag marks only its row",
+  "old": "sel_mark_lines(vt, s->aa, abs);\n\t}",
+  "new": "sel_mark_lines(vt, abs, abs);\n\t}"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL14 sel_drag does not activate",
+  "old": "s->active = true;\n\treturn true;",
+  "new": "return true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL14 sel_drag a first drag to the anchor is no change",
+  "old": "abs == s->ea && col == s->ec && s->active",
+  "new": "abs == s->ea && col == s->ec"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber_line from is not moved",
+  "old": "*abs >= from",
+  "new": "*abs > from"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber_line moves the wrong way",
+  "old": "*abs += n;",
+  "new": "*abs -= n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber_line moves lines before from",
+  "old": "if (*abs >= from)\n\t\t*abs += n;",
+  "new": "*abs += n;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber the end stays",
+  "old": "sel_renumber_line(&s->ea, from, n);",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber the anchor stays",
+  "old": "sel_renumber_line(&s->aa, from, n);",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all takes the scrollback on the alternate screen",
+  "old": "vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt)",
+  "new": "vt_abs_first(vt)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all skips the bottom row",
+  "old": "a = (int64_t)vt->scrolled + vt->rows - 1",
+  "new": "a = (int64_t)vt->scrolled + vt->rows - 2"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all blanks are text",
+  "old": "if (l[c].cp == ' ')\n\t\t\t\tcontinue;",
+  "new": "if (l[c].cp == 0)\n\t\t\t\tcontinue;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all begins a line late",
+  "old": "s->aa = first;",
+  "new": "s->aa = first + 1;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all ends at the bottom",
+  "old": "s->ea = a;",
+  "new": "s->ea = (int64_t)vt->scrolled + vt->rows - 1;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all true without text",
+  "old": "return false;\n}",
+  "new": "return true;\n}"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all drags",
+  "old": "s->dragging = false;",
+  "new": "s->dragging = true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all mode char",
+  "old": "s->mode = SEL_LINE;",
+  "new": "s->mode = SEL_CHAR;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all not active",
+  "old": "s->active = true;\n\t\t\treturn true;",
+  "new": "return true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all misses the first line",
+  "old": "a >= first; a--",
+  "new": "a > first; a--"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX1 box_thin an underline of 0 is a stroke",
+  "old": "underline > 0 ?",
+  "new": "underline >= 0 ?"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX1 box_thin a twelfth of the cell",
+  "old": "cw / 10.0",
+  "new": "cw / 12.0"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX1 box_thin truncates",
+  "old": "(int)lround(underline > 0 ? underline : cw / 10.0)",
+  "new": "(int)(underline > 0 ? underline : cw / 10.0)"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX1 box_thin can be 0",
+  "old": "MAX(t, 1)",
+  "new": "t"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_covers misses U+259F",
+  "old": "cp <= 0x259f) ||",
+  "new": "cp < 0x259f) ||"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_covers misses U+2500",
+  "old": "(cp >= 0x2500 &&",
+  "new": "(cp > 0x2500 &&"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_covers misses U+23BA",
+  "old": "cp >= 0x23ba &&",
+  "new": "cp > 0x23ba &&"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_covers misses U+23BD",
+  "old": "cp <= 0x23bd)",
+  "new": "cp <= 0x23bc)"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_covers takes U+24FF",
+  "old": "(cp >= 0x2500 &&",
+  "new": "(cp >= 0x24ff &&"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_block misses U+2580",
+  "old": "cp >= 0x2580 &&",
+  "new": "cp >= 0x2581 &&"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_block misses U+259F",
+  "old": "cp <= 0x259f;",
+  "new": "cp < 0x259f;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX2 box_block takes U+257F",
+  "old": "cp >= 0x2580 &&",
+  "new": "cp >= 0x257f &&"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX3 box_draw does not clear",
+  "old": "memset(alpha, 0, (size_t)w * h);",
+  "new": ""
+ },
+ {
+  "file": "box.c",
+  "name": "BOX4 box_draw a stroke wider than half the cell",
+  "old": "thin = MAX(1, MIN(thin, small / 2));",
+  "new": "thin = MAX(1, thin);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX4 box_draw heavy is light",
+  "old": "int heavy = MIN(2 * thin, small);",
+  "new": "int heavy = thin;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX4 box_draw bold not heavy",
+  "old": "int light = bold ? heavy : thin;",
+  "new": "int light = thin;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 box_draw a double band that does not fit",
+  "old": "int td = MAX(1, MIN(thin, small / 3));",
+  "new": "int td = MAX(1, thin);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX10 box_draw scan line 7 at 5",
+  "old": "{ 1, 3, 7, 9 }",
+  "new": "{ 1, 3, 5, 9 }"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX10 box_draw scan line 9 past the cell",
+  "old": "int y = (h - light) * (scan",
+  "new": "int y = h * (scan"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 box_draw three dashes as two",
+  "old": "case 0x2504: case 0x2505: dashes(&c, 3,",
+  "new": "case 0x2504: case 0x2505: dashes(&c, 2,"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 box_draw vertical dashes across",
+  "old": "case 0x2506: case 0x2507: dashes(&c, 3, cp & 1 ? heavy : light, true)",
+  "new": "case 0x2506: case 0x2507: dashes(&c, 3, cp & 1 ? heavy : light, false)"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 box_draw heavy dashes light",
+  "old": "case 0x2508: case 0x2509: dashes(&c, 4, cp & 1 ? heavy : light, false)",
+  "new": "case 0x2508: case 0x2509: dashes(&c, 4, light, false)"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 box_draw double dash four",
+  "old": "case 0x254c: case 0x254d: dashes(&c, 2,",
+  "new": "case 0x254c: case 0x254d: dashes(&c, 4,"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 box_draw arc down-right turned",
+  "old": "case 0x256d: arc(&c, light, 1, 1);",
+  "new": "case 0x256d: arc(&c, light, -1, 1);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 box_draw arc up-left turned",
+  "old": "case 0x256f: arc(&c, light, -1, -1);",
+  "new": "case 0x256f: arc(&c, light, 1, -1);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 box_draw diagonal turned",
+  "old": "case 0x2571: diagonal(&c, light, 1);",
+  "new": "case 0x2571: diagonal(&c, light, -1);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 box_draw cross one diagonal",
+  "old": "case 0x2573: diagonal(&c, light, 1); diagonal(&c, light, -1);",
+  "new": "case 0x2573: diagonal(&c, light, -1);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX4 box_draw a straight line with bold heavy",
+  "old": "struct lines s = { { 0, light, heavy, td }",
+  "new": "struct lines s = { { 0, thin, heavy, td }"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 dashes no gap",
+  "old": "int gap = MAX(1, len / (4 * n));",
+  "new": "int gap = 0;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 dashes a dash can vanish",
+  "old": "MIN(gap, s1 - s0 - 1)",
+  "new": "MIN(gap, s1 - s0)"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 dashes the gap at one end",
+  "old": "int a = s0 + g / 2, b = s1 - (g - g / 2);",
+  "new": "int a = s0, b = s1 - g;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 arc a radius uneven on even cells",
+  "old": "double r = MIN(MIN(c->w - cx, cx), MIN(c->h - cy, cy));",
+  "new": "double r = MIN(c->w - cx, c->h - cy);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 arc the circle over the whole quadrant",
+  "old": "(px - ox) * dx <= 0 && (py - oy) * dy <= 0",
+  "new": "(px - ox) * dx <= 0"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 diagonal overwrites",
+  "old": "*a = MAX(*a, v);",
+  "new": "*a = v;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 diagonal ignores rise",
+  "old": "rise > 0 ? h - (y + 0.5) : y + 0.5",
+  "new": "y + 0.5"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 cover thinner by half a pixel",
+  "old": "double v = t / 2.0 + 0.5 - d;",
+  "new": "double v = t / 2.0 - d;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 eighth truncates",
+  "old": "return (n * k + 4) / 8;",
+  "new": "return (n * k) / 8;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block upper half a row too tall",
+  "old": "fill(c, 0, 0, w, ym, 255); /* upper half */",
+  "new": "fill(c, 0, 0, w, ym + 1, 255); /* upper half */"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block lower eighths one short",
+  "old": "eighth(h, 8 - (int)(k - 0x80))",
+  "new": "eighth(h, 7 - (int)(k - 0x80))"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block left eighths one more",
+  "old": "eighth(w, 8 - (int)(k - 0x88))",
+  "new": "eighth(w, 9 - (int)(k - 0x88))"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block right half a column short",
+  "old": "fill(c, xm, 0, w, h, 255); /* right half */",
+  "new": "fill(c, xm + 1, 0, w, h, 255); /* right half */"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block shades swapped",
+  "old": "{ 64, 128, 191 }",
+  "new": "{ 128, 64, 191 }"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block upper eighth two",
+  "old": "fill(c, 0, 0, w, eighth(h, 1), 255);",
+  "new": "fill(c, 0, 0, w, eighth(h, 2), 255);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block right eighth two",
+  "old": "fill(c, eighth(w, 7), 0, w, h, 255);",
+  "new": "fill(c, eighth(w, 6), 0, w, h, 255);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block quadrant 2599 wrong",
+  "old": "[0x99 - 0x96] = 1 | 4 | 8",
+  "new": "[0x99 - 0x96] = 1 | 2 | 8"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX9 block lower right quadrant a column short",
+  "old": "fill(c, xm, ym, w, h, 255);",
+  "new": "fill(c, xm, ym, w - 1, h, 255);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal left arm ignores a straight double",
+  "old": "x1 = vdouble ? (vstraight && !other ? vb + td : vb + 3 * td) :",
+  "new": "x1 = vdouble ? vb + 3 * td :"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal right arm ignores a straight double",
+  "old": "x0 = vdouble ? (vstraight && !other ? vb + 2 * td : vb) :",
+  "new": "x0 = vdouble ? vb :"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX5 horizontal left half stops at the middle",
+  "old": "vw ? v1 : mid(c->w, t) + t;",
+  "new": "vw ? v1 : mid(c->w, t);"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal double strokes touch",
+  "old": "int y = hb + 2 * k * td;",
+  "new": "int y = hb + k * td;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal double faces swapped",
+  "old": "bool faced = k ? s->d == DOUBLE : s->u == DOUBLE;",
+  "new": "bool faced = k ? s->u == DOUBLE : s->d == DOUBLE;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal double left near stroke wrong",
+  "old": "x1 = vdouble ? (faced ? vb + td : vb + 3 * td) : vw ? v1 : c->w;",
+  "new": "x1 = vdouble ? vb + 3 * td : vw ? v1 : c->w;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 horizontal double right against a single vertical",
+  "old": "x0 = vdouble ? (faced ? vb + 2 * td : vb) : vw ? v0 : 0;",
+  "new": "x0 = vdouble ? (faced ? vb + 2 * td : vb) : 0;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 vertical up arm ignores a straight double",
+  "old": "y1 = hdouble ? (hstraight && !other ? hb + td : hb + 3 * td) :",
+  "new": "y1 = hdouble ? hb + 3 * td :"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX5 vertical down arm a pixel short",
+  "old": "hw ? h0 : mid(c->h, t);",
+  "new": "hw ? h0 : mid(c->h, t) + 1;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 vertical double strokes touch",
+  "old": "int x = vb + 2 * k * td;",
+  "new": "int x = vb + k * td;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 vertical double down near stroke wrong",
+  "old": "y0 = hdouble ? (faced ? hb + 2 * td : hb) : hw ? h0 : 0;",
+  "new": "y0 = hdouble ? hb : hw ? h0 : 0;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX5 vertical up arm past a horizontal",
+  "old": "hw ? h1 : mid(c->h, t) + t;",
+  "new": "hw ? h1 + 1 : mid(c->h, t) + t;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 vertical double faces swapped",
+  "old": "bool faced = k ? s->r == DOUBLE : s->l == DOUBLE;",
+  "new": "bool faced = k ? s->l == DOUBLE : s->r == DOUBLE;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX5 arms heavy vertical light",
+  "old": "0x44, 0x88, 0x11, 0x22,",
+  "new": "0x44, 0x88, 0x11, 0x11,"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX6 arms double corner single",
+  "old": "0x0d, 0x07, 0x0f, 0xc1,",
+  "new": "0x0d, 0x07, 0x0f, 0xc3,"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL8 sel_text a row that goes on loses its blanks",
+  "old": "bool more = w > 0;",
+  "new": "bool more = false;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL8 sel_text drops a blank with a character after it",
+  "old": "more = l[c].cp != ' ';",
+  "new": "more = false;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key a text of 64 bytes is sent",
+  "old": "if (n <= 0 || n >= (int)sizeof buf)",
+  "new": "if (n <= 0 || n > (int)sizeof buf)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale no C.UTF-8",
+  "old": "\t\tsetlocale(LC_CTYPE, \"C.UTF-8\");\n",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale yes without UTF-8",
+  "old": "\treturn !strcmp(nl_langinfo(CODESET), \"UTF-8\");\n}",
+  "new": "\treturn true;\n}"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale not the environment's",
+  "old": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
+  "new": "\tif (strcmp"
+ },
+ {
+  "name": "VT1 a right half holds the character",
+  "old": "\t\tl[c->x + 1].cp = 0;\n\t\tl[c->x + 1].attr = base | ATTR_WDUMMY;",
+  "new": "\t\tl[c->x + 1].cp = cp;\n\t\tl[c->x + 1].attr = base | ATTR_WDUMMY;"
+ },
+ {
+  "name": "VT2 a character without width takes a cell",
+  "old": "\treturn w < 0 ? 1 : w;",
+  "new": "\treturn w <= 0 ? 1 : w;"
+ },
+ {
+  "name": "VT3 an overlong form is taken",
+  "old": "if (cp < vt->utf8_min || cp > 0x10ffff ||",
+  "new": "if (cp > 0x10ffff ||"
+ },
+ {
+  "name": "VT3 a cut sequence drops the byte that cut it",
+  "old": "\t\t\tfeed(vt, 0xfffd); /* truncated sequence; reprocess b (VT3) */\n\t\t}",
+  "new": "\t\t\tfeed(vt, 0xfffd);\n\t\t\tcontinue;\n\t\t}"
+ },
+ {
+  "name": "VT3 a surrogate is printed (put_utf8)",
+  "old": "if (cp < least[need] || cp < 0xa0 || cp > 0x10ffff || (cp >= 0xd800 && cp < 0xe000))",
+  "new": "if (cp < least[need] || cp < 0xa0 || cp > 0x10ffff)"
+ },
+ {
+  "name": "VT4 a C1 control from U+0085 on is printed",
+  "old": "\tif (cp >= 0x80 && cp < 0xa0)\n\t\treturn false;",
+  "new": "\tif (cp >= 0x80 && cp < 0x85)\n\t\treturn false;"
+ },
+ {
+  "name": "VT4 DEL is printed",
+  "old": "\t\tif (cp < 0x20 || cp == 0x7f)\n\t\t\tcontrol(vt, cp);",
+  "new": "\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp);"
+ },
+ {
+  "name": "VT5 LF returns the carriage",
+  "old": "\tcase 0x0a: case 0x0b: case 0x0c:\n\t\tindex_down(vt, false);",
+  "new": "\tcase 0x0a: case 0x0b: case 0x0c:\n\t\tindex_down(vt, false);\n\t\tvt->c.x = 0;"
+ },
+ {
+  "name": "VT5 BEL rings no bell",
+  "old": "\t\tif (vt->cb.bell)\n\t\t\tvt->cb.bell(vt->cb.ud);",
+  "new": "\t\tif (0)\n\t\t\tvt->cb.bell(vt->cb.ud);"
+ },
+ {
+  "name": "VT5 ENQ answers",
+  "old": "\tcase 0x0f:\n\t\tvt->c.gl = 0;\n\t\tbreak;\n\t}",
+  "new": "\tcase 0x0f:\n\t\tvt->c.gl = 0;\n\t\tbreak;\n\tcase 0x05:\n\t\treply(vt, \"mwt\");\n\t\tbreak;\n\t}"
+ },
+ {
+  "name": "VT5 BS goes back past the first column",
+  "old": "\t\tif (vt->c.x > 0)\n\t\t\tvt->c.x--;\n\t\tvt->c.wrapnext = false;\n\t\tbreak;",
+  "new": "\t\tvt->c.x = vt->c.x > 0 ? vt->c.x - 1 : vt->cols - 1;\n\t\tvt->c.wrapnext = false;\n\t\tbreak;"
+ },
+ {
+  "name": "VT6 ESC drops an OSC",
+  "old": "\t\tif (vt->state == ST_OSC) {\n\t\t\tvt->osc_bel = false;",
+  "new": "\t\tif (0) {\n\t\t\tvt->osc_bel = false;"
+ },
+ {
+  "name": "VT6 CAN does not end a sequence",
+  "old": "\tif (cp == 0x18 || cp == 0x1a) {",
+  "new": "\tif (cp == 0x1a) {"
+ },
+ {
+  "name": "VT7 a marker after a parameter is passed over",
+  "old": "\t\t\t} else {\n\t\t\t\tvt->state = ST_CSI_IGNORE;\n\t\t\t}",
+  "new": "\t\t\t} else {\n\t\t\t}"
+ },
+ {
+  "name": "VT7 a character not ASCII that ends a sequence is printed",
+  "old": "\t\t} else if (cp >= 0x80) {\n\t\t\tvt->state = ST_GROUND;\n\t\t}\n\t\tbreak;\n\tcase ST_CSI_INTER:",
+  "new": "\t\t} else if (cp >= 0x80) {\n\t\t\tvt->state = ST_GROUND;\n\t\t\tput(vt, cp);\n\t\t}\n\t\tbreak;\n\tcase ST_CSI_INTER:"
+ },
+ {
+  "name": "VT7 a control ends a control sequence",
+  "old": "\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp);\n\t\telse if (cp >= 0x3c && cp <= 0x3f) {",
+  "new": "\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp), vt->state = ST_GROUND;\n\t\telse if (cp >= 0x3c && cp <= 0x3f) {"
+ },
+ {
+  "name": "VT7 a control in one that does nothing is dropped",
+  "old": "\tcase ST_CSI_IGNORE:\n\t\tif (cp < 0x20)\n\t\t\tcontrol(vt, cp);",
+  "new": "\tcase ST_CSI_IGNORE:\n\t\tif (cp < 0x20)\n\t\t\t;"
+ },
+ {
+  "name": "VT8 a parameter is held at 9999",
+  "old": "*p = MIN(*p * 10 + (int)(cp - '0'), 65535);",
+  "new": "*p = MIN(*p * 10 + (int)(cp - '0'), 9999);"
+ },
+ {
+  "name": "VT8 only 23 parameters are read",
+  "old": "\t\tif (vt->nparams < VT_MAX_PARAMS) {",
+  "new": "\t\tif (vt->nparams < VT_MAX_PARAMS - 1) {"
+ },
+ {
+  "name": "VT8 CUP takes sub-parameters",
+  "old": "if (vt->colon && (f != 'm' || vt->priv || vt->ninter))",
+  "new": "if (vt->colon && ((f != 'm' && f != 'H') || vt->priv || vt->ninter))"
+ },
+ {
+  "name": "VT9 a control in an OSC is kept",
+  "old": "} else if (cp >= 0x20 && cp != 0x7f && (cp < 0x80 || cp >= 0xa0)) {",
+  "new": "} else if (cp != 0x07 && cp != 0x7f && (cp < 0x80 || cp >= 0xa0)) {"
+ },
+ {
+  "name": "VT9 a shorter character after the cut is kept",
+  "old": "if (vt->osc_full || vt->osc_len + n >= VT_OSC_MAX) {",
+  "new": "if (vt->osc_len + n >= VT_OSC_MAX) {"
+ },
+ {
+  "name": "VT9 a BEL ends a DCS",
+  "old": "\tcase ST_STR_IGNORE: /* up to ESC, CAN or SUB, a BEL too (VT9) */\n\t\tbreak;",
+  "new": "\tcase ST_STR_IGNORE:\n\t\tif (cp == 0x07)\n\t\t\tvt->state = ST_GROUND;\n\t\tbreak;"
+ },
+ {
+  "name": "VT9 an OSC number takes what follows its digits",
+  "old": "\t\tif (*s < '0' || *s > '9' || (v = v * 10 + (*s - '0')) > max)\n\t\t\treturn false;",
+  "new": "\t\tif (*s < '0' || *s > '9')\n\t\t\tbreak;\n\t\tif ((v = v * 10 + (*s - '0')) > max)\n\t\t\treturn false;"
+ },
+ {
+  "name": "VT10 an unprintable character takes no cell",
+  "old": "\treturn w < 0 ? 1 : w;",
+  "new": "\treturn w < 0 ? 0 : w;"
+ },
+ {
+  "name": "VT10 no wrap waits at the last column",
+  "old": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = wrap;",
+  "new": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = false;"
+ },
+ {
+  "name": "VT11 another graphic for 0x7e",
+  "old": "0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x00b7,",
+  "new": "0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x2022,"
+ },
+ {
+  "name": "VT11 ESC ( A chooses the graphics",
+  "old": "\t\tvt->c.charset[0] = f == '0';",
+  "new": "\t\tvt->c.charset[0] = f == '0' || f == 'A';"
+ },
+ {
+  "name": "VT11 a second intermediate chooses",
+  "old": "\tif (vt->ninter != 1)\n\t\treturn;\n\tswitch (vt->inter[0]) {",
+  "new": "\tswitch (vt->inter[0]) {"
+ },
+ {
+  "name": "VT12 an unprintable one is repeated",
+  "old": "\tint w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : wcwidth((wchar_t)rep_cp);",
+  "new": "\tint w = !rep_cp ? 0 : rep_cp < 0x300 ? 1 : charwidth(rep_cp);"
+ },
+ {
+  "name": "VT12 nothing ends what REP repeats",
+  "old": "\tif (vt->state == ST_GROUND && !keep)\n\t\tvt->lastcp = 0;",
+  "new": "\tif (vt->state == ST_GROUND && !keep && cp == 0x18)\n\t\tvt->lastcp = 0;"
+ },
+ {
+  "name": "VT12 a format character does not end it",
+  "old": "\t\treturn !format_char(cp);",
+  "new": "\t\treturn true;"
+ },
+ {
+  "name": "VT12 a combining mark ends it",
+  "old": "\tif (w == 0)\n\t\treturn !format_char(cp);",
+  "new": "\tif (w == 0)\n\t\treturn false;"
+ },
+ {
+  "name": "VT13 CUU passes the top margin",
+  "old": "case 'A': moveto(vt, c->x, MAX(c->y - n, c->y >= vt->top ? vt->top : 0)); break;",
+  "new": "case 'A': moveto(vt, c->x, MAX(c->y - n, 0)); break;"
+ },
+ {
+  "name": "VT13 CUD stops at the bottom margin from below it",
+  "old": "\t\tmoveto(vt, c->x, MIN(c->y + n, c->y <= vt->bot ? vt->bot : vt->rows - 1));\n\t\tbreak;",
+  "new": "\t\tmoveto(vt, c->x, MIN(c->y + n, vt->bot));\n\t\tbreak;"
+ },
+ {
+  "name": "VT13 origin mode lets the cursor below the region",
+  "old": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t\thi = vt->bot;\n\t}",
+  "new": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t}"
+ },
+ {
+  "name": "VT13 CHA counts from 0",
+  "old": "case 'G': case '`': moveto(vt, n - 1, c->y); break;",
+  "new": "case 'G': case '`': moveto(vt, n, c->y); break;"
+ },
+ {
+  "name": "VT14 LF in the last row below the region scrolls it",
+  "old": "\telse if (vt->c.y < vt->rows - 1)\n\t\tvt->c.y++;",
+  "new": "\telse if (vt->c.y < vt->rows - 1)\n\t\tvt->c.y++;\n\telse\n\t\tscroll_up(vt, vt->top, 1, false);"
+ },
+ {
+  "name": "VT14 RI at the top margin does not scroll",
+  "old": "\tif (vt->c.y == vt->top)\n\t\tscroll_down(vt, vt->top, 1);",
+  "new": "\tif (vt->c.y == vt->top && vt->top == 0)\n\t\tscroll_down(vt, vt->top, 1);"
+ },
+ {
+  "name": "VT14 NEL keeps the column",
+  "old": "case 'E': vt->c.x = 0; index_down(vt, false);",
+  "new": "case 'E': index_down(vt, false);"
+ },
+ {
+  "name": "VT15 a stop every ninth column",
+  "old": "\t\tvt->tabs[i] = i && i % 8 == 0;",
+  "new": "\t\tvt->tabs[i] = i && i % 9 == 0;"
+ },
+ {
+  "name": "VT15 TBC 0 clears them all",
+  "old": "\tcase 'g':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\tvt->tabs[c->x] = false;",
+  "new": "\tcase 'g':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\tmemset(vt->tabs, 0, VT_MAX_COLS * sizeof *vt->tabs);"
+ },
+ {
+  "name": "VT15 CBT stops one short of the stop",
+  "old": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x])\n\t\t\t\t;",
+  "new": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x - 1])\n\t\t\t\t;"
+ },
+ {
+  "name": "VT16 a region of one row is set",
+  "old": "\t\tif (t < b) {",
+  "new": "\t\tif (t <= b) {"
+ },
+ {
+  "name": "VT16 the region leaves the cursor",
+  "old": "\t\t\tvt->bot = b;\n\t\t\tmoveto_abs(vt, 0, 0);",
+  "new": "\t\t\tvt->bot = b;"
+ },
+ {
+  "name": "VT17 EL 1 leaves the cursor's cell",
+  "old": "case 1: clear_line(vt, c->y, 0, c->x); break;",
+  "new": "case 1: clear_line(vt, c->y, 0, c->x - 1); break;"
+ },
+ {
+  "name": "VT17 ECH erases one more",
+  "old": "\t\tclear_line(vt, c->y, c->x, c->x + n - 1);\n\t\tc->wrapnext = false;",
+  "new": "\t\tclear_line(vt, c->y, c->x, c->x + n);\n\t\tc->wrapnext = false;"
+ },
+ {
+  "name": "VT17 an erase keeps the foreground",
+  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };",
+  "new": "\treturn (struct cell){ ' ', vt->c.tmpl.fg, vt->c.tmpl.bg, 0, 0 };"
+ },
+ {
+  "name": "VT17 EL with another value keeps a pending wrap",
+  "old": "\t\tc->wrapnext = false; /* any value, as xterm: nothing left to wrap onto (VT17) */",
+  "new": "\t\tc->wrapnext = c->wrapnext && arg(vt, 0, 0) > 2;"
+ },
+ {
+  "name": "VT18 IL above the region moves rows",
+  "old": "\tcase 'L': /* IL and DL only in the region (VT18) */\n\t\tif (c->y >= vt->top && c->y <= vt->bot) {",
+  "new": "\tcase 'L':\n\t\tif (c->y <= vt->bot) {"
+ },
+ {
+  "name": "VT18 SU from the cursor",
+  "old": "case 'S': scroll_up(vt, vt->top, n, false); break;",
+  "new": "case 'S': scroll_up(vt, c->y, n, false); break;"
+ },
+ {
+  "name": "VT19 SGR 22 leaves dim",
+  "old": "case 22: t->attr &= ~(ATTR_BOLD | ATTR_DIM); break;",
+  "new": "case 22: t->attr &= ~ATTR_BOLD; break;"
+ },
+ {
+  "name": "VT19 21 is no underline",
+  "old": "case 21: sgr_underline(t, UL_DOUBLE); break;",
+  "new": "case 21: break;"
+ },
+ {
+  "name": "VT19 the bright backgrounds one off",
+  "old": "\t\t\t\tt->bg = p - 100 + 8;",
+  "new": "\t\t\t\tt->bg = p - 100 + 9;"
+ },
+ {
+  "name": "VT19 4:0 begins underline",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f >= 2 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 21 is a line",
+  "old": "case 21: sgr_underline(t, UL_DOUBLE); break;",
+  "new": "case 21: sgr_underline(t, UL_LINE); break;"
+ },
+ {
+  "name": "VT19 4:1 ends underline",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f <= 1 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:2 is a line",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 3 && f <= 5 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:5 is a line",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 4 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4:6 is a form",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 6 ? f - 1 : UL_LINE);"
+ },
+ {
+  "name": "VT19 the forms of 4 are one off",
+  "old": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 1 : UL_LINE);",
+  "new": "sgr_underline(t, f == 0 ? -1 : f >= 2 && f <= 5 ? f - 2 : UL_LINE);"
+ },
+ {
+  "name": "VT19 4 keeps the form before",
+  "old": "\t\t\t} else {\n\t\t\t\tsgr_underline(t, UL_LINE);",
+  "new": "\t\t\t} else {\n\t\t\t\tt->attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "VT19 24 leaves the form",
+  "old": "case 24: sgr_underline(t, -1); break;",
+  "new": "case 24: t->attr &= ~ATTR_UNDERLINE; break;"
+ },
+ {
+  "name": "VT19 a form joins the one before",
+  "old": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;",
+  "new": "\tt->attr &= ~ATTR_UNDERLINE;\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;"
+ },
+ {
+  "name": "VT19 no form is kept",
+  "old": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;",
+  "new": "\tt->attr &= ~(ATTR_UNDERLINE | ATTR_UL_MASK);\n\tif (form >= 0)\n\t\tt->attr |= ATTR_UNDERLINE;"
+ },
+ {
+  "name": "VT20 another kind with colons ends the SGR",
+  "old": "\t\t*ip = end - 1;",
+  "new": "\t\t*ip = *ok ? end - 1 : n;"
+ },
+ {
+  "name": "VT20 the colour space is read as red",
+  "old": "p + (cnt >= 5 ? j + 2 : j + 1)",
+  "new": "p + j + 1"
+ },
+ {
+  "name": "VT20 too few parameters take one past them",
+  "old": "\t\tif (need && i + 1 + need < n)",
+  "new": "\t\tif (need && i + need < n)"
+ },
+ {
+  "name": "VT20 the values are read as SGR",
+  "old": "\t\t*ip = i + 1 + need;",
+  "new": "\t\t*ip = i + 1;"
+ },
+ {
+  "name": "VT20 another kind ends the SGR",
+  "old": "\t\t*ip = i + 1 + need;",
+  "new": "\t\t*ip = need ? i + 1 + need : n;"
+ },
+ {
+  "name": "VT20 an empty value gives no colour",
+  "old": "\tif (kind == 5 && v[0] <= 255) {",
+  "new": "\tif (kind == 5 && v[0] && v[0] <= 255) {"
+ },
+ {
+  "name": "VT20 a palette index past 255 is taken",
+  "old": "\tif (kind == 5 && v[0] <= 255) {",
+  "new": "\tif (kind == 5) {"
+ },
+ {
+  "name": "VT20 a blue past 255 is taken",
+  "old": "\tif (kind == 2 && v[0] <= 255 && v[1] <= 255 && v[2] <= 255) {",
+  "new": "\tif (kind == 2 && v[0] <= 255 && v[1] <= 255) {"
+ },
+ {
+  "name": "VT20 58 sets the foreground",
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->fg = col;"
+ },
+ {
+  "name": "VT20 58 is dropped",
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (0) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;"
+ },
+ {
+  "name": "VT20 58 without its values is taken",
+  "old": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ok ? ul_number(vt, col) : 0;\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;",
+  "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ul_number(vt, col);\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;"
+ },
+ {
+  "name": "VT20 59 leaves the underline's colour",
+  "old": "case 59: t->ul = 0; break;",
+  "new": "case 59: break;"
+ },
+ {
+  "name": "VT20 SGR 0 leaves the underline's colour",
+  "old": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tt->ul = 0;\n\t\t\tbreak;",
+  "new": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tbreak;"
+ },
+ {
+  "name": "VT20 SGR without a value leaves the underline's colour",
+  "old": "\t\tt->bg = COL_DEFAULT_BG;\n\t\tt->ul = 0;\n\t\treturn;",
+  "new": "\t\tt->bg = COL_DEFAULT_BG;\n\t\treturn;"
+ },
+ {
+  "name": "VT40 a colour kept is taken anew",
+  "old": "\t\tif (vt->ul_hash[h])\n\t\t\treturn vt->ul_hash[h];",
+  "new": "\t\tif (0)\n\t\t\treturn vt->ul_hash[h];"
+ },
+ {
+  "name": "VT40 no clean-up",
+  "old": "\tif (vt->ul_n == VT_UL_MAX && (vt->ul_new < UL_CLEAN || !ul_clean(vt)))",
+  "new": "\tif (vt->ul_n == VT_UL_MAX)"
+ },
+ {
+  "name": "VT40 a clean-up one colour early",
+  "old": "#define UL_CLEAN 4096",
+  "new": "#define UL_CLEAN 4095"
+ },
+ {
+  "name": "VT40 a clean-up one colour late",
+  "old": "#define UL_CLEAN 4096",
+  "new": "#define UL_CLEAN 4097"
+ },
+ {
+  "name": "VT40 the history's lines are not looked at",
+  "old": "kept ? vt->hist_len[slot] : 0;",
+  "new": "0;"
+ },
+ {
+  "name": "VT40 the history's oldest line is not looked at",
+  "old": "\t\t\t\t    vt->hist_cap - vt->hist_count;",
+  "new": "\t\t\t\t    vt->hist_cap - vt->hist_count + 1;"
+ },
+ {
+  "name": "VT40 the alternate screen is not looked at",
+  "old": "\tstruct row **s[2] = { vt->pri, vt->alt };",
+  "new": "\tstruct row **s[2] = { vt->pri, vt->pri };"
+ },
+ {
+  "name": "VT40 the main screen is not looked at",
+  "old": "\tstruct row **s[2] = { vt->pri, vt->alt };",
+  "new": "\tstruct row **s[2] = { vt->alt, vt->alt };"
+ },
+ {
+  "name": "VT40 the saved cursor's colour is not looked at",
+  "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
+  "new": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_alt.tmpl, &vt->saved_alt.tmpl };"
+ },
+ {
+  "name": "VT40 the cursor's colour is not looked at",
+  "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
+  "new": "\tstruct cell *tm[3] = { &vt->saved_alt.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };"
+ },
+ {
+  "name": "VT40 the cells keep their numbers after a clean-up",
+  "old": "\tvt->ul_n = n;\n\tul_walk(vt, NULL, to);",
+  "new": "\tvt->ul_n = n;"
+ },
+ {
+  "name": "VT40 a clean-up keeps no colour",
+  "old": "\t\tbool held = mark[k >> 3] & 1 << (k & 7);",
+  "new": "\t\tbool held = false;"
+ },
+ {
+  "name": "VT40 out of memory the colour is taken",
+  "old": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn 0;",
+  "new": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn vt->ul_n;"
+ },
+ {
+  "name": "VT20 an erase keeps the underline's colour",
+  "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };",
+  "new": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, vt->c.tmpl.ul };"
+ },
+ {
+  "name": "VT21 SM 20 sets insert mode",
+  "old": "\treturn m == 4 ? MODE_INSERT : 0;",
+  "new": "\treturn m == 4 || m == 20 ? MODE_INSERT : 0;"
+ },
+ {
+  "name": "VT21 two mouse modes at once",
+  "old": "\t\tif (bit & MODE_MOUSE) /* one mouse mode at a time, set or reset */\n\t\t\tvt->mode &= ~MODE_MOUSE;",
+  "new": "\t\tif (on && (bit & MODE_MOUSE))\n\t\t\tvt->mode &= ~MODE_MOUSE;"
+ },
+ {
+  "name": "VT21 origin mode leaves the cursor",
+  "old": "\t\tvt->c.origin = on;\n\t\tmoveto_abs(vt, 0, 0);",
+  "new": "\t\tvt->c.origin = on;"
+ },
+ {
+  "name": "VT21 DECNKM is not the keypad",
+  "old": "{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP }, { 66, MODE_APPKEYPAD },",
+  "new": "{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP },"
+ },
+ {
+  "name": "VT22 1047 does not erase on leaving",
+  "old": "\t\tif (!on && (vt->mode & MODE_ALTSCREEN))\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
+  "new": "\t\tif (0)\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
+ },
+ {
+  "name": "VT22 47 erases on entering",
+  "old": "\t\tset_altscreen(vt, on, false);\n\t\treturn;\n\tcase 1047:",
+  "new": "\t\tset_altscreen(vt, on, on);\n\t\treturn;\n\tcase 1047:"
+ },
+ {
+  "name": "VT22/VT32 a switch keeps the view",
+  "old": "\t\tvt->line = vt->pri;\n\t}\n\tvt->view = 0;",
+  "new": "\t\tvt->line = vt->pri;\n\t}"
+ },
+ {
+  "name": "VT22 1049 asked again erases",
+  "old": "\t\t\tsave_cursor(vt);\n\t\t\tset_altscreen(vt, true, true);",
+  "new": "\t\t\tsave_cursor(vt);\n\t\t\tif (vt->mode & MODE_ALTSCREEN)\n\t\t\t\tfor (int r = 0; r < vt->rows; r++)\n\t\t\t\t\tfill_row(vt->alt[r], 0, vt->cols, blank(vt));\n\t\t\tset_altscreen(vt, true, true);"
+ },
+ {
+  "name": "VT23 1035 answers 4",
+  "old": "\tcase 1035:\n\t\treturn 3;",
+  "new": "\tcase 1035:\n\t\treturn 4;"
+ },
+ {
+  "name": "VT23 the alternate screen's modes answer reset",
+  "old": "\tcase 47: case 1047: case 1049: bit = MODE_ALTSCREEN; break;",
+  "new": "\tcase 47: case 1047: case 1049: return 2;"
+ },
+ {
+  "name": "VT23 SRM is unknown",
+  "old": "\t\t\t      m == 12 ? 3 : never ? 4 : 0);",
+  "new": "\t\t\t      never ? 4 : 0);"
+ },
+ {
+  "name": "VT23 SRM is permanently reset",
+  "old": "\t\t\t      m == 12 ? 3 : never ? 4 : 0);",
+  "new": "\t\t\t      m == 12 ? 4 : never ? 4 : 0);"
+ },
+ {
+  "name": "VT23 LNM is unknown",
+  "old": "\t\t\tbool never = (m >= 1 && m <= 20 && m != 4",
+  "new": "\t\t\tbool never = (m >= 1 && m <= 19 && m != 4"
+ },
+ {
+  "name": "VT23 a mode it lacks answers unknown",
+  "old": "\tcase 1005: case 1015: case 1045:\n\t\treturn 4;",
+  "new": "\tcase 1005: case 1015: case 1045:\n\t\treturn 0;"
+ },
+ {
+  "name": "VT24 the saved cursor without the set in use",
+  "old": "\t\tvt->saved_pri = vt->c;\n\t\tvt->pri_saved = true;",
+  "new": "\t\tvt->saved_pri = vt->c;\n\t\tvt->saved_pri.gl = 0;\n\t\tvt->pri_saved = true;"
+ },
+ {
+  "name": "VT24 one saved cursor for both screens",
+  "old": "\tvt->c = (vt->mode & MODE_ALTSCREEN) ? vt->saved_alt : vt->saved_pri;",
+  "new": "\tvt->c = vt->saved_pri;"
+ },
+ {
+  "name": "VT25 RIS empties the history",
+  "old": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);",
+  "new": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);\n\tvt->hist_count = 0;"
+ },
+ {
+  "name": "VT25 RIS keeps the cursor's shape",
+  "old": "\tvt->mode = MODE_AUTOWRAP;\n\tvt->cursor_style = CURSOR_BLOCK;",
+  "new": "\tvt->mode = MODE_AUTOWRAP;"
+ },
+ {
+  "name": "VT25 RIS keeps the tab stops",
+  "old": "\tvt->lastcp = 0;\n\treset_tabs(vt);",
+  "new": "\tvt->lastcp = 0;\n\tif (!vt->tabs[8])\n\t\treset_tabs(vt);"
+ },
+ {
+  "name": "VT26 DECSTR resets the mouse",
+  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);",
+  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOUSE);"
+ },
+ {
+  "name": "VT27 DECSCUSR 4 is a bar",
+  "old": "s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;",
+  "new": "s <= 3 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "name": "VT27 above 6 a block",
+  "old": "\t\t\tif (s > 6) /* xterm keeps the style (VT27) */\n\t\t\t\treturn;",
+  "new": "\t\t\tif (s > 6)\n\t\t\t\ts = 0;"
+ },
+ {
+  "name": "VT28 DA for any parameter",
+  "old": "\tcase 'c':\n\t\tif (arg(vt, 0, 0) == 0)\n\t\t\treply(vt, DA1);",
+  "new": "\tcase 'c':\n\t\treply(vt, DA1);"
+ },
+ {
+  "name": "VT28 CPR not from the top margin",
+  "old": "\t\t\treply(vt, \"\\033[%d;%dR\", c->y + 1 - origin_row(vt), c->x + 1);\n\t\tbreak;",
+  "new": "\t\t\treply(vt, \"\\033[%d;%dR\", c->y + 1, c->x + 1);\n\t\tbreak;"
+ },
+ {
+  "name": "VT28 18t the columns first",
+  "old": "reply(vt, \"\\033[8;%d;%dt\", vt->rows, vt->cols);",
+  "new": "reply(vt, \"\\033[8;%d;%dt\", vt->cols, vt->rows);"
+ },
+ {
+  "name": "VT29 invisible counts nothing",
+  "old": "\tif (c->attr & ATTR_INVISIBLE)\n\t\tch += 0x08;",
+  "new": "\tif (c->attr & ATTR_INVISIBLE)\n\t\tch += 0;"
+ },
+ {
+  "name": "VT29 the page is the rectangle's top",
+  "old": "\tint off = vt->nparams > 2 ? 2 : 0, n = vt->nparams - off;",
+  "new": "\tint off = vt->nparams > 2 ? 1 : 0, n = vt->nparams - off;"
+ },
+ {
+  "name": "VT29 a right half counts as ESC",
+  "old": "\t} else if (cp == 0) { /* a right half (VT1) */\n\t\tch = 0x20;",
+  "new": "\t} else if (cp == 0) {\n\t\tch = 0x1b;"
+ },
+ {
+  "name": "VT29 U+00FF counts its low bits",
+  "old": "\t} else if (cp == 0xff) { /* no cell holds DEL (VT2) */",
+  "new": "\t} else if (cp == 0x100) {"
+ },
+ {
+  "name": "VT30 OSC 4 answers a colour that is set",
+  "old": "\t\t\tif (strcmp(spec, \"?\") || !osc_number(n, 255, &idx))",
+  "new": "\t\t\tif (!osc_number(n, 255, &idx))"
+ },
+ {
+  "name": "VT30 the reply ends with ST always",
+  "old": "vt->osc_bel ? \"\\a\" : \"\\033\\\\\");",
+  "new": "0 ? \"\\a\" : \"\\033\\\\\");"
+ },
+ {
+  "name": "VT31 OSC 1 sets the title",
+  "old": "\tif ((num == 0 || num == 2) && vt->cb.title)",
+  "new": "\tif ((num == 0 || num == 1 || num == 2) && vt->cb.title)"
+ },
+ {
+  "name": "VT31 the title with its number",
+  "old": "\t\tvt->cb.title(vt->cb.ud, semi + 1);",
+  "new": "\t\tvt->cb.title(vt->cb.ud, vt->osc);"
+ },
+ {
+  "name": "VT32 the view past the history",
+  "old": "\tint v = CLAMP(vt->view + delta, 0, vt->hist_count);",
+  "new": "\tint v = CLAMP(vt->view + delta, 0, vt->hist_count + 1);"
+ },
+ {
+  "name": "VT32 the view leaves its text",
+  "old": "\tif (vt->view > 0) { /* keep the viewed text in place (VT32) */",
+  "new": "\tif (0) {"
+ },
+ {
+  "name": "VT32 the view moves on the alternate screen",
+  "old": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\treturn;\n\tint v = CLAMP",
+  "new": "\tint v = CLAMP"
+ },
+ {
+  "name": "VT33 a row written is not marked",
+  "old": "\tif (y + vt->view < vt->rows)\n\t\tvt->dirty[y + vt->view] = true;",
+  "new": "\tif (y + vt->view < vt->rows - 1)\n\t\tvt->dirty[y + vt->view] = true;"
+ },
+ {
+  "name": "VT33 a move leaves the marks",
+  "old": "\tmemmove(vt->dirty + top, vt->dirty + top + n, (size_t)(bot - top + 1 - n));",
+  "new": "\t(void)0;"
+ },
+ {
+  "name": "VT33 the cursor's shape marks no row",
+  "old": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;\n\t\t\tmark_row(vt, c->y);",
+  "new": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "name": "VT34 no row",
+  "old": "\tvt->rows = CLAMP(rows, 1, VT_MAX_ROWS);",
+  "new": "\tvt->rows = CLAMP(rows, 0, VT_MAX_ROWS);"
+ },
+ {
+  "name": "VT34 a negative history is one row",
+  "old": "\tvt->hist_cap = MAX(histsize, 0);",
+  "new": "\tvt->hist_cap = histsize < 0 ? 1 : histsize;"
+ },
+ {
+  "name": "VT34 out of memory leaks",
+  "old": "\t\tvt_free(vt);\n\t\treturn NULL;\n\t}\n\tif (cb)",
+  "new": "\t\treturn NULL;\n\t}\n\tif (cb)"
+ },
+ {
+  "name": "VT35 the modifier one less",
+  "old": "\tint m = 1 + shift + 2 * alt + 4 * ctrl;",
+  "new": "\tint m = shift + 2 * alt + 4 * ctrl;"
+ },
+ {
+  "name": "VT35 SS3 without the cursor keys mode",
+  "old": "(vt->mode & MODE_APPCURSOR) ? \"\\033O%c\" : \"\\033[%c\", c);",
+  "new": "\"\\033O%c\", c);"
+ },
+ {
+  "name": "VT35 F5 is 16",
+  "old": "[VT_KEY_F5] = 15,",
+  "new": "[VT_KEY_F5] = 16,"
+ },
+ {
+  "name": "VT36 Ctrl+Backspace sends DEL",
+  "old": "case VT_KEY_BACKSPACE: s = ctrl ? \"\\b\" : \"\\x7f\"; break;",
+  "new": "case VT_KEY_BACKSPACE: s = \"\\x7f\"; break;"
+ },
+ {
+  "name": "VT36 Alt before BackTab",
+  "old": "case VT_KEY_BACKTAB: s = \"\\033[Z\"; alt = false; break;",
+  "new": "case VT_KEY_BACKTAB: s = \"\\033[Z\"; break;"
+ },
+ {
+  "name": "VT37 bytes past the room",
+  "old": "\tif (n <= 0 || (size_t)n > cap)\n\t\treturn 0;",
+  "new": "\tif (n <= 0)\n\t\treturn 0;"
+ },
+ {
+  "name": "VT37 an unknown key",
+  "old": "\tif ((unsigned)key >= VT_KEY_COUNT)\n\t\treturn 0;",
+  "new": "\tif ((unsigned)key >= VT_KEY_COUNT)\n\t\treturn cap;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT1 input_mods locked mods do not count",
+  "old": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;",
+  "new": "return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_DEPRESSED | XKB_STATE_MODS_LATCHED) > 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT15 input_key a stale count is kept",
+  "old": "\tout->n = 0;\n\tif (!key_bytes",
+  "new": "\tif (!key_bytes"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX7 dashes the odd pixel before the dash",
+  "old": "int a = s0 + g / 2, b = s1 - (g - g / 2);",
+  "new": "int a = s0 + (g - g / 2), b = s1 - g / 2;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 arc not heavy in bold",
+  "old": "case 0x256f: arc(&c, light, -1, -1); return;",
+  "new": "case 0x256f: arc(&c, thin, -1, -1); return;"
+ },
+ {
+  "file": "box.c",
+  "name": "BOX8 diagonal not heavy in bold",
+  "old": "case 0x2572: diagonal(&c, light, -1); return;",
+  "new": "case 0x2572: diagonal(&c, thin, -1); return;"
+ },
+ {
+  "file": "paste.c",
+  "name": "PASTE3 paste_read cuts the read that passes the turn",
+  "old": "\t\tssize_t n = read(fd, *buf + *len, want);",
+  "new": "\t\tif (want > turn - got)\n\t\t\twant = turn - got;\n\t\tssize_t n = read(fd, *buf + *len, want);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL9 shell_read cuts the read that passes max",
+  "old": "ssize_t n = read(fd, turn->buf, turn->cap);",
+  "new": "ssize_t n = read(fd, turn->buf, MIN(turn->cap, turn->max - total));"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL11 shell_read takes EOF for nothing now",
+  "old": "*gone = true; /* EOF or EIO (SHELL11) */",
+  "new": "*gone = n < 0; /* EOF or EIO (SHELL11) */"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a blank",
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if ((unsigned char)*s < ' ' || *s == ':' || *s == 0x7f)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a colon",
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if ((unsigned char)*s <= ' ' || *s == 0x7f)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL17 app_id_ok takes a control",
+  "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",
+  "new": "if (*s == ' ' || *s == ':')"
+ },
+ {
+  "name": "UTIL18 a size with more after it",
+  "file": "util.c",
+  "old": "\tif (!s || end == s || *end || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;",
+  "new": "\tif (!s || end == s || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;"
+ },
+ {
+  "name": "UTIL18 a size past 256 is the default",
+  "file": "util.c",
+  "old": "\treturn errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_MAX : (int)n;",
+  "new": "\treturn errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_DEFAULT : (int)n;"
+ },
+ {
+  "name": "UTIL18 a size of 0",
+  "file": "util.c",
+  "old": "\tif (!s || end == s || *end || n <= 0)\n\t\treturn POINTER_SIZE_DEFAULT;\n\treturn errno",
+  "new": "\tif (!s || end == s || *end || n < 0)\n\t\treturn POINTER_SIZE_DEFAULT;\n\treturn errno"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT14 input_key a text that does not fit reads as nothing",
+  "old": "\tif (n >= (int)sizeof buf)\n\t\tout->act = DO_TOO_LONG;\n",
+  "new": ""
+ },
+ {
+  "name": "LOOK1 the cube's levels evenly",
+  "file": "look.c",
+  "old": "static const uint8_t lv[6] = { 0, 95, 135, 175, 215, 255 };",
+  "new": "static const uint8_t lv[6] = { 0, 51, 102, 153, 204, 255 };"
+ },
+ {
+  "name": "LOOK1 the greys from 0",
+  "file": "look.c",
+  "old": "\t\tuint32_t v = 8 + i * 10;",
+  "new": "\t\tuint32_t v = i * 10;"
+ },
+ {
+  "name": "LOOK2 the default background as the foreground",
+  "file": "look.h",
+  "old": "\tif (c == COL_DEFAULT_BG)\n\t\treturn col->bg;",
+  "new": "\tif (c == COL_DEFAULT_BG)\n\t\treturn col->fg;"
+ },
+ {
+  "name": "LOOK2 RGB through the palette",
+  "file": "look.h",
+  "old": "\tif (COL_IS_RGB(c))\n\t\treturn c & 0xffffff;",
+  "new": "\tif (0)\n\t\treturn c & 0xffffff;"
+ },
+ {
+  "name": "LOOK3 reverse swaps nothing",
+  "file": "look.h",
+  "old": "\tif (c.attr & ATTR_REVERSE) { /* LOOK3 */",
+  "new": "\tif (0) {"
+ },
+ {
+  "name": "LOOK3 reverse over the selection",
+  "file": "look.h",
+  "old": "\tif (selected) {\n\t\tfg = col->sel_fg;\n\t\tbg = col->sel_bg;\n\t}",
+  "new": "\tif (selected && !(c.attr & ATTR_REVERSE)) {\n\t\tfg = col->sel_fg;\n\t\tbg = col->sel_bg;\n\t}"
+ },
+ {
+  "name": "LOOK4 the cursor's own colour on every cell",
+  "file": "look.h",
+  "old": "\tout->cursor_color = cur ? look_cursor_rgb(col->cursor, fg, bg, col) : 0;",
+  "new": "\tout->cursor_color = cur ? col->cursor : 0;"
+ },
+ {
+  "name": "LOOK4 a block without the keyboard",
+  "file": "look.h",
+  "old": "\tbool block = cur && (flags & LOOK_FOCUSED) && shape == CURSOR_BLOCK;",
+  "new": "\tbool block = cur && shape == CURSOR_BLOCK;"
+ },
+ {
+  "name": "LOOK4 the block keeps the text's colour",
+  "file": "look.h",
+  "old": "\t\tout->cursor = LOOK_BLOCK;\n\t\tfg = bg;",
+  "new": "\t\tout->cursor = LOOK_BLOCK;"
+ },
+ {
+  "name": "LOOK4 an underline is a bar",
+  "file": "look.h",
+  "old": "shape == CURSOR_UNDERLINE ? LOOK_UNDERLINE : LOOK_BAR;",
+  "new": "LOOK_BAR;"
+ },
+ {
+  "name": "LOOK5 nothing made readable",
+  "file": "look.h",
+  "old": "\t\t\tfg = look_readable(fg, bg, col);",
+  "new": "\t\t\t(void)look_readable;"
+ },
+ {
+  "name": "LOOK5 blocks made readable",
+  "file": "look.h",
+  "old": "\t\tif ((!selected && !box_block(c.cp)) || block)",
+  "new": "\t\tif (!selected || block)"
+ },
+ {
+  "name": "LOOK5 not under a block cursor in the selection",
+  "file": "look.h",
+  "old": "\t\tif ((!selected && !box_block(c.cp)) || block)",
+  "new": "\t\tif (!selected && !box_block(c.cp))"
+ },
+ {
+  "name": "LOOK5 the colours of the first question kept",
+  "file": "look.h",
+  "old": "\tif (!have || fg != last_fg || bg != last_bg || col->fg != last_tfg ||\n\t    col->bg != last_tbg || col->min_contrast != last_min) {",
+  "new": "\tif (!have || fg != last_fg || bg != last_bg) {"
+ },
+ {
+  "name": "LOOK6 dim rounded up",
+  "file": "look.c",
+  "old": "\t\tout |= (f * a + b * (255 - a)) / 255 << s;",
+  "new": "\t\tout |= (f * a + b * (255 - a) + 254) / 255 << s;"
+ },
+ {
+  "name": "LOOK6 dim in the selection",
+  "file": "look.h",
+  "old": "\t\tif ((c.attr & ATTR_DIM) && !selected && !block)",
+  "new": "\t\tif ((c.attr & ATTR_DIM) && !block)"
+ },
+ {
+  "name": "LOOK6 dim under a block cursor",
+  "file": "look.h",
+  "old": "\t\tif ((c.attr & ATTR_DIM) && !selected && !block)",
+  "new": "\t\tif ((c.attr & ATTR_DIM) && !selected)"
+ },
+ {
+  "name": "LOOK6 another alpha",
+  "file": "look.h",
+  "old": "#define DIM_ALPHA 140",
+  "new": "#define DIM_ALPHA 128"
+ },
+ {
+  "name": "LOOK7 the cursor scrolled back",
+  "file": "look.c",
+  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
+  "new": "\treturn !(vt->mode & MODE_HIDECURSOR);"
+ },
+ {
+  "name": "LOOK7 a hidden cursor drawn",
+  "file": "look.c",
+  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
+  "new": "\treturn vt->view == 0;"
+ },
+ {
+  "name": "LOOK8 a blank's glyph drawn",
+  "file": "look.h",
+  "old": "\tout->glyph = c.cp > ' ' && !hidden;",
+  "new": "\tout->glyph = c.cp >= ' ' && !hidden;"
+ },
+ {
+  "name": "LOOK8 invisible keeps its underline",
+  "file": "look.h",
+  "old": "\tout->underline = (c.attr & ATTR_UNDERLINE) && !hidden;",
+  "new": "\tout->underline = c.attr & ATTR_UNDERLINE;"
+ },
+ {
+  "name": "LOOK8 invisible keeps its glyph",
+  "file": "look.h",
+  "old": "\tout->glyph = c.cp > ' ' && !hidden;",
+  "new": "\tout->glyph = c.cp > ' ';"
+ },
+ {
+  "name": "LOOK9 bold and italic swapped",
+  "file": "look.h",
+  "old": "\tout->style = (c.attr & ATTR_BOLD ? 1 : 0) | (c.attr & ATTR_ITALIC ? 2 : 0); /* LOOK9 */",
+  "new": "\tout->style = (c.attr & ATTR_BOLD ? 2 : 0) | (c.attr & ATTR_ITALIC ? 1 : 0);"
+ },
+ {
+  "name": "LOOK9 no strike",
+  "file": "look.h",
+  "old": "\tout->strike = (c.attr & ATTR_STRIKE) && !hidden;",
+  "new": "\tout->strike = false;"
+ },
+ {
+  "name": "LOOK10 the underline below the row",
+  "file": "look.c",
+  "old": "\treturn MIN(ascent + thick, ch - thick);",
+  "new": "\treturn ascent + thick;"
+ },
+ {
+  "name": "LOOK10 the strike at half",
+  "file": "look.c",
+  "old": "\treturn ascent * 2 / 3;",
+  "new": "\treturn ascent / 2;"
+ },
+ {
+  "name": "LOOK10 a bar one line",
+  "file": "look.c",
+  "old": "\t\tr[0] = (struct look_rect){ 0, 0, MIN(2 * thick, w), ch };",
+  "new": "\t\tr[0] = (struct look_rect){ 0, 0, MIN(thick, w), ch };"
+ },
+ {
+  "name": "LOOK10 a box past the cell",
+  "file": "look.c",
+  "old": "\t\tr[3] = (struct look_rect){ w - tx, 0, tx, ch };",
+  "new": "\t\tr[3] = (struct look_rect){ w - tx + 1, 0, tx, ch };"
+ },
+ {
+  "file": "look.c",
+  "name": "LOOK10 a line two pixels thick",
+  "old": "#define LINE 1",
+  "new": "#define LINE 2"
+ },
+ {
+  "name": "LOOK11 its colour is read as a palette entry",
+  "file": "look.h",
+  "old": "\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))",
+  "new": "\t\tout->ul = pal[ul & 0xff];\n\t\tif (!box_block(c.cp))"
+ },
+ {
+  "name": "LOOK11 every underline is a line",
+  "file": "look.h",
+  "old": "\tout->ul_form = ATTR_UL_FORM(c.attr);",
+  "new": "\tout->ul_form = UL_LINE;"
+ },
+ {
+  "name": "LOOK11 the underline has the text's colour always",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (0) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 a selection leaves the underline its colour",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 a block cursor leaves the underline its colour",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 its colour is worked out for the background alone",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 the underline's colour is not made readable",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (0)\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 a block element's underline is made readable",
+  "file": "look.h",
+  "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
+  "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (1)\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
+ },
+ {
+  "name": "LOOK11 dim mixes a colour of its own too",
+  "file": "look.h",
+  "old": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);\n\t}",
+  "new": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);\n\t\tif (c.attr & ATTR_DIM)\n\t\t\tout->ul = look_mix(bg, out->ul, DIM_ALPHA);\n\t}"
+ },
+ {
+  "name": "LOOK11 without a colour the underline is black",
+  "file": "look.h",
+  "old": "\tout->ul = fg;",
+  "new": "\tout->ul = 0;"
+ },
+ {
+  "name": "LOOK11 the double underline's lines touch",
+  "file": "look.c",
+  "old": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - 2 * t;",
+  "new": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - t;"
+ },
+ {
+  "name": "LOOK11 the double underline below the cell",
+  "file": "look.c",
+  "old": "\t\tint y2 = MIN(y + 2 * t, ch - t), y1 = y2 - 2 * t;",
+  "new": "\t\tint y2 = y + 2 * t, y1 = y2 - 2 * t;"
+ },
+ {
+  "name": "LOOK11 a double underline without room",
+  "file": "look.c",
+  "old": "\t\tif (y1 < 0)\n\t\t\tbreak;",
+  "new": "\t\tif (0)\n\t\t\tbreak;"
+ },
+ {
+  "name": "LOOK11 a double underline of three lines",
+  "file": "look.c",
+  "old": "\t\tif (i > 1)\n\t\t\treturn false;",
+  "new": "\t\tif (i > 2)\n\t\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 the dots side by side",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, t, t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, t, 0, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the dashes are dots",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, 4 * t, 4 * t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, t, t, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the dashes two squares apart",
+  "file": "look.c",
+  "old": "\t\tif (!piece(i, px, w, 4 * t, 4 * t, &x, &len))",
+  "new": "\t\tif (!piece(i, px, w, 4 * t, 2 * t, &x, &len))"
+ },
+ {
+  "name": "LOOK11 the wave is a dotted line without gaps",
+  "file": "look.c",
+  "old": "\t\t*r = (struct look_rect){ x, top + step[(px + x) / t & 3] * t, len, t };",
+  "new": "\t\t*r = (struct look_rect){ x, top, len, t };"
+ },
+ {
+  "name": "LOOK11 the wave begins anew in each cell",
+  "file": "look.c",
+  "old": "\t\t*r = (struct look_rect){ x, top + step[(px + x) / t & 3] * t, len, t };",
+  "new": "\t\t*r = (struct look_rect){ x, top + step[x / t & 3] * t, len, t };"
+ },
+ {
+  "name": "LOOK11 the wave goes down only",
+  "file": "look.c",
+  "old": "\t\tstatic const int step[4] = { 0, 1, 2, 1 };",
+  "new": "\t\tstatic const int step[4] = { 0, 1, 2, 3 };"
+ },
+ {
+  "name": "LOOK11 the wave below the cell",
+  "file": "look.c",
+  "old": "\t\tint top = MIN(y, ch - 3 * t);",
+  "new": "\t\tint top = y;"
+ },
+ {
+  "name": "LOOK11 a wave without room",
+  "file": "look.c",
+  "old": "\t\tif (top < 0)\n\t\t\tbreak;",
+  "new": "\t\tif (0)\n\t\t\tbreak;"
+ },
+ {
+  "name": "LOOK11 the pieces are counted from the cell's edge",
+  "file": "look.c",
+  "old": "\tint period = on + off, k = px / period;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;",
+  "new": "\tint period = on + off, k = 0;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;"
+ },
+ {
+  "name": "LOOK11 a piece that ends before the cell",
+  "file": "look.c",
+  "old": "\tint period = on + off, k = px / period;\n\tif (k * period + on <= px) /* the first one ends before the cell */\n\t\tk++;",
+  "new": "\tint period = on + off, k = px / period;"
+ },
+ {
+  "name": "LOOK11 a piece goes on past the cell",
+  "file": "look.c",
+  "old": "\tint x0 = MAX(start, px), x1 = MIN(start + on, px + w);",
+  "new": "\tint x0 = MAX(start, px), x1 = start + on;"
+ },
+ {
+  "name": "LOOK11 a piece begins before the cell",
+  "file": "look.c",
+  "old": "\tint x0 = MAX(start, px), x1 = MIN(start + on, px + w);",
+  "new": "\tint x0 = start, x1 = MIN(start + on, px + w);"
+ },
+ {
+  "name": "LOOK11 a piece past the cell is given",
+  "file": "look.c",
+  "old": "\tif (start >= px + w)\n\t\treturn false;",
+  "new": "\tif (0)\n\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 a line of two pieces",
+  "file": "look.c",
+  "old": "\tif (i)\n\t\treturn false;",
+  "new": "\tif (i > 1)\n\t\treturn false;"
+ },
+ {
+  "name": "LOOK11 an underline for a cell without width",
+  "file": "look.c",
+  "old": "\tif (i < 0 || w <= 0 || px < 0)\n\t\treturn false;",
+  "new": "\tif (0)\n\t\treturn false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 an erase is no change",
+  "old": "\tmark_row(vt, y);\n\tvt->line[y]->changed = true;\n}",
+  "new": "\tmark_row(vt, y);\n}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a character is no change",
+  "old": "\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = orig;",
+  "new": "\tmark_row(vt, c->y);\n\tvt->lastcp = orig;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a run of ASCII is no change",
+  "old": "\tmark_row(vt, c->y);\n\trow->changed = true;\n\tvt->lastcp = s[k - 1];",
+  "new": "\tmark_row(vt, c->y);\n\tvt->lastcp = s[k - 1];"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ICH is no change",
+  "old": "fill_row(l, c->x, c->x + n, blank(vt));\n\t\tmark_row(vt, c->y);\n\t\tl->changed = true;",
+  "new": "fill_row(l, c->x, c->x + n, blank(vt));\n\t\tmark_row(vt, c->y);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 DCH is no change",
+  "old": "/* E3, E1 */\n\t\tmark_row(vt, c->y);\n\t\tl->changed = true;",
+  "new": "/* E3, E1 */\n\t\tmark_row(vt, c->y);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll without a history tells no move",
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = !hist;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll into the history tells a move",
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll in place with a history tells no move",
+  "old": "\tbool in_place = !hist || vt->hist_cap <= 0;",
+  "new": "\tbool in_place = vt->hist_cap <= 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 leaves the history's lines",
+  "old": "\t\t\tif (vt->hist_count) { /* the history's lines are the main screen's (VT38) */",
+  "new": "\t\t\tif (0) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 RIS is no change",
+  "old": "\tfor (int r = 0; r < vt->rows; r++) /* both screens erased (VT38) */",
+  "new": "\tfor (int r = 0; r < 0; r++) /* both screens erased (VT38) */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a resize keeps what changed",
+  "old": "\tvt_changed_start(vt); /* the rows cut: counted from here (VT38) */",
+  "new": "\t/* none */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps the history's lines that went in",
+  "old": "\tvt->chg_from = (int64_t)vt->scrolled;",
+  "new": "\tvt->chg_from = INT64_MIN;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 DECSCUSR changes its row",
+  "old": "\t\t\tmark_row(vt, c->y);\n\t\t} else if (vt->inter[0] == '!' && f == 'p') {",
+  "new": "\t\t\tmark_row(vt, c->y);\n\t\t\tvt->line[c->y]->changed = true;\n\t\t} else if (vt->inter[0] == '!' && f == 'p') {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one being dragged",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\t/* all of its lines",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\t/* all of its lines"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one not active",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\t/* all of its lines",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\t/* all of its lines"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten misses its last line",
+  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
+  "new": "MIN(s->aa, s->ea), MAX(s->aa, s->ea) - 1);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten only its anchor's line",
+  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
+  "new": "s->aa, s->aa);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end one being dragged",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active && !s->dragging;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end a drag that selected nothing yet",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens does not end one that is done",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->dragging;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens is not asked for",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 a switch of screens ends where nothing is selected",
+  "old": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn s->active || s->dragging;\n",
+  "new": "\tif (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */\n\t\treturn true;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_moved keeps one whose changed line went",
+  "old": "\tif (vt && vt_went_changed(vt, *a, *b))\n\t\treturn SEL_ENDS;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten keeps one whose lines all fell out",
+  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))\n\t\treturn true;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL18 sel_overwritten ends one with its last line left",
+  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))",
+  "new": "\tif (MAX(s->aa, s->ea) <= vt_abs_first(vt))"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a changed line into the history is forgotten",
+  "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
+  "new": "\tvt->hist_chg[slot] = 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a new row of a scroll up keeps the byte of the line it was",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\t/* Scrolled back",
+  "new": "\t\t/* kept */\n\t}\n\t/* Scrolled back"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed misses the rows' bytes",
+  "old": "\t\t\tif (vt->line[y]->changed)\n\t\t\t\treturn true;",
+  "new": "\t\t\tif (0)\n\t\t\t\treturn true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps the rows' bytes",
+  "old": "\tfor (int y = 0; y < vt->rows; y++)\n\t\tvt->pri[y]->changed = vt->alt[y]->changed = false;\n\tvt->chg_from",
+  "new": "\tvt->chg_from"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps ED 3",
+  "old": "\tvt->erased_lo = vt->erased_hi = 0;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps a switch",
+  "old": "\tvt->chg_switched = false;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a switch of screens is no change",
+  "old": "\tif (vt->chg_switched) /* every line shows another screen's */",
+  "new": "\tif (0)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a switch of screens is none when it goes back",
+  "old": "\tvt->chg_switched = true; /* every line shows the other screen (VT38) */",
+  "new": "\tvt->chg_switched = !!(vt->mode & MODE_ALTSCREEN);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed misses the first row",
+  "old": "\t\tint y0 = lo <= s ? 0 : (int)(lo - s);",
+  "new": "\t\tint y0 = lo <= s ? 1 : (int)(lo - s);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed misses the last row",
+  "old": "\t\tint y1 = hi >= s + vt->rows - 1 ? vt->rows - 1 : (int)(hi - s);",
+  "new": "\t\tint y1 = hi >= s + vt->rows - 1 ? vt->rows - 2 : (int)(hi - s);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 counts lines no longer in the history",
+  "old": "&& lo < vt->erased_hi && hi >= vt->erased_lo)",
+  "new": "&& lo < vt->erased_hi)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 ED 3 twice forgets the first",
+  "old": "\t\t\t\tvt->erased_lo = vt->erased_hi > vt->erased_lo ? vt->erased_lo : first;",
+  "new": "\t\t\t\tvt->erased_lo = first;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a line into the history is changed whatever it was",
+  "old": "\tvt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */",
+  "new": "\tvt->hist_chg[slot] = 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed looks at the history line beside",
+  "old": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x)) % vt->hist_cap])",
+  "new": "if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x) + 1) % vt->hist_cap])"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a new row of a scroll down keeps the byte of the line it was",
+  "old": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tdirty_range",
+  "new": "\t\t/* kept */\n\t}\n\tdirty_range"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row whose line a scroll ends has not changed",
+  "old": "\tl->changed |= l->wrap != 0; /* without a branch: 2 to 3 % of text, SGR 7 % */\n\tl->wrap = 0;",
+  "new": "\tl->wrap = 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row above or in a scroll has changed, join or none",
+  "old": "\tl->changed |= l->wrap != 0; /* without a branch: 2 to 3 % of text, SGR 7 % */\n\tl->wrap = 0;",
+  "new": "\tl->changed = true;\n\tl->wrap = 0;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest, cut from the screen, has not changed",
+  "old": "\t\tvt->hist_chg[slot] = 1;\n\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest keeps the byte it went in with",
+  "old": "\t\tvt->hist_chg[slot] = 1;\n\t\tvt->chg_from = MIN",
+  "new": "\t\tvt->chg_from = MIN"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest, older than the start, is not asked",
+  "old": "\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest forgets the changed lines before it",
+  "old": "\t\tvt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);",
+  "new": "\t\tvt->chg_from = (int64_t)vt->scrolled - 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 the history's newest has changed, join or none",
+  "old": "\tif (vt->hist_wrap[slot]) {\n\t\t/* its line ends there now",
+  "new": "\tif (1) {\n\t\t/* its line ends there now"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row a character leaves that does not fit has not changed",
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a row that went on already has changed when it is left again",
+  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
+  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed = true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_switched never says so",
+  "old": "\treturn vt->chg_switched;",
+  "new": "\treturn false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_switched always says so",
+  "old": "\treturn vt->chg_switched;",
+  "new": "\treturn true;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a changed line that falls out of the history is forgotten",
+  "old": "\t\tif (old >= vt->chg_from) {\n\t\t\tvt->fell_lo = MIN(vt->fell_lo, old);\n\t\t\tvt->fell_hi = MAX(vt->fell_hi, old);\n\t\t}",
+  "new": "\t\t(void)old;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 a line from before the start that falls out has changed",
+  "old": "\t\tif (old >= vt->chg_from) {",
+  "new": "\t\tif (1) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 an unchanged line that falls out has changed",
+  "old": "if (vt->hist_count == vt->hist_cap && __builtin_expect(vt->hist_chg[slot], 0)) {",
+  "new": "if (vt->hist_count == vt->hist_cap) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 only the last changed line that fell out counts",
+  "old": "\t\t\tvt->fell_lo = MIN(vt->fell_lo, old);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 only the first changed line that fell out counts",
+  "old": "\t\t\tvt->fell_hi = MAX(vt->fell_hi, old);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 none fell out counts as all",
+  "old": "\tif (vt->fell_lo <= vt->fell_hi && lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */",
+  "new": "\tif (lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT38 vt_changed_start keeps what fell out",
+  "old": "\tvt->fell_lo = INT64_MAX;\n\tvt->fell_hi = INT64_MIN;\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 vt_went_changed takes none as one",
+  "old": "\treturn vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;",
+  "new": "\treturn lo <= vt->went_hi && hi >= vt->went_lo;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll up in place tells nothing",
+  "old": "\tif (in_place)\n\t\tmoved(vt, orig, n);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll down tells nothing",
+  "old": "\tmoved(vt, orig, -n);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll down is told as one up",
+  "old": "\tmoved(vt, orig, -n);",
+  "new": "\tmoved(vt, orig, n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a scroll up is told as one down",
+  "old": "\t\tmoved(vt, orig, n);",
+  "new": "\t\tmoved(vt, orig, -n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 IL and DL are told from the region's first row",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = (int64_t)vt->scrolled + vt->top, hi = (int64_t)vt->scrolled + vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the lines told end at the screen's last row",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->rows - 1;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the lines told are rows of the screen, not lines",
+  "old": "\tint64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;",
+  "new": "\tint64_t lo = orig, hi = vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 each scroll is told by itself",
+  "old": "\tif (__builtin_expect(vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "\tif (__builtin_expect(0 && lo == vt->mv_lo && hi == vt->mv_hi &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one with another first line",
+  "old": "vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "vt->mv_n && hi == vt->mv_hi &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one with another last line",
+  "old": "vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
+  "new": "vt->mv_n && lo == vt->mv_lo &&"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one the other way",
+  "old": "\t\t\t     (n > 0) == (vt->mv_n > 0) &&\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move goes on from one of the other screen",
+  "old": " &&\n\t\t\t     !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt, 1)) {",
+  "new": ", 1)) {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move that goes on counts once",
+  "old": "\t\tvt->mv_n += n;\n\t} else {",
+  "new": "\t} else {"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a renumber before a move is told after it",
+  "old": "\t\tif (vt->renum_n) /* the renumber before it is told before it */\n\t\t\trenumber_start(vt, 0, 0);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move before a renumber is told after it",
+  "old": "\tif (vt->mv_n) /* what moved before it is told before it */\n\t\tmoved_start(vt, 0, 0, 0);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is not told at the end of a write",
+  "old": "\tif (vt->mv_n)\n\t\tmoved_start(vt, 0, 0, 0);\n}",
+  "new": "}"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is told without a callback for it",
+  "old": "\tif (vt->mv_n && vt->cb.moved)",
+  "new": "\tif (vt->mv_n)"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move waiting is not told when another starts",
+  "old": "\tif (vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->went_lo",
+  "new": "\tif (!n && vt->mv_n && vt->cb.moved)\n\t\tvt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);\n\tvt->went_lo"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 moves on the alternate screen are not told as one",
+  "old": "\tvt->mv_alt = vt->mode & MODE_ALTSCREEN;",
+  "new": "\tvt->mv_alt = false;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a move is told with the first line twice",
+  "old": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);",
+  "new": "vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_lo, vt->mv_n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a changed row that goes is not noted",
+  "old": "\t\tif (__builtin_expect(vt->line[r]->changed, 0))\n\t\t\twent_changed(vt, r, vt->mv_n - n);",
+  "new": "\t\tif (0)\n\t\t\twent_changed(vt, r, vt->mv_n - n);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 a row that goes counted without the move before it",
+  "old": "went_changed(vt, r, vt->mv_n - n);",
+  "new": "went_changed(vt, r, 0);"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 the rows that go up are the last",
+  "old": "int g0 = n > 0 ? orig : vt->bot + n + 1, g1 = n > 0 ? orig + n - 1 : vt->bot;",
+  "new": "int g0 = vt->bot - (n > 0 ? n : -n) + 1, g1 = vt->bot;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 what went is kept past its move",
+  "old": "\tvt->went_lo = INT64_MAX;\n\tvt->went_hi = INT64_MIN;\n\tvt->mv_lo = lo;",
+  "new": "\tvt->mv_lo = lo;"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 only the last line that went changed is kept",
+  "old": "\tvt->went_lo = MIN(vt->went_lo, l);\n",
+  "new": ""
+ },
+ {
+  "file": "vt.c",
+  "name": "VT39 only the first line that went changed is kept",
+  "old": "\tvt->went_hi = MAX(vt->went_hi, l);\n",
+  "new": ""
+ },
+ {
+  "name": "VT42 a clean-up that moved colours is not counted",
+  "old": "\tvt->ul_moved++; /* a number stands for another colour now (VT42) */\n",
+  "new": ""
+ },
+ {
+  "name": "VT42 a clean-up that kept all is counted",
+  "old": "\tif (n == vt->ul_n) {\n\t\tul_rehash(vt);",
+  "new": "\tif (n == vt->ul_n) {\n\t\tvt->ul_moved++;\n\t\tul_rehash(vt);"
+ },
+ {
+  "name": "VT42 a clean-up that only let colours go is not counted",
+  "old": "\tint n = 0;\n\tto[0] = 0;\n\tfor (int k = 1; k <= vt->ul_n; k++) {\n\t\tbool held = mark[k >> 3] & 1 << (k & 7);\n\t\tif (held)\n\t\t\tvt->ul_col[n] = vt->ul_col[k - 1];\n\t\tto[k] = held ? (uint16_t)++n : 0;\n\t}",
+  "new": "\tint n = 0;\n\tbool moved = false;\n\tto[0] = 0;\n\tfor (int k = 1; k <= vt->ul_n; k++) {\n\t\tbool held = mark[k >> 3] & 1 << (k & 7);\n\t\tif (held)\n\t\t\tvt->ul_col[n] = vt->ul_col[k - 1];\n\t\tto[k] = held ? (uint16_t)++n : 0;\n\t\tmoved |= held && n != k;\n\t}\n\tif (!moved && n != vt->ul_n)\n\t\tvt->ul_moved--; /* the count below only where a kept one moved */"
+ },
+ {
+  "file": "vt.c",
+  "name": "VT10 put_ascii a wide DEC graphic as one cell",
+  "old": "\t       !(gfx && s[k] >= 0x5f && charwidth(dec_graphics[s[k] - 0x5f]) != 1))",
+  "new": "\t       1)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split a renumber from its first line splits it",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return MIN(s->aa, s->ea) <= from && from <= MAX(s->aa, s->ea);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split a renumber from its last line does not",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return MIN(s->aa, s->ea) < from && from < MAX(s->aa, s->ea);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split only from the anchor on",
+  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "new": "return s->aa < from && from <= s->ea;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split one being dragged",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn MIN"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_split one not active",
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn MIN"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_renumber says of none that it ends",
+  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
+  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn false;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_renumber says of each that it ends",
+  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
+  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved moves one that is none",
+  "old": "\tif (!s->active && !s->dragging)\n\t\treturn SEL_STAYS;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved leaves a press that selected nothing",
+  "old": "\tif (!s->active && !s->dragging)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (!s->active)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved up: the first lines stay too",
+  "old": "\t*first = n > 0 ? lo + n : lo;",
+  "new": "\t*first = lo;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: the last lines stay too",
+  "old": "\t*last = n > 0 ? hi : hi + n;",
+  "new": "\t*last = hi;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag ends or is cut as one that is done",
+  "old": "\tif (s->dragging) {\n\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n\t\treturn SEL_STAYS;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's anchor stays",
+  "old": "\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end stays",
+  "old": "\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end outside the lines goes along",
+  "old": "\tif (*abs < lo || *abs > hi)\n\t\treturn;",
+  "new": "\tif (0)\n\t\treturn;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved a drag's end in a line that went stays there",
+  "old": "\t} else if (n > 0) {\n\t\t*abs = lo;\n\t\t*col = 0;\n\t} else {\n\t\t*abs = hi;\n\t\t*col = INT_MAX;\n\t}",
+  "new": "\t}"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved up: a drag's end that went keeps its column",
+  "old": "\t\t*abs = lo;\n\t\t*col = 0;",
+  "new": "\t\t*abs = lo;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: a drag's end that went keeps its column",
+  "old": "\t\t*abs = hi;\n\t\t*col = INT_MAX;",
+  "new": "\t\t*abs = hi;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved up: a drag's end that went to the line after the nearest",
+  "old": "\t\t*abs = lo;\n",
+  "new": "\t\t*abs = lo + 1;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved down: a drag's end that went to the line before the nearest",
+  "old": "\t\t*abs = hi;\n",
+  "new": "\t\t*abs = hi - 1;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved leaves the press on its cell",
+  "old": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;",
+  "new": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs : INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved keeps a press whose text went",
+  "old": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;",
+  "new": "\tc->abs = c->abs >= first && c->abs <= last ? c->abs - n : c->abs;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_clicks_moved moves a press outside the lines",
+  "old": "\tif (c->abs < lo || c->abs > hi)\n\t\treturn;",
+  "new": "\tif (0)\n\t\treturn;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the anchor is taken as its first line",
+  "old": "\tbool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);",
+  "new": "\tbool fwd = true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one above the lines ends",
+  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (*a > hi)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one below the lines ends",
+  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
+  "new": "\tif (*b < lo)\n\t\treturn SEL_STAYS;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one across the first line goes along",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*b > hi || *b < first || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one across the last line goes along",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b < first || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one whose lines all went up stays",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b > hi || *a > last)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved one whose lines all went down stays",
+  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
+  "new": "\tif (*a < lo || *b > hi || *b < first)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the first lines that went stay in it",
+  "old": "\tif (*a < first) { /* its first lines went: from the first that stayed */\n\t\t*a = first;\n\t\t*ac = 0;\n\t\tr = SEL_CUT;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its first lines it keeps its column",
+  "old": "\t\t*a = first;\n\t\t*ac = 0;",
+  "new": "\t\t*a = first;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its first lines it says it stayed",
+  "old": "\t\t*ac = 0;\n\t\tr = SEL_CUT;",
+  "new": "\t\t*ac = 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the last lines that went stay in it",
+  "old": "\tif (*b > last) { /* its last lines went: to the end of the last that stayed */\n\t\t*b = last;\n\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its last lines it keeps its column",
+  "old": "\t\t*b = last;\n\t\t*bc = INT_MAX;",
+  "new": "\t\t*b = last;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved cut at its last lines it says it stayed",
+  "old": "\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;",
+  "new": "\t\t*bc = INT_MAX;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the anchor does not go along",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->ea -= n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the end does not go along",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->aa -= n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved it goes the other way",
+  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
+  "new": "\ts->aa += n;\n\ts->ea += n;\n\treturn r;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps one that is done",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->dragging = false;\n\tc->abs = INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps one being dragged",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->active = false;\n\tc->abs = INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize keeps the press before",
+  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
+  "new": "\ts->dragging = s->active = false;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL6 sel_text a line without its newline out of memory",
+  "old": "\t\t\tif (a != ea && !put_utf8(&buf, &len, &cap, '\\n'))\n\t\t\t\tgoto nomem;",
+  "new": "\t\t\tif (a != ea)\n\t\t\t\tput_utf8(&buf, &len, &cap, '\\n');"
+ },
+ {
+  "name": "W2 without autowrap a wide glyph that does not fit is dropped",
+  "old": "\t\tc->x = vt->cols - w; /* no autowrap: over the last cells (W2) */",
+  "new": "\t\tif (w == 2) return false;\n\t\tc->x = vt->cols - w;"
+ },
+ {
+  "name": "W2 without autowrap a character that does not fit goes behind the last cell",
+  "old": "\t\tc->x = vt->cols - w; /* no autowrap: over the last cells (W2) */",
+  "new": "\t\tc->x = vt->cols - 1;\n\t\tif (w == 2) return false;"
+ },
+ {
+  "name": "E1 EL erases in the default background",
+  "old": "\tfill_row(vt->line[y], x0, x1 + 1, blank(vt));",
+  "new": "\tfill_row(vt->line[y], x0, x1 + 1, (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 });"
+ },
+ {
+  "name": "J3a an erase of the last cell before a join keeps it",
+  "old": "\tunwrap(l, from, to);\n\tif (!is_default_blank(b)) {",
+  "new": "\tif (!is_default_blank(b)) {"
+ },
+ {
+  "name": "J3a writing the last cell before a join keeps it",
+  "old": "\tif (l->wrap && l->wrap <= to)\n\t\tl->wrap = 0;\n\ttouch(l, to);",
+  "new": "\tif (l->wrap && l->wrap < to)\n\t\tl->wrap = 0;\n\ttouch(l, to);"
+ },
+ {
+  "name": "J3b a cell written behind the join keeps it",
+  "old": "\tif (l->wrap && l->wrap <= to)\n\t\tl->wrap = 0;\n\ttouch(l, to);",
+  "new": "\tif (l->wrap && l->wrap == to)\n\t\tl->wrap = 0;\n\ttouch(l, to);"
+ },
+ {
+  "name": "J6 erasing a row from its first cell ends the line before it",
+  "old": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;\n\tmark_row(vt, y);",
+  "new": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;\n\tif (x0 == 0 && y > 0)\n\t\tvt->line[y - 1]->wrap = 0;\n\tmark_row(vt, y);"
+ },
+ {
+  "name": "R1 a wider row's join moves to the new last column",
+  "old": "\t\ts[r]->wrap = o->wrap <= cols ? o->wrap : 0;",
+  "new": "\t\ts[r]->wrap = o->wrap <= cols ? (o->wrap == vt->cols ? cols : o->wrap) : 0;"
+ },
+ {
+  "name": "R1/H2 the history keeps the cells beyond the new width",
+  "old": "\tif (cols < vt->cols)\n\t\tcut_hist(vt, cols);",
+  "new": "\t(void)cut_hist;"
+ },
+ {
+  "name": "R1 a history row keeps a join behind the cut",
+  "old": "\t\tif (vt->hist_wrap[slot] > cols)\n\t\t\tvt->hist_wrap[slot] = 0;",
+  "new": "\t\tif (vt->hist_wrap[slot] > cols)\n\t\t\tvt->hist_wrap[slot] = cols;"
+ },
+ {
+  "name": "R1 a wide glyph cut in half stays in the history",
+  "old": "\t\tif (l[cols - 1].attr & ATTR_WIDE)\n\t\t\tl[cols - 1] = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };",
+  "new": "\t\t(void)l;"
+ },
+ {
+  "name": "H2 a row of the history cut keeps the blanks at its end",
+  "old": "\t\tvt->hist_len[slot] = MAX(content_len(l, cols), vt->hist_wrap[slot]);",
+  "new": "\t\tvt->hist_len[slot] = cols;"
+ },
+ {
+  "name": "H1 a row goes into the history without its join",
+  "old": "\tvt->hist_wrap[slot] = dst ? row->wrap : 0;",
+  "new": "\tvt->hist_wrap[slot] = 0;"
+ },
+ {
+  "name": "H3 the history holds a row fewer than its limit",
+  "old": "\tif (vt->hist_count < vt->hist_cap)\n\t\tvt->hist_count++;",
+  "new": "\tif (vt->hist_count < vt->hist_cap - 1)\n\t\tvt->hist_count++;"
+ },
+ {
+  "name": "H5 rows taken back from the history do not count back",
+  "old": "\t\tvt->scrolled -= pull; /* the rows count from the same place still (H5) */",
+  "new": "\t\t;"
+ },
+ {
+  "name": "H6 the rows taken back come in the wrong order",
+  "old": "\t\tint slot = hist_slot(vt, pull - 1 - i);",
+  "new": "\t\tint slot = hist_slot(vt, i);"
+ },
+ {
+  "name": "H6 the rows taken back stay in the history",
+  "old": "\t\tvt->hist_count -= pull;",
+  "new": "\t\t;"
+ },
+ {
+  "name": "V1 the screen starts a row further on",
+  "old": "\tint64_t t = -MAX(0, rows - vt->rows);",
+  "new": "\tint64_t t = 1 - MAX(0, rows - vt->rows);"
+ },
+ {
+  "name": "V2 a taller window takes no rows back",
+  "old": "\tint64_t t = -MAX(0, rows - vt->rows);",
+  "new": "\tint64_t t = 0;"
+ },
+ {
+  "name": "V3 the end of the text need not be on the screen",
+  "old": "\tt = MAX(MAX(t, end - (rows - 1)), -vt->hist_count);",
+  "new": "\tt = MAX(t, -vt->hist_count);"
+ },
+ {
+  "name": "V4 the end wins over the cursor",
+  "old": "\tt = MIN(t, *py);\n",
+  "new": "\n"
+ },
+ {
+  "name": "C1 a cursor whose row was clamped keeps its pending wrap",
+  "old": "\tc->wrapnext = c->wrapnext && same && y == c->y;",
+  "new": "\tc->wrapnext = c->wrapnext && same;"
+ },
+ {
+  "name": "C1 a pending wrap stays at another width",
+  "old": "\tc->wrapnext = c->wrapnext && same && y == c->y;",
+  "new": "\tc->wrapnext = c->wrapnext && y == c->y;"
+ },
+ {
+  "name": "C2 the saved cursor stays where it was",
+  "old": "\tif (vt->pri_saved)\n\t\tvt->saved_pri.y -= (int)t;",
+  "new": "\t(void)0;"
+ },
+ {
+  "name": "C2 a cursor never saved moves with the rows",
+  "old": "\tif (vt->pri_saved)\n\t\tvt->saved_pri.y -= (int)t;",
+  "new": "\tvt->saved_pri.y -= (int)t;"
+ },
+ {
+  "name": "X1 a shorter alternate screen loses rows at the top",
+  "old": "\tint ashift = MAX(0, ac->y - (rows - 1));",
+  "new": "\tint ashift = MAX(0, vt->rows - rows);"
+ },
+ {
+  "name": "X1 the alternate screen's saved cursor stays in its row",
+  "old": "\t\tvt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);",
+  "new": "\t\t;"
+ },
+ {
+  "name": "X2 the alternate screen's cursor counts for the main screen",
+  "old": "\tint *py = alt ? &vt->pri_y : &vt->c.y;",
+  "new": "\tint *py = &vt->c.y;"
+ }
+]

@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""RESIZE.md A7: each rule of section 2 is named in a comment of vt.c or vt.h,
+and in test_vt.c or test_resize.c; by its identifier or by a range that holds
+it ("V1 to V4"). J3a to J3d count as named by J3 too. The invariants of 1.3
+are not rules by A7.
+
+RULES.md CHECK1: each rule of its section 2 is named in a comment of its
+module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
+and in test_vt.c or test_resize.c. A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
+have. Lists what is missing and fails for it."""
+import os, re, sys
+
+D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+
+
+def read(name):
+    with open(os.path.join(D, name), encoding='utf-8') as f:
+        return f.read()
+
+
+def rules():
+    doc = read('docs/RESIZE.md')
+    m = re.search(r'^## 2\. .*?(?=^## 3\. )', doc, re.M | re.S)
+    if not m:
+        sys.exit('a7: no section 2 in docs/RESIZE.md')
+    out = []
+    for r in re.finditer(r'^- \*\*([A-Z]\d+)\.\*\*(.*?)(?=^- \*\*|\Z)',
+                         m.group(0), re.M | re.S):
+        subs = re.findall(r'^  - \(([a-z])\)', r.group(2), re.M)
+        out += [r.group(1) + s for s in subs] or [r.group(1)]
+    if len(out) < 30:
+        sys.exit('a7: only %d rules read from docs/RESIZE.md' % len(out))
+    return out
+
+
+def module_rules():
+    """The rules of docs/RULES.md section 2, in order: (name, module)."""
+    doc = read('docs/RULES.md')
+    m = re.search(r'^## 2\. .*?(?=^## 3\. )', doc, re.M | re.S)
+    if not m:
+        sys.exit('a7: no section 2 in docs/RULES.md')
+    out = [(r.group(1) + r.group(2), r.group(1).lower())
+           for r in re.finditer(r'^- \*\*([A-Z]{2,})(\d+)\.\*\*', m.group(0), re.M)]
+    if len(out) < 100:
+        sys.exit('a7: only %d rules read from docs/RULES.md' % len(out))
+    if len(set(out)) != len(out):
+        sys.exit('a7: a rule twice in docs/RULES.md')
+    return out
+
+
+TERMINALS = {'VT52', 'VT100', 'VT102', 'VT220', 'VT320', 'VT420', 'VT520'}
+
+
+def comments(text):
+    return ' '.join(re.findall(r'/\*.*?\*/|//[^\n]*', text, re.S))
+
+
+def names(text):
+    # "C1 controls" are the C1 set of ECMA-48, not rule C1
+    text = re.sub(r'\bC1 control', '', text)
+    # and VT100 a terminal, not a rule of the VT core (RULES.md 1.2)
+    text = re.sub(r'\b(%s)\b' % '|'.join(TERMINALS), '', text)
+    found = set(re.findall(r'\b([A-Z]+\d+[a-z]?)\b', text))
+    for m in re.finditer(r'\b([A-Z]+)(\d+)\s+to\s+(?:\1)?(\d+)\b', text):
+        found.update(m.group(1) + str(k)
+                     for k in range(int(m.group(2)), int(m.group(3)) + 1))
+    return found
+
+
+def main():
+    code = names(comments(read('vt.c')) + comments(read('vt.h')))
+    test = names(read('test_vt.c') + read('test_resize.c'))
+    bad = 0
+    for r in rules():
+        keys = {r, r[:2]} if r.startswith('J3') else {r}
+        for where, seen in (('vt.c or vt.h', code), ('test_vt.c or test_resize.c', test)):
+            if not keys & seen:
+                print('a7: %s is not named in %s' % (r, where))
+                bad += 1
+    cache = {}
+
+    def seen(files, only_comments):
+        key = (files, only_comments)
+        if key not in cache:
+            text = ''
+            for f in files:
+                t = read(f)
+                text += comments(t) if only_comments else t
+            cache[key] = names(text)
+        return cache[key]
+    for r, mod in module_rules():
+        if mod == 'vt':
+            places = ((('vt.c', 'vt.h'), True), (('test_vt.c', 'test_resize.c'), False))
+        else:
+            places = (((mod + '.c', mod + '.h'), True), (('test_' + mod + '.c',), False))
+        for files, only_comments in places:
+            if r not in seen(files, only_comments):
+                print('a7: %s is not named in %s' % (r, ' or '.join(files)))
+                bad += 1
+    # and no name of a rule that RULES.md does not have, a typo or a stale one
+    known = set(r for r, _ in module_rules())
+    mods = sorted(set(m for _, m in module_rules()))
+    for mod in mods:
+        files = ['vt.c', 'vt.h', 'test_vt.c', 'test_resize.c'] if mod == 'vt' else [mod + '.c', mod + '.h', 'test_' + mod + '.c']
+        for f in files:
+            if not os.path.exists(os.path.join(D, f)):
+                continue
+            for n in sorted(set(re.findall(r'\b(%s\d+)\b' % mod.upper(), read(f)))):
+                if n not in known and n not in TERMINALS:
+                    print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
+                    bad += 1
+    if bad:
+        sys.exit(1)
+    print('a7: every rule of RESIZE.md is named in vt.c and in a test, '
+          'every rule of RULES.md in its module and its test')
+
+
+if __name__ == '__main__':
+    main()

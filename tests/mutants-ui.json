@@ -1,0 +1,429 @@
+[
+ {
+  "file": "mwt.c",
+  "name": "bell rings more than once without the focus",
+  "old": "\tt.bell_asked = true;\n\tstruct xdg_activation_token_v1 *tok",
+  "new": "\tstruct xdg_activation_token_v1 *tok",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "bell rings with the focus too",
+  "old": "if (t.focused || t.bell_asked || !t.activation",
+  "new": "if (t.bell_asked || !t.activation",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "bell not again after the focus came and went",
+  "old": "\tt.focused = true;\n\tt.bell_asked = false;",
+  "new": "\tt.focused = true;",
+  "run": [
+   "tests/headless.sh tests/bell.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "mouse a release reported as a press",
+  "old": "\t\t\t\t\t\t   press, t.mcol, t.mrow, buf, sizeof buf));",
+  "new": "\t\t\t\t\t\t   true, t.mcol, t.mrow, buf, sizeof buf));",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no min size",
+  "old": "\t\txdg_toplevel_set_min_size(t.toplevel, w, h);",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel no underline",
+  "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
+  "new": "\t\t\tif (0) {\n",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the hollow cursor with the focus",
+  "old": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? LOOK_FOCUSED : 0) : 0;",
+  "new": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? 0 : LOOK_FOCUSED) : 0;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keyboard no key repeat",
+  "old": "if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {",
+  "new": "if (0) {",
+  "run": [
+   "tests/headless.sh tests/keyboard.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keyboard a dead key survives the focus leaving",
+  "old": "\tstop_repeat();\n\tif (t.compose)\n\t\txkb_compose_state_reset(t.compose);",
+  "new": "\tstop_repeat();",
+  "run": [
+   "tests/headless.sh tests/keyboard.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "keys what a key sends is dropped",
+  "old": "\t\tsend_input(k.buf, k.n);\n\t\tbreak;\n\tcase DO_SELECT_ALL:",
+  "new": "\t\tbreak;\n\tcase DO_SELECT_ALL:",
+  "run": [
+   "tests/headless.sh tests/keys.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "focus no report of the focus coming",
+  "old": "\tif (t.vt->mode & MODE_FOCUS)\n\t\tpty_puts(\"\\033[I\");",
+  "new": "",
+  "run": [
+   "tests/run.sh",
+   "tests/headless.sh tests/keys.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "redraw the cursor's row not drawn when the focus goes",
+  "old": "\tt.focused = false;\n\tt.vt->dirty[t.vt->c.y] = true;",
+  "new": "\tt.focused = false;",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "title a new title never sent",
+  "old": "\tif (sent)\n\t\txdg_toplevel_set_title(t.toplevel, t.title);",
+  "new": "",
+  "run": [
+   "tests/run.sh",
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "SEL18 output into a selected line leaves the selection",
+  "old": "\tif (sel_overwritten(&t.sel, t.vt))\n\t\tsel_clear();\n\tvt_changed_start(t.vt);",
+  "new": "\tvt_changed_start(t.vt);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a resize keeps the press before",
+  "old": "\t\tsel_resized(&t.sel, &t.clicks);\n",
+  "new": "\t\tt.sel.active = t.sel.dragging = false;\n",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "no xkb context goes on to the compose table",
+  "old": "\tif (!t.xkb) /* the compose table and every keymap need it */\n\t\tdie(\"cannot create an xkb context\");\n",
+  "new": "",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-e with more in its word starts the rest as the command",
+  "old": "\t\t\tif (optind == at) { /* -evim",
+  "new": "\t\t\tif (optind == -1) { /* -evim",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-e as a word of its own is taken for -evim",
+  "old": "\t\t\tif (optind == at) { /* -evim",
+  "new": "\t\t\tif (optind != at) { /* -evim",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "Shift+wheel scrolls a full page",
+  "old": "mods & VT_MOD_SHIFT ? t.vt->rows - 1 : wheel_lines",
+  "new": "mods & VT_MOD_SHIFT ? t.vt->rows : wheel_lines",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the rest of a paste goes after the Ctrl+C",
+  "old": "\t\tpaste_free();\n\t}\n\tout_drop(&t.out, t.pty);",
+  "new": "\t\tpaste_free();\n\t}\n\tsize_t keep_n = t.out.len;\n\tchar *keep = malloc(keep_n ? keep_n : 1);\n\tmemcpy(keep, t.out.buf + t.out.off, keep_n);\n\tout_drop(&t.out, t.pty);\n\t(void)!write(t.pty, &c, 1);\n\tout_write(&t.out, t.pty, keep, keep_n);\n\tfree(keep);",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the exit code is always 0",
+  "old": "return t.failed ? EXIT_MWT : child_exit_code(&t.child);",
+  "new": "return t.failed ? EXIT_MWT : 0;",
+  "run": [
+   "tests/run.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-g of bad syntax taken",
+  "old": "\t\t\tcase GEOM_SYNTAX:\n\t\t\t\tusage(false);\n",
+  "new": "\t\t\tcase GEOM_SYNTAX:\n",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-g out of range without its message",
+  "old": "\t\t\t\tfprintf(stderr, \"mwt: -g takes 1x1 up to %dx%d\\n\",\n\t\t\t\t\tVT_MAX_COLS, VT_MAX_ROWS);\n",
+  "new": "",
+  "run": [
+   "tests/args.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the moved rows without damage",
+  "old": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);",
+  "new": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, 1);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel a scroll's buffer a row off in its pool",
+  "old": "wl_shm_pool_create_buffer(b->pool, off * b->w * 4,",
+  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * b->w * 4,",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel tiled, mwt takes a size of whole cells",
+  "old": "\t\tcase XDG_TOPLEVEL_STATE_TILED_LEFT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_RIGHT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_TOP:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_BOTTOM:\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the wheel's sideways buttons do not come up",
+  "old": "\t\tif (sideways) /* buttons 6 and 7 come up again, as in xterm; 4 and 5 not */\n\t\t\tmouse_report(input_wheel_code(sideways, positive), false);\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "SEL19 new lines into a selection leave it",
+  "old": "\tif (sel_renumber(&t.sel, from, n))\n\t\tsel_clear();",
+  "new": "\tsel_renumber(&t.sel, from, n);",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland a signal with a handler ends mwt's wait for good",
+  "old": "\t\t\tif (errno == EINTR)\n\t\t\t\tcontinue;\n\t\t\tfprintf(stderr, \"mwt: poll: %s\\n\", strerror(errno));",
+  "new": "\t\t\tfprintf(stderr, \"mwt: poll: %s\\n\", strerror(errno));",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland a seat older than 5 is taken",
+  "old": "\t\tif (ver < 5)\n\t\t\tdie(\"wl_seat version 5 required\");\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland a compositor older than 4 is taken",
+  "old": "\t\tif (ver < 4)\n\t\t\tdie(\"wl_compositor version 4 required\");\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland a data device manager older than 3 is bound",
+  "old": "wl_data_device_manager_interface.name) && ver >= 3) {\n\t\tt.ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, 3);",
+  "new": "wl_data_device_manager_interface.name)) {\n\t\tt.ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, MIN(ver, 3));",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a drag past the edge scrolls only when the pointer moves",
+  "old": "\tif (drag_dir()) /* the timer scrolls, at its rate, however the pointer moves */\n\t\tdrag_timer(true);\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "each move past the edge sets the drag's timer anew",
+  "old": "\tif (on == t.drag_on)\n\t\treturn; /* set: its ticks go on as they were */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the drag's timer ticks once",
+  "old": "struct itimerspec its = { on ? ts : (struct timespec){ 0 }, on ? ts : (struct timespec){ 0 } };",
+  "new": "struct itimerspec its = { on ? ts : (struct timespec){ 0 }, (struct timespec){ 0 } };",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the drag's timer goes on after the release",
+  "old": "\tif (!t.sel.dragging)\n\t\treturn 0;\n\treturn input_drag_scroll(",
+  "new": "\treturn input_drag_scroll(",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the drag's timer goes on with the pointer back over the text",
+  "old": "\tint dir = drag_dir(), view = t.vt->view;",
+  "new": "\tint dir = drag_dir() ? drag_dir() : 1, view = t.vt->view;",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "the drag's timer goes on at the end of the history",
+  "old": "\tif (t.vt->view == view) {\n\t\tdrag_timer(false);",
+  "new": "\tif (!dir) {\n\t\tdrag_timer(false);",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a tick scrolls without the selection's end",
+  "old": "\tsel_drag(t.vt, &t.sel, (int64_t)t.vt->scrolled - t.vt->view + t.mrow, t.mcol);\n\tt.need_redraw = true;\n}",
+  "new": "\tt.need_redraw = true;\n}",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel rows written as they were are drawn again",
+  "old": "\t\t\tif (vt->dirty[r] && row_shown(r, t.sel.active, ba, bc, ea, ec))",
+  "new": "\t\t\tif (false)",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "redraw the rows shown stay where a move left them",
+  "old": "\tshown_shift(top, bot, n);\n",
+  "new": "",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the selection left out of what a row looked like",
+  "old": "\tif (sel)\n\t\tspan_on(ba, bc, ea, ec, abs, &m->sel_lo, &m->sel_hi);\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the underline colours' numbers taken as they were",
+  "old": "\tm->ul_moved = vt->ul_moved;\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the cursor's shape left out of what a row looked like",
+  "old": "(unsigned)vt->cursor_style << 1 | t.focused",
+  "new": "(unsigned)t.focused",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the focus left out of what a row looked like",
+  "old": "(unsigned)vt->cursor_style << 1 | t.focused",
+  "new": "(unsigned)vt->cursor_style << 1",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel the cursor's column left out of what a row looked like",
+  "old": "\tm->cur_x = cur_row ? vt->c.x : -1;",
+  "new": "\tm->cur_x = cur_row ? 0 : -1;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "a leave with a button down lets nothing go",
+  "old": "\tif (s && s == t.surface)\n\t\tptr_let_go(p, t.serial);\n",
+  "new": "\t(void)p; (void)s;\n",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ }
+]
