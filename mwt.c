@@ -290,7 +290,7 @@ static void vt_reply(void *ud, const char *s, size_t n)
 }
 
 /* A token without a serial: sway marks the window urgent rather than focus
- * it, mwc its desktop (CAVEATS.md). */
+ * it; mwc marks its desktop if that is not the one shown (CAVEATS.md). */
 static void bell_token_done(void *d, struct xdg_activation_token_v1 *tok, const char *token)
 {
 	(void)d;

@@ -23,8 +23,8 @@ right or pads them there, as xterm does.
 - **Content** of a row: its cells up to the last one that is written or is no
   default blank, and with a join at least up to the join. A blank a program
   wrote at the end of a line is content: the history keeps it with its row
-  (H1), and a shorter window keeps its row on the screen (V3). A copy leaves
-  it out all the same (SEL8).
+  (H1), and its row counts as text for `e` (2.6). A copy leaves it out all
+  the same (SEL8).
 - **Line**: a longest run of rows in which each but the last has a join, over
   the history and the main screen together. A selection copies it as one
   line.
