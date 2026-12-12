@@ -158,6 +158,24 @@ Keys:
   line mwt writes on stderr: a part could end inside a character.
 - **INPUT15.** Every press has one answer, and nothing of the press before is
   left in it.
+- **INPUT34.** With modifyOtherKeys at level 1 (VT43), a key with Ctrl whose
+  character Ctrl leaves as it is goes out as `CSI 27 ; m ; c ~`: `c` the code
+  point of the character, with Shift, `m` 1 plus 1 for Shift, 2 for Alt, 4 for
+  Ctrl, as for the special keys. So does Ctrl+`?`, which is DEL without it
+  (INPUT11). Enter and Tab with Ctrl or Shift go out so with `c` 13 and 9;
+  Shift+Tab stays `CSI Z`, with Ctrl too. The rest as without it. As xterm,
+  but for Alt, which xterm with `metaSendsEscape` leaves out of `m`: Emacs
+  reads Ctrl+Alt+`;` as `CSI 27 ; 7 ; 59 ~`.
+- **INPUT35.** At level 2 every key with Shift, Alt or Ctrl that gives a
+  character goes out so, the controls of INPUT10 too, `c` the character Ctrl
+  makes the control of (INPUT5). So do Enter, Tab, Backspace and Escape with
+  any of them, `c` 13, 9, 127 and 27, what each sends alone: xterm's 8 for
+  Backspace is its `^H`. Shift+Tab with Shift alone stays `CSI Z`. A text
+  compose made goes out as it is.
+- **INPUT36.** The shortcuts (INPUT7) and Shift's keys (INPUT8) stay mwt's at
+  every level, and the special keys of INPUT3 but Enter, Tab, Backspace and
+  Escape keep their forms; so do the keypad's keys, Enter among them, as
+  xterm's.
 
 The mouse:
 
@@ -656,7 +674,12 @@ Cursors and resets:
   shape, the saved cursors, the region, the tab stops and the character
   sets. The history stays.
 - **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.9 says. The mouse
-  modes, focus reports, bracketed paste and the screen shown stay.
+  modes, focus reports, bracketed paste, modifyOtherKeys and the screen shown
+  stay.
+- **VT43.** `CSI > 4 ; Pv m` (XTMODKEYS) sets modifyOtherKeys to level `Pv`,
+  0 to 2, for INPUT34 and INPUT35; `CSI > 4 m` and `CSI > 4 ; m` set 0. A
+  level above 2, another resource than 4 or a third parameter change nothing.
+  A new terminal and `RIS` have 0.
 - **VT27.** `DECSCUSR` (`CSI Ps SP q`): 0 to 2 a block, 3 and 4 an underline,
   5 and 6 a bar; above 6 the shape stays. A new terminal's is a block.
 

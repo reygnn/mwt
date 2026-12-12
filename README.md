@@ -29,7 +29,9 @@ use `TERM=xterm-256color ssh host` or `infocmp -x mwt | ssh host tic -x -`.
 
 Emacs turns on bracketed paste only for terminals it takes for xterm. Under
 `TERM=mwt`, `(add-to-list 'term-file-aliases '("mwt" . "xterm"))` in `early-init.el`
-makes it one.
+makes it one. Keys such as `C-;`, `C-.`, `C-%` and `C-RET` reach it through
+modifyOtherKeys, which Emacs asks for only from xterm 216 on; mwt does not claim
+that version. `(setq xterm-extra-capabilities '(modifyOtherKeys))` there turns it on.
 
 The entry says that the underline has forms and a color of its own (`Su`, `Smulx`,
 `Setulc`). Neovim reads that with `termguicolors` set, and Emacs from 30 on. Vim does

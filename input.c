@@ -271,6 +271,41 @@ static bool keypad_shift(struct xkb_state *st, xkb_keycode_t code, xkb_keysym_t 
 					       xkb_keymap_mod_get_index(km, XKB_MOD_NAME_SHIFT)) > 0;
 }
 
+static int mok_level(unsigned vt_mode)
+{
+	return vt_mode & MODE_MOK2 ? 2 : vt_mode & MODE_MOK1 ? 1 : 0;
+}
+
+/* modifyOtherKeys' form, CSI 27 ; m ; code ~, m as for the special keys
+ * (INPUT34) */
+static void send_mok(struct key_out *out, unsigned mods, uint32_t cp)
+{
+	int n = snprintf(out->buf, sizeof out->buf, "\033[27;%u;%u~", 1 + mods, (unsigned)cp);
+	out->act = DO_SEND;
+	out->n = (size_t)n;
+}
+
+/* The code of Enter, Tab, Backspace and Escape in that form, what each sends
+ * alone (Backspace DEL, as mwt has it); 0 for another key. Tab is also
+ * Shift+Tab's. Level 1 takes Enter and Tab with Ctrl or Shift, level 2 the four
+ * with any, but Shift+Tab with Shift alone: that stays CSI Z. (INPUT34,
+ * INPUT35) */
+static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
+{
+	static const uint32_t code[VT_KEY_COUNT] = {
+		[VT_KEY_ENTER] = 13, [VT_KEY_TAB] = 9, [VT_KEY_BACKTAB] = 9,
+		[VT_KEY_BACKSPACE] = 127, [VT_KEY_ESCAPE] = 27,
+	};
+	if (!mods || !code[key])
+		return 0;
+	if (level == 2)
+		return key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT ? 0 : code[key];
+	if (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB) &&
+	    (mods & (VT_MOD_CTRL | VT_MOD_SHIFT)))
+		return code[key];
+	return 0;
+}
+
 /* true when compose took the key */
 static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		      const struct vt *vt, xkb_keycode_t code, struct key_out *out)
@@ -281,7 +316,8 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	unsigned kmods = mods;
 
 	/* by the key's base letter, but not for a cursor or editing key: Neo's
-	 * layer 4 has Down on the a key and Delete on the c key (INPUT7) */
+	 * layer 4 has Down on the a key and Delete on the c key (INPUT7). These
+	 * and Shift's keys come before modifyOtherKeys (INPUT36). */
 	if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {
 		out->act = shortcut(input_ctrl_latin(xkb_state_get_keymap(st), code,
 						     base_sym(st, code), false));
@@ -301,7 +337,15 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));
 		kmods |= VT_MOD_SHIFT;
 	}
+	/* the keypad keeps its forms, as xterm's (INPUT36) */
+	int level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt->mode);
 	if (key != VT_KEY_COUNT) {
+		/* the other special keys as without (INPUT36) */
+		uint32_t mok = mok_special(key, mods, level);
+		if (mok) {
+			send_mok(out, mods, mok);
+			return false;
+		}
 		out->n = vt_key(vt, key, kmods, out->buf, sizeof out->buf);
 		out->act = DO_SEND;
 		return false;
@@ -310,6 +354,13 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	if (ctrl) {
 		xkb_keysym_t latin = input_ctrl_latin(xkb_state_get_keymap(st), code, sym, shift);
 		if (latin != sym) {
+			/* by the character the key stands for: Ctrl+? as level 1
+			 * has it, a control at level 2 (INPUT34, INPUT35) */
+			uint32_t cp = xkb_keysym_to_utf32(latin);
+			if (cp && (level == 2 || (level == 1 && latin == XKB_KEY_question))) {
+				send_mok(out, mods, cp);
+				return false;
+			}
 			char c = ctrl_char(latin);
 			send(out, alt, &c, 1);
 			return false;
@@ -320,7 +371,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	/* what goes out is shorter than buf (INPUT14), with ESC before it */
 	_Static_assert(sizeof buf <= sizeof out->buf, "a key's text and ESC fit in key_out");
 	int n = 0;
-	bool fed = false;
+	bool fed = false, composed = false;
 	/* INPUT12: only plain keys, so Ctrl+C is never swallowed */
 	if (compose && !ctrl && !alt) {
 		fed = true;
@@ -334,6 +385,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		case XKB_COMPOSE_COMPOSED:
 			n = xkb_compose_state_get_utf8(compose, buf, sizeof buf);
 			xkb_compose_state_reset(compose);
+			composed = true;
 			break;
 		case XKB_COMPOSE_NOTHING:
 			break;
@@ -348,6 +400,19 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		out->act = DO_TOO_LONG;
 	if (n <= 0 || n >= (int)sizeof buf)
 		return fed;
+	/* Not what compose made. Level 1 where Ctrl leaves the key's character
+	 * as it is, Ctrl+? too; level 2 with any modifier. (INPUT34, INPUT35) */
+	char own[8];
+	int k = xkb_keysym_to_utf8(sym, own, sizeof own); /* with its NUL */
+	bool kept = k > 1 && n == k - 1 && !memcmp(buf, own, (size_t)n);
+	uint32_t cp = xkb_keysym_to_utf32(sym);
+	/* Ctrl+? by what xkb made of the key, as INPUT11 */
+	if (ctrl && n == 1 && *buf == '?')
+		cp = '?', kept = true;
+	if (cp && !composed && mods && (level == 2 || (level == 1 && ctrl && kept))) {
+		send_mok(out, mods, cp);
+		return fed;
+	}
 	/* Ctrl+? is DEL, as xterm; by what xkb made of the key, so also where its
 	 * Ctrl fallback takes ? from a Latin layout beside the active one (INPUT11) */
 	if (ctrl && n == 1 && buf[0] == '?')

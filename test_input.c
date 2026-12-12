@@ -1149,6 +1149,141 @@ static void test_drag_scroll(void)
 	CHECK(input_drag_scroll(0.5, 0, 1, 1, 1) == 1);
 }
 
+/* modifyOtherKeys, by levels as CSI > 4 ; Pv m sets them (VT43) */
+static void test_mok(void)
+{
+	struct kb k = kb_new("us", NULL);
+	/* level 0: as without */
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), ";");
+	CHECK_SEND(key(&k, KEY_ENTER, C), "\r");
+	/* INPUT34: level 1, Ctrl where it leaves the character */
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;59~");
+	CHECK_SEND(key(&k, KEY_DOT, C), "\033[27;5;46~");
+	CHECK_SEND(key(&k, KEY_EQUAL, C), "\033[27;5;61~");
+	CHECK_SEND(key(&k, KEY_1, C), "\033[27;5;49~");
+	CHECK_SEND(key(&k, KEY_5, C | S), "\033[27;6;37~"); /* C-% */
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C | S), "\033[27;6;58~");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C | A), "\033[27;7;59~"); /* Alt in m */
+	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\033[27;6;63~"); /* Ctrl+? */
+	CHECK_SEND(key(&k, KEY_ENTER, C), "\033[27;5;13~");
+	CHECK_SEND(key(&k, KEY_ENTER, S), "\033[27;2;13~");
+	CHECK_SEND(key(&k, KEY_ENTER, C | A), "\033[27;7;13~");
+	CHECK_SEND(key(&k, KEY_TAB, C), "\033[27;5;9~");
+	CHECK_SEND(key(&k, KEY_TAB, C | A), "\033[27;7;9~");
+	CHECK_SEND(key(&k, KEY_KPPLUS, C), "+");
+	/* the controls of INPUT10, Alt alone, the rest as without */
+	CHECK_SEND(key(&k, KEY_A, C), "\x01");
+	CHECK_SEND(key(&k, KEY_A, C | A), "\033\x01");
+	CHECK_SEND(key(&k, KEY_SLASH, C), "\x1f");
+	CHECK_SEND(key(&k, KEY_2, C), "\0");
+	CHECK_SEND(key(&k, KEY_3, C), "\033");
+	CHECK_SEND(key(&k, KEY_SPACE, C), "\0");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, A), "\033;");
+	CHECK_SEND(key(&k, KEY_A, S), "A");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, 0), ";");
+	CHECK_SEND(key(&k, KEY_ENTER, A), "\033\r");
+	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_TAB, C | S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, C), "\b");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, S), "\x7f");
+	CHECK_SEND(key(&k, KEY_ESC, C), "\033");
+	CHECK_SEND(key(&k, KEY_UP, C), "\033[1;5A");
+	/* INPUT35: level 2, every modifier, the controls by their character */
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_A, C), "\033[27;5;97~");
+	CHECK_SEND(key(&k, KEY_B, C | S), "\033[27;6;66~");
+	CHECK_SEND(key(&k, KEY_A, S), "\033[27;2;65~");
+	CHECK_SEND(key(&k, KEY_A, A), "\033[27;3;97~");
+	CHECK_SEND(key(&k, KEY_A, C | A), "\033[27;7;97~");
+	CHECK_SEND(key(&k, KEY_SPACE, C), "\033[27;5;32~");
+	CHECK_SEND(key(&k, KEY_SPACE, S), "\033[27;2;32~");
+	CHECK_SEND(key(&k, KEY_2, C), "\033[27;5;50~");
+	CHECK_SEND(key(&k, KEY_SLASH, C), "\033[27;5;47~");
+	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\033[27;6;63~");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;59~");
+	CHECK_SEND(key(&k, KEY_ENTER, S), "\033[27;2;13~");
+	CHECK_SEND(key(&k, KEY_ENTER, A), "\033[27;3;13~");
+	CHECK_SEND(key(&k, KEY_TAB, C), "\033[27;5;9~");
+	CHECK_SEND(key(&k, KEY_TAB, C | S), "\033[27;6;9~");
+	CHECK_SEND(key(&k, KEY_TAB, A), "\033[27;3;9~");
+	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, S), "\033[27;2;127~");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, C), "\033[27;5;127~");
+	CHECK_SEND(key(&k, KEY_ESC, A), "\033[27;3;27~");
+	/* without a modifier, and the other special keys, as without */
+	CHECK_SEND(key(&k, KEY_A, 0), "a");
+	CHECK_SEND(key(&k, KEY_ENTER, 0), "\r");
+	CHECK_SEND(key(&k, KEY_TAB, 0), "\t");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, 0), "\x7f");
+	CHECK_SEND(key(&k, KEY_ESC, 0), "\033");
+	CHECK_SEND(key(&k, KEY_UP, S), "\033[1;2A");
+	CHECK_SEND(key(&k, KEY_F5, C), "\033[15;5~");
+	/* INPUT36: the keypad as without, as xterm */
+	CHECK_SEND(key(&k, KEY_KPPLUS, C), "+");
+	CHECK_SEND(key(&k, KEY_KPPLUS, S), "+");
+	CHECK_SEND(key(&k, KEY_KP1, C | NUM), "1");
+	CHECK_SEND(key(&k, KEY_KPENTER, C), "\r");
+	/* INPUT36: the shortcuts and Shift's keys stay mwt's */
+	CHECK(key(&k, KEY_C, C | S).act == DO_COPY);
+	CHECK(key(&k, KEY_INSERT, S).act == DO_PASTE_PRIMARY);
+	CHECK(key(&k, KEY_PAGEUP, S).act == DO_VIEW_PAGE_UP);
+	kb_free(&k);
+	/* by the Latin letter Ctrl stands for (INPUT5, INPUT6) */
+	k = kb_new("ru", NULL);
+	CHECK_SEND(key(&k, KEY_A, C), "\033[27;5;97~"); /* ф, a on QWERTY */
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_A, C), "\x01");
+
+	kb_free(&k);
+	/* Ctrl+? where QWERTY has it (INPUT6), and where xkb takes it from us
+	 * (INPUT11), as on us */
+	k = kb_new("th", NULL);
+	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\033[27;6;63~");
+	CHECK_SEND(key(&k, KEY_SLASH, C), "\x1f");
+	kb_free(&k);
+	k = kb_new("fr,us", NULL);
+	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\033[27;6;63~");
+	CHECK_SEND(key(&k, KEY_SLASH, C), "\033[27;5;33~"); /* ! */
+	kb_free(&k);
+	/* a character Ctrl leaves that is not ASCII */
+	k = kb_new("de", NULL);
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;246~"); /* ö */
+	kb_free(&k);
+	mode("\033[>4m");
+	k = kb_new("us", NULL);
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), ";");
+	kb_free(&k);
+}
+
+/* a composed text as it is at level 2, the keys after it in the form (INPUT35) */
+static void test_mok_compose(void)
+{
+	struct xkb_compose_table *table = xkb_compose_table_new_from_locale(ctx, "en_US.UTF-8",
+		XKB_COMPOSE_COMPILE_NO_FLAGS);
+	if (!table) {
+		fprintf(stderr, "test_input: no compose table for en_US.UTF-8\n");
+		failures++;
+		return;
+	}
+	struct xkb_compose_state *cs = xkb_compose_state_new(table, XKB_COMPOSE_STATE_NO_FLAGS);
+	struct kb k = kb_new("de", NULL);
+	struct key_out o;
+	mode("\033[>4;2m");
+	hold(&k, 0, 0);
+	input_key(k.st, cs, vt, KEY_EQUAL + 8, &o); /* dead acute */
+	CHECK(o.act == DO_NONE);
+	hold(&k, S, 0);
+	input_key(k.st, cs, vt, KEY_E + 8, &o);
+	CHECK_SEND(o, "É");
+	input_key(k.st, cs, vt, KEY_E + 8, &o);
+	CHECK_SEND(o, "\033[27;2;69~");
+	mode("\033[>4m");
+	kb_free(&k);
+	xkb_compose_state_unref(cs);
+	xkb_compose_table_unref(table);
+}
+
 int main(void)
 {
 	struct vt_callbacks cb = { .write = nop_write, .title = nop_title };
@@ -1166,6 +1301,8 @@ int main(void)
 	test_shortcuts();
 	test_non_latin();
 	test_compose();
+	test_mok();
+	test_mok_compose();
 	test_text_long();
 	test_mods();
 	test_mouse();

@@ -255,6 +255,10 @@ mouse: mwt
 keyboard: mwt
 	tests/headless.sh tests/keyboard.py
 
+# What Emacs reads for keys, modifyOtherKeys among them; needs emacs.
+emacs: mwt
+	tests/headless.sh tests/emacs.py
+
 # Runs mwt under a headless sway with wtype, wl-clipboard, grim and mwc's vinput.
 test: mwt
 	tests/run.sh
@@ -337,4 +341,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean

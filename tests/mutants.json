@@ -5026,5 +5026,153 @@
   "name": "X2 the alternate screen's cursor counts for the main screen",
   "old": "\tint *py = alt ? &vt->pri_y : &vt->c.y;",
   "new": "\tint *py = &vt->c.y;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key level 1 also where Ctrl makes a control",
+  "old": "(level == 2 || (level == 1 && ctrl && kept))",
+  "new": "(level == 2 || (level == 1 && ctrl))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key level 1 also without Ctrl",
+  "old": "(level == 2 || (level == 1 && ctrl && kept))",
+  "new": "(level == 2 || (level == 1 && kept))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Ctrl+? DEL at level 1",
+  "old": "(level == 2 || (level == 1 && latin == XKB_KEY_question))",
+  "new": "level == 2"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Alt left out of m",
+  "old": "\"\\033[27;%u;%u~\", 1 + mods, (unsigned)cp);",
+  "new": "\"\\033[27;%u;%u~\", 1 + (mods & ~VT_MOD_ALT), (unsigned)cp);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Enter and Tab with Alt alone at level 1",
+  "old": "(mods & (VT_MOD_CTRL | VT_MOD_SHIFT)))",
+  "new": "mods)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Backspace and Escape at level 1",
+  "old": "if (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB) &&",
+  "new": "if (level == 1 &&"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Shift+Tab in the form at level 1",
+  "old": "[VT_KEY_ENTER] = 13, [VT_KEY_TAB] = 9, [VT_KEY_BACKTAB] = 9,",
+  "new": "[VT_KEY_ENTER] = 13, [VT_KEY_TAB] = 9, [VT_KEY_BACKTAB] = 0,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key level 2 is level 1",
+  "old": "\treturn vt_mode & MODE_MOK2 ? 2 : vt_mode & MODE_MOK1 ? 1 : 0;",
+  "new": "\treturn vt_mode & (MODE_MOK1 | MODE_MOK2) ? 1 : 0;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Backspace's code is 8",
+  "old": "[VT_KEY_BACKSPACE] = 127,",
+  "new": "[VT_KEY_BACKSPACE] = 8,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift+Tab with Shift alone in the form",
+  "old": "return key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT ? 0 : code[key];",
+  "new": "return code[key];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key a control by its own code",
+  "old": "uint32_t cp = xkb_keysym_to_utf32(latin);",
+  "new": "uint32_t cp = (uint32_t)ctrl_char(latin);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key composed text in the form",
+  "old": "if (cp && !composed && mods &&",
+  "new": "if (cp && mods &&"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key a modifier not needed at level 2",
+  "old": "if (cp && !composed && mods &&",
+  "new": "if (cp && !composed &&"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT36 input_key the form before the shortcuts",
+  "old": "\tif (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
+  "new": "\tif (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT && !(vt->mode & MODE_MOK2)) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT36 input_key the form before Shift's keys",
+  "old": "\tif (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
+  "new": "\tif (shift && !ctrl && !alt && !keypad_shift(st, code, sym) && !(vt->mode & MODE_MOK2)) {"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT36 input_key every special key in the form",
+  "old": "\tif (!mods || !code[key])\n\t\treturn 0;",
+  "new": "\tif (!mods)\n\t\treturn 0;\n\tif (!code[key])\n\t\treturn level == 2 ? 1 : 0;"
+ },
+ {
+  "name": "VT43 XTMODKEYS for any resource",
+  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
+  "new": "if (vt->nparams > 2 || lv > 2)"
+ },
+ {
+  "name": "VT43 XTMODKEYS level 3 is 2",
+  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
+  "new": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2)"
+ },
+ {
+  "name": "VT43 XTMODKEYS with a third parameter",
+  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
+  "new": "if (arg(vt, 0, 0) != 4 || lv > 2)"
+ },
+ {
+  "name": "VT43 XTMODKEYS without a level keeps it",
+  "old": "\t\tint lv = arg(vt, 1, 0);\n",
+  "new": "\t\tint lv = arg(vt, 1, 0);\n\t\tif (vt->nparams < 2)\n\t\t\treturn;\n"
+ },
+ {
+  "name": "VT43 XTMODKEYS 2 is 1",
+  "old": "vt->mode |= lv == 1 ? MODE_MOK1 : lv == 2 ? MODE_MOK2 : 0;",
+  "new": "vt->mode |= lv ? MODE_MOK1 : 0;"
+ },
+ {
+  "name": "VT43 XTMODKEYS 0 keeps the level",
+  "old": "\t\tvt->mode &= ~(MODE_MOK1 | MODE_MOK2);\n",
+  "new": ""
+ },
+ {
+  "name": "VT43 XTMODKEYS with intermediates",
+  "old": "{\n\tif (vt->ninter)\n\t\treturn;\n\t/* XTMODKEYS",
+  "new": "{\n\t/* XTMODKEYS"
+ },
+ {
+  "name": "VT26 DECSTR resets modifyOtherKeys",
+  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);",
+  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT36 input_key the keypad in the form",
+  "old": "\tint level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt->mode);",
+  "new": "\tint level = mok_level(vt->mode);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Ctrl+? by xkb's fallback DEL at level 1",
+  "old": "\tif (ctrl && n == 1 && *buf == '?')\n\t\tcp = '?', kept = true;\n",
+  "new": ""
  }
 ]

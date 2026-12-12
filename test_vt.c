@@ -4895,6 +4895,33 @@ static void test_vt26_decstr(void)
 	vt_free(vt);
 }
 
+/* VT43: XTMODKEYS for modifyOtherKeys */
+static void test_vt43_modkeys(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	const unsigned mok = MODE_MOK1 | MODE_MOK2;
+	CHECK((vt->mode & mok) == 0);
+	static const struct { const char *in; unsigned want; } cases[] = {
+		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;2m", MODE_MOK2 },
+		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;0m", 0 },
+		{ "\033[>4;2m\033[>4m", 0 }, { "\033[>4;2m\033[>4;m", 0 },
+		/* changes nothing */
+		{ "\033[>4;2m\033[>4;3m", MODE_MOK2 }, { "\033[>4;2m\033[>1;1m", MODE_MOK2 },
+		{ "\033[>4;2m\033[>0;0m", MODE_MOK2 }, { "\033[>4;2m\033[>m", MODE_MOK2 },
+		{ "\033[>4;2m\033[>4;1;1m", MODE_MOK2 }, { "\033[>4;2m\033[>4;0 m", MODE_MOK2 },
+		{ "\033[>4;2m\033[4;0m", MODE_MOK2 }, { "\033[>4;2m\033[?4;0m", MODE_MOK2 },
+		/* RIS, not DECSTR (VT26) */
+		{ "\033[>4;1m\033[!p", MODE_MOK1 }, { "\033[>4;1m\033c", 0 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		replybuf[0] = 0;
+		w(vt, cases[i].in);
+		CHECK((vt->mode & mok) == cases[i].want);
+		CHECK_STR(replybuf, "");
+	}
+	vt_free(vt);
+}
+
 /* VT27: DECSCUSR */
 static void test_vt27_cursor_style(void)
 {
@@ -5500,6 +5527,7 @@ int main(void)
 	test_vt24_saved();
 	test_vt25_ris();
 	test_vt26_decstr();
+	test_vt43_modkeys();
 	test_vt27_cursor_style();
 	test_vt28_replies();
 	test_vt31_title();

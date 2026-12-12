@@ -87,6 +87,8 @@ enum {
 	MODE_MOUSE_ANY  = 1 << 10, /* 1003 */
 	MODE_MOUSE_SGR  = 1 << 11, /* 1006 */
 	MODE_FOCUS      = 1 << 12, /* 1004 */
+	MODE_MOK1       = 1 << 13, /* modifyOtherKeys 1, CSI > 4 ; 1 m (VT43) */
+	MODE_MOK2       = 1 << 14, /* modifyOtherKeys 2, never with MODE_MOK1 */
 };
 #define MODE_MOUSE (MODE_MOUSE_BTN | MODE_MOUSE_DRAG | MODE_MOUSE_ANY)
 

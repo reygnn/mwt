@@ -1722,6 +1722,33 @@ static void decrqcra(struct vt *vt)
 	reply(vt, "\033P%d!~%04X\033\\", arg(vt, 0, 0), -sum & 0xffff);
 }
 
+/* CSI > ...: rare, and not in csi_dispatch(), which sgr goes through: in it
+ * XTMODKEYS made sgr 3 % slower. Not cold either: in .text.unlikely it made
+ * seq 2 % slower (RESIZE.md M1). */
+static __attribute__((noinline)) void csi_gt(struct vt *vt, uint32_t f)
+{
+	if (vt->ninter)
+		return;
+	/* XTMODKEYS for modifyOtherKeys alone: 0 to 2, none for 0; another
+	 * level or resource changes nothing (VT43) */
+	if (f == 'm') {
+		int lv = arg(vt, 1, 0);
+		if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)
+			return;
+		vt->mode &= ~(MODE_MOK1 | MODE_MOK2);
+		vt->mode |= lv == 1 ? MODE_MOK1 : lv == 2 ? MODE_MOK2 : 0;
+		return;
+	}
+	/* as xterm, only for 0 or none: CSI > 1 c and CSI > 1 q are no
+	 * requests of these */
+	if (arg(vt, 0, 0) != 0)
+		return;
+	if (f == 'c')
+		reply(vt, "\033[>1;10;0c");
+	else if (f == 'q')
+		reply(vt, "\033P>|mwt(" MWT_VERSION ")\033\\");
+}
+
 HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 {
 	struct vt_cursor *c = &vt->c;
@@ -1746,14 +1773,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		return;
 	}
 	if (vt->priv == '>') {
-		/* as xterm, only for 0 or none: CSI > 1 c and CSI > 1 q are no
-		 * requests of these */
-		if (vt->ninter || arg(vt, 0, 0) != 0)
-			return;
-		if (f == 'c')
-			reply(vt, "\033[>1;10;0c");
-		else if (f == 'q')
-			reply(vt, "\033P>|mwt(" MWT_VERSION ")\033\\");
+		csi_gt(vt, f);
 		return;
 	}
 	if (vt->priv)
