@@ -24,6 +24,17 @@ Accents above the font's ascent, as on Ǖ, are cut at the row.
 
 Each with the program and version it was seen with, and where it is reported upstream.
 
+sway 1.9 can end a drag of a floating window a few pixels short of where the pointer
+let go. A commit that changes the window's size sets the size the container is to have
+(`handle_commit()` in `sway/desktop/xdg_shell.c`, by `view_update_size()`), also one
+that answers an older configure. When such a commit comes after the drag's last motion,
+the size of that motion is replaced before sway sends it, and the configure that goes
+out has the older one; mwt acks it and keeps it. Seen with sway 1.9 (Ubuntu 24.04),
+each Wayland message of mwt's held back by 20 ms each way through a proxy, a drag of
+200x120 pixels in 40 steps of 12 ms: 6 of 6 ended at 919x553 for 924x556, sway never
+sent 924x556; at 1 ms 6 of 6 ended where the pointer did. sway's master of 2026-12-06
+has the same `handle_commit()`. Not found reported upstream.
+
 bash draws its line again after a resize, by the rows it counted at the old width:
 readline does not know that the line was laid out anew. After many columns in one step,
 as in a tiling compositor, the line with the prompt can show twice; dragged column by

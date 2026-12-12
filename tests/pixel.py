@@ -1207,6 +1207,34 @@ def test_contrast():
               f"{hex6(top)} {hex6(bottom)}")
 
 
+def test_size_given():
+    """A floating window takes the size a configure gives, not one of whole
+    cells: a size of mwt's own would come back from sway as a configure,
+    read with another in between (CAVEATS.md). What the cells leave at the
+    right and bottom stays background."""
+    tlog = os.path.join(mwtlib.DIR, "given-wayland.log")
+    with Window(geometry="30x8", env={"WAYLAND_DEBUG": "client"}, stderr=tlog) as win:
+        _, _, w0, h0 = rect()
+        g = Grid(settle(), 30, 8)  # the first size is mwt's, of whole cells
+        first = len(pool_requests(tlog)[0])
+        # a cell and a half wider, half a cell higher: 31x8 and a strip of each
+        w, h = w0 + g.cw + g.cw // 2, h0 + g.ch // 2
+        mwtlib.resize("mwt", w, h)
+        check(mwtlib.until(lambda: rect()[2:] == (w, h)), "floating, the window keeps the size given",
+              f"{w}x{h}, not {rect()[2:]}")
+        win.feed(RESET + b"\033[41m\033[2J")
+        img = settle()
+        sizes = {(bw, bh) for _, bw, bh in pool_requests(tlog)[0][first:]}
+        check(sizes == {(w, h)}, "mwt draws the size given", repr(sizes))
+        right, bottom = g.pad + 31 * g.cw, g.pad + 8 * g.ch
+        check(img.px(right - 1, g.pad) == COLORS16[1] and img.px(g.pad, bottom - 1) == COLORS16[1],
+              "the grid is 31x8")
+        strip = {img.px(x, y) for x in range(right, img.w) for y in range(img.h)} | \
+                {img.px(x, y) for x in range(img.w) for y in range(bottom, img.h)}
+        check(strip == {BG}, "and what its cells leave is background", repr(sorted(strip)))
+        win.feed(RESET)
+
+
 def main():
     # Its virtual keyboard keeps one on the seat. Without one no window has focus,
     # and the cursor is only ever an outline.
@@ -1238,6 +1266,7 @@ def main():
     test_cursor_size()
     test_cursor_retry()
     test_contrast()
+    test_size_given()
     mouse.close()
     return finish()
 

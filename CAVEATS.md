@@ -58,6 +58,12 @@ no border.
 mwt draws at scale 1. On an output with a larger one the compositor scales the picture
 up, which blurs it.
 
+A window takes the size a configure gives, floating too, and what the cells leave at the
+right and bottom stays background, as in Alacritty and kitty. A size of whole cells of
+mwt's own would come back from sway as a configure, which during a drag could come after
+a later size and leave the window short of the pointer. Only the first size, for `-g`, is
+mwt's.
+
 The window's minimum size is one cell and the padding around it. A window hidden by the
 compositor gets no frame callbacks; a configure it acked is drawn and committed all the
 same, as some compositors wait for that commit. Without the memory for a new size, the

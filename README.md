@@ -141,7 +141,6 @@ checks:
 
 ## In mwc
 
-Frames come through xdg-decoration. xdg-shell has no size step, so mwt snaps a floating
-window to whole cells itself; maximized, fullscreen or tiled it takes the size it is
-given and fills the rest with the background. mwc's resize box therefore shows pixels,
-not columns and rows.
+Frames come through xdg-decoration. xdg-shell has no size step: mwt takes the size it is
+given, floating too, and fills the rest with the background. mwc's resize box therefore
+shows pixels, not columns and rows.

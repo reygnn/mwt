@@ -229,15 +229,6 @@
  },
  {
   "file": "mwt.c",
-  "name": "pixel tiled, mwt takes a size of whole cells",
-  "old": "\t\tcase XDG_TOPLEVEL_STATE_TILED_LEFT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_RIGHT:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_TOP:\n\t\tcase XDG_TOPLEVEL_STATE_TILED_BOTTOM:\n",
-  "new": "",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "mwt.c",
   "name": "the wheel's sideways buttons do not come up",
   "old": "\t\tif (sideways) /* buttons 6 and 7 come up again, as in xterm; 4 and 5 not */\n\t\t\tmouse_report(input_wheel_code(sideways, positive), false);\n",
   "new": "",
@@ -424,6 +415,15 @@
   "new": "\t(void)p; (void)s;\n",
   "run": [
    "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "pixel a floating window rounds a size given to whole cells",
+  "old": "\t}\n\t/* A size given is taken as it is, floating too,",
+  "new": "\t} else {\n\t\tint cols = MAX(1, (w - 2 * t.pad) / t.cw);\n\t\tint rows = MAX(1, (h - 2 * t.pad) / t.ch);\n\t\tsnap(cols, rows, &w, &h);\n\t}\n\t/* A size given is taken as it is, floating too,",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
   ]
  }
 ]

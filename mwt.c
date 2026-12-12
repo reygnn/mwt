@@ -114,7 +114,6 @@ static struct {
 	int lag_y0, lag_y1, lag_px;
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
-	bool cfg_fixed;    /* maximized, fullscreen or tiled: use size as given */
 	bool configured, focused, running, need_redraw;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
@@ -2011,11 +2010,10 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 			fit_bounds(&cols, &rows, t.bounds_w, t.bounds_h, t.pad, t.cw, t.ch);
 			snap(cols, rows, &w, &h);
 		}
-	} else if (!t.cfg_fixed) {
-		int cols = MAX(1, (w - 2 * t.pad) / t.cw);
-		int rows = MAX(1, (h - 2 * t.pad) / t.ch);
-		snap(cols, rows, &w, &h);
 	}
+	/* A size given is taken as it is, floating too, and what the cells
+	 * leave stays background: a size of mwt's own would come back from
+	 * sway as a configure, read later with another one in between. */
 	t.width = w;
 	t.height = h;
 	t.configured = true;
@@ -2026,23 +2024,9 @@ static const struct xdg_surface_listener xs_listener = { xs_configure };
 static void tl_configure(void *d, struct xdg_toplevel *tl, int32_t w, int32_t h,
 			 struct wl_array *states)
 {
-	(void)d; (void)tl;
+	(void)d; (void)tl; (void)states;
 	t.cfg_w = w;
 	t.cfg_h = h;
-	t.cfg_fixed = false;
-	uint32_t *s;
-	wl_array_for_each(s, states) {
-		switch (*s) {
-		case XDG_TOPLEVEL_STATE_MAXIMIZED:
-		case XDG_TOPLEVEL_STATE_FULLSCREEN:
-		case XDG_TOPLEVEL_STATE_TILED_LEFT:
-		case XDG_TOPLEVEL_STATE_TILED_RIGHT:
-		case XDG_TOPLEVEL_STATE_TILED_TOP:
-		case XDG_TOPLEVEL_STATE_TILED_BOTTOM:
-			t.cfg_fixed = true;
-			break;
-		}
-	}
 }
 static void tl_close(void *d, struct xdg_toplevel *tl)
 {
