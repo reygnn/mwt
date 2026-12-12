@@ -355,8 +355,8 @@ static void clear_line(struct vt *vt, int y, int x0, int x1)
 /* ---- scrollback ------------------------------------------------------- */
 
 /* The newest history line no longer goes on in the first row of the main
- * screen, which was erased: a selection or a URL over the two would join text
- * that is not one line any more. For the screen cleared (ED from its start,
+ * screen, which was erased: a selection over the two would join text that is
+ * not one line any more. For the screen cleared (ED from its start,
  * RIS), not for a line erased, which readline does to the line it redraws.
  * And for a first row that is a new one, with the rows moved down (J5). That
  * is RESIZE.md J7, with ED 0 from the first cell, ED 1, ED 2 and RIS. */

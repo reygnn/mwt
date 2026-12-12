@@ -21,7 +21,8 @@ import mwtlib
 from mwtlib import PAD, Mouse, Window, check, combo, finish, rect, settle
 
 REPORT = re.compile(r"AddressSanitizer|runtime error|redraw check failed")
-URLS = [b"https://example.org/a", b"http://localhost:8080/x?y=1", b"https://de.wikipedia.org/wiki/Terminal"]
+# long words with punctuation
+WORDS = [b"example.org/a", b"localhost:8080/x?y=1", b"de.wikipedia.org/wiki/Terminal"]
 SIZES = [(80, 24), (40, 12), (100, 30), (20, 6)]
 ONLY = os.environ.get("REDRAW_ONLY")  # "marked": that step alone, to look into one case
 
@@ -33,8 +34,8 @@ def piece(r):
     if k < 6:
         return b"\033[3%dmzeile %d %s\033[0m\r\n" % (r.randrange(8), r.randrange(1000), b"x" * r.randrange(90))
     return {
-        6: b"\033[%d;%dH" % (y, x), 7: b"\033[%d;%dH%s" % (y, x, r.choice(URLS)),
-        8: b"see %s and more\r\n" % r.choice(URLS),
+        6: b"\033[%d;%dH" % (y, x), 7: b"\033[%d;%dH%s" % (y, x, r.choice(WORDS)),
+        8: b"see %s and more\r\n" % r.choice(WORDS),
         9: "漢字 äöü ".encode() * r.randrange(1, 6),
         10: b"\033[%dm" % r.choice([0, 1, 2, 4, 7, 9, 31, 42, 95, 106]),
         11: b"\033[38;5;%dm" % r.randrange(256), 12: b"\033[48;2;%d;40;90m" % r.randrange(256),
@@ -126,11 +127,11 @@ class Scene:
         r, rows = self.r, self.rows
         top = r.choice([1, 1, 2, 3]) if rows > 4 else 1
         setup = b"\033[?1049h" if top == 1 or r.random() < 0.5 else b""
-        fill = b"".join(b"\033[%d;1Hzeile %d %s" % (y, y, URLS[y % 3]) for y in range(1, rows + 1))
+        fill = b"".join(b"\033[%d;1Hzeile %d %s" % (y, y, WORDS[y % 3]) for y in range(1, rows + 1))
         region = b"\033[%d;%dr" % (top, rows) if top > 1 else b""
         self.win.feed(setup + fill + region)
         time.sleep(0.05)
-        scroll = r.choice([b"\033[%d;1H\nneu https://example.org/n" % rows, b"\033[%d;1H\033[M" % top,
+        scroll = r.choice([b"\033[%d;1H\nneu example.org/n" % rows, b"\033[%d;1H\033[M" % top,
                            b"\033[%dS" % r.randrange(1, 4)])
         how = r.choice(["selection", "selection ending"])
         row = r.randrange(top - 1, rows)

@@ -29,11 +29,12 @@ let go. A commit that changes the window's size sets the size the container is t
 (`handle_commit()` in `sway/desktop/xdg_shell.c`, by `view_update_size()`), also one
 that answers an older configure. When such a commit comes after the drag's last motion,
 the size of that motion is replaced before sway sends it, and the configure that goes
-out has the older one; mwt acks it and keeps it. Seen with sway 1.9 (Ubuntu 24.04),
-each Wayland message of mwt's held back by 20 ms each way through a proxy, a drag of
-200x120 pixels in 40 steps of 12 ms: 6 of 6 ended at 919x553 for 924x556, sway never
-sent 924x556; at 1 ms 6 of 6 ended where the pointer did. sway's master of 2026-12-06
-has the same `handle_commit()`. Not found reported upstream.
+out has the older one; mwt acks it and keeps it. Seen with sway 1.9 (Ubuntu 24.04):
+with mwt's Wayland messages held back by a proxy, some drags end a few pixels short and
+others do not, which depends on the steps and the delay; with sway stopped until the
+drag's last motion and the release wait in its socket before mwt's commit, every drag
+ends at the older size. sway's master of 2026-12-06 has the same `handle_commit()`. Not
+found reported upstream.
 
 bash dies of SIGFPE, a division by zero in readline, on a terminal of one row and one
 or two columns: a character typed and Left or Ctrl+U are enough. Three columns or two
