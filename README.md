@@ -82,7 +82,6 @@ set, and text in the color of its background stays hidden. Blocks and shades
 | Shift+PgUp, Shift+PgDn | scrollback; in the alternate screen they go to the program |
 | Wheel, Shift+wheel | scrollback by lines or by pages; in the alternate screen three arrow keys a notch, unless a program has the mouse |
 | Shift+Home, Shift+End | start or end of the scrollback, unless a program has the alternate screen or the mouse |
-| Ctrl+Shift+Plus, Minus, 0 | font larger, smaller, reset |
 | Shift with the mouse | selection while a program has the mouse |
 
 

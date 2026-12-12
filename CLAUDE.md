@@ -6,7 +6,9 @@ CLAUDE.md.
 
 ## Build and test
 
-The host has no sway, grim, wtype or clang; what needs them runs in Podman. Tests that
+The host has no sway, grim, wtype or clang; what needs them runs in Podman. The tests
+under sway need the image's sway (Arch); sway 1.9 takes vinput's devices off the seat at
+any `swaymsg seat` command, which they no longer work around. Tests that
 use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 `MWC_DIR=~/data/C-Projects/mwc make evil`.
 

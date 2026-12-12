@@ -20,8 +20,8 @@ sieben Phasen:
 
 Während des Laufs misst eine DA-Anfrage (CSI c) alle 0,2 s, wie weit mwt der
 Ausgabe hinterherhinkt. Vorher und nachher prüfen Cursor-Abfragen (CPR), ob mwt
-noch richtig rechnet. Fenster ziehen oder Ctrl+Shift+Plus/Minus während des
-Laufs testet Resizes unter Last. q beendet, Ctrl+C auch.
+noch richtig rechnet. Fenster ziehen während des Laufs testet Resizes unter
+Last. q beendet, Ctrl+C auch.
 
   python3 matrix_haerte.py                  # 70 s, alle Phasen
   python3 matrix_haerte.py -s 20 -p regen   # nur eine Phase
