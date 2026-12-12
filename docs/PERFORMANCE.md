@@ -45,18 +45,21 @@ loads are those of `make profile` (`tests/profgen.py`). Median of 3 runs.
 
 | Terminal | text | sgr | cjk | yes | seq | screen |
 |---|---|---|---|---|---|---|
-| mwt | 125.9 | 153.7 | 184.8 | 7.6 | 28.7 | 162.3 |
-| foot | 166.9 | 188.4 | 84.6 | 10.5 | 33.5 | 230.1 |
-| Alacritty | 93.5 | 117.2 | 116.9 | 10.2 | 36.3 | 129.1 |
-| kitty | 100.7 | 89.2 | 93.7 | 2.0 | 7.9 | 221.0 |
-| xterm | 39.1 | 42.1 | 50.4 | 1.6 | 5.9 | 25.2 |
-| urxvt | 94.9 | 58.4 | – | 10.1 | 39.1 | 117.3 |
-| st | 49.7 | 52.2 | 80.5 | 2.9 | 9.6 | 63.9 |
+| mwt | 121.3 | 136.9 | 166.5 | 11.0 | 32.5 | 161.6 |
+| mwt, again | 122.5 | 148.4 | 171.4 | 7.6 | 26.2 | 166.7 |
+| foot | 166.9 | 190.9 | 84.6 | 10.6 | 34.2 | 231.1 |
+| Alacritty | 100.5 | 117.8 | 114.9 | 10.3 | 37.9 | 143.3 |
+| kitty | 101.7 | 89.1 | 94.0 | 2.1 | 7.8 | 222.0 |
+| xterm | 39.7 | 41.9 | 48.7 | 1.6 | 5.7 | 25.0 |
+| urxvt | 91.0 | 46.9 | – | 10.2 | 39.9 | 121.7 |
+| st | 48.3 | 52.1 | 78.3 | 3.0 | 10.0 | 65.3 |
 
 - urxvt did not get through 100 MB of cjk in 3 minutes.
 - Throughput is the time until `cat` ends: what a terminal leaves to Xwayland or sway
   counts where the terminal waits for it, and its CPU does not.
-- The same build differs between runs by up to 6 % (text) and 15 % (sgr) (2026-11-28).
+- mwt and mwt again are the same code, built twice in one run: 8 % apart in sgr,
+  45 % in yes. The same build differs between runs by up to 6 % (text) and 15 % (sgr)
+  (2026-11-28).
   In three runs of 2026-12-12, mwt before 841cc0e and after differed by up to 10 %
   either way (cjk), within the spread.
   A build with the same VT core and a shorter `mwt.c` passed cjk 6 to 10 % slower in
@@ -76,68 +79,70 @@ process, all its threads, of sway and of Xwayland meanwhile
 
 | Terminal | cell | scroll | full |
 |---|---|---|---|
-| mwt | 1.1 % | 1.6 % | 29.8 % |
-| foot | 2.3 % | 4.6 % | 181.3 % |
-| Alacritty | 7.4 % | 11.8 % | 17.8 % |
-| kitty | 3.8 % | 4.2 % | 41.2 % |
-| xterm | 0.7 % | 1.3 % | 11.2 % |
-| urxvt | 0.8 % | 4.5 % | 9.4 % |
-| st | 1.0 % | 4.9 % | 9.1 % |
+| mwt | 1.1 % | 1.6 % | 29.7 % |
+| foot | 2.7 % | 6.0 % | 229.8 % |
+| Alacritty | 7.5 % | 11.6 % | 18.4 % |
+| kitty | 4.0 % | 4.4 % | 40.2 % |
+| xterm | 0.7 % | 1.4 % | 10.9 % |
+| urxvt | 0.9 % | 4.5 % | 9.9 % |
+| st | 1.0 % | 4.8 % | 9.3 % |
 
 | Terminal | sway: cell | sway: scroll | sway: full | Xwayland: cell | Xwayland: scroll | Xwayland: full |
 |---|---|---|---|---|---|---|
-| mwt | 2.2 % | 7.3 % | 7.6 % | – | – | – |
-| foot | 1.8 % | 6.1 % | 6.6 % | – | – | – |
+| mwt | 2.3 % | 7.6 % | 7.5 % | – | – | – |
+| foot | 2.1 % | 7.3 % | 7.7 % | – | – | – |
 | Alacritty | 1.2 % | 1.2 % | 1.2 % | – | – | – |
-| kitty | 1.3 % | 1.3 % | 1.0 % | – | – | – |
-| xterm | 1.2 % | 1.2 % | 1.1 % | 2.5 % | 3.7 % | 13.2 % |
-| urxvt | 1.2 % | 1.2 % | 1.0 % | 2.8 % | 17.0 % | 17.5 % |
-| st | 1.1 % | 1.1 % | 1.1 % | 2.6 % | 10.9 % | 12.1 % |
+| kitty | 1.4 % | 1.4 % | 1.1 % | – | – | – |
+| xterm | 1.2 % | 1.2 % | 1.1 % | 2.6 % | 3.7 % | 13.9 % |
+| urxvt | 1.2 % | 1.2 % | 1.0 % | 2.9 % | 19.1 % | 17.6 % |
+| st | 1.2 % | 1.2 % | 1.1 % | 2.7 % | 11.1 % | 12.6 % |
 
 sway uploads a wl_shm buffer to the GPU: mwt and foot cost it more than the terminals
 that draw with OpenGL or through Xwayland.
 
 In each load each terminal took all 480 updates in time. Frames committed (WAYLAND_DEBUG,
 in a second run; a few at the start included): mwt, foot and Alacritty 483 to 485 in each
-load, kitty 985 to 1007. Not counted for xterm, urxvt and st, which are X11 clients.
+load, kitty 979 to 1003. Not counted for xterm, urxvt and st, which are X11 clients.
 
-emacs 31.1 `-nw -Q` on `vt.c`, keys from wtype: 400 characters typed; 400 C-n with
-`scroll-conservatively` 101, the cursor at the bottom first, so that each scrolls a line;
-60 C-v. CPU a key, ms: of the terminal, and of it, sway and Xwayland together (all),
-which counts what an X11 terminal leaves to Xwayland. sway's share includes the keys
-from wtype, the same for each terminal.
+emacs 31.1 `-nw -Q` on `vt.c`, keys from mwc's `vinput`: 390 characters typed; 400 C-n
+with `scroll-conservatively` 101, the cursor at the bottom first, so that each scrolls a
+line; 60 C-v. CPU a key, ms: of the terminal, and of it, sway and Xwayland together
+(all), which counts what an X11 terminal leaves to Xwayland. sway's share includes the
+keys, the same for each terminal.
 
 | Terminal | type | line | page | all: type | all: line | all: page |
 |---|---|---|---|---|---|---|
-| mwt | 0.14 | 0.27 | 0.74 | 0.42 | 2.05 | 2.36 |
-| foot | 0.52 | 1.39 | 4.78 | 0.93 | 5.29 | 8.52 |
-| Alacritty | 1.66 | 3.14 | 4.06 | 1.97 | 5.95 | 7.18 |
-| kitty | 0.81 | 8.16 | 9.56 | 1.16 | 10.85 | 12.44 |
-| xterm | 0.25 | 0.22 | 0.37 | 1.25 | 4.52 | 9.62 |
-| urxvt | 0.22 | 0.09 | 0.11 | 1.21 | 4.33 | 9.50 |
-| st | 0.31 | 0.12 | 0.13 | 2.19 | 4.60 | 9.52 |
+| mwt | 0.19 | 0.43 | 0.73 | 0.52 | 1.77 | 1.39 |
+| foot | 0.49 | 1.00 | 4.28 | 0.80 | 2.36 | 5.15 |
+| Alacritty | 1.59 | 2.61 | 3.52 | 1.90 | 2.91 | 3.87 |
+| kitty | 0.63 | 0.94 | 1.23 | 0.89 | 1.24 | 1.54 |
+| xterm | 0.17 | 0.32 | 0.74 | 0.82 | 1.40 | 2.66 |
+| urxvt | 0.17 | 0.58 | 0.32 | 0.78 | 6.19 | 2.64 |
+| st | 0.24 | 0.88 | 0.65 | 1.54 | 4.66 | 2.90 |
 
-mwt's own numbers vary between runs: line was 0.64 and page 0.95 to 0.99 in the two runs
-before, the same build.
+Until 2026-12-12 the keys came from wtype, which is not fit for it: each call is a new
+keyboard with its own keymap, which a Wayland terminal compiles again (kitty's line was
+8.16 ms), and Xwayland keeps its own, so xterm, urxvt and st got other keys than those
+sent (C-n and C-v as Escape). Those numbers are gone.
 
-On 2026-12-07: mwt's full and page rose when the look of a cell became a call into `look.c` for each
+On 2026-12-07, keys from wtype: mwt's full and page rose when the look of a cell became a call into `look.c` for each
 cell and pass; this build has it inline again: full 4.08 to 3.82 ms CPU a frame in `make
 profile`. Against the build of 2026-11-28 in one run of `make terms`, full is still 30.4
 against 28.9 % and page 1.12 against 1.02 ms: the underline of its own colour and form
 and the rest of `look.c`.
 
-Ctrl+C from wtype while `yes` runs, until it has stopped, median of 5; and PSS after the
+Ctrl+C from `vinput` while `yes` runs, until it has stopped, median of 5; and PSS after the
 scroll load.
 
 | Terminal | Ctrl+C | PSS |
 |---|---|---|
-| mwt | 14 ms | 14.7 MB |
-| foot | 18 ms | 12.3 MB |
-| Alacritty | 25 ms | 51.4 MB |
-| kitty | 272 ms | 84.8 MB |
-| xterm | over 6 s | 13.4 MB |
-| urxvt | 14 ms | 15.4 MB |
-| st | 14 ms | 7.1 MB |
+| mwt | 7 ms | 15.0 MB |
+| foot | 8 ms | 12.4 MB |
+| Alacritty | 18 ms | 51.4 MB |
+| kitty | 210 ms | 83.7 MB |
+| xterm | over 6 s | 13.3 MB |
+| urxvt | 10 ms | 15.3 MB |
+| st | 7 ms | 7.1 MB |
 
 ## Limits
 

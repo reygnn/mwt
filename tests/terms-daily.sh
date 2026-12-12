@@ -8,16 +8,21 @@
 #   the terminal committed (a second run with WAYLAND_DEBUG, Wayland clients
 #   only: the logging costs CPU of its own);
 #   its PSS after the scroll load.
-# emacs -nw on vt.c, keys from wtype: 400 characters typed, 400 C-n with
+# emacs -nw on vt.c, keys from mwc's vinput: 390 characters typed, 400 C-n with
 # scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
 # key, of the terminal and of it, sway and Xwayland together. And how long
-# Ctrl+C takes to stop yes, the median of 5, in ms.
+# Ctrl+C takes to stop yes, the median of 5, in ms. Not wtype: Xwayland keeps
+# its own keymap, so X11 terminals got other keys than wtype's.
 set -u
 . /src/mwt/tests/terms-lib.sh
-wtype -s 60000000 &
-HOLD=$!
+cp -r /src/mwc "$W/mwc"
+make -C "$W/mwc" -j"$(nproc)" build/vinput >/dev/null 2>&1 || { echo "terms: vinput did not build"; exit 1; }
+coproc VIN { "$W/mwc/build/vinput" 1920 1080; }
+exec 7>&"${VIN[1]}" 8<&"${VIN[0]}"
+HOLD=$VIN_PID
 trap 'kill $SWAY $HOLD 2>/dev/null' EXIT
 sleep 0.3
+v() { echo "$*" >&7; read -r -t 3 _ <&8; } # a key, once sway has it
 R=$DIR/results
 : >"$R"
 put() { echo "$*" >>"$R"; }
@@ -25,9 +30,12 @@ cpu() { cat /proc/"$1"/task/*/schedstat 2>/dev/null | awk '{ t += $1 } END { pri
 xw() { pgrep -x Xwayland | head -1; } # asked once the terminal runs
 now() { date +%s%N; }
 pct() { awk -v a="$1" -v b="$2" -v s="$3" -v e="$4" 'BEGIN { printf "%.1f", 100 * (b - a) / (e - s) }'; }
-type_keys() { local s="int x = foo(bar, baz); /* a comment */ "; for i in $(seq 10); do wtype -d 25 "$s"; done; }
-ctrl_n() { for i in $(seq "$1"); do wtype -M ctrl -k n -m ctrl; sleep 0.015; done; }
-ctrl_v() { for i in $(seq 60); do wtype -M ctrl -k v -m ctrl; sleep 0.08; done; }
+# "int x = foo(bar, baz); /* a comment */ " as vinput's keys, 39 of them
+TYPED="i n t space x space equal space f o o shift+9 b a r comma space b a z shift+0
+	semicolon space slash shift+8 space a space c o m m e n t space shift+8 slash space"
+type_keys() { local k i; for i in $(seq 10); do for k in $TYPED; do v key $k; sleep 0.025; done; done; }
+ctrl_n() { for i in $(seq "$1"); do v key ctrl+n; sleep 0.015; done; }
+ctrl_v() { for i in $(seq 60); do v key ctrl+v; sleep 0.08; done; }
 paced() { # term mode [debug log]
 	rm -f "$DIR/go" "$DIR/done" "$DIR/rep"
 	local cmd="sleep 2; touch $DIR/go; python3 $W/mwt-tree/tests/profpaced.py $2 $DIR/rep; touch $DIR/done; sleep 2"
@@ -64,7 +72,7 @@ for t in $TERMS; do
 		put "$t frames_$mode $(grep -cE 'wl_surface[@#][0-9]+\.commit\(\)' "$DIR/wl.log")"
 		sleep 0.5
 	done
-	for scen in type:400 line:400 page:60; do
+	for scen in type:390 line:400 page:60; do
 		name=${scen%%:*}; keys=${scen#*:}
 		ev="(setq inhibit-startup-screen t)"
 		[ "$name" = line ] && ev="(setq scroll-conservatively 101)"
@@ -88,7 +96,7 @@ for t in $TERMS; do
 		P=$!
 		sleep 2
 		a=$(now)
-		wtype -k Shift_L -M ctrl -k c -m ctrl
+		v key ctrl+c
 		for j in $(seq 3000); do [ -e "$DIR/done" ] && break; sleep 0.002; done
 		b=$(now)
 		[ -e "$DIR/done" ] && ms="$ms $(((b - a) / 1000000))" || ms="$ms 9999"
