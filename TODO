@@ -38,7 +38,7 @@ Resize:
   (RESIZE.md R1). Bringt nur, wo Zwischengrößen kommen: unter
   sway immer, unter mwc nur mit moveOpaque 1 (sonst ein Rahmen und eine
   Größe beim Loslassen; mit moveOpaque wartet mwc auf das Ack jeder Größe).
-  Dazu: resizing in tl_configure() (bisher maximiert, Vollbild, gekachelt);
+  Dazu: resizing in tl_configure() lesen (bisher liest es keinen Zustand);
   was das Fenster in der Wartezeit zeigt, mit einem Grid, das nicht zum
   Fenster passt, wie update_grid() es bei Speichermangel schon behält; ob
   draw_row() ein Grid sauber beschneidet, das größer ist als das Fenster,
@@ -52,12 +52,10 @@ Tests, die noch fehlen, als Kür:
   vier nebeneinander laufen. Mit own_mwt() aus tests/lib.sh auf das eigene
   mwt begrenzt kämen sie dazu: eine Paste über 16 MiB verworfen, die Shell
   ohne die aus passwd, pidfd_open der glibc, nichts mehr gezeichnet nach
-  einem gescheiterten Buffer, kein Menü, U+202E aus einer Paste verworfen,
+  einem gescheiterten Buffer, U+202E aus einer Paste verworfen,
   Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs,
   TERMINFO nicht gelesen, beim 17. hängenden Leser der zweitälteste
   abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt.
-  Dazu fallback.py, das nur im Image von make fonts läuft: Ctrl+Shift+=
-  ohne Wirkung.
 * make redraw zählt nicht, welche Wege es nimmt: buffer_scroll, move_whole,
   das memmove einer Region, buffer_catch_up, den Zweig von draw_shift für
   eine Markierung. Im Build mit MWT_CHECK_REDRAW je Weg einen Zähler nach
@@ -78,6 +76,6 @@ Tests, die noch fehlen, als Kür:
   das default in vt_key(), das bleibt (VT37: ein Key, der später dazukommt,
   sendet nichts).
   mwt.c lief am 2026-12-06 unter allen Black-box-Tests (90 %); offen davon
-  nur, was nur ein Compositor zeigt: ein Seat, der geht, popup_done,
+  nur, was nur ein Compositor zeigt: ein Seat, der geht,
   DnD, gles, configure_bounds (sway schickt keine; UTIL4 in test_util).
   font.c nur in make fonts, nicht gemessen.

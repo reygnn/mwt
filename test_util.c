@@ -334,7 +334,7 @@ static void test_app_id(void)
 	CHECK(!app_id_ok("a:b"));
 	CHECK(!app_id_ok("a\nb"));
 	CHECK(!app_id_ok("a\x7f"));
-	CHECK(app_id_ok("a*b.c")); /* rc_read compares all between Mwt and the resource */
+	CHECK(app_id_ok("a*b.c")); /* no blank, colon or control */
 	CHECK(app_id_ok("\xc3\xa4"));
 }
 

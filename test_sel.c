@@ -304,8 +304,8 @@ static void test_text_wider(void)
 	/* a wrap no longer at the end only after a wider window: DCH empties the
 	 * last column, as bash does for Delete in a line that filled the row;
 	 * erased to the end, a wrap in the middle goes too; text written after
-	 * it ends the line. On the alternate screen, where a wider window leaves
-	 * the wrap in the middle. */
+	 * it ends the line. Here on the alternate screen; a wider window leaves
+	 * the wrap in the middle on either (RESIZE.md R1). */
 	static const char *const ends[] = {
 		"\033[1;3H\033[P",                     /* 10 columns, DCH */
 		"\033[1;3H\033[3P",
