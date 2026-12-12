@@ -1066,9 +1066,11 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	vt->alt = nalt;
 	vt->line = alt ? vt->alt : vt->pri;
 	ac->y -= ashift;
-	/* behind the main screen ac is the alternate one's saved cursor and has moved */
+	/* behind the main screen ac is the alternate one's saved cursor and has
+	 * moved; while it is shown the saved one moves with the rows too, and one
+	 * whose row was cut off is clamped below, its wrap dropped (X1, C1) */
 	if (alt)
-		vt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);
+		vt->saved_alt.y -= ashift;
 
 	free(vt->dirty);
 	vt->dirty = ndirty;
@@ -1080,8 +1082,6 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	clamp_cursor(&vt->c, cols, rows, same);
 	clamp_cursor(&vt->saved_pri, cols, rows, same);
 	clamp_cursor(&vt->saved_alt, cols, rows, same);
-	if (alt)
-		vt->pri_y = CLAMP(vt->pri_y, 0, rows - 1);
 	vt->view = 0;
 	vt_mark_all(vt);
 	vt_changed_start(vt); /* the rows cut: counted from here (VT38) */

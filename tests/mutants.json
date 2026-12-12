@@ -4993,6 +4993,11 @@
   "new": "\tc->wrapnext = c->wrapnext && same;"
  },
  {
+  "name": "X1 the alternate screen's saved cursor stops at its first row and keeps its wrap",
+  "old": "\t\tvt->saved_alt.y -= ashift;",
+  "new": "\t\tvt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);"
+ },
+ {
   "name": "C1 a pending wrap stays at another width",
   "old": "\tc->wrapnext = c->wrapnext && same && y == c->y;",
   "new": "\tc->wrapnext = c->wrapnext && y == c->y;"
@@ -5014,7 +5019,7 @@
  },
  {
   "name": "X1 the alternate screen's saved cursor stays in its row",
-  "old": "\t\tvt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);",
+  "old": "\t\tvt->saved_alt.y -= ashift;",
   "new": "\t\t;"
  },
  {

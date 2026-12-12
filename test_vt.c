@@ -2073,6 +2073,17 @@ static void test_cut(void)
 	CHECK(vt_resize(vt, 2, 3) && vt->c.x == 1 && vt->saved_pri.x == 1);
 	vt_free(vt);
 
+	/* C1, X1: the alternate screen's saved cursor, its row cut off the top,
+	 * is clamped onto the first row and its pending wrap goes; the next
+	 * character writes over the last column */
+	vt = mk(10, 4, 0);
+	w(vt, "\033[?1049h\033[1;10Hx\0337\033[4;1H");
+	CHECK(vt->saved_alt.wrapnext && vt->saved_alt.y == 0);
+	CHECK(vt_resize(vt, 10, 2) && vt->saved_alt.y == 0 && !vt->saved_alt.wrapnext);
+	w(vt, "\0338y");
+	CHECK(vt->c.y == 0 && vt->c.x == 9 && vt->alt[0]->c[9].cp == 'y');
+	vt_free(vt);
+
 	/* A1: through wider windows and back, the same state */
 	for (int k = 0; k < 2; k++) {
 		struct vt *a = mk(6, 4, 10), *b = mk(6, 4, 10);

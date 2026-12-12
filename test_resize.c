@@ -257,8 +257,7 @@ static void model_resize(struct model *m, int W, int R)
 	/* the cursors: C1, C2, X1, X2 */
 	if (m->alt_shown) {
 		cursor_to(&m->c, m->c.y - ashift, W, R, same);
-		cursor_to(&m->saved_alt, m->saved_alt.y - (ashift < m->saved_alt.y ? ashift : m->saved_alt.y),
-			  W, R, same);
+		cursor_to(&m->saved_alt, m->saved_alt.y - ashift, W, R, same);
 		m->pri_y = (int)(m->pri_y - t);
 	} else {
 		cursor_to(&m->c, (int)(m->c.y - t), W, R, same);
