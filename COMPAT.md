@@ -187,6 +187,12 @@ are left out is in CAVEATS.md.
 | `CSI Pi ; Pg ; Pt ; Pl ; Pb ; Pr * y` | DECRQCRA, checksum | VT420 | 🟡 | only with `allow_checksum` in config.h, off by default as in xterm |
 | `DCS $ q … ST`, `DCS + q … ST` | DECRQSS, XTGETTCAP | VT420, xterm | ❌ | DCS queries are left out |
 
+The pty's size (`TIOCGWINSZ`) has the grid in characters and, as in VTE, the grid's in
+pixels: the columns times the cell's width and the rows times its height, so that a
+program dividing them gets the cell's size, also where the window leaves a strip beside
+the cells. They are set at the start and with each new grid; a window that changes by
+less than a cell tells the program nothing.
+
 ### SGR
 
 | Parameter | Name | mwt | Note |

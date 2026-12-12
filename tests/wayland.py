@@ -278,6 +278,44 @@ def test_signal():
     win.close()
 
 
+def test_pixels(log):
+    """The pty's size in pixels is the grid's, as in VTE: the columns times the
+    cell's width, the rows times its height, at the start and after a size
+    that leaves a strip beside the cells (COMPAT.md); the cell from the
+    minimum size mwt set, a cell and the padding."""
+    out = os.path.join(mwtlib.DIR, "pixels")
+    prog = ("import fcntl, signal, struct, sys, termios\n"
+            "def size(*_):\n"
+            "    r, c, x, y = struct.unpack('HHHH', fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))\n"
+            "    open(sys.argv[1], 'a').write(f'{c} {r} {x} {y}\\n')\n"
+            "signal.signal(signal.SIGWINCH, size)\n"
+            "size()\n"
+            "while True:\n"
+            "    signal.pause()\n")
+    win = Window("python3", "-c", prog, out, env={"WAYLAND_DEBUG": "client"}, stderr=log)
+
+    def told():
+        try:
+            with open(out) as f:
+                return [tuple(map(int, line.split())) for line in f]
+        except FileNotFoundError:
+            return []
+    mwtlib.until(lambda: told(), 3)
+    with open(log, errors="replace") as f:
+        w, h = map(int, re.findall(r"\.set_min_size\((\d+), (\d+)\)", f.read())[-1])
+    cw, ch = w - 2 * mwtlib.PAD, h - 2 * mwtlib.PAD
+    c, r, x, y = told()[-1]
+    check((x, y) == (c * cw, r * ch), "the pty's pixels are the grid's",
+          f"{c}x{r}, {x}x{y} pixels, cells of {cw}x{ch}")
+    n = len(told())
+    mwtlib.resize("mwt", 40 * cw + 2 * mwtlib.PAD + cw // 2, 10 * ch + 2 * mwtlib.PAD + ch // 2)
+    mwtlib.until(lambda: len(told()) > n, 3)
+    c, r, x, y = told()[-1]
+    check((c, r) == (40, 10) and (x, y) == (c * cw, r * ch),
+          "and with a strip beside the cells", f"{c}x{r}, {x}x{y} pixels, cells of {cw}x{ch}")
+    win.close()
+
+
 def main():
     mouse = Mouse()
     test_hidden(os.path.join(mwtlib.DIR, "hidden.log"))
@@ -289,6 +327,7 @@ def main():
     test_start_token()
     test_signal()
     test_min_versions()
+    test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     mouse.close()
     return finish()
 

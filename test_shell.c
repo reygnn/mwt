@@ -900,7 +900,7 @@ static int run(char **argv, const char *input, char *buf, size_t cap)
 {
 	struct child c;
 	int pty;
-	if (!child_spawn(&c, &pty, argv, "mwt-test", 80, 24)) {
+	if (!child_spawn(&c, &pty, argv, "mwt-test", 80, 24, 0, 0)) {
 		failures++;
 		fprintf(stderr, "FAIL: child_spawn\n");
 		return -1;
@@ -1079,7 +1079,7 @@ static void test_spawn(void)
 	struct rlimit tight = { (rlim_t)lowest, rl.rlim_max }; /* none free below it */
 	CHECK(setrlimit(RLIMIT_NOFILE, &tight) == 0);
 	errno = 0;
-	bool made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24);
+	bool made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24, 0, 0);
 	int e = errno;
 	CHECK(setrlimit(RLIMIT_NOFILE, &rl) == 0);
 	/* EMFILE; glibc 2.31 then tries BSD ptys and leaves ENOENT */
@@ -1095,7 +1095,7 @@ static void test_spawn(void)
 			int m0 = count_fds();
 			fpty = 7;
 			errno = 0;
-			made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24);
+			made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24, 0, 0);
 			CHECK(!made && fpty == -1 && f.pid == -1 && errno == EAGAIN);
 			CHECK(count_fds() == m0);
 		}
@@ -1108,7 +1108,7 @@ static void test_spawn(void)
 	fpty = 7;
 	forks = 1;
 	errno = 0;
-	made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24);
+	made = child_spawn(&f, &fpty, cat_argv, "mwt-test", 80, 24, 0, 0);
 	CHECK(!made && fpty == -1 && f.pid == -1 && errno == ENOMEM);
 	CHECK(count_fds() == m0);
 	forks = 0;
@@ -1247,12 +1247,16 @@ static void test_spawn(void)
 	close(3);
 	dupfd_fails = false;
 
-	/* the master: nonblocking, not for what mwt starts later; a pidfd (SHELL14) */
+	/* the master: nonblocking, not for what mwt starts later; a pidfd; the
+	 * size in characters and in pixels (SHELL14) */
 	struct child c;
 	int pty;
 	char *cat[] = { "cat", NULL };
 	int before = count_fds();
-	CHECK(child_spawn(&c, &pty, cat, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, cat, "mwt-test", 80, 24, 720, 432));
+	struct winsize ws;
+	CHECK(ioctl(pty, TIOCGWINSZ, &ws) == 0 && ws.ws_col == 80 && ws.ws_row == 24 &&
+	      ws.ws_xpixel == 720 && ws.ws_ypixel == 432);
 	CHECK(count_fds() == before + 2); /* the master and the pidfd, not the slave */
 	CHECK(fcntl(pty, F_GETFL) & O_NONBLOCK);
 	CHECK(fcntl(pty, F_GETFD) & FD_CLOEXEC);
@@ -1294,7 +1298,7 @@ static void test_hangup(void)
 	struct child c;
 	int pty;
 	char *sh[] = { "sh", "-c", "echo ready; sleep 30", NULL };
-	CHECK(child_spawn(&c, &pty, sh, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, sh, "mwt-test", 80, 24, 0, 0));
 	pid_t pid = c.pid;
 	CHECK(shown(pty, "ready"));
 	nkills = 0;
@@ -1311,7 +1315,7 @@ static void test_hangup(void)
 
 	/* one that ignores SIGHUP is waited for, then left: no SIGKILL */
 	char *nohup[] = { "sh", "-c", "trap '' HUP; echo ready; exec sleep 30", NULL };
-	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24, 0, 0));
 	pid = c.pid;
 	CHECK(shown(pty, "ready"));
 	nkills = 0;
@@ -1328,7 +1332,7 @@ static void test_hangup(void)
 	/* Reaped already by the event loop, its pid may be someone else's: no
 	 * signal at all. */
 	char *quick[] = { "true", NULL };
-	CHECK(child_spawn(&c, &pty, quick, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, quick, "mwt-test", 80, 24, 0, 0));
 	struct pollfd p = { c.fd, POLLIN, 0 };
 	CHECK(poll(&p, 1, 5000) == 1);
 	CHECK(child_gone(&c));
@@ -1339,7 +1343,7 @@ static void test_hangup(void)
 
 	/* SIGCHLD ignored, the pidfd saw the end, the kernel reaped it */
 	signal(SIGCHLD, SIG_IGN);
-	CHECK(child_spawn(&c, &pty, quick, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, quick, "mwt-test", 80, 24, 0, 0));
 	p = (struct pollfd){ c.fd, POLLIN, 0 };
 	CHECK(poll(&p, 1, 5000) == 1);
 	nkills = 0;
@@ -1356,7 +1360,7 @@ static void test_exit_code(void)
 	int pty;
 	struct pollfd p;
 	char *seven[] = { "sh", "-c", "exit 7", NULL };
-	CHECK(child_spawn(&c, &pty, seven, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, seven, "mwt-test", 80, 24, 0, 0));
 	CHECK(c.status == -1 && !c.hung && child_exit_code(&c) == 0);
 	p = (struct pollfd){ c.fd, POLLIN, 0 };
 	CHECK(poll(&p, 1, 5000) == 1);
@@ -1367,7 +1371,7 @@ static void test_exit_code(void)
 
 	/* reaped by the event loop before */
 	char *one[] = { "false", NULL };
-	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24, 0, 0));
 	child_wait(&c, 5000);
 	child_hangup(&c, &pty, 5000);
 	CHECK(child_exit_code(&c) == 1);
@@ -1375,7 +1379,7 @@ static void test_exit_code(void)
 
 	/* a signal: 128 and its number, as $? in sh */
 	char *term[] = { "sh", "-c", "kill -TERM $$", NULL };
-	CHECK(child_spawn(&c, &pty, term, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, term, "mwt-test", 80, 24, 0, 0));
 	child_wait(&c, 5000);
 	CHECK(c.pid == 0 && child_exit_code(&c) == 128 + SIGTERM);
 	child_hangup(&c, &pty, 5000);
@@ -1385,7 +1389,7 @@ static void test_exit_code(void)
 	 * on SIGHUP, the kernel's for the pty or mwt's. */
 	char *hup[] = { "sh", "-c", "trap 'exit 3' HUP; echo ready; while :; do sleep 0.05; done",
 			NULL };
-	CHECK(child_spawn(&c, &pty, hup, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, hup, "mwt-test", 80, 24, 0, 0));
 	CHECK(shown(pty, "ready"));
 	child_hangup(&c, &pty, 5000);
 	CHECK(c.pid == 0 && c.hung && WIFEXITED(c.status) && WEXITSTATUS(c.status) == 3);
@@ -1396,7 +1400,7 @@ static void test_exit_code(void)
 	 * SIGHUP for it at once, and is gone by the time mwt looks, is one mwt
 	 * hung up, 0 and not 129. */
 	char *quiet[] = { "sh", "-c", "echo ready; exec sleep 30", NULL };
-	CHECK(child_spawn(&c, &pty, quiet, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, quiet, "mwt-test", 80, 24, 0, 0));
 	CHECK(shown(pty, "ready"));
 	close_slow = pty;
 	child_hangup(&c, &pty, 5000);
@@ -1406,7 +1410,7 @@ static void test_exit_code(void)
 
 	/* one that outlives the hangup: no status, 0 */
 	char *nohup[] = { "sh", "-c", "trap '' HUP; echo ready; exec sleep 30", NULL };
-	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24, 0, 0));
 	pid_t pid = c.pid;
 	CHECK(shown(pty, "ready"));
 	child_hangup(&c, &pty, 100);
@@ -1417,7 +1421,7 @@ static void test_exit_code(void)
 
 	/* SIGCHLD ignored, the kernel reaped it: not known, 0 */
 	signal(SIGCHLD, SIG_IGN);
-	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24));
+	CHECK(child_spawn(&c, &pty, one, "mwt-test", 80, 24, 0, 0));
 	p = (struct pollfd){ c.fd, POLLIN, 0 };
 	CHECK(poll(&p, 1, 5000) == 1);
 	child_hangup(&c, &pty, 5000);

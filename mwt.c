@@ -1477,8 +1477,11 @@ static void update_grid(void)
 		/* marks the old grid's rows should the resize have failed */
 		sel_mark(t.vt, &t.sel);
 		sel_resized(&t.sel, &t.clicks);
+		/* in pixels the grid's, as VTE: a program that divides them by
+		 * the columns and rows gets the cell's size, also where the
+		 * window leaves a strip beside the cells */
 		struct winsize ws = { t.vt->rows, t.vt->cols,
-				      MIN(t.width, 65535), MIN(t.height, 65535) };
+				      MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };
 		if (t.pty >= 0)
 			ioctl(t.pty, TIOCSWINSZ, &ws);
 	}
@@ -2152,7 +2155,8 @@ static void spawn(char **argv)
 	if (term != term_name)
 		fprintf(stderr, "mwt: no terminfo for '%s', using %s "
 			"(run 'tic -x mwt.info')\n", term_name, term);
-	if (!child_spawn(&t.child, &t.pty, argv, term, t.vt->cols, t.vt->rows))
+	if (!child_spawn(&t.child, &t.pty, argv, term, t.vt->cols, t.vt->rows,
+			 MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535)))
 		die_errno("cannot start the shell");
 }
 

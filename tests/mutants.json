@@ -1333,6 +1333,12 @@
  },
  {
   "file": "shell.c",
+  "name": "SHELL14 the pty without the pixels given",
+  "old": "(unsigned short)xpixel,\n\t\t\t      (unsigned short)ypixel };",
+  "new": "0, 0 };"
+ },
+ {
+  "file": "shell.c",
   "name": "SHELL16 child_spawn leaves the pty set after a failed fork",
   "old": "\t\tclose(*pty);\n\t\t*pty = -1;\n\t\terrno = e;",
   "new": "\t\tclose(*pty);\n\t\terrno = e;"

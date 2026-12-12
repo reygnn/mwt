@@ -383,8 +383,8 @@ The child:
   stderr, and `SHELL` is set to the one that runs.
 - **SHELL13.** The child has `TERM`, `COLORTERM=truecolor`, no `LINES` or
   `COLUMNS`, default signals, none blocked, and no descriptor but 0 to 2.
-- **SHELL14.** The pty has the size given and `IUTF8`; its master does not
-  block and is close-on-exec.
+- **SHELL14.** The pty has the size given, in characters and in pixels, and
+  `IUTF8`; its master does not block and is close-on-exec.
 - **SHELL15.** What does not start ends the child with 127 when it is not
   there, else 126, and says why on the pty and on stderr. A child that cannot
   take the pty does not end with 0.

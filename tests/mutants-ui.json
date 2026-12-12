@@ -425,5 +425,23 @@
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland the pty's pixels are the window's",
+  "old": "MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };",
+  "new": "MIN(t.width, 65535), MIN(t.height, 65535) };",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland the pty's first size without pixels",
+  "old": "\t\t\t MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535)))",
+  "new": "\t\t\t 0, 0))",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
  }
 ]

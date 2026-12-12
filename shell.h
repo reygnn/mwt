@@ -82,7 +82,7 @@ struct child {
 };
 
 /* argv, or $SHELL, the passwd entry's or /bin/sh, on a new pty of cols x rows,
- * its master nonblocking and close-on-exec in *pty. A $SHELL that is not an
+ * xpixel x ypixel pixels, its master nonblocking and close-on-exec in *pty. A $SHELL that is not an
  * absolute path or does not start gives way to the next, with a line on the pty
  * and on mwt's stderr. The child gets TERM=term, COLORTERM=truecolor, no LINES
  * or COLUMNS, default signals, none blocked, and no file descriptor but 0 to 2;
@@ -90,7 +90,7 @@ struct child {
  * there, else 126, as in sh, and says why on the pty and on mwt's stderr. False
  * when there is no pty or no fork, with errno set and nothing left open (SHELL12 to SHELL16). */
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
-		 int rows);
+		 int rows, int xpixel, int ypixel);
 
 /* Whether the shell is gone: reaped here, or already (ECHILD). Then pid is 0,
  * so no signal goes to its pid, which may be someone else's by now. One that

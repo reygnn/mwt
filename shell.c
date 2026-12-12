@@ -231,9 +231,11 @@ static void exec_shell(int err)
 }
 
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
-		 int rows)
+		 int rows, int xpixel, int ypixel)
 {
-	struct winsize ws = { (unsigned short)rows, (unsigned short)cols, 0, 0 };
+	/* in characters and in pixels (SHELL14) */
+	struct winsize ws = { (unsigned short)rows, (unsigned short)cols, (unsigned short)xpixel,
+			      (unsigned short)ypixel };
 	int slave;
 	c->pid = -1;
 	c->fd = -1;
