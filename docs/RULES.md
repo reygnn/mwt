@@ -209,8 +209,9 @@ The mouse:
   its own; any other is not counted.
 - **INPUT33.** A selection dragged with the pointer above the text scrolls
   the view a row back into the history, below it a row forward: in the
-  padding, past the window, and in the window's outermost row of pixels
-  there, padding or not. Over the text it does not scroll. In a window too low
+  padding, in what the cells leave of the window below the last row, past
+  the window, and in the window's outermost row of pixels there, padding or
+  not. Over the text it does not scroll. In a window too low
   for both, above wins.
 
 ### 2.4 paste: what a paste becomes

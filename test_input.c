@@ -1136,6 +1136,14 @@ static void test_drag_scroll(void)
 	CHECK(DS(-3) == 1);
 	CHECK(DS(150) == -1);
 #undef DS
+	/* padding 2, a strip of 6 below the cells' bottom padding: below the
+	 * text, as the padding is */
+#define DS(y) input_drag_scroll(y, 2, 10, 3, 40)
+	CHECK(DS(31.9) == 0);
+	CHECK(DS(32) == -1);
+	CHECK(DS(36) == -1);  /* the strip */
+	CHECK(DS(39) == -1);
+#undef DS
 	/* a window of one row of pixels: above and below at once, above wins */
 	CHECK(input_drag_scroll(0, 0, 10, 1, 1) == 1);
 	CHECK(input_drag_scroll(0.5, 0, 1, 1, 1) == 1);

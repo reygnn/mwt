@@ -1104,6 +1104,12 @@
   "new": "int input_drag_scroll(double py, int pad, int ch, int rows, int height)\n{\n\tif (py >= height - 1)\n\t\treturn -1;\n"
  },
  {
+  "file": "input.c",
+  "name": "INPUT33 the strip below the cells does not scroll",
+  "old": "\tif (py >= height - 1 || py >= pad + rows * ch)",
+  "new": "\tif (py >= height - 1 || py >= height - pad)"
+ },
+ {
   "file": "shell.c",
   "name": "SHELL5 out_empty keeps the reply count",
   "old": "o->off = o->len = o->reply_len = 0;",
