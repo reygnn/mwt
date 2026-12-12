@@ -37,7 +37,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make profile` | where mwt spends its time, in the `make evil` container, among others at 60 Hz with the whole screen new (`full`) and the same screen again (`same`); measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
 | `make redraw` | random scenes of output, resizes, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and it go into the container, and in `make gles` |
-| `make terms` | mwt against foot, Alacritty, kitty, xterm and urxvt: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
+| `make terms` | mwt against foot, Alacritty, kitty, xterm, urxvt and st: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 
 CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make check`, `make terminfo`

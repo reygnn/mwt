@@ -2,7 +2,7 @@
 # in the container of `make terms`. Builds mwt of the working tree (mwt) and of
 # TERMS_REF (mwt-ref), starts a headless sway at 1920x1080 with Xwayland, with
 # gles2 on the GPU where GPU is set, pixman otherwise, and gives launch().
-TERMS=${TERMS:-mwt mwt-ref foot alacritty kitty xterm urxvt}
+TERMS=${TERMS:-mwt mwt-ref foot alacritty kitty xterm urxvt st}
 REF=${TERMS_REF:-main}
 W=$HOME/w
 mkdir -p "$W"
@@ -49,5 +49,6 @@ launch() {
 	kitty) exec kitty -o "font_family=$FONT" -o font_size=10 "$@" ;;
 	xterm) exec xterm -fa "$FONT" -fs 10 -e "$@" ;;
 	urxvt) exec urxvt -fn "xft:$FONT:size=10" -e "$@" ;;
+	st) exec st -f "$FONT:size=10" -e "$@" ;;
 	esac
 }

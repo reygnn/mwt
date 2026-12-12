@@ -52,7 +52,7 @@ for t in $TERMS; do
 		kill $P 2>/dev/null; wait $P 2>/dev/null; sleep 0.5
 	done
 	for mode in cell scroll full; do
-		case $t in xterm | urxvt) put "$t frames_$mode -"; continue ;; esac
+		case $t in xterm | urxvt | st) put "$t frames_$mode -"; continue ;; esac
 		paced "$t" "$mode" "$DIR/wl.log"
 		for i in $(seq 2000); do [ -e "$DIR/done" ] && break; sleep 0.01; done
 		kill $P 2>/dev/null; wait $P 2>/dev/null
