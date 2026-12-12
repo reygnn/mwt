@@ -35,15 +35,6 @@ each Wayland message of mwt's held back by 20 ms each way through a proxy, a dra
 sent 924x556; at 1 ms 6 of 6 ended where the pointer did. sway's master of 2026-12-06
 has the same `handle_commit()`. Not found reported upstream.
 
-bash draws its line again after a resize, by the rows it counted at the old width:
-readline does not know that the line was laid out anew. After many columns in one step,
-as in a tiling compositor, the line with the prompt can show twice; dragged column by
-column it does not. Seen with bash 5.3, a line of 50 to 75 characters and a window
-going from 80 to 40 columns. Every terminal that lays lines out anew has it (GNOME
-Terminal, Alacritty, kitty, WezTerm); not fixed upstream as of bash 5.3. Reported on
-bug-bash in 2017 (https://lists.gnu.org/archive/html/bug-bash/2017-06/msg00094.html)
-and for Ubuntu as LP #1927063 (https://bugs.launchpad.net/bugs/1927063).
-
 bash dies of SIGFPE, a division by zero in readline, on a terminal of one row and one
 or two columns: a character typed and Left or Ctrl+U are enough. Three columns or two
 rows are not. In mwt the window ends then with 136, the shell's code (128 + 8). Seen with
