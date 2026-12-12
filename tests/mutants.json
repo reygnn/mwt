@@ -5065,7 +5065,7 @@
  },
  {
   "file": "input.c",
-  "name": "INPUT34 input_key Shift+Tab in the form at level 1",
+  "name": "INPUT35 input_key Ctrl+Shift+Tab is CSI Z at level 2",
   "old": "[VT_KEY_ENTER] = 13, [VT_KEY_TAB] = 9, [VT_KEY_BACKTAB] = 9,",
   "new": "[VT_KEY_ENTER] = 13, [VT_KEY_TAB] = 9, [VT_KEY_BACKTAB] = 0,"
  },
@@ -5090,7 +5090,7 @@
  {
   "file": "input.c",
   "name": "INPUT35 input_key a control by its own code",
-  "old": "uint32_t cp = xkb_keysym_to_utf32(latin);",
+  "old": "uint32_t cp = xkb_keysym_to_utf32(upper ? xkb_keysym_to_upper(latin) : latin);",
   "new": "uint32_t cp = (uint32_t)ctrl_char(latin);"
  },
  {
@@ -5125,18 +5125,18 @@
  },
  {
   "name": "VT43 XTMODKEYS for any resource",
-  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
-  "new": "if (vt->nparams > 2 || lv > 2)"
+  "old": "(arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))",
+  "new": "(vt->nparams > 2 || lv > 2))"
  },
  {
   "name": "VT43 XTMODKEYS level 3 is 2",
-  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
-  "new": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2)"
+  "old": "(arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))",
+  "new": "(arg(vt, 0, 0) != 4 || vt->nparams > 2))"
  },
  {
   "name": "VT43 XTMODKEYS with a third parameter",
-  "old": "if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)",
-  "new": "if (arg(vt, 0, 0) != 4 || lv > 2)"
+  "old": "(arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))",
+  "new": "(arg(vt, 0, 0) != 4 || lv > 2))"
  },
  {
   "name": "VT43 XTMODKEYS without a level keeps it",
@@ -5171,8 +5171,37 @@
  },
  {
   "file": "input.c",
-  "name": "INPUT34 input_key Ctrl+? by xkb's fallback DEL at level 1",
-  "old": "\tif (ctrl && n == 1 && *buf == '?')\n\t\tcp = '?', kept = true;\n",
+  "name": "INPUT34 input_key xkb's Ctrl fallback not the character",
+  "old": "\tif (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)\n\t\tcp = (uint32_t)*buf, kept = true;\n",
   "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Ctrl+Shift+Tab in the form at level 1",
+  "old": "\tif (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB) &&",
+  "new": "\tif (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB || key == VT_KEY_BACKTAB) &&"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key Tab with Shift is no Shift+Tab",
+  "old": "\tif (key == VT_KEY_TAB && (mods & VT_MOD_SHIFT))\n\t\tkey = VT_KEY_BACKTAB;\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT34 input_key xkb's Ctrl fallback only for ?",
+  "old": "\tif (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)",
+  "new": "\tif (ctrl && n == 1 && *buf == '?')"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key a control's letter always lower case",
+  "old": "\t\t\tbool upper = xkb_keysym_to_lower(sym) != sym;",
+  "new": "\t\t\tbool upper = false;"
+ },
+ {
+  "name": "VT43 XTMODKEYS without parameters keeps the level",
+  "old": "\t\tif (vt->nparams && (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))",
+  "new": "\t\tif (!vt->nparams || arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)"
  }
 ]

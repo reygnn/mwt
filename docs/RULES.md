@@ -160,22 +160,27 @@ Keys:
   left in it.
 - **INPUT34.** With modifyOtherKeys at level 1 (VT43), a key with Ctrl whose
   character Ctrl leaves as it is goes out as `CSI 27 ; m ; c ~`: `c` the code
-  point of the character, with Shift, `m` 1 plus 1 for Shift, 2 for Alt, 4 for
-  Ctrl, as for the special keys. So does Ctrl+`?`, which is DEL without it
+  point of the character, with Shift and Caps Lock, `m` 1 plus 1 for Shift, 2
+  for Alt, 4 for Ctrl, as for the special keys. The character is the one
+  xkbcommon gives with Ctrl where it takes it from a Latin layout beside the
+  active one, as for Ctrl+`?` (INPUT11): on ru,us Ctrl on the key of `;` is
+  Ctrl+`;`. So does Ctrl+`?`, which is DEL without it
   (INPUT11). Enter and Tab with Ctrl or Shift go out so with `c` 13 and 9;
-  Shift+Tab stays `CSI Z`, with Ctrl too. The rest as without it. As xterm,
+  Shift+Tab stays `CSI Z`, with Ctrl too, also where the keymap has Tab with
+  Shift. The rest as without it. As xterm,
   but for Alt, which xterm with `metaSendsEscape` leaves out of `m`: Emacs
   reads Ctrl+Alt+`;` as `CSI 27 ; 7 ; 59 ~`.
 - **INPUT35.** At level 2 every key with Shift, Alt or Ctrl that gives a
   character goes out so, the controls of INPUT10 too, `c` the character Ctrl
-  makes the control of (INPUT5). So do Enter, Tab, Backspace and Escape with
+  makes the control of (INPUT5), in the case the key has with Shift and Caps
+  Lock. So do Enter, Tab, Backspace and Escape with
   any of them, `c` 13, 9, 127 and 27, what each sends alone: xterm's 8 for
   Backspace is its `^H`. Shift+Tab with Shift alone stays `CSI Z`. A text
   compose made goes out as it is.
 - **INPUT36.** The shortcuts (INPUT7) and Shift's keys (INPUT8) stay mwt's at
   every level, and the special keys of INPUT3 but Enter, Tab, Backspace and
-  Escape keep their forms; so do the keypad's keys, Enter among them, as
-  xterm's.
+  Escape keep their forms; so do the keypad's keysyms (`KP_`), Enter among
+  them, on whichever key, as xterm's.
 
 The mouse:
 
@@ -677,7 +682,8 @@ Cursors and resets:
   modes, focus reports, bracketed paste, modifyOtherKeys and the screen shown
   stay.
 - **VT43.** `CSI > 4 ; Pv m` (XTMODKEYS) sets modifyOtherKeys to level `Pv`,
-  0 to 2, for INPUT34 and INPUT35; `CSI > 4 m` and `CSI > 4 ; m` set 0. A
+  0 to 2, for INPUT34 and INPUT35; `CSI > 4 m`, `CSI > 4 ; m` and `CSI > m`,
+  where xterm resets each of its resources, set 0. A
   level above 2, another resource than 4 or a third parameter change nothing.
   A new terminal and `RIS` have 0.
 - **VT27.** `DECSCUSR` (`CSI Ps SP q`): 0 to 2 a block, 3 and 4 an underline,

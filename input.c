@@ -298,6 +298,9 @@ static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 	};
 	if (!mods || !code[key])
 		return 0;
+	/* Shift+Tab also where the keymap has no ISO_Left_Tab, as vt_key() */
+	if (key == VT_KEY_TAB && (mods & VT_MOD_SHIFT))
+		key = VT_KEY_BACKTAB;
 	if (level == 2)
 		return key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT ? 0 : code[key];
 	if (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB) &&
@@ -354,9 +357,11 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	if (ctrl) {
 		xkb_keysym_t latin = input_ctrl_latin(xkb_state_get_keymap(st), code, sym, shift);
 		if (latin != sym) {
-			/* by the character the key stands for: Ctrl+? as level 1
-			 * has it, a control at level 2 (INPUT34, INPUT35) */
-			uint32_t cp = xkb_keysym_to_utf32(latin);
+			/* by the character the key stands for, in the key's case:
+			 * Ctrl+? as level 1 has it, a control at level 2 (INPUT34,
+			 * INPUT35) */
+			bool upper = xkb_keysym_to_lower(sym) != sym;
+			uint32_t cp = xkb_keysym_to_utf32(upper ? xkb_keysym_to_upper(latin) : latin);
 			if (cp && (level == 2 || (level == 1 && latin == XKB_KEY_question))) {
 				send_mok(out, mods, cp);
 				return false;
@@ -406,9 +411,10 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	int k = xkb_keysym_to_utf8(sym, own, sizeof own); /* with its NUL */
 	bool kept = k > 1 && n == k - 1 && !memcmp(buf, own, (size_t)n);
 	uint32_t cp = xkb_keysym_to_utf32(sym);
-	/* Ctrl+? by what xkb made of the key, as INPUT11 */
-	if (ctrl && n == 1 && *buf == '?')
-		cp = '?', kept = true;
+	/* with Ctrl the character xkb takes from a Latin layout beside the
+	 * active one stands for the key, as for Ctrl+? (INPUT11) */
+	if (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)
+		cp = (uint32_t)*buf, kept = true;
 	if (cp && !composed && mods && (level == 2 || (level == 1 && ctrl && kept))) {
 		send_mok(out, mods, cp);
 		return fed;

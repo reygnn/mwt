@@ -1229,9 +1229,15 @@ static void test_mok(void)
 	CHECK(key(&k, KEY_INSERT, S).act == DO_PASTE_PRIMARY);
 	CHECK(key(&k, KEY_PAGEUP, S).act == DO_VIEW_PAGE_UP);
 	kb_free(&k);
-	/* by the Latin letter Ctrl stands for (INPUT5, INPUT6) */
+	/* by the Latin letter Ctrl stands for (INPUT5, INPUT6), in the key's
+	 * case, as us: Ctrl+Shift+B and with Caps Lock 66 */
+	k = kb_new("us", NULL);
+	CHECK_SEND(key(&k, KEY_B, C | CAPS), "\033[27;5;66~");
+	kb_free(&k);
 	k = kb_new("ru", NULL);
 	CHECK_SEND(key(&k, KEY_A, C), "\033[27;5;97~"); /* ф, a on QWERTY */
+	CHECK_SEND(key(&k, KEY_B, C | S), "\033[27;6;66~");
+	CHECK_SEND(key(&k, KEY_B, C | CAPS), "\033[27;5;66~");
 	mode("\033[>4;1m");
 	CHECK_SEND(key(&k, KEY_A, C), "\x01");
 
@@ -1245,6 +1251,38 @@ static void test_mok(void)
 	k = kb_new("fr,us", NULL);
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\033[27;6;63~");
 	CHECK_SEND(key(&k, KEY_SLASH, C), "\033[27;5;33~"); /* ! */
+	kb_free(&k);
+	/* where xkbcommon takes Ctrl from us: ж is ; (INPUT34) */
+	k = kb_new("ru,us", NULL);
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;59~");
+	CHECK_SEND(key(&k, KEY_DOT, C), "\033[27;5;46~");
+	CHECK_SEND(key(&k, KEY_A, C), "\x01");
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;59~");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, 0), "ж");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, S), "\033[27;2;1046~"); /* Ж */
+	kb_free(&k);
+	/* AltGr is no modifier (INPUT1): de's @ alone, with Ctrl in the form */
+	k = kb_new("de", NULL);
+	{
+		xkb_mod_mask_t ag = 1u << xkb_keymap_mod_get_index(k.km, "Mod5");
+		struct key_out o;
+		xkb_state_update_mask(k.st, 0, 0, 0, 0, 0, 0);
+		xkb_state_update_mask(k.st, ag, 0, 0, 0, 0, 0);
+		input_key(k.st, NULL, vt, KEY_Q + 8, &o);
+		CHECK_SEND(o, "@");
+	}
+	kb_free(&k);
+	/* Tab with Shift where the keymap has no ISO_Left_Tab: CSI Z (INPUT34) */
+	k = kb_text("    key <TAB> { [ Tab, Tab ] };\n");
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_TAB, C | S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_TAB, C), "\033[27;5;9~");
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
+	CHECK_SEND(key(&k, KEY_TAB, C | S), "\033[27;6;9~");
 	kb_free(&k);
 	/* a character Ctrl leaves that is not ASCII */
 	k = kb_new("de", NULL);

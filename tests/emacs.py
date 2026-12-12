@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""What Emacs reads for keys in mwt, with the README's two lines: mwt as an
-xterm, and modifyOtherKeys (VT43, INPUT34). Each key from vinput, what Emacs
-names it as read-key-sequence gives it. Run with `make emacs`, which goes
-through tests/headless.sh; needs emacs."""
+"""What Emacs reads for keys in mwt, with the README's two lines (in init.el,
+which does as early-init.el): mwt as an xterm, and modifyOtherKeys (VT43,
+INPUT34). Each key from vinput, what Emacs names it as read-key-sequence
+gives it. Run with `make emacs`, which goes through tests/headless.sh; needs
+emacs."""
 import os
 import shutil
 import sys

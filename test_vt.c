@@ -4905,9 +4905,10 @@ static void test_vt43_modkeys(void)
 		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;2m", MODE_MOK2 },
 		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;0m", 0 },
 		{ "\033[>4;2m\033[>4m", 0 }, { "\033[>4;2m\033[>4;m", 0 },
+		{ "\033[>4;2m\033[>m", 0 }, /* xterm resets all there */
 		/* changes nothing */
 		{ "\033[>4;2m\033[>4;3m", MODE_MOK2 }, { "\033[>4;2m\033[>1;1m", MODE_MOK2 },
-		{ "\033[>4;2m\033[>0;0m", MODE_MOK2 }, { "\033[>4;2m\033[>m", MODE_MOK2 },
+		{ "\033[>4;2m\033[>0;0m", MODE_MOK2 }, { "\033[>4;2m\033[>;m", MODE_MOK2 },
 		{ "\033[>4;2m\033[>4;1;1m", MODE_MOK2 }, { "\033[>4;2m\033[>4;0 m", MODE_MOK2 },
 		{ "\033[>4;2m\033[4;0m", MODE_MOK2 }, { "\033[>4;2m\033[?4;0m", MODE_MOK2 },
 		/* RIS, not DECSTR (VT26) */

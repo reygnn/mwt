@@ -1733,7 +1733,8 @@ static __attribute__((noinline)) void csi_gt(struct vt *vt, uint32_t f)
 	 * level or resource changes nothing (VT43) */
 	if (f == 'm') {
 		int lv = arg(vt, 1, 0);
-		if (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)
+		/* none at all: xterm resets each of its resources */
+		if (vt->nparams && (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))
 			return;
 		vt->mode &= ~(MODE_MOK1 | MODE_MOK2);
 		vt->mode |= lv == 1 ? MODE_MOK1 : lv == 2 ? MODE_MOK2 : 0;
