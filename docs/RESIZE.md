@@ -318,7 +318,11 @@ None.
   differences; only numbers of one run compare. Where the code lies counts as
   well: the same source with its code moved by 16 to 48 bytes is 1 to 2 %
   faster or slower, CJK text up to 10 %. So each build is measured at four
-  such offsets and their mean compared (`make bench`). A row's cells start
+  such offsets and their mean compared (`make bench`). The offsets move all
+  of `vt.c` at once, not its functions against each other: code taken out
+  around them moves those, and that made sgr 4 % slower with nothing on its
+  way changed. So the functions it goes through are `HOT`, together in
+  `.text.hot`, which the offsets move as well. A row's cells start
   16 bytes in: with 12 bytes before them, every fourth cell's 8-byte store in
   `fill_row()` and `put()` went across a cache line, and ASCII text was 3 to
   4 % slower.

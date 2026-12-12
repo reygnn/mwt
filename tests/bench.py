@@ -66,13 +66,15 @@ def tree(d, rev):
 
 
 def build(d):
-    """one binary at each offset: the code moved by that many bytes"""
+    """one binary at each offset: the code moved by that many bytes, that in
+    .text.hot too (vt.c's HOT)"""
     with open(os.path.join(d, 'vt.c'), encoding='utf-8') as f:
         vt = f.read()
     for o in OFFSETS:
         with open(os.path.join(d, 'vt_off.c'), 'w', encoding='utf-8') as f:
             if o:
-                f.write('__asm__(".text\\n.space %d, 0x90\\n");\n' % o)
+                f.write('__asm__(".text\\n.space %d, 0x90\\n.pushsection .text.hot,'
+                        '\\"ax\\",@progbits\\n.space %d, 0x90\\n.popsection\\n");\n' % (o, o))
             f.write(vt)
         r = subprocess.run(['cc', '-O2', '-g', '-std=c11', '-I.', 'tests/profbench.c', 'vt_off.c',
                             'sel.c', 'paste.c', '-o', f'bench{o}', '-lutil', '-lm'],

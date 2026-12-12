@@ -21,6 +21,14 @@ enum {
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(v, lo, hi) MIN(MAX(v, lo), hi)
 
+/* The functions each byte and each line scrolled go through that GCC does
+ * not inline: those make bench's loads spend 1 % or more in. Hot, they are
+ * optimized for speed whatever GCC guesses (fill_row() goes into scroll_up()
+ * and scroll_down()) and kept together in .text.hot, where a change to the
+ * code around them does not move them. Without, taking out row.tail and
+ * 2026 made sgr 4 % slower by where the rest came to lie (RESIZE.md M1). */
+#define HOT __attribute__((hot))
+
 /* the DEC special graphics for 0x5f to 0x7e, as on the VT100 (RULES.md VT11) */
 static const uint16_t dec_graphics[32] = {
 	0x00a0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0x00b0,
@@ -59,7 +67,7 @@ static int charwidth_libc(uint32_t cp)
 static uint8_t width_tab[0x10000 / 4];
 static uint8_t width_have[0x10000 / 256 / 8];
 
-static int charwidth(uint32_t cp)
+HOT static int charwidth(uint32_t cp)
 {
 	if (cp < 0x300)
 		return 1;
@@ -154,7 +162,7 @@ static void set_cell(struct row *l, int x, struct cell c)
 
 /* fill() for a screen row: a default blank is only written where the row was
  * written, the rest is blank already (RESIZE.md E1). */
-static void fill_row(struct row *l, int from, int to, struct cell b)
+HOT static void fill_row(struct row *l, int from, int to, struct cell b)
 {
 	unwrap(l, from, to);
 	if (!is_default_blank(b)) {
@@ -299,7 +307,7 @@ static void shift_rows(struct vt *vt, int top, int bot, int n)
 }
 
 /* break up wide glyphs that are partially overwritten in [x0, x1] */
-static void fix_wide(struct vt *vt, struct row *l, int x0, int x1)
+HOT static void fix_wide(struct vt *vt, struct row *l, int x0, int x1)
 {
 	if (x0 > 0 && (l->c[x0].attr & ATTR_WDUMMY))
 		set_cell(l, x0 - 1, blank(vt));
@@ -389,7 +397,7 @@ static int hist_cells(const struct row *row)
 /* Slot slot of the history holds len cells; false out of memory, and then it
  * is as it was. A slot keeps its cells: once the history is full, a line that
  * fits where the one it replaces was needs no realloc. */
-static bool hist_room_for(struct vt *vt, int slot, int len)
+HOT static bool hist_room_for(struct vt *vt, int slot, int len)
 {
 	if (vt->hist[slot] && len <= vt->hist_room[slot])
 		return true;
@@ -402,7 +410,7 @@ static bool hist_room_for(struct vt *vt, int slot, int len)
 }
 
 /* The row goes into the history as it is, its join too (RESIZE.md H1); at the limit the oldest row goes (H3), and the numbers count on (H5). */
-static void push_hist(struct vt *vt, const struct row *row)
+HOT static void push_hist(struct vt *vt, const struct row *row)
 {
 	if (vt->hist_cap <= 0)
 		return;
@@ -603,7 +611,7 @@ bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi)
 	return vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;
 }
 
-static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
+HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (!goes_on)
@@ -648,7 +656,7 @@ static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
  * the last n go, and n new ones come in above. The row above them is followed by a new one then, and so is the
  * history's newest above the first row; the last that stays by what is
  * below the region, or by nothing: their lines end (RESIZE.md J5). */
-static void scroll_down(struct vt *vt, int orig, int n)
+HOT static void scroll_down(struct vt *vt, int orig, int n)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (orig > 0)
@@ -1205,7 +1213,7 @@ static void rep_row(struct vt *vt, uint32_t cp, int w, int n)
 }
 
 /* the C0 controls (VT5); the others do nothing */
-static void control(struct vt *vt, uint32_t cp)
+HOT static void control(struct vt *vt, uint32_t cp)
 {
 	switch (cp) {
 	case 0x07:
@@ -1714,7 +1722,7 @@ static void decrqcra(struct vt *vt)
 	reply(vt, "\033P%d!~%04X\033\\", arg(vt, 0, 0), -sum & 0xffff);
 }
 
-static void csi_dispatch(struct vt *vt, uint32_t f)
+HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 {
 	struct vt_cursor *c = &vt->c;
 	int n = arg(vt, 0, 1);
@@ -2115,7 +2123,7 @@ static void osc_put(struct vt *vt, uint32_t cp)
 	vt->osc_len += n;
 }
 
-static void feed(struct vt *vt, uint32_t cp)
+HOT static void feed(struct vt *vt, uint32_t cp)
 {
 	/* "anywhere" transitions: CAN, SUB and ESC end what was begun, an OSC as
 	 * complete (VT6) */
@@ -2293,7 +2301,7 @@ static size_t put_ascii(struct vt *vt, const unsigned char *s, size_t n)
  * mode, a character of no width), at the end of the row, and at bytes
  * vt_write() decodes itself: a sequence that is cut off, overlong or no
  * character, C1 controls. Returns the bytes taken. */
-static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
+HOT static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 {
 	static const uint32_t least[] = { 0, 0x80, 0x800, 0x10000 };
 	struct vt_cursor *c = &vt->c;
@@ -2348,7 +2356,7 @@ static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 	return i;
 }
 
-void vt_write(struct vt *vt, const char *buf, size_t len)
+HOT void vt_write(struct vt *vt, const char *buf, size_t len)
 {
 	const unsigned char *s = (const unsigned char *)buf;
 	for (size_t i = 0; i < len; i++) {
