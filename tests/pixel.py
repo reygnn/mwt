@@ -1055,12 +1055,6 @@ def test_selection_ends_while_scrolling(mouse):
     redraw_ok(log, "a selection ended while rows move")
 
 
-def red_rows(img):
-    """How many pixel rows the red first row of the test image has."""
-    x = img.w // 2
-    return sum(img.px(x, y) == COLORS16[1] for y in range(img.h))
-
-
 def test_tiled():
     """Tiled, the window takes the tile's size, not one of whole cells: sway's
     rect is its tile, and what mwt draws is in its buffers (xdg-shell)."""

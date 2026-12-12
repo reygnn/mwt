@@ -120,14 +120,12 @@ static struct {
 	bool acked;        /* a configure acked and not yet committed */
 	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
 	int min_w, min_h;  /* the last min size sent */
-	bool need_full;    /* the grid moved in the window: next frame from scratch */
 	char title[VT_OSC_MAX]; /* the last one the program set, to send once a turn */
 	bool title_new;
 	int init_cols, init_rows;
 
 	/* font and grid, in buffer pixels */
 	struct font *font;
-	const char *font_spec;
 	int cw, ch, ascent, pad;
 	uint32_t palette[256]; /* 0 to 15 from col, the rest fixed */
 	struct look_colors col; /* config.h */
@@ -153,11 +151,9 @@ static struct {
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
 	bool drag_on; /* it is set */
-	struct wl_cursor_theme *cursor_theme;
+	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
 	struct pcursor text;
-	struct pcursor *shown;     /* the one set since the last enter, or NULL */
 	bool cursor_retry;        /* the last load failed: try again on the next enter */
-	uint32_t enter_serial;
 	double px, py;
 	int mcol, mrow;
 	struct buttons buttons;
@@ -293,10 +289,8 @@ static void vt_reply(void *ud, const char *s, size_t n)
 		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
 }
 
-/* A token without a serial: sway and mutter mark the window urgent rather
- * than focus it. KWin focuses it when no window is active, when the active one
- * has had no input yet, or when its focus stealing prevention is off
- * (CAVEATS.md). */
+/* A token without a serial: sway marks the window urgent rather than focus
+ * it, mwc its desktop (CAVEATS.md). */
 static void bell_token_done(void *d, struct xdg_activation_token_v1 *tok, const char *token)
 {
 	(void)d;
@@ -826,8 +820,8 @@ static inline unsigned cell_marks(int col, int span, bool cur_row, int64_t abs, 
 
 /* What draw_row() draws a row from beside its cells: the cursor, the
  * columns of the selection on it, as sel_covers() takes them,
- * and what the numbers of underline colours stand for (VT42). The font and
- * the size change only with a full redraw. */
+ * and what the numbers of underline colours stand for (VT42). The size
+ * changes only with a full redraw. */
 struct row_marks {
 	int64_t sel_lo, sel_hi;
 	unsigned ul_moved;
@@ -1351,13 +1345,13 @@ static void draw(void)
 	 * every row. */
 	if (t.next_ok && t.pic_rows == vt->rows)
 		memset(t.next_ok, 0, (size_t)vt->rows);
-	if (t.last && t.last->w == W && t.last->h == H && !t.need_full)
+	if (t.last && t.last->w == W && t.last->h == H)
 		for (int r = 0; r < vt->rows; r++)
 			if (vt->dirty[r] && row_shown(r, t.sel.active, ba, bc, ea, ec))
 				vt->dirty[r] = false;
 	/* Nothing new, as for a title alone: no commit. One a configure waits
 	 * for still goes out. */
-	if (t.last && t.last->w == W && t.last->h == H && !t.need_full && !t.acked &&
+	if (t.last && t.last->w == W && t.last->h == H && !t.acked &&
 	    !memchr(vt->dirty, true, vt->rows)) {
 		t.need_redraw = false;
 		return;
@@ -1372,7 +1366,7 @@ static void draw(void)
 	if (!b)
 		return; /* both held by the compositor; retry on release */
 
-	bool full = t.need_full;
+	bool full = false;
 	if (b->w != W || b->h != H) {
 		if (!buffer_init(b, W, H, POOL_PICTURES)) {
 			/* nothing shown yet: the window would never appear, the
@@ -1395,7 +1389,6 @@ static void draw(void)
 		shown_reset();
 		buffers_differ_all(H);
 		t.lag_px = 0;
-		t.need_full = false;
 	}
 	if (vt->shift_n)
 		draw_shift(b);
@@ -1489,9 +1482,9 @@ static void update_grid(void)
 	/* a smaller grid clamps the cell under a pointer that did not move */
 	if (t.ptr_surface && t.ptr_surface == t.surface)
 		pointer_cell(&t.mcol, &t.mrow);
-	/* No vt_mark_all: a new grid is marked by vt_resize, new cells or a new
-	 * window size draw whole (need_full, a new buffer). sway configures at
-	 * each focus change, and that redrew every row. */
+	/* No vt_mark_all: a new grid is marked by vt_resize, a new window size
+	 * draws whole (a new buffer). sway configures at each focus change, and
+	 * that redrew every row. */
 	t.need_redraw = true;
 }
 
@@ -1526,20 +1519,8 @@ static bool cursor_put(struct pcursor *pc, struct wl_cursor_image *img)
 	return true;
 }
 
-/* The text cursor, set after an enter or, with force, with a new image. */
-static void cursor_update(bool force)
-{
-	if (!t.pointer || !t.ptr_surface)
-		return;
-	struct pcursor *pc = &t.text;
-	if (!pc->image || (pc == t.shown && !force))
-		return;
-	wl_pointer_set_cursor(t.pointer, t.enter_serial, pc->surface, pc->hx, pc->hy);
-	t.shown = pc;
-}
-
-/* The new theme is loaded before the old one goes, so the cursor surfaces never
- * hold a buffer of a destroyed theme; if it fails, the old one stays. */
+/* The theme, loaded once: at the start and, should that fail, at each enter
+ * until it works. */
 static void load_cursor_theme(void)
 {
 	int px = pointer_size(getenv("XCURSOR_SIZE"));
@@ -1551,10 +1532,6 @@ static void load_cursor_theme(void)
 			wl_cursor_theme_destroy(theme);
 		return;
 	}
-	/* The hotspot changes with the image; set it now, not on the next enter. */
-	cursor_update(true);
-	if (t.cursor_theme)
-		wl_cursor_theme_destroy(t.cursor_theme);
 	t.cursor_theme = theme;
 }
 
@@ -1757,16 +1734,15 @@ static void drag_tick(void)
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
 		      struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
 {
-	(void)d; (void)p;
-	t.enter_serial = serial;
+	(void)d;
 	t.ptr_surface = s;
-	t.shown = NULL; /* none set for this enter yet */
 	t.px = wl_fixed_to_double(x);
 	t.py = wl_fixed_to_double(y);
 	pointer_cell(&t.mcol, &t.mrow);
 	if (t.cursor_retry)
-		load_cursor_theme(); /* sets the cursor if it works now */
-	cursor_update(false); /* else the one there is, if any */
+		load_cursor_theme();
+	if (t.text.image) /* else the compositor's pointer stays */
+		wl_pointer_set_cursor(p, serial, t.text.surface, t.text.hx, t.text.hy);
 }
 
 static void ptr_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
@@ -2212,8 +2188,7 @@ int main(int argc, char **argv)
 {
 	stdio_fill(); /* before anything is opened or printed */
 	start_token_drop(); /* before the shell starts */
-	const char *app_id = default_app_id, *title = default_title;
-	t.font_spec = font_spec;
+	const char *app_id = default_app_id, *title = default_title, *font = font_spec;
 	t.init_cols = default_cols;
 	t.init_rows = default_rows;
 	int opt;
@@ -2223,7 +2198,7 @@ int main(int argc, char **argv)
 		case 'v':
 			puts("mwt " MWT_VERSION);
 			return 0;
-		case 'f': t.font_spec = optarg; break;
+		case 'f': font = optarg; break;
 		case 'a':
 			if (!app_id_ok(optarg)) {
 				fprintf(stderr, "mwt: -a takes an app-id without blanks, colons or controls\n");
@@ -2278,7 +2253,7 @@ done:;
 	title = title_buf;
 	load_colors();
 	look_palette(t.palette, t.col.palette);
-	t.font = font_open(t.font_spec);
+	t.font = font_open(font);
 	if (!t.font)
 		die("cannot load font");
 	font_metrics(t.font, &t.cw, &t.ch, &t.ascent);

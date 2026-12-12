@@ -119,13 +119,13 @@ bool look_underline_rect(enum ul_form form, int i, int px, int w, int ascent, in
  * draw over what leaned into it, and the row above is drawn already */
 int look_cursor_rects(enum look_cursor shape, int w, int ch, struct look_rect r[4])
 {
-	int thick = LINE, tx = MIN(thick, w), ty = MIN(thick, ch);
+	int thick = LINE; /* a cell is a pixel at least: a line fits */
 	switch (shape) {
 	case LOOK_BOX:
-		r[0] = (struct look_rect){ 0, 0, w, ty };
-		r[1] = (struct look_rect){ 0, ch - ty, w, ty };
-		r[2] = (struct look_rect){ 0, 0, tx, ch };
-		r[3] = (struct look_rect){ w - tx, 0, tx, ch };
+		r[0] = (struct look_rect){ 0, 0, w, thick };
+		r[1] = (struct look_rect){ 0, ch - thick, w, thick };
+		r[2] = (struct look_rect){ 0, 0, thick, ch };
+		r[3] = (struct look_rect){ w - thick, 0, thick, ch };
 		return 4;
 	case LOOK_UNDERLINE: {
 		int h = MIN(2 * thick, ch);

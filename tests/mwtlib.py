@@ -66,11 +66,6 @@ def swaymsg(*args):
     subprocess.run(["swaymsg", "-q", *args], check=False)
 
 
-def hide_cursor(ms):
-    """sway's hide_cursor for the seat."""
-    swaymsg("seat", "*", "hide_cursor", str(ms))
-
-
 def hide_when_typing(on):
     """sway's hide_cursor when-typing: any key hides the pointer and takes it
     from the window, a button held or not."""

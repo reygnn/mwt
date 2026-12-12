@@ -3910,8 +3910,8 @@
  {
   "name": "LOOK10 a box past the cell",
   "file": "look.c",
-  "old": "\t\tr[3] = (struct look_rect){ w - tx, 0, tx, ch };",
-  "new": "\t\tr[3] = (struct look_rect){ w - tx + 1, 0, tx, ch };"
+  "old": "\t\tr[3] = (struct look_rect){ w - thick, 0, thick, ch };",
+  "new": "\t\tr[3] = (struct look_rect){ w - thick + 1, 0, thick, ch };"
  },
  {
   "file": "look.c",

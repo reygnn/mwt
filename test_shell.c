@@ -116,18 +116,6 @@ int __wrap_login_tty(int fd)
 	return __real_login_tty(fd);
 }
 
-/* dup3 that fails when asked; the child inherits the flag */
-int __real_dup3(int old, int new, int flags);
-static bool dup3_fails;
-int __wrap_dup3(int old, int new, int flags)
-{
-	if (dup3_fails) {
-		errno = EMFILE;
-		return -1;
-	}
-	return __real_dup3(old, new, flags);
-}
-
 /* opendir as without /proc, when asked: hiding /proc for real needs a mount
  * namespace, which an unprivileged test may not get. The child inherits the
  * flag. */

@@ -86,7 +86,6 @@ queued_over() { [ "$(queued)" -gt "$1" ]; }
 clip_is() { [ "$(timeout 2 wl-paste -n 2>/dev/null)" = "$1" ]; }
 clip_has() { timeout 2 wl-paste -n 2>/dev/null | grep -qx -- "$1"; }
 primary_is() { [ "$(timeout 2 wl-paste -p -n 2>/dev/null)" = "$1" ]; }
-primary_has() { timeout 2 wl-paste -p -n 2>/dev/null | grep -qx -- "$1"; }
 # copy <file> [type]: the file into the clipboard, waited for until it serves it
 clip_same() { timeout 10 wl-paste -n ${2:+-t "$2"} 2>/dev/null | cmp -s - "$1"; }
 copy() {

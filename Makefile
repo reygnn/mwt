@@ -108,9 +108,10 @@ test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
-# by seccomp; kill, realloc, opendir, fork and dup3 through --wrap, as small working fakes.
+# by seccomp; kill, realloc, opendir, fork, login_tty, close and fcntl through --wrap, as
+# small working fakes.
 test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c shell.c shell.h paste.c paste.h
-	$(TEST_LINK) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=dup3,--wrap=login_tty,--wrap=close,--wrap=fcntl \
+	$(TEST_LINK) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=login_tty,--wrap=close,--wrap=fcntl \
 		-lutil
 
 test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h

@@ -1057,8 +1057,6 @@ soak() {
 		# at 20,20 again: sway shrinks a window about its middle, and a press
 		# outside it, as sel_screen's, takes the keyboard from it
 		swaymsg -q "[app_id=\"mwt\"] resize set $((300 + i % 7 * 90)) $((200 + i % 5 * 80)), move position 20 20"
-		K plus; K minus
-		v move 200 150; v click right; T -k Escape
 		sel_screen; K c
 		timeout 3 wl-paste -n >/dev/null
 		copy_text "runde $i"
