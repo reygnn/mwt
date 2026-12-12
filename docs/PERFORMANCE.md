@@ -122,17 +122,18 @@ keys, the same for each terminal.
 
 Until 2026-12-12 the keys came from wtype, which is not fit for it: each call is a new
 keyboard with its own keymap, which a Wayland terminal compiles again (kitty's line was
-8.16 ms), and Xwayland keeps its own, so xterm, urxvt and st got other keys than those
-sent (C-n and C-v as Escape). Those numbers are gone.
+8.16 ms), and xterm, urxvt and st got other keys than those sent (C-n and C-v as
+Escape). Those numbers are gone.
 
-On 2026-12-07, keys from wtype: mwt's full and page rose when the look of a cell became a call into `look.c` for each
-cell and pass; this build has it inline again: full 4.08 to 3.82 ms CPU a frame in `make
-profile`. Against the build of 2026-11-28 in one run of `make terms`, full is still 30.4
-against 28.9 % and page 1.12 against 1.02 ms: the underline of its own colour and form
-and the rest of `look.c`.
+On 2026-12-07 mwt's full rose when the look of a cell became a call into `look.c` for
+each cell and pass; since then it is inline again: full 4.08 to 3.82 ms CPU a frame in
+`make profile`. Against the build of 2026-11-28 in one run of `make terms`, full was
+still 30.4 against 28.9 %: the underline of its own colour and form and the rest of
+`look.c`.
 
 Ctrl+C from `vinput` while `yes` runs, until it has stopped, median of 5; and PSS after the
-scroll load.
+scroll load. mwt again took 11 ms: below that the terminals do not differ. With wtype,
+until 2026-12-12, its start counted too (mwt 14 ms).
 
 | Terminal | Ctrl+C | PSS |
 |---|---|---|

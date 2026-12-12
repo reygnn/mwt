@@ -314,7 +314,7 @@ redraw:
 	tests/redraw.sh
 
 # mwt against other terminals: throughput and CPU in daily use, in Podman under a
-# headless sway, with the GPU where there is one. Measures only, about 30 minutes;
+# headless sway, with the GPU where there is one. Measures only, about 40 minutes;
 # TERMS, LOADS, ROUNDS, TERMS_REF (main) and MWC_DIR as in tests/terms.sh.
 terms:
 	tests/terms.sh

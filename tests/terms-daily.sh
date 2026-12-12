@@ -11,18 +11,25 @@
 # emacs -nw on vt.c, keys from mwc's vinput: 390 characters typed, 400 C-n with
 # scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
 # key, of the terminal and of it, sway and Xwayland together. And how long
-# Ctrl+C takes to stop yes, the median of 5, in ms. Not wtype: Xwayland keeps
-# its own keymap, so X11 terminals got other keys than wtype's.
+# Ctrl+C takes to stop yes, the median of 5, in ms. Not wtype: each call is a
+# keyboard with a keymap of its own, which a Wayland terminal compiles again,
+# and X11 terminals got other keys than those sent.
 set -u
 . /src/mwt/tests/terms-lib.sh
 cp -r /src/mwc "$W/mwc"
+rm -rf "$W/mwc/build" "$W/mwc/mwc" "$W/mwc/.git" # not the host's, as container-run.sh
 make -C "$W/mwc" -j"$(nproc)" build/vinput >/dev/null 2>&1 || { echo "terms: vinput did not build"; exit 1; }
 coproc VIN { "$W/mwc/build/vinput" 1920 1080; }
-exec 7>&"${VIN[1]}" 8<&"${VIN[0]}"
 HOLD=$VIN_PID
 trap 'kill $SWAY $HOLD 2>/dev/null' EXIT
 sleep 0.3
-v() { echo "$*" >&7; read -r -t 3 _ <&8; } # a key, once sway has it
+# a key, once sway has it; a key not sent would count its CPU for nothing
+v() {
+	local r=gone
+	# not on a vinput gone: the write would end the script without a word
+	kill -0 "$HOLD" 2>/dev/null && echo "$*" >&"${VIN[1]}" && read -r -t 3 r <&"${VIN[0]}"
+	[ "$r" = ok ] || { echo "terms: vinput $*: $r"; exit 1; }
+}
 R=$DIR/results
 : >"$R"
 put() { echo "$*" >>"$R"; }
