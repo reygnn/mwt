@@ -1,7 +1,8 @@
 #!/bin/bash
 # Container side of `make terms`, daily use. For each terminal, with the paced
 # loads of make profile at 60 Hz (tests/profpaced.py: cell, scroll, full):
-#   the CPU of its process, all its threads, and of sway, % of a core;
+#   the CPU of its process, all its threads, of sway and of Xwayland, % of a
+#   core: an X11 terminal leaves part of its drawing to Xwayland;
 #   whether it has the GPU's render node open;
 #   how many of the 480 updates the program wrote in time, and how many frames
 #   the terminal committed (a second run with WAYLAND_DEBUG, Wayland clients
@@ -9,7 +10,8 @@
 #   its PSS after the scroll load.
 # emacs -nw on vt.c, keys from wtype: 400 characters typed, 400 C-n with
 # scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
-# key. And how long Ctrl+C takes to stop yes, the median of 5, in ms.
+# key, of the terminal and of it, sway and Xwayland together. And how long
+# Ctrl+C takes to stop yes, the median of 5, in ms.
 set -u
 . /src/mwt/tests/terms-lib.sh
 wtype -s 60000000 &
@@ -20,6 +22,7 @@ R=$DIR/results
 : >"$R"
 put() { echo "$*" >>"$R"; }
 cpu() { cat /proc/"$1"/task/*/schedstat 2>/dev/null | awk '{ t += $1 } END { print t + 0 }'; }
+xw() { pgrep -x Xwayland | head -1; } # asked once the terminal runs
 now() { date +%s%N; }
 pct() { awk -v a="$1" -v b="$2" -v s="$3" -v e="$4" 'BEGIN { printf "%.1f", 100 * (b - a) / (e - s) }'; }
 type_keys() { local s="int x = foo(bar, baz); /* a comment */ "; for i in $(seq 10); do wtype -d 25 "$s"; done; }
@@ -39,12 +42,14 @@ paced() { # term mode [debug log]
 for t in $TERMS; do
 	for mode in cell scroll full; do
 		paced "$t" "$mode"
-		c0=$(cpu $P); s0=$(cpu $SWAY); t0=$(now)
+		X=$(xw)
+		c0=$(cpu $P); s0=$(cpu $SWAY); x0=$(cpu "$X"); t0=$(now)
 		gpu=no; ls -l /proc/$P/fd 2>/dev/null | grep -q renderD && gpu=yes
 		for i in $(seq 2000); do [ -e "$DIR/done" ] && break; sleep 0.01; done
-		c1=$(cpu $P); s1=$(cpu $SWAY); t1=$(now)
+		c1=$(cpu $P); s1=$(cpu $SWAY); x1=$(cpu "$X"); t1=$(now)
 		put "$t cpu_$mode $(pct $c0 $c1 $t0 $t1)"
 		put "$t sway_$mode $(pct $s0 $s1 $t0 $t1)"
+		put "$t xwayland_$mode $(pct $x0 $x1 $t0 $t1)"
 		put "$t updates_$mode $(cat "$DIR/rep" 2>/dev/null || echo -)"
 		[ "$mode" = full ] && put "$t gpu $gpu"
 		[ "$mode" = scroll ] &&
@@ -67,11 +72,13 @@ for t in $TERMS; do
 		P=$!
 		sleep 3
 		[ "$name" = line ] && ctrl_n 70 && sleep 0.5 # the cursor to the bottom first
-		c0=$(cpu $P)
+		X=$(xw)
+		c0=$(cpu $P); a0=$((c0 + $(cpu $SWAY) + $(cpu "$X")))
 		case $name in type) type_keys ;; line) ctrl_n 400 ;; page) ctrl_v ;; esac
 		sleep 1
-		c1=$(cpu $P)
+		c1=$(cpu $P); a1=$((c1 + $(cpu $SWAY) + $(cpu "$X")))
 		put "$t emacs_$name $(awk -v a="$c0" -v b="$c1" -v k="$keys" 'BEGIN { printf "%.2f", (b - a) / 1e6 / k }')"
+		put "$t emacs_all_$name $(awk -v a="$a0" -v b="$a1" -v k="$keys" 'BEGIN { printf "%.2f", (b - a) / 1e6 / k }')"
 		pkill -x emacs; kill $P 2>/dev/null; wait $P 2>/dev/null; sleep 0.5
 	done
 	ms=""
@@ -101,8 +108,8 @@ def table(title, cols):
     for t in terms:
         print("%-10s" % t + "".join("%15s" % res.get((t, k), "-") for _, k in cols))
 table("CPU of the terminal, % of a core, 60 Hz", [("cell", "cpu_cell"), ("scroll", "cpu_scroll"), ("full", "cpu_full"), ("GPU node", "gpu")])
-table("CPU of sway meanwhile, % of a core", [("cell", "sway_cell"), ("scroll", "sway_scroll"), ("full", "sway_full")])
+table("CPU of sway and Xwayland meanwhile, % of a core", [("sway cell", "sway_cell"), ("sway scroll", "sway_scroll"), ("sway full", "sway_full"), ("Xw cell", "xwayland_cell"), ("Xw scroll", "xwayland_scroll"), ("Xw full", "xwayland_full")])
 table("updates written in time of 480; frames committed", [("cell", "updates_cell"), ("scroll", "updates_scroll"), ("full", "updates_full"), ("frames cell", "frames_cell"), ("frames scroll", "frames_scroll"), ("frames full", "frames_full")])
-table("emacs, CPU ms a key", [("type", "emacs_type"), ("line", "emacs_line"), ("page", "emacs_page")])
+table("emacs, CPU ms a key: the terminal; it, sway and Xwayland", [("type", "emacs_type"), ("line", "emacs_line"), ("page", "emacs_page"), ("all type", "emacs_all_type"), ("all line", "emacs_all_line"), ("all page", "emacs_all_page")])
 table("Ctrl+C during yes, ms (median of 5); PSS after scroll, MB", [("Ctrl+C", "ctrl_c"), ("PSS", "pss")])
 PY
