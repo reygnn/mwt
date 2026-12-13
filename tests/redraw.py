@@ -13,6 +13,7 @@ Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
 import os
 import random
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -121,9 +122,10 @@ class Scene:
     def marked_scroll(self):
         """Rows that move without going into the history (the alternate screen, a
         region below the first row, DL) while a selection is made, or one ends:
-        in the frame that has both, the block is drawn anew rather than moved
-        (draw_shift). A selection ends by a click while a writer scrolls, so
-        that the end and a move fall between the same two frames."""
+        in the frame that has both, the block moves with the selection's rows
+        (draw_shift), and the rows its pixels went to are drawn anew where it
+        ended (vt_moved). A selection ends by a click while a writer scrolls,
+        so that the end and a move fall between the same two frames."""
         r, rows = self.r, self.rows
         top = r.choice([1, 1, 2, 3]) if rows > 4 else 1
         setup = b"\033[?1049h" if top == 1 or r.random() < 0.5 else b""
@@ -222,11 +224,45 @@ def drag_smaller(mouse):
     win.close()
 
 
+def selection_ends_with_move(mouse):
+    """A selection that a scroll in a region ends (SEL19): its pixels move up
+    with the rows, and the rows they went to are drawn without it. Across the
+    region's last row, a line feed there; within it, a changed line and two
+    line feeds."""
+    for name, sel, out in (
+            ("across the region's end", (24, 26), b"\033[25;1H\n"),
+            ("a changed line", (11, 13), b"\033[11;5HZ\033[25;1H\n\n")):
+        log = os.path.join(mwtlib.DIR, "selmove.log")
+        win = Window(geometry="80x30", stderr=log)
+        fill = b"".join(b"\033[%d;1Hzeile %d %s" % (y, y, WORDS[y % 3]) for y in range(1, 31))
+        win.feed(fill + b"\033[10;25r")
+        settle()
+        x, y, w, h = rect()
+        cw, ch = (w - 2 * PAD) / 80, (h - 2 * PAD) / 30
+        at = lambda col, row: (int(x + PAD + (col + 0.5) * cw), int(y + PAD + (row - 0.5) * ch))
+        mouse.send("move", *at(0, sel[0]))
+        mouse.send("down", "left")
+        mouse.send("move", *at(10, sel[1]))
+        mouse.send("up", "left")
+        settle()
+        prim = subprocess.run(["wl-paste", "-p", "-n"], capture_output=True, text=True, timeout=5).stdout
+        check(prim.startswith(f"zeile {sel[0]} "), f"the selection for it is made, {name}", repr(prim[:40]))
+        win.feed(out)
+        settle()
+        rep = reported(log)
+        check(not rep, f"a selection a scroll in a region ends, {name}: each frame as a full redraw",
+              rep or "")
+        win.feed(b"\033[r")
+        win.close()
+        time.sleep(0.35)  # the next press is no double click
+
+
 def main():
     if b"redraw check failed" not in open(mwtlib.MWT, "rb").read():
         check(False, "mwt is a build with -DMWT_CHECK_REDRAW")
         return finish()
     mouse = Mouse()
+    selection_ends_with_move(mouse)
     drag_smaller(mouse)
     end = time.time() + float(os.environ.get("REDRAW_SECONDS", "120"))
     seed = int(os.environ.get("REDRAW_SEED", "1"))

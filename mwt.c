@@ -336,16 +336,25 @@ static void vt_renumber(void *ud, int64_t from, int64_t n)
 
 /* Rows scrolled in place: a selection there goes with its text and loses the
  * lines that went; it ends where it lies across the rows' first or last
- * (SEL19). */
+ * (SEL19). The VT core tells the move once the rows have turned and their
+ * marks with them (shift_rows()), so one that ends marks its lines where they
+ * were, and where those that stayed went: draw_shift() moves their pixels
+ * there. */
 static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
 	sel_clicks_moved(&t.clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
 	sel_mark(t.vt, &t.sel);
-	if (sel_moved(&t.sel, t.vt, lo, hi, n) == SEL_ENDS)
+	int64_t a = MIN(t.sel.aa, t.sel.ea), b = MAX(t.sel.aa, t.sel.ea);
+	bool was = t.sel.active;
+	if (sel_moved(&t.sel, t.vt, lo, hi, n) == SEL_ENDS) {
+		int64_t from = n > 0 ? lo + n : lo, to = n > 0 ? hi : hi + n;
+		if (was && MAX(a, from) <= MIN(b, to))
+			sel_mark_lines(t.vt, MAX(a, from) - n, MIN(b, to) - n);
 		sel_clear();
-	else
+	} else {
 		sel_mark(t.vt, &t.sel);
+	}
 }
 
 /* Only noted: a program may set thousands in one read, and each would be a
@@ -1303,8 +1312,8 @@ static void check_redraw(const struct buffer *b, int64_t ba, int bc, int64_t ea,
  * buffer again, which a compositor that draws with GL lets go of at once, as it
  * has a copy: the other is more than this move behind then, and takes all of
  * the picture. The block is drawn anew instead in a grid taller than the buffer.
- * A selection needs nothing of its own: it moves with its text (SEL19), and the
- * rows it marked move with theirs. */
+ * A selection moves with its text (SEL19), and the rows it marked move with
+ * theirs; one that ends with the move marks where its rows went (vt_moved()). */
 static void draw_shift(struct buffer *b)
 {
 	struct vt *vt = t.vt;
