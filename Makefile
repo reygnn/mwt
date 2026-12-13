@@ -317,7 +317,8 @@ gles:
 
 # Random scenes of output, resizes, selections and
 # the view scrolled back, with a build that checks each frame against a full
-# redraw (tests/redraw.py), in Podman as make evil; REDRAW_SECONDS (120).
+# redraw (tests/redraw.py), in Podman as make evil; REDRAW_SECONDS (120),
+# REDRAW_SEED (1).
 redraw:
 	tests/redraw.sh
 
