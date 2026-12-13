@@ -1294,6 +1294,13 @@ static void test_mok(void)
 	CHECK_SEND(key(&k, KEY_APOSTROPHE, C | S), "\033[27;6;73~");
 	CHECK_SEND(key(&k, KEY_APOSTROPHE, C), "\033[27;5;105~");
 	kb_free(&k);
+	/* a dead key: xkbcommon makes NUL of us's ` there, its form has ` */
+	k = kb_new("de,us", NULL);
+	CHECK_SEND(key(&k, KEY_GRAVE, C), "\033[27;5;96~");
+	mode("\033[>4m");
+	CHECK_SEND(key(&k, KEY_GRAVE, C), "\0");
+	mode("\033[>4;2m");
+	kb_free(&k);
 	/* Shift alone on de: Ä and / as they are (INPUT35) */
 	k = kb_new("de", NULL);
 	mode("\033[>4;2m");

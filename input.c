@@ -446,8 +446,9 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	 * active one stands for the key, as for Ctrl+? (INPUT11) */
 	if (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)
 		cp = (uint32_t)*buf, kept = true;
-	/* and the one it made a control of, for level 2 (INPUT35) */
-	else if (ctrl && n == 1 && cp > 0x7f) {
+	/* and the one it made a control of, for level 2, by the keysym as
+	 * xkbcommon decides: a dead key's has no code point (INPUT35) */
+	else if (ctrl && n == 1 && sym > 0x7f) {
 		xkb_keysym_t fb = ctrl_fallback(st, code);
 		if (fb)
 			cp = xkb_keysym_to_utf32(fb);
