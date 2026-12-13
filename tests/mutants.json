@@ -5196,7 +5196,7 @@
  {
   "file": "input.c",
   "name": "INPUT35 input_key a control's letter always lower case",
-  "old": "\t\t\tbool upper = xkb_keysym_to_lower(sym) != sym;",
+  "old": "\t\t\tbool upper = xkb_keysym_to_lower(sym) != sym ||\n\t\t\t\t     (xkb_keysym_to_upper(sym) == sym && shift);",
   "new": "\t\t\tbool upper = false;"
  },
  {
@@ -5257,5 +5257,11 @@
   "name": "INPUT35 input_key Backspace with Ctrl and more as without",
   "old": "(key == VT_KEY_BACKSPACE && mods == VT_MOD_CTRL)",
   "new": "(key == VT_KEY_BACKSPACE && (mods & VT_MOD_CTRL))"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key a character without case always lower case",
+  "old": "\t\t\tbool upper = xkb_keysym_to_lower(sym) != sym ||\n\t\t\t\t     (xkb_keysym_to_upper(sym) == sym && shift);",
+  "new": "\t\t\tbool upper = xkb_keysym_to_lower(sym) != sym;"
  }
 ]

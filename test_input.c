@@ -1284,6 +1284,16 @@ static void test_mok(void)
 	mode("\033[>4m");
 	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
 	kb_free(&k);
+	/* the case of a character without one by Shift; İ is I (INPUT35) */
+	k = kb_new("ara", NULL);
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_Q, C | S), "\033[27;6;81~");
+	CHECK_SEND(key(&k, KEY_Q, C), "\033[27;5;113~");
+	kb_free(&k);
+	k = kb_new("tr", NULL);
+	CHECK_SEND(key(&k, KEY_APOSTROPHE, C | S), "\033[27;6;73~");
+	CHECK_SEND(key(&k, KEY_APOSTROPHE, C), "\033[27;5;105~");
+	kb_free(&k);
 	/* Shift alone on de: Ä and / as they are (INPUT35) */
 	k = kb_new("de", NULL);
 	mode("\033[>4;2m");

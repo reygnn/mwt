@@ -173,7 +173,9 @@ Keys:
 - **INPUT35.** At level 2 every key with Shift, Alt or Ctrl that gives a
   character goes out so, the controls of INPUT10 too, `c` the character Ctrl
   makes the control of (INPUT5), in the case the key has with Shift and Caps
-  Lock; where xkbcommon takes that character from a layout beside the active
+  Lock: upper case where the key's character is, or where it has no case and
+  Shift is held, so Ctrl+Shift on the key of q on `ara` is `Q` and Ctrl+Shift+İ
+  on `tr` is `I`; where xkbcommon takes that character from a layout beside the active
   one (INPUT11), that one: on ru,us Ctrl on the key of `х` is Ctrl+`[`. With
   Shift alone only a character from `@` to `~` and Space goes out so, as xterm;
   `!`, `:`, `Ж` or `Ä` go out as they are. So do Enter, Tab, Backspace and

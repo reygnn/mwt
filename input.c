@@ -388,7 +388,10 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 			/* by the character the key stands for, in the key's case:
 			 * Ctrl+? as level 1 has it, a control at level 2 (INPUT34,
 			 * INPUT35) */
-			bool upper = xkb_keysym_to_lower(sym) != sym;
+			/* a character without case, as Arabic's, by Shift; not by
+			 * xkbcommon's table alone, which lacks İ before 1.7 */
+			bool upper = xkb_keysym_to_lower(sym) != sym ||
+				     (xkb_keysym_to_upper(sym) == sym && shift);
 			uint32_t cp = xkb_keysym_to_utf32(upper ? xkb_keysym_to_upper(latin) : latin);
 			if (cp && (level == 2 || (level == 1 && latin == XKB_KEY_question))) {
 				send_mok(out, mods, cp);
