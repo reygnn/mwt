@@ -5,7 +5,8 @@ mixes output (regions, scrolling, the alternate screen, wide characters),
 resizes with a selection made and ended and the view scrolled back,
 with pauses so that frames fall between them. After each step
 the scene's stderr is read; a report fails with the seed, the step and the steps
-before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (1),
+before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (a random one
+without it, so that each run sees other scenes; it is printed),
 REDRAW_ONLY=marked runs that step alone. The comparison is of the
 buffer in memory before its commit: the damage and the offset in the pool that
 the compositor shows are not in it, tests/pixel.py's partial redraws see those.
@@ -265,7 +266,8 @@ def main():
     selection_ends_with_move(mouse)
     drag_smaller(mouse)
     end = time.time() + float(os.environ.get("REDRAW_SECONDS", "120"))
-    seed = int(os.environ.get("REDRAW_SEED", "1"))
+    seed = int(os.environ.get("REDRAW_SEED") or random.SystemRandom().randrange(1, 10**9))
+    print(f"info: scenes from REDRAW_SEED={seed}", flush=True)
     scenes = steps = 0
     bad = None
     while time.time() < end and not bad:

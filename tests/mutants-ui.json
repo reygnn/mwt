@@ -360,7 +360,7 @@
   "new": "",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
-   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
+   "REDRAW_SEED=1 REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
   ]
  },
  {
@@ -487,7 +487,7 @@
   "new": "\tbool full = false;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
-   "REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
+   "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
   ]
  },
  {
@@ -497,7 +497,7 @@
   "new": "\tbool whole = vt->shift_n;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
-   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
+   "REDRAW_SEED=1 REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
   ]
  },
  {
@@ -507,7 +507,7 @@
   "new": "\t\tif (false)",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
-   "REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
+   "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
   ]
  }
 ]
