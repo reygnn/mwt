@@ -1517,8 +1517,8 @@ static void update_grid(void)
 	if (t.ptr_surface && t.ptr_surface == t.surface)
 		pointer_cell(&t.mcol, &t.mrow);
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
-	 * (grid_new), a new window size draws whole (a new buffer). sway configures at each focus change, and
-	 * that redrew every row. */
+	 * (grid_new), a new window size draws whole (a new buffer). sway
+	 * configures at each focus change, and that redrew every row. */
 	t.need_redraw = true;
 }
 
