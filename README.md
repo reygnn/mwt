@@ -40,6 +40,10 @@ without lines such as these in `init.el`:
     (define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
     (define-key input-decode-map "\e[27;6;59~" [?\C-\;])
 
+Vim asks for modifyOtherKeys only from terminals whose `TERM` begins with `xterm`;
+`set keyprotocol^=mwt:mok2` in the `vimrc` makes it ask mwt too, for keys such as
+`<C-;>`, `<C-S-B>` and `<C-CR>`. Neovim asks by itself.
+
 The entry says that the underline has forms and a color of its own (`Su`, `Smulx`,
 `Setulc`). Neovim reads that with `termguicolors` set, and Emacs from 30 on. Vim does
 not: `let &t_Cs = "\e[4:3m" | let &t_Ce = "\e[4:0m" | let &t_AU = "\e[58:5:%dm"` in

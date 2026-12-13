@@ -259,6 +259,10 @@ keyboard: mwt
 emacs: mwt
 	tests/headless.sh tests/emacs.py
 
+# What Vim and Neovim read for keys at modifyOtherKeys level 2; needs vim and nvim.
+vim: mwt
+	tests/headless.sh tests/vim.py
+
 # Runs mwt under a headless sway with wtype, wl-clipboard, grim and mwc's vinput.
 test: mwt
 	tests/run.sh
@@ -341,4 +345,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
+.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean

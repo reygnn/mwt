@@ -28,6 +28,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
 | `make emacs` | what Emacs reads for keys with the README's lines, modifyOtherKeys among them (RULES.md INPUT34), under headless sway; needs emacs |
+| `make vim` | what Vim, with the README's line, and Neovim read for keys at modifyOtherKeys level 2 (RULES.md INPUT35), under headless sway; needs vim and nvim |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |

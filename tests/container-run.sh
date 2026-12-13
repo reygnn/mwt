@@ -32,7 +32,7 @@ want() {
 st() { [ "$1" = 0 ] || fail=1; }
 headless() {
 	local t
-	for t in keys bell wayland pixel mouse keyboard emacs leaks; do
+	for t in keys bell wayland pixel mouse keyboard emacs vim leaks; do
 		if [ "$t" = wayland ]; then
 			SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/$t.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
 		else
@@ -101,7 +101,7 @@ section() {
 		st $? ;;
 	headless)
 		want "$SAN"
-		echo "=== terminfo, keys, bell, wayland, pixel, mouse, keyboard, emacs, leaks, sanitizers ==="
+		echo "=== terminfo, keys, bell, wayland, pixel, mouse, keyboard, emacs, vim, leaks, sanitizers ==="
 		make terminfo 2>&1 | grep -E '^(FAIL|PASS|=== )'
 		st "${PIPESTATUS[0]}"
 		headless ;;
