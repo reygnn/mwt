@@ -178,11 +178,56 @@ def reported(path):
     return log[m.start():m.start() + 400] if m else None
 
 
+def drag_smaller(mouse):
+    """A window made smaller with Super and the right button while output
+    keeps coming, with a rest: the grid follows only after the last step
+    (resize_delay_ms in config.h), at a size both buffers may have drawn
+    already, and the cells it no longer has are cleared all the same."""
+    log = os.path.join(mwtlib.DIR, "drag.log")
+    mwtlib.swaymsg("floating_modifier", "Mod4", "normal")
+    win = Window(geometry="80x24", stderr=log)
+    settle()
+    stop = threading.Event()
+
+    def writer():
+        n = 0
+        while not stop.is_set():
+            win.feed(b"\033[7mzeile %d %s\033[0m\r\n" % (n, b"x" * 70))
+            n += 1
+            time.sleep(0.005)
+
+    th = threading.Thread(target=writer)
+    th.start()
+    x, y, w, h = rect()
+    x0, y0 = x + w * 3 // 4, y + h * 3 // 4
+    mouse.send("move", x0, y0)
+    mouse.send("hold", "super")
+    mouse.send("down", "right")
+    for tx, ty, rest in ((x0 - 300, y0 - 150, 0.4), (x0 - 420, y0 - 230, 0.4)):
+        for i in range(1, 11):
+            mouse.send("move", x0 + (tx - x0) * i // 10, y0 + (ty - y0) * i // 10)
+            time.sleep(0.02)
+        x0, y0 = tx, ty
+        time.sleep(rest)
+    mouse.send("up", "right")
+    mouse.send("release", "super")
+    time.sleep(0.3)
+    stop.set()
+    th.join()
+    settle()
+    rep = reported(log)
+    _, _, w1, h1 = rect()
+    check(not rep and w1 < w, "a window made smaller with the pointer: each frame as a full redraw",
+          f"{w}x{h} to {w1}x{h1}: {rep}")
+    win.close()
+
+
 def main():
     if b"redraw check failed" not in open(mwtlib.MWT, "rb").read():
         check(False, "mwt is a build with -DMWT_CHECK_REDRAW")
         return finish()
     mouse = Mouse()
+    drag_smaller(mouse)
     end = time.time() + float(os.environ.get("REDRAW_SECONDS", "120"))
     seed = int(os.environ.get("REDRAW_SEED", "1"))
     scenes = steps = 0

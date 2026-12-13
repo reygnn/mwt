@@ -116,6 +116,7 @@ static struct {
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool configured, focused, running, need_redraw;
+	bool grid_new;     /* a new grid not yet drawn whole */
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
 	bool acked;        /* a configure acked and not yet committed */
@@ -1377,7 +1378,10 @@ static void draw(void)
 	if (!b)
 		return; /* both held by the compositor; retry on release */
 
-	bool full = false;
+	/* A grid that changed after its window size, as a resize with the
+	 * pointer has it, leaves the old one's cells beside it in a buffer of
+	 * that size. */
+	bool full = t.grid_new;
 	if (b->w != W || b->h != H) {
 		if (!buffer_init(b, W, H, POOL_PICTURES)) {
 			/* nothing shown yet: the window would never appear, the
@@ -1440,6 +1444,7 @@ static void draw(void)
 	t.last = b;
 	t.need_redraw = false;
 	t.acked = false;
+	t.grid_new = false;
 }
 
 static void stop_repeat(void)
@@ -1478,6 +1483,7 @@ static void update_grid(void)
 		if (!vt_resize(t.vt, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
 				cols, rows, t.vt->cols, t.vt->rows);
+		t.grid_new = true;
 		/* marks the old grid's rows should the resize have failed */
 		sel_mark(t.vt, &t.sel);
 		sel_resized(&t.sel, &t.clicks);
@@ -1493,8 +1499,8 @@ static void update_grid(void)
 	/* a smaller grid clamps the cell under a pointer that did not move */
 	if (t.ptr_surface && t.ptr_surface == t.surface)
 		pointer_cell(&t.mcol, &t.mrow);
-	/* No vt_mark_all: a new grid is marked by vt_resize, a new window size
-	 * draws whole (a new buffer). sway configures at each focus change, and
+	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
+	 * (grid_new), a new window size draws whole (a new buffer). sway configures at each focus change, and
 	 * that redrew every row. */
 	t.need_redraw = true;
 }
