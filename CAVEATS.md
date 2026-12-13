@@ -64,6 +64,13 @@ mwt's own would come back from sway as a configure, which during a drag could co
 a later size and leave the window short of the pointer. Only the first size, for `-g`, is
 mwt's.
 
+While the pointer resizes the window (the configure says `resizing`), the grid and the
+shell follow only once the size has rested 100 ms (`resize_delay_ms` in `config.h`) or
+the resize ends, as foot's `resize-delay-ms`. The shell draws once and not for every
+step, and the sizes in between cut nothing. Meanwhile the window shows the grid it has,
+cut at its edge or with background beside it. sway sends `resizing` for every resize with
+the pointer; mwc only with `moveOpaque`, without it there is one size at the release.
+
 The window's minimum size is one cell and the padding around it. A window hidden by the
 compositor gets no frame callbacks; a configure it acked is drawn and committed all the
 same, as some compositors wait for that commit. Without the memory for a new size, the

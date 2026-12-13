@@ -114,6 +114,7 @@ static struct {
 	int lag_y0, lag_y1, lag_px;
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
+	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool configured, focused, running, need_redraw;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
@@ -150,6 +151,7 @@ static struct {
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
+	int resize_fd; /* timerfd: the grid follows a window resized with the pointer */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
 	struct pcursor text;
@@ -181,7 +183,7 @@ static struct {
 
 	struct wl_surface *ptr_surface; /* the surface the pointer is on */
 
-} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 } };
+} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 } };
 
 static void ptr_let_go(struct wl_pointer *p, uint32_t serial);
 static void pointer_cell(int *col, int *row);
@@ -1363,6 +1365,15 @@ static void draw(void)
 	for (int i = 0; !b && i < 2; i++)
 		if (!t.bufs[i].busy)
 			b = &t.bufs[i];
+	/* Both held, and a configure waits for a size the other has not: sway holds
+	 * the buffer shown before until that commit or its 200 ms timeout, so a
+	 * wait for the release stalls each resize. That one is made anew: the
+	 * compositor keeps its memory mapped, mwt writes no more to it. */
+	if (!b && t.acked && t.last) {
+		struct buffer *o = t.last == &t.bufs[0] ? &t.bufs[1] : &t.bufs[0];
+		if (o->w != W || o->h != H)
+			b = o;
+	}
 	if (!b)
 		return; /* both held by the compositor; retry on release */
 
@@ -1995,6 +2006,19 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	 * sway as a configure, read later with another one in between. */
 	t.width = w;
 	t.height = h;
+	/* While the pointer resizes the window, the grid, the shell's redraws
+	 * and the cuts of RESIZE.md R1 wait until the size rests or the resize
+	 * ends: the window shows the grid it has meanwhile, cut or with a strip
+	 * beside it, as update_grid() keeps one without the memory for another. */
+	if (t.cfg_resizing && t.configured && resize_delay_ms > 0 && t.resize_fd >= 0) {
+		struct itimerspec its = { 0 };
+		its.it_value = (struct timespec){ resize_delay_ms / 1000,
+						  resize_delay_ms % 1000 * 1000000L };
+		timerfd_settime(t.resize_fd, 0, &its, NULL);
+		t.need_redraw = true;
+		return;
+	}
+	/* a timer still running finds the grid at the size already */
 	t.configured = true;
 	update_grid();
 }
@@ -2003,9 +2027,14 @@ static const struct xdg_surface_listener xs_listener = { xs_configure };
 static void tl_configure(void *d, struct xdg_toplevel *tl, int32_t w, int32_t h,
 			 struct wl_array *states)
 {
-	(void)d; (void)tl; (void)states;
+	(void)d; (void)tl;
 	t.cfg_w = w;
 	t.cfg_h = h;
+	t.cfg_resizing = false;
+	const uint32_t *s;
+	wl_array_for_each(s, states)
+		if (*s == XDG_TOPLEVEL_STATE_RESIZING)
+			t.cfg_resizing = true;
 }
 static void tl_close(void *d, struct xdg_toplevel *tl)
 {
@@ -2289,6 +2318,7 @@ done:;
 	}
 	t.repeat_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.drag_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	t.resize_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.repeat_rate = REPEAT_RATE_DEFAULT;
 	t.repeat_delay = REPEAT_DELAY_DEFAULT;
 
@@ -2338,21 +2368,22 @@ done:;
 		if (!wl_out && send_title())
 			wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
 
-		struct pollfd fds[6 + MAX_XFERS] = {
+		struct pollfd fds[7 + MAX_XFERS] = {
 			{ wlfd, POLLIN | (wl_out ? POLLOUT : 0), 0 },
 			{ t.pty, POLLIN | (t.out.len ? POLLOUT : 0), 0 },
 			{ t.repeat_fd, POLLIN, 0 },
 			{ t.paste_fd, POLLIN, 0 },
 			{ t.child.fd, POLLIN, 0 },
 			{ t.drag_fd, POLLIN, 0 },
+			{ t.resize_fd, POLLIN, 0 },
 		};
 		int nx = t.nxfers;
 		for (int i = 0; i < nx; i++)
-			fds[6 + i] = (struct pollfd){ t.xfers[i].fd, POLLOUT, 0 };
+			fds[7 + i] = (struct pollfd){ t.xfers[i].fd, POLLOUT, 0 };
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
 		 * child is asked for four times a second instead. */
-		if (poll(fds, 6 + nx, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
+		if (poll(fds, 7 + nx, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
 			wl_display_cancel_read(t.display);
 			/* a signal with a handler, as make profile's sampler has:
 			 * poll() is not restarted, SA_RESTART or not */
@@ -2419,9 +2450,14 @@ done:;
 			if (read(t.drag_fd, &n, sizeof n) == sizeof n)
 				drag_tick();
 		}
+		if (fds[6].revents & POLLIN) {
+			uint64_t n;
+			if (read(t.resize_fd, &n, sizeof n) == sizeof n)
+				update_grid();
+		}
 		/* slots may have moved during dispatch, so try them all */
 		for (int i = 0; i < nx; i++)
-			if (fds[6 + i].revents) {
+			if (fds[7 + i].revents) {
 				xfers_run();
 				break;
 			}

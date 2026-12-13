@@ -29,21 +29,6 @@ Performance:
   in beide Richtungen zusammenfassen. Akzeptiert am 2026-12-04, wie seq
   -2,5 % für die Zeilen, die aus der History fallen.
 
-Resize:
-
-* Ein verzögertes Resize beim Ziehen, wie foots resize-delay-ms (100 ms):
-  solange xdg_toplevel resizing meldet, die neue Größe zurückhalten, bis sie
-  so lange ruht oder das Ziehen endet; dann einmal vt_resize() und TIOCSWINSZ.
-  Spart die Neuzeichnungen der Shell und die Zwischengrößen, die schneiden
-  (RESIZE.md R1). Bringt nur, wo Zwischengrößen kommen: unter
-  sway immer, unter mwc nur mit moveOpaque 1 (sonst ein Rahmen und eine
-  Größe beim Loslassen; mit moveOpaque wartet mwc auf das Ack jeder Größe).
-  Dazu: resizing in tl_configure() lesen (bisher liest es keinen Zustand);
-  was das Fenster in der Wartezeit zeigt, mit einem Grid, das nicht zum
-  Fenster passt, wie update_grid() es bei Speichermangel schon behält; ob
-  draw_row() ein Grid sauber beschneidet, das größer ist als das Fenster,
-  ist ungelesen. Testbar mit mwcs vinput.
-
 Tests, die noch fehlen, als Kür:
 
 * Die Mutanten der Durchsicht der Black-box-Tests (2026-12-06), die nicht in

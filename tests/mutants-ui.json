@@ -443,5 +443,41 @@
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "resize with the pointer: the grid at once",
+  "old": "\tif (t.cfg_resizing && t.configured && resize_delay_ms > 0 && t.resize_fd >= 0) {",
+  "new": "\tif (false) {",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "resize with the pointer: resizing not read",
+  "old": "\t\tif (*s == XDG_TOPLEVEL_STATE_RESIZING)\n\t\t\tt.cfg_resizing = true;",
+  "new": "\t\t(void)*s;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "resize with the pointer: a rest does not resize",
+  "old": "\t\t\tif (read(t.resize_fd, &n, sizeof n) == sizeof n)\n\t\t\t\tupdate_grid();",
+  "new": "\t\t\tif (read(t.resize_fd, &n, sizeof n) == sizeof n)\n\t\t\t\t;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "resize with the pointer: a configure waits for the buffer sway holds",
+  "old": "\tif (!b && t.acked && t.last) {",
+  "new": "\tif (false) {",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
  }
 ]

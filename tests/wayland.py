@@ -316,6 +316,84 @@ def test_pixels(log):
     win.close()
 
 
+def resize_drag(mouse, log, x0, y0, legs):
+    """The window resized with Super and the right button from x0, y0, which
+    sway takes from the edges nearest it, well inside the window: each
+    leg a point gone to in steps 20 ms apart, then a pause in seconds, the
+    button held throughout. The press waits for the pointer in the window by
+    log, mwt's Wayland log: one that has just appeared where the last one
+    went does not have it at once, and the press went past it."""
+    def inside():
+        ev = re.findall(r"wl_pointer#\d+\.(enter|leave)\(", open(log, errors="replace").read())
+        return ev and ev[-1] == "enter"
+    for i in range(50):
+        mouse.send("move", x0 + i % 2, y0)
+        if mwtlib.until(inside, 0.1):
+            break
+    mouse.send("hold", "super")
+    mouse.send("down", "right")
+    x, y = x0, y0
+    for tx, ty, pause in legs:
+        for i in range(1, 11):
+            mouse.send("move", x + (tx - x) * i // 10, y + (ty - y) * i // 10)
+            time.sleep(0.02)
+        x, y = tx, ty
+        time.sleep(pause)
+    mouse.send("up", "right")
+    mouse.send("release", "super")
+
+
+def test_resize_delay(mouse):
+    """While the pointer resizes the window, the grid follows only once the
+    size rests resize_delay_ms or the resize ends (config.h): the shell hears
+    of no size in between."""
+    out = os.path.join(mwtlib.DIR, "drag-sizes")
+    prog = ("import fcntl, signal, struct, sys, termios\n"
+            "def size(*_):\n"
+            "    r, c = struct.unpack('HHHH', fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))[:2]\n"
+            "    open(sys.argv[1], 'a').write(f'{c} {r}\\n')\n"
+            "signal.signal(signal.SIGWINCH, size)\n"
+            "size()\n"
+            "while True:\n"
+            "    signal.pause()\n")
+    mwtlib.swaymsg("floating_modifier", "Mod4", "normal")
+    log = os.path.join(mwtlib.DIR, "drag.log")
+    win = Window("python3", "-c", prog, out, geometry="40x10",
+                 env={"WAYLAND_DEBUG": "client"}, stderr=log)
+
+    def told():
+        try:
+            with open(out) as f:
+                return [tuple(map(int, line.split())) for line in f]
+        except FileNotFoundError:
+            return []
+
+    def cells():
+        w, h = rect()[2:]
+        return (w - 2 * mwtlib.PAD) // cw, (h - 2 * mwtlib.PAD) // ch
+    mwtlib.until(lambda: told(), 3)
+    x, y, w, h = rect()
+    cw, ch = (w - 2 * mwtlib.PAD) // 40, (h - 2 * mwtlib.PAD) // 10
+    n = len(told())
+    resize_drag(mouse, log, x + w * 3 // 4, y + h * 3 // 4, [(x + w + 300, y + h + 200, 0)])
+    mwtlib.until(lambda: len(told()) > n and told()[-1] == cells(), 3)
+    time.sleep(0.3)
+    got = told()[n:]
+    check(len(got) == 1 and got[0] == cells() and cells() != (40, 10),
+          "a resize with the pointer: the shell hears the size it ends at, once",
+          f"{got}, the window's {cells()}")
+    x, y, w, h = rect()
+    n = len(told())
+    resize_drag(mouse, log, x + w * 3 // 4, y + h * 3 // 4,
+                [(x + w - 150, y + h - 100, 0.4), (x + w - 250, y + h - 150, 0)])
+    mwtlib.until(lambda: len(told()) > n + 1 and told()[-1] == cells(), 3)
+    time.sleep(0.3)
+    got = told()[n:]
+    check(len(got) == 2 and got[-1] == cells(),
+          "and once more where the size rested during it", f"{got}, the window's {cells()}")
+    win.close()
+
+
 def main():
     mouse = Mouse()
     test_hidden(os.path.join(mwtlib.DIR, "hidden.log"))
@@ -328,6 +406,7 @@ def main():
     test_signal()
     test_min_versions()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
+    test_resize_delay(mouse)
     mouse.close()
     return finish()
 

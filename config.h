@@ -15,6 +15,9 @@ static const double touchpad_step = 10;     /* touchpad travel, in surface pixel
 static const int drag_scroll_ms = 25;       /* a selection dragged past the top or
                                              * bottom scrolls a row this often; 1
                                              * or more */
+static const int resize_delay_ms = 100;     /* while the window is resized with the
+                                             * pointer, the grid follows once the
+                                             * size rests this long; 0: at once */
 static const int double_click_ms = 400;     /* a second click on the cell sooner is a
                                              * double click; a third, a triple */
 
