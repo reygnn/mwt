@@ -1558,8 +1558,9 @@ low_memory() {
 	local mb pid vm room now
 	# fontconfig short of memory can cache a font directory as empty, and
 	# every start after it finds no font (BUGS.md): a cache for each limit,
-	# and one for the start that runs into a limit later
-	for mb in 8 16 24 32 48 64 96 128; do
+	# and one for the start that runs into a limit later. From 16 MB: below,
+	# fontconfig, libxkbcommon and FreeType crash at some limits (BUGS.md)
+	for mb in 16 24 32 48 64 96 128; do
 		start_rc env XDG_CACHE_HOME="$DIR/cache.$mb" prlimit --as=$((mb * 1048576)) "$MWT"
 		# short of memory mwt may drop what it cannot hold: rc_ok judges, the
 		# steps wait without a gap (TRY)

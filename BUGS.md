@@ -90,18 +90,20 @@ The remedy, for a user and for root:
     rm -r ~/.cache/fontconfig
     fc-cache -f
 
-fontconfig and libxkbcommon crash short of memory where mwt starts. Under
+fontconfig, libxkbcommon and FreeType crash short of memory where mwt starts. Under
 `prlimit --as` without a compositor, from 4 to 40 MB in steps of 128 kB, in the image
-of `make evil`: fontconfig 2.18.4 with SIGSEGV in `FcRuleDestroy()` while it parses
-its configuration (7680 and 7808 kB), libxkbcommon 1.13.2 in
-`xkb_compose_table_new_from_locale()` with a valid context (10624 to 14592 kB, four
-limits). In the image of Ubuntu 24.04 mwt crashed at two limits, where is not known
-there; another run had the backtrace in libxkbcommon with 1.6.0. fontconfig 2.15.0
-crashes too: `fc-list` there at 5500 to 5700 kB, another run at 5632 and 5824 kB,
-where in it is not known. mwt cannot catch a
-crash inside a library; `low_memory` in `tests/evil.sh` starts at whole multiples of
-8 MB, none in those ranges, and would report one as a gap. Not reported upstream as
-of 2026-12-06.
+of `make evil` on 2026-12-13: fontconfig 2.18.4 with SIGSEGV in `FcRuleDestroy()` while
+it parses its configuration (7552 to 8192 kB; `fc-list` alone at 6272 to 7040 kB),
+libxkbcommon 1.13.3 in `xkb_compose_table_new_from_locale()` with a valid context
+(10368 to 10624 and 14336 kB), FreeType in `FT_Load_Glyph()` from `font_open()`
+(13568 kB). The limits move with each build of the image: on 2026-12-06 fontconfig
+crashed at 7680 and 7808 kB, libxkbcommon 1.13.2 at 10624 to 14592 kB. In the image of
+Ubuntu 24.04 mwt crashed at two limits, where is not known there; another run had the
+backtrace in libxkbcommon with 1.6.0. fontconfig 2.15.0 crashes too: `fc-list` there
+at 5500 to 5700 kB, another run at 5632 and 5824 kB, where in it is not known. mwt
+cannot catch a crash inside a library; `low_memory` in `tests/evil.sh` starts at whole
+multiples of 8 MB from 16 MB, above all of these, and would report one as a gap. Not
+reported upstream as of 2026-12-13.
 
 Programs can ask the terminal for replies (DA, DSR). If the program exits first, the
 replies end up on the shell's command line. Every shell and terminal: nobody does
