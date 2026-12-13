@@ -3,5 +3,5 @@
 #ifndef VERSION_H
 #define VERSION_H
 #include "build/gitversion.h"
-#define MWT_VERSION "0.3.5" MWT_GIT
+#define MWT_VERSION "0.3.6" MWT_GIT
 #endif

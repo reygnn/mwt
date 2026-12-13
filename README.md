@@ -54,7 +54,7 @@ the `vimrc` gives it the curly underline and its color.
     mwt [-v] [-h] [-f font] [-a app-id] [-T title] [-g COLSxROWS] [-e] [command [args...]]
 
 * `-v` prints the version, set in `version.h`, and the commit built, as
-  `0.3.5+DATE.TIME.HASH` with its commit time in UTC and `.dirty` for changes not
+  `0.3.6+DATE.TIME.HASH` with its commit time in UTC and `.dirty` for changes not
   committed. XTVERSION reports the same.
 * `-h` prints the usage on stdout and exits with code 0.
 * `-f "JetBrains Mono:size=12"` takes a fontconfig pattern.
