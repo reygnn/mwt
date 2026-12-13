@@ -273,7 +273,9 @@ ends.
 
 With modifyOtherKeys at level 1 Alt counts in the form, where xterm 414 with
 `metaSendsEscape` leaves it out: there Alt+Shift+Enter is `CSI 27;2;13~`, which Emacs
-reads as S-RET, and Ctrl+Alt+Tab is ESC TAB. mwt's form is the one that brings Alt
+reads as S-RET, and Ctrl+Alt+Tab is ESC TAB. The other way round, xterm puts Escape
+with Ctrl+Alt (`CSI 27;5;27~`) or Alt+Shift and Ctrl+Alt+Shift+Space (`CSI 27;6;32~`)
+into the form, where mwt sends ESC ESC and ESC NUL, as without it. mwt's form is the one that brings Alt
 along, but Emacs' table has no `CSI 27;4;13~` and `CSI 27;8;13~` and types them as text
 without the README's lines. Where a character needs Shift on the layout, the form has
 Shift in it, as in xterm: Ctrl+; on `de` is `CSI 27;6;59~`, Emacs knows `;` only as

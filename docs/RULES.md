@@ -175,7 +175,10 @@ Keys:
   makes the control of (INPUT5), in the case the key has with Shift and Caps
   Lock: upper case where the key's character is, or where it has no case and
   Shift is held, so Ctrl+Shift on the key of q on `ara` is `Q` and Ctrl+Shift+İ
-  on `tr` is `I`; where xkbcommon takes that character from a layout beside the active
+  on `tr` is `I`. Whether a character has a case is what xkbcommon's table
+  says, and follows its version, the full table from 1.8.0 on: before it
+  Caps Lock with Ctrl on the key of İ on `tr` is `i`, Ctrl+Shift on `ge` `W`,
+  Ctrl+q on `us(chr)` `q`; where xkbcommon takes that character from a layout beside the active
   one (INPUT11), that one: on ru,us Ctrl on the key of `х` is Ctrl+`[`. With
   Shift alone only a character from `@` to `~` and Space goes out so, as xterm;
   `!`, `:`, `Ж` or `Ä` go out as they are. So do Enter, Tab, Backspace and
