@@ -795,7 +795,10 @@ Keys (`vt_key()`):
   them, not into the history. Scrolls of the same rows of one screen the same
   way, one after the other, are told as one; a move is told at the end of its
   `vt_write()` at the latest, and moves and renumbers in the order they
-  happened. While it is told, `vt_went_changed()` says whether lines, as the
+  happened. While a move or a renumber is told, the screen, the line count and
+  the rows' marks (`vt.dirty`, `vt.shift_n`) are as it left them: no scroll
+  after it has begun, so that what the display marks for it lands on the rows
+  it means (VT33). While it is told, `vt_went_changed()` says whether lines, as the
   move counts them, meet the first to the last that went in it after output
   changed them (VT38): the rows that go are the first or the last of the
   move's, so a selection that keeps some of its lines meets these only where

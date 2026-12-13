@@ -562,7 +562,7 @@ static inline void renumber_below(struct vt *vt, int n)
 {
 	if (!vt->renum_on)
 		return;
-	int64_t from = (int64_t)vt->scrolled - n + vt->bot + 1;
+	int64_t from = (int64_t)vt->scrolled + vt->bot + 1; /* before the push */
 	if (__builtin_expect(from == vt->renum_next, 1)) {
 		vt->renum_n += n;
 		vt->renum_next += n;
@@ -620,13 +620,14 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 		end_line(vt->line[orig - 1]);
 	bool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);
 	if (hist) {
-		for (int i = 0; i < n; i++)
-			push_hist(vt, vt->line[i]);
-		/* Only then the lines count on (push_hist); the region keeps its
-		 * text with them, the rows below it do not. */
-		/* a changed row below goes with its text: its byte stays on it (VT38) */
+		/* The rows below the region keep their text as the lines count on
+		 * (push_hist); a changed row there goes with it (VT38). Before the
+		 * push: a move or renumber this tells sees the core as it left it
+		 * (VT39), and the lines it counts as then. */
 		if (vt->bot < vt->rows - 1)
 			renumber_below(vt, n);
+		for (int i = 0; i < n; i++)
+			push_hist(vt, vt->line[i]);
 	}
 	/* Into the history the lines keep their text, its count moves on; in
 	 * place, also without a history to take them, the text is n lines up

@@ -5332,6 +5332,65 @@ static void test_vt39_went(void)
 	went_case("each move by itself", "", "\033[1;1Hx\033[6;1H\n\033[1;1H\033M", "[x.....][......]");
 }
 
+/* VT39: while a move or renumber is told, the core is as it left it: the
+ * text of line l of a move is in l - n, that of line l of a renumber in
+ * l + n; logged as "m TEXT;" and "r TEXT;", the first four characters, of
+ * the move's line that stays at its far end (hi up, lo down) and of the
+ * renumber's first */
+static struct vt *told_vt;
+static char told_log[128];
+static void told_text(char kind, int64_t abs)
+{
+	int len;
+	const struct cell *c = vt_abs_line(told_vt, abs, &len);
+	char t[8] = "";
+	for (int i = 0; c && i < len && i < 4; i++)
+		t[i] = c[i].cp ? (char)c[i].cp : ' ';
+	size_t l = strlen(told_log);
+	snprintf(told_log + l, sizeof told_log - l, "%c %s;", kind, t);
+}
+static void told_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud;
+	told_text('m', (n > 0 ? hi : lo) - n);
+}
+static void told_renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	told_text('r', from + n);
+}
+
+static void told_case(const char *what, const char *out, const char *want)
+{
+	struct vt_callbacks cb = { .moved = told_moved, .renumber = told_renumber };
+	told_vt = vt_new(10, 30, 100, &cb);
+	char buf[32];
+	for (int y = 1; y <= 30; y++) {
+		snprintf(buf, sizeof buf, "\033[%d;1Hl%-3d", y, y);
+		w(told_vt, buf);
+	}
+	told_log[0] = 0;
+	w(told_vt, out);
+	if (strcmp(told_log, want)) {
+		fprintf(stderr, "VT39 told %s: \"%s\", expected \"%s\"\n", what, told_log, want);
+		CHECK(!"VT39 told");
+	}
+	checks++;
+	vt_free(told_vt);
+}
+
+static void test_vt39_told(void)
+{
+	told_case("a move alone", "\033[1;21r\033[1;1H\033M", "m l1  ;");
+	/* the move waits, a scroll into the history tells it */
+	told_case("a move, then a scroll into the history", "\033[1;21r\033[1;1H\033M\033[21;1H\n",
+		  "m l1  ;r l22 ;");
+	told_case("a renumber, then one of a shorter region",
+		  "\033[1;21r\033[21;1H\n\033[1;16r\033[16;1H\n", "r l22 ;r l18 ;");
+	told_case("a move below, then a scroll into the history",
+		  "\033[10;26r\033[26;1H\n\033[1;21r\033[2S", "m l26 ;r l23 ;");
+}
+
 static void test_vt39_moved(void)
 {
 	/* the alternate screen, which has no history: its rows 0 to 5 */
@@ -5538,6 +5597,7 @@ int main(void)
 	test_vt38_changed();
 	test_vt39_moved();
 	test_vt39_went();
+	test_vt39_told();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_joins();

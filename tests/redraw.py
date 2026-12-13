@@ -229,14 +229,18 @@ def selection_ends_with_move(mouse):
     """A selection that a scroll in a region ends (SEL19): its pixels move up
     with the rows, and the rows they went to are drawn without it. Across the
     region's last row, a line feed there; within it, a changed line and two
-    line feeds."""
-    for name, sel, out in (
-            ("across the region's end", (24, 26), b"\033[25;1H\n"),
-            ("a changed line", (11, 13), b"\033[11;5HZ\033[25;1H\n\n")):
+    line feeds; and a region from the first row, across its last row: RI at
+    its top, then a line feed at its bottom in the same write, which scrolls
+    into the history while the move waits to be told (VT39)."""
+    for name, region, sel, out in (
+            ("across the region's end", b"\033[10;25r", (24, 26), b"\033[25;1H\n"),
+            ("a changed line", b"\033[10;25r", (11, 13), b"\033[11;5HZ\033[25;1H\n\n"),
+            ("a move told as the region scrolls into the history", b"\033[1;21r", (20, 24),
+             b"\033[1;1H\033M\033[21;1H\n")):
         log = os.path.join(mwtlib.DIR, "selmove.log")
         win = Window(geometry="80x30", stderr=log)
         fill = b"".join(b"\033[%d;1Hzeile %d %s" % (y, y, WORDS[y % 3]) for y in range(1, 31))
-        win.feed(fill + b"\033[10;25r")
+        win.feed(fill + region)
         settle()
         x, y, w, h = rect()
         cw, ch = (w - 2 * PAD) / 80, (h - 2 * PAD) / 30

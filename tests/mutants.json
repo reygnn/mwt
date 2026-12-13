@@ -4604,6 +4604,12 @@
   "new": ""
  },
  {
+  "file": "vt.c",
+  "name": "VT39 a move or renumber is told after the push into the history has begun",
+  "old": "\t\tif (vt->bot < vt->rows - 1)\n\t\t\trenumber_below(vt, n);\n\t\tfor (int i = 0; i < n; i++)\n\t\t\tpush_hist(vt, vt->line[i]);",
+  "new": "\t\tfor (int i = 0; i < n; i++)\n\t\t\tpush_hist(vt, vt->line[i]);\n\t\tif (vt->bot < vt->rows - 1)\n\t\t\trenumber_below(vt, n);"
+ },
+ {
   "name": "VT42 a clean-up that moved colours is not counted",
   "old": "\tvt->ul_moved++; /* a number stands for another colour now (VT42) */\n",
   "new": ""
