@@ -3,7 +3,7 @@
 # mwt's alone, the compositor's does not count. The build keeps frame pointers and
 # draw() apart from main(), so its times are a little above a plain -O2.
 set -u
-WORK=${PROFILE_WORK:-yes seq text sgr cjk screen cup videos cell scroll full same latency}
+WORK=${PROFILE_WORK:-yes seq text sgr cjk screen cup videos cell scroll full same region latency}
 SRC=$HOME/w/mwt
 F=$HOME/w/profile
 OUT=$F/out
@@ -107,7 +107,7 @@ latency() {
 
 for w in $WORK; do
 	case $w in
-	cell | scroll | full | same) paced "$w" ;;
+	cell | scroll | full | same | region) paced "$w" ;;
 	latency) latency ;;
 	*) flood "$w" ;;
 	esac

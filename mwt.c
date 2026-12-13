@@ -1179,17 +1179,30 @@ static void shift_pixels(struct buffer *b, int y0, int y1, int px)
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
 }
 
+/* Whether draw_shift() moves the whole picture for the block the VT core moved
+ * (vt.shift_n) in a buffer h pixels tall, and draws the rows outside it anew:
+ * some of the block stays, few rows lie outside it (move_whole()), and the
+ * grid fits the buffer. */
+static bool shift_whole(const struct vt *vt, int h)
+{
+	int top = vt->shift_top, bot = vt->shift_bot, y0, y1, px;
+	return vt->shift_n && memchr(vt->dirty + top, false, (size_t)(bot - top + 1)) &&
+	       move_whole(vt->rows, top, bot, vt->shift_n) &&
+	       shift_span(t.pad, t.ch, 0, vt->rows - 1, vt->shift_n, h, &y0, &y1, &px);
+}
+
 /* Whether this frame draws the grid of row r of the picture as the last frame
  * left it: the row it is after the move (vt.shift_n) is marked, or it leaves
- * the block at the top. Should draw_shift() not move after all, it draws the
- * whole block. */
-static bool drawn_anew(const struct vt *vt, int r)
+ * the block at the top, or it lies outside a block that moves the whole
+ * picture (whole). Should draw_shift() not move after all, it draws the whole
+ * block. */
+static bool drawn_anew(const struct vt *vt, int r, bool whole)
 {
 	if (vt->shift_n && r >= vt->shift_top && r <= vt->shift_bot) {
 		r -= vt->shift_n;
 		return r < vt->shift_top || vt->dirty[r];
 	}
-	return vt->dirty[r];
+	return whole || vt->dirty[r];
 }
 
 /* A compositor may hold on to the buffer it shows, so frames alternate between two,
@@ -1212,6 +1225,9 @@ static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 		t.lag_px = 0;
 	}
 	const struct vt *vt = t.vt;
+	/* the rows outside the block draw_shift() draws anew, which it marks
+	 * only after this */
+	bool whole = shift_whole(vt, to->h);
 	int gx0 = MIN(t.pad, to->w), gx1 = MIN(t.pad + vt->cols * t.cw, to->w);
 	for (int y = 0; y < to->h; y++) {
 		if (!t.differ[y])
@@ -1219,7 +1235,7 @@ static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 		uint32_t *d = to->data + (size_t)y * to->w;
 		const uint32_t *s = from->data + (size_t)y * to->w;
 		int r = y >= t.pad ? (y - t.pad) / t.ch : -1;
-		if (r >= 0 && r < vt->rows && drawn_anew(vt, r)) {
+		if (r >= 0 && r < vt->rows && drawn_anew(vt, r, whole)) {
 			memcpy(d, s, gx0 * sizeof *d);
 			memcpy(d + gx1, s + gx1, (to->w - gx1) * sizeof *d);
 		} else {
@@ -1293,13 +1309,14 @@ static void draw_shift(struct buffer *b)
 {
 	struct vt *vt = t.vt;
 	int top = vt->shift_top, bot = vt->shift_bot, n = vt->shift_n, y0, y1, px;
+	bool whole = shift_whole(vt, b->h); /* as buffer_catch_up() took it */
 	vt->shift_n = 0;
 	/* All of the block is drawn anew: nothing to move. In a flood more than a
 	 * screen scrolls by in a frame, and the VT core's count starts again. */
 	if (!memchr(vt->dirty + top, false, (size_t)(bot - top + 1)))
 		return;
-	if (move_whole(vt->rows, top, bot, n) &&
-	    shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px)) {
+	if (whole) {
+		shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px);
 		memset(vt->dirty, true, (size_t)top);
 		memset(vt->dirty + bot + 1, true, (size_t)(vt->rows - 1 - bot));
 		top = 0;

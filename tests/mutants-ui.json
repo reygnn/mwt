@@ -489,5 +489,15 @@
   "run": [
    "REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "redraw catch-up skips the rows outside any block that moves",
+  "old": "\tbool whole = shift_whole(vt, to->h);",
+  "new": "\tbool whole = vt->shift_n;",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
+  ]
  }
 ]
