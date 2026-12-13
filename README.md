@@ -32,6 +32,13 @@ Emacs turns on bracketed paste only for terminals it takes for xterm. Under
 makes it one. Keys such as `C-;`, `C-.`, `C-%` and `C-RET` reach it through
 modifyOtherKeys, which Emacs asks for only from xterm 216 on; mwt does not claim
 that version. `(setq xterm-extra-capabilities '(modifyOtherKeys))` there turns it on.
+Emacs does not know every form mwt sends: Alt+Shift+Enter and Ctrl+Alt+Shift+Enter, and
+Ctrl with a character that needs Shift on the layout, as `;` on `de`, come as text
+without lines such as these in `init.el`:
+
+    (define-key input-decode-map "\e[27;4;13~" [M-S-return])
+    (define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
+    (define-key input-decode-map "\e[27;6;59~" [?\C-\;])
 
 The entry says that the underline has forms and a color of its own (`Su`, `Smulx`,
 `Setulc`). Neovim reads that with `termguicolors` set, and Emacs from 30 on. Vim does

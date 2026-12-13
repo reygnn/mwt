@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What Emacs reads for keys in mwt, with the README's two lines (in init.el,
+"""What Emacs reads for keys in mwt, with the README's lines (in init.el,
 which does as early-init.el): mwt as an xterm, and modifyOtherKeys (VT43,
 INPUT34). Each key from vinput, what Emacs names it as read-key-sequence
 gives it. Run with `make emacs`, which goes through tests/headless.sh; needs
@@ -16,6 +16,9 @@ from mwtlib import Mouse, Window, check, finish
 INIT = r"""
 (add-to-list 'term-file-aliases '("mwt" . "xterm"))
 (setq xterm-extra-capabilities '(modifyOtherKeys))
+(define-key input-decode-map "\e[27;4;13~" [M-S-return])
+(define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
+(define-key input-decode-map "\e[27;6;59~" [?\C-\;])
 """
 PROBE = r"""
 (defvar probe-out (getenv "PROBE_OUT"))
@@ -44,6 +47,9 @@ CASES = [
     ("shift+Return", "S-<return>", "INPUT34"),
     ("ctrl+shift+Return", "C-S-<return>", "INPUT34"),
     ("ctrl+Tab", "C-<tab>", "INPUT34"),
+    # with the README's lines for the forms Emacs lacks
+    ("alt+shift+Return", "M-S-<return>", "INPUT34"),
+    ("ctrl+alt+shift+Return", "C-M-S-<return>", "INPUT34"),
     # as without it
     ("ctrl+a", "C-a", "INPUT10"),
     ("ctrl+alt+a", "C-M-a", "INPUT10"),
@@ -56,6 +62,10 @@ CASES = [
     ("BackSpace", "DEL", "INPUT3"),
     ("ctrl+Up", "C-<up>", "INPUT3"),
     ("shift+F5", "S-<f5>", "INPUT3"),
+]
+# on de, the second group, with the README's line for C-; there
+CASES_DE = [
+    ("ctrl+shift+comma", "C-;", "INPUT34"),
 ]
 
 
@@ -77,7 +87,7 @@ def main():
         f.write(PROBE)
     out = os.path.join(mwtlib.DIR, "emacs.out")
     open(out, "w").close()
-    mouse = Mouse()  # its keyboard is the one the keys come from
+    mouse = Mouse("us,de")  # its keyboard is the one the keys come from
     with Window("emacs", "-nw", "--no-site-file", "--no-splash", "--init-directory=" + initdir,
                 "-l", probe, "-f", "probe-loop", app_id="emacs", env={"PROBE_OUT": out}):
         for _ in range(200):
@@ -88,7 +98,10 @@ def main():
         check(bool(got) and ">4;1m" in got[0], "Emacs asks for modifyOtherKeys",
               got[0] if got else "nothing")
         n = len(got)
-        for key, want, rule in CASES:
+        for key, want, rule in CASES + [("group 1", None, None)] + CASES_DE:
+            if want is None:
+                check(mouse.send(*key.split()) == "ok", "vinput takes de")
+                continue
             mouse.send("key", key)
             for _ in range(60):
                 if len(lines(out)) > n:

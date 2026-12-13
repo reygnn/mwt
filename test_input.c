@@ -1209,8 +1209,21 @@ static void test_mok(void)
 	CHECK_SEND(key(&k, KEY_TAB, A), "\033[27;3;9~");
 	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
 	CHECK_SEND(key(&k, KEY_BACKSPACE, S), "\033[27;2;127~");
-	CHECK_SEND(key(&k, KEY_BACKSPACE, C), "\033[27;5;127~");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, C | S), "\033[27;6;127~");
+	CHECK_SEND(key(&k, KEY_BACKSPACE, C | A), "\033[27;7;127~");
 	CHECK_SEND(key(&k, KEY_ESC, A), "\033[27;3;27~");
+	/* Backspace with Ctrl alone as without, as xterm */
+	CHECK_SEND(key(&k, KEY_BACKSPACE, C), "\b");
+	/* Shift alone only from @ to ~ and Space, as xterm */
+	CHECK_SEND(key(&k, KEY_1, S), "!");
+	CHECK_SEND(key(&k, KEY_SEMICOLON, S), ":");
+	CHECK_SEND(key(&k, KEY_APOSTROPHE, S), "\"");
+	CHECK_SEND(key(&k, KEY_SLASH, S), "?");
+	CHECK_SEND(key(&k, KEY_2, S), "\033[27;2;64~"); /* @ */
+	CHECK_SEND(key(&k, KEY_GRAVE, S), "\033[27;2;126~"); /* ~ */
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, S), "\033[27;2;123~");
+	CHECK_SEND(key(&k, KEY_1, S | A), "\033[27;4;33~");
+	CHECK_SEND(key(&k, KEY_1, S | C), "\033[27;6;33~");
 	/* without a modifier, and the other special keys, as without */
 	CHECK_SEND(key(&k, KEY_A, 0), "a");
 	CHECK_SEND(key(&k, KEY_ENTER, 0), "\r");
@@ -1261,7 +1274,22 @@ static void test_mok(void)
 	mode("\033[>4;2m");
 	CHECK_SEND(key(&k, KEY_SEMICOLON, C), "\033[27;5;59~");
 	CHECK_SEND(key(&k, KEY_SEMICOLON, 0), "ж");
-	CHECK_SEND(key(&k, KEY_SEMICOLON, S), "\033[27;2;1046~"); /* Ж */
+	CHECK_SEND(key(&k, KEY_SEMICOLON, S), "Ж"); /* Shift alone, not @ to ~ */
+	CHECK_SEND(key(&k, KEY_SEMICOLON, S | A), "\033[27;4;1046~");
+	/* х is us's [ for xkbcommon's Ctrl: ESC at level 0, its [ in the form */
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033[27;5;91~");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C | S), "\033[27;6;123~");
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
+	mode("\033[>4m");
+	CHECK_SEND(key(&k, KEY_LEFTBRACE, C), "\033");
+	kb_free(&k);
+	/* Shift alone on de: Ä and / as they are (INPUT35) */
+	k = kb_new("de", NULL);
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_APOSTROPHE, S), "Ä");
+	CHECK_SEND(key(&k, KEY_7, S), "/");
+	CHECK_SEND(key(&k, KEY_A, S), "\033[27;2;65~");
 	kb_free(&k);
 	/* AltGr is no modifier (INPUT1): de's @ alone, with Ctrl in the form */
 	k = kb_new("de", NULL);

@@ -301,12 +301,40 @@ static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 	/* Shift+Tab also where the keymap has no ISO_Left_Tab, as vt_key() */
 	if (key == VT_KEY_TAB && (mods & VT_MOD_SHIFT))
 		key = VT_KEY_BACKTAB;
+	/* Ctrl+Backspace with Ctrl alone as without it, as xterm: vim would
+	 * insert ^_ for its form */
 	if (level == 2)
-		return key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT ? 0 : code[key];
+		return (key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT) ||
+		       (key == VT_KEY_BACKSPACE && mods == VT_MOD_CTRL) ? 0 : code[key];
 	if (level == 1 && (key == VT_KEY_ENTER || key == VT_KEY_TAB) &&
 	    (mods & (VT_MOD_CTRL | VT_MOD_SHIFT)))
 		return code[key];
 	return 0;
+}
+
+/* The ASCII keysym xkbcommon makes Ctrl's control of where the key's own is not
+ * ASCII: the first layout's with one at the level the state gives it there, as
+ * xkbcommon takes it (ru,us: us's [ on the key of х). NoSymbol for none. */
+static xkb_keysym_t ctrl_fallback(struct xkb_state *st, xkb_keycode_t code)
+{
+	struct xkb_keymap *km = xkb_state_get_keymap(st);
+	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, code);
+	for (xkb_layout_index_t l = 0; l < layouts; l++) {
+		const xkb_keysym_t *syms;
+		if (xkb_keymap_key_get_syms_by_level(km, code, l,
+						     xkb_state_key_get_level(st, code, l),
+						     &syms) == 1 && syms[0] <= 0x7f)
+			return syms[0];
+	}
+	return XKB_KEY_NoSymbol;
+}
+
+/* Shift alone puts a character into the form at level 2 only from @ to ~ and
+ * Space, as xterm: the others say with Shift nothing their character does not
+ * (INPUT35) */
+static bool mok_shift_alone(unsigned mods, uint32_t cp)
+{
+	return mods != VT_MOD_SHIFT || cp == ' ' || (cp >= 0x40 && cp <= 0x7e);
 }
 
 /* true when compose took the key */
@@ -415,7 +443,14 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	 * active one stands for the key, as for Ctrl+? (INPUT11) */
 	if (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)
 		cp = (uint32_t)*buf, kept = true;
-	if (cp && !composed && mods && (level == 2 || (level == 1 && ctrl && kept))) {
+	/* and the one it made a control of, for level 2 (INPUT35) */
+	else if (ctrl && n == 1 && cp > 0x7f) {
+		xkb_keysym_t fb = ctrl_fallback(st, code);
+		if (fb)
+			cp = xkb_keysym_to_utf32(fb);
+	}
+	if (cp && !composed && mods &&
+	    ((level == 2 && mok_shift_alone(mods, cp)) || (level == 1 && ctrl && kept))) {
 		send_mok(out, mods, cp);
 		return fed;
 	}

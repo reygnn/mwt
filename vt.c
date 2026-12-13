@@ -817,11 +817,12 @@ static void set_altscreen(struct vt *vt, bool on, bool clear)
 }
 
 /* DECSTR, as RESIZE.md 2.9 says; mouse, focus, bracketed paste and the
- * screen shown stay (VT26) */
+ * screen shown stay, modifyOtherKeys goes with the other key modes, as xterm
+ * (VT26) */
 static void soft_reset(struct vt *vt)
 {
 	vt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |
-		      MODE_APPKEYPAD);
+		      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);
 	vt->cursor_style = CURSOR_BLOCK; /* as xterm, so is2 undoes a bar vim left */
 	mark_row(vt, vt->c.y);
 	vt->mode |= MODE_AUTOWRAP;

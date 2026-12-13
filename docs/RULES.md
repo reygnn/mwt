@@ -173,10 +173,14 @@ Keys:
 - **INPUT35.** At level 2 every key with Shift, Alt or Ctrl that gives a
   character goes out so, the controls of INPUT10 too, `c` the character Ctrl
   makes the control of (INPUT5), in the case the key has with Shift and Caps
-  Lock. So do Enter, Tab, Backspace and Escape with
-  any of them, `c` 13, 9, 127 and 27, what each sends alone: xterm's 8 for
-  Backspace is its `^H`. Shift+Tab with Shift alone stays `CSI Z`. A text
-  compose made goes out as it is.
+  Lock; where xkbcommon takes that character from a layout beside the active
+  one (INPUT11), that one: on ru,us Ctrl on the key of `х` is Ctrl+`[`. With
+  Shift alone only a character from `@` to `~` and Space goes out so, as xterm;
+  `!`, `:`, `Ж` or `Ä` go out as they are. So do Enter, Tab, Backspace and
+  Escape with any of them, `c` 13, 9, 127 and 27, what each sends alone:
+  xterm's 8 for Backspace is its `^H`. Shift+Tab with Shift alone stays `CSI
+  Z`, Backspace with Ctrl alone sends what it sends without, as xterm: vim
+  inserts `^_` for its form. A text compose made goes out as it is.
 - **INPUT36.** The shortcuts (INPUT7) and Shift's keys (INPUT8) stay mwt's at
   every level, and the special keys of INPUT3 but Enter, Tab, Backspace and
   Escape keep their forms; so do the keypad's keysyms (`KP_`), Enter among
@@ -678,14 +682,14 @@ Cursors and resets:
   says: the main screen shown, both erased, the modes, the cursor, its
   shape, the saved cursors, the region, the tab stops and the character
   sets. The history stays.
-- **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.9 says. The mouse
-  modes, focus reports, bracketed paste, modifyOtherKeys and the screen shown
-  stay.
+- **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.9 says, and sets
+  modifyOtherKeys (VT43) to 0, as xterm does with the other modes of the keys.
+  The mouse modes, focus reports, bracketed paste and the screen shown stay.
 - **VT43.** `CSI > 4 ; Pv m` (XTMODKEYS) sets modifyOtherKeys to level `Pv`,
   0 to 2, for INPUT34 and INPUT35; `CSI > 4 m`, `CSI > 4 ; m` and `CSI > m`,
   where xterm resets each of its resources, set 0. A
   level above 2, another resource than 4 or a third parameter change nothing.
-  A new terminal and `RIS` have 0.
+  A new terminal, `RIS` and `DECSTR` (VT26) have 0.
 - **VT27.** `DECSCUSR` (`CSI Ps SP q`): 0 to 2 a block, 3 and 4 an underline,
   5 and 6 a bar; above 6 the shape stays. A new terminal's is a block.
 

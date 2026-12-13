@@ -242,7 +242,7 @@ is shown, S6 stands for the cursor's row. In this order:
 | 47, 1047, 1049 | X1, X2; 1049 entering and 1047 leaving E1 on the alternate screen |
 | `DECAWM` | W2, J1, J2 read it |
 | `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), J7, cursor home, no saved cursors, modes, tab stops, region; not the history |
-| `DECSTR` | `IRM`, `DECCKM` and `DECKPAM` off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S5); xterm keeps the cursor's pending wrap in it (CAVEATS) |
+| `DECSTR` | `IRM`, `DECCKM`, `DECKPAM` and modifyOtherKeys off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S5); xterm keeps the cursor's pending wrap in it (CAVEATS) |
 | `HTS` `TBC` | nothing here; a resize leaves the tab stops alone, as xterm: they are kept for 4096 columns, a narrower window and back loses none, a wider one gets no new ones, and `TBC 3` clears those beyond the screen too |
 | `vt_scroll_view()` | nothing here; a resize resets the view |
 | `vt_resize()` | the size clamped (A4); R1, C1, C2, V1 to V5, H1 to H3, H5, H6, X1, X2; to the size it has none of them, and nothing is reset (A4) |

@@ -251,8 +251,10 @@ def combo(key, *mods):
 class Mouse:
     live = []  # the vinputs running, the last one's keyboard for expect() in mouse.py
 
-    def __init__(self):
-        self.p = subprocess.Popen([os.environ["VINPUT"], "1000", "700"], stdin=subprocess.PIPE,
+    def __init__(self, layouts=None):
+        """layouts: vinput's XKB layouts, "us" when None"""
+        args = [os.environ["VINPUT"], "1000", "700"] + ([layouts] if layouts else [])
+        self.p = subprocess.Popen(args, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True, bufsize=1)
         Mouse.live.append(self)
 

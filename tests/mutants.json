@@ -3501,8 +3501,8 @@
  },
  {
   "name": "VT26 DECSTR resets the mouse",
-  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);",
-  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOUSE);"
+  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);",
+  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2 | MODE_MOUSE);"
  },
  {
   "name": "VT27 DECSCUSR 4 is a bar",
@@ -5030,14 +5030,14 @@
  {
   "file": "input.c",
   "name": "INPUT34 input_key level 1 also where Ctrl makes a control",
-  "old": "(level == 2 || (level == 1 && ctrl && kept))",
-  "new": "(level == 2 || (level == 1 && ctrl))"
+  "old": "((level == 2 && mok_shift_alone(mods, cp)) || (level == 1 && ctrl && kept))",
+  "new": "((level == 2 && mok_shift_alone(mods, cp)) || (level == 1 && ctrl))"
  },
  {
   "file": "input.c",
   "name": "INPUT34 input_key level 1 also without Ctrl",
-  "old": "(level == 2 || (level == 1 && ctrl && kept))",
-  "new": "(level == 2 || (level == 1 && kept))"
+  "old": "((level == 2 && mok_shift_alone(mods, cp)) || (level == 1 && ctrl && kept))",
+  "new": "((level == 2 && mok_shift_alone(mods, cp)) || (level == 1 && kept))"
  },
  {
   "file": "input.c",
@@ -5084,8 +5084,8 @@
  {
   "file": "input.c",
   "name": "INPUT35 input_key Shift+Tab with Shift alone in the form",
-  "old": "return key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT ? 0 : code[key];",
-  "new": "return code[key];"
+  "old": "return (key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT) ||\n\t\t       (key == VT_KEY_BACKSPACE",
+  "new": "return (key == VT_KEY_BACKSPACE"
  },
  {
   "file": "input.c",
@@ -5159,9 +5159,9 @@
   "new": "{\n\t/* XTMODKEYS"
  },
  {
-  "name": "VT26 DECSTR resets modifyOtherKeys",
-  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);",
-  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);"
+  "name": "VT26 DECSTR keeps modifyOtherKeys",
+  "old": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);",
+  "new": "\tvt->mode &= ~(MODE_INSERT | MODE_HIDECURSOR | MODE_APPCURSOR |\n\t\t      MODE_APPKEYPAD);"
  },
  {
   "file": "input.c",
@@ -5173,7 +5173,7 @@
   "file": "input.c",
   "name": "INPUT34 input_key xkb's Ctrl fallback not the character",
   "old": "\tif (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)\n\t\tcp = (uint32_t)*buf, kept = true;\n",
-  "new": ""
+  "new": "\tif (0)\n\t\t;\n"
  },
  {
   "file": "input.c",
@@ -5203,5 +5203,59 @@
   "name": "VT43 XTMODKEYS without parameters keeps the level",
   "old": "\t\tif (vt->nparams && (arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2))",
   "new": "\t\tif (!vt->nparams || arg(vt, 0, 0) != 4 || vt->nparams > 2 || lv > 2)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift alone in the form for every character",
+  "old": "\treturn mods != VT_MOD_SHIFT || cp == ' ' || (cp >= 0x40 && cp <= 0x7e);",
+  "new": "\treturn true;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift alone not for @",
+  "old": "(cp >= 0x40 && cp <= 0x7e)",
+  "new": "(cp > 0x40 && cp <= 0x7e)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift alone not for ~",
+  "old": "(cp >= 0x40 && cp <= 0x7e)",
+  "new": "(cp >= 0x40 && cp < 0x7e)"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift alone not for Space",
+  "old": "\treturn mods != VT_MOD_SHIFT || cp == ' ' ||",
+  "new": "\treturn mods != VT_MOD_SHIFT ||"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Shift alone also with Alt or Ctrl",
+  "old": "\treturn mods != VT_MOD_SHIFT ||",
+  "new": "\treturn !(mods & VT_MOD_SHIFT) ||"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key the key's own character where xkb's Ctrl takes another layout's",
+  "old": "\t\tif (fb)\n\t\t\tcp = xkb_keysym_to_utf32(fb);\n",
+  "new": ""
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key xkb's Ctrl fallback at the first level",
+  "old": "\t\t\t\t\t\t     xkb_state_key_get_level(st, code, l),",
+  "new": "\t\t\t\t\t\t     0,"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Ctrl+Backspace in the form",
+  "old": "\t\t       (key == VT_KEY_BACKSPACE && mods == VT_MOD_CTRL) ? 0 : code[key];",
+  "new": "\t\t       false ? 0 : code[key];"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT35 input_key Backspace with Ctrl and more as without",
+  "old": "(key == VT_KEY_BACKSPACE && mods == VT_MOD_CTRL)",
+  "new": "(key == VT_KEY_BACKSPACE && (mods & VT_MOD_CTRL))"
  }
 ]

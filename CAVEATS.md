@@ -271,6 +271,14 @@ A selection dragged past the top or the bottom of the text scrolls a row every 2
 ends, the pointer is back over the text or gone, the window changes size, or the history
 ends.
 
+With modifyOtherKeys at level 1 Alt counts in the form, where xterm 414 with
+`metaSendsEscape` leaves it out: there Alt+Shift+Enter is `CSI 27;2;13~`, which Emacs
+reads as S-RET, and Ctrl+Alt+Tab is ESC TAB. mwt's form is the one that brings Alt
+along, but Emacs' table has no `CSI 27;4;13~` and `CSI 27;8;13~` and types them as text
+without the README's lines. Where a character needs Shift on the layout, the form has
+Shift in it, as in xterm: Ctrl+; on `de` is `CSI 27;6;59~`, Emacs knows `;` only as
+`CSI 27;5;59~` from `us`. So do `C-+`, `C-#`, `C-<` and the umlauts on `de`.
+
 Ctrl+? sends DEL, unless Ctrl+Shift on the key of `?` is a shortcut of mwt: on the key of
 A, C or V, where a layout that is not Latin may have `?` (`ca(ike)`), it selects, copies
 or pastes.

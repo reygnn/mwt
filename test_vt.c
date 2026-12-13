@@ -4911,8 +4911,9 @@ static void test_vt43_modkeys(void)
 		{ "\033[>4;2m\033[>0;0m", MODE_MOK2 }, { "\033[>4;2m\033[>;m", MODE_MOK2 },
 		{ "\033[>4;2m\033[>4;1;1m", MODE_MOK2 }, { "\033[>4;2m\033[>4;0 m", MODE_MOK2 },
 		{ "\033[>4;2m\033[4;0m", MODE_MOK2 }, { "\033[>4;2m\033[?4;0m", MODE_MOK2 },
-		/* RIS, not DECSTR (VT26) */
-		{ "\033[>4;1m\033[!p", MODE_MOK1 }, { "\033[>4;1m\033c", 0 },
+		/* RIS and DECSTR (VT26) */
+		{ "\033[>4;1m\033[!p", 0 }, { "\033[>4;2m\033[!p", 0 },
+		{ "\033[>4;1m\033c", 0 },
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
 		replybuf[0] = 0;
