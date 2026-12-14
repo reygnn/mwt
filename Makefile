@@ -129,7 +129,8 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERS
 # test_shell, test_util, test_box, test_resize), mwt's command line without a compositor (tests/args.sh),
 # the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (tests/buildflags.sh),
 # each rule of docs/RESIZE.md named at the code and in a test and the VT core's
-# marks taken through their functions (tests/a7.py), then
+# marks taken through their functions (tests/a7.py), the threshold of make bench
+# (tests/bench.py -t), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
 # and in tests/fuzz-sel-regress through those of tests/fuzz_sel.c; no clang needed.
 check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize fuzz_regress fuzz_sel_regress mwt
@@ -145,6 +146,7 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	tests/args.sh
 	tests/a7.py
 	tests/mutants_select.py
+	python3 tests/bench.py -t
 	tests/container_env.sh
 	tests/buildflags.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }

@@ -3,9 +3,9 @@
 memory (tests/profbench.c mem), as RESIZE.md M1 measures: seven loads of 4 MB,
 each build at four code offsets, the median of ROUNDS runs at each offset,
 their mean compared. Builds and loads go to a directory of their own, removed
-at the end. Fails for a load slower than BASE by LIMIT (3) % or more: that
-goes to the user with its numbers (CLAUDE.md). Less is within what placement
-and the machine do between runs; CJK moves most with them."""
+at the end. Fails for a load slower than BASE by LIMIT (3) % or more, as
+printed, to a tenth: that goes to the user with its numbers (CLAUDE.md).
+CJK moves most with placement. -t checks the threshold, for make check."""
 import os
 import random
 import shutil
@@ -23,6 +23,28 @@ OFFSETS = (0, 16, 32, 48)
 FILES = ('vt.c', 'vt.h', 'sel.c', 'sel.h', 'paste.c', 'paste.h', 'version.h', 'config.h',
          'util.h', 'tests/profbench.c')
 SIZE = 4 << 20
+
+
+def change(tree, base):
+    """The tree against BASE in %, to a tenth: what is printed is what
+    slower() judges, so -2.96 and -3.04 both print and count as -3.0"""
+    return round(100 * (tree / base - 1), 1)
+
+
+def slower(by, limit):
+    return by <= -limit
+
+
+def selftest():
+    """-t: the threshold on the value printed, at LIMIT 3"""
+    cases = [((97.04, 100), True), ((96.96, 100), True), ((97.06, 100), False),
+             ((100, 100), False), ((103.5, 100), False)]
+    bad = [(a, want) for a, want in cases if slower(change(*a), 3) != want]
+    for (t, b), want in bad:
+        print(f'bench: {t} against {b} ({change(t, b):+.1f} %) slower: {not want}, not {want}')
+    if bad:
+        sys.exit(1)
+    print('bench: a load slower by 3 % or more as printed fails, less passes')
 
 
 def loads(d):
@@ -112,8 +134,8 @@ def main():
             mean = {label: statistics.mean(statistics.median(got[(label, o)]) for o in OFFSETS)
                     for label in builds}
             each = ' '.join('%.0f' % statistics.median(got[('tree', o)]) for o in OFFSETS)
-            by = 100 * (mean['tree'] / mean[BASE] - 1)
-            if by <= -LIMIT:
+            by = change(mean['tree'], mean[BASE])
+            if slower(by, LIMIT):
                 slower.append(name)
             print(f'{name:7} {BASE} {mean[BASE]:7.1f}  tree {mean["tree"]:7.1f}  '
                   f'{by:+5.1f} %   (tree by offset: {each})', flush=True)
@@ -124,4 +146,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    selftest() if sys.argv[1:] == ['-t'] else main()

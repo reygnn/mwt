@@ -16,7 +16,7 @@ for `tests/container.sh`, as the CI's docker.
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_shell`, `test_util`, `test_box`, `test_resize` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test, and CHECK8, the VT core's marks taken through their functions (`tests/a7.py`), which modules `make mutants` takes for a change and that a UI mutant runs its own mwt (`tests/mutants_select.py`), what `tests/container.sh` hands to the container (`tests/container_env.sh`), and the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (`tests/buildflags.sh`), headless |
+| `make check` | `test_vt`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_shell`, `test_util`, `test_box`, `test_resize` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test, and CHECK8, the VT core's marks taken through their functions (`tests/a7.py`), which modules `make mutants` takes for a change and that a UI mutant runs its own mwt (`tests/mutants_select.py`), the threshold of `make bench` on the value it prints (`tests/bench.py -t`), what `tests/container.sh` hands to the container (`tests/container_env.sh`), and the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (`tests/buildflags.sh`), headless |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); `FUZZ=sel` on the selection over it (`tests/fuzz_sel.c`): the same however output falls into reads, no text it did not hold, at sizes and with resizes from the input, no run over five seconds; clang on the host or the `make evil` container |
@@ -115,8 +115,9 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
   the history (`put()`, `scroll_up()`, `push_hist()`, the resize) or to the
   drawing is measured against `main` before its commit: `make bench`, for the
   drawing `make profile`. A load slower by 3 % or more, which `make bench`
-  fails for (`LIMIT`), goes to the user with its numbers first; less is within
-  what code placement and the machine do between runs, and no reason for an
+  fails for (`LIMIT`, as printed), goes to the user with its numbers first. A
+  smaller loss the same at all four offsets is no placement either: it is named
+  in the report, though `make bench` passes. Neither is a reason for an
   attribute or a hint on the code (`HOT` is the one there is, RESIZE.md M1).
   Tests and mutants do not show it: a change that passed them made a scrolling
   region 10 % slower.

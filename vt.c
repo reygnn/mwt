@@ -1716,7 +1716,7 @@ static void decrqcra(struct vt *vt)
 	reply(vt, "\033P%d!~%04X\033\\", arg(vt, 0, 0), -sum & 0xffff);
 }
 
-/* CSI > ...: rare, and apart from csi_dispatch() for that */
+/* CSI > ...: rare */
 static void csi_gt(struct vt *vt, uint32_t f)
 {
 	if (vt->ninter)
