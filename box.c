@@ -309,8 +309,8 @@ void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha)
 	case 0x23ba: case 0x23bb: case 0x23bc: case 0x23bd: {
 		/* the VT100's scan lines 1, 3, 7 and 9 of nine; 5 is ─, in the middle
 		 * (BOX10) */
-		static const int scan[] = { 1, 3, 7, 9 };
-		int y = (h - light) * (scan[cp - 0x23ba] - 1) / 8;
+		int scan = cp == 0x23ba ? 1 : cp == 0x23bb ? 3 : cp == 0x23bc ? 7 : 9;
+		int y = (h - light) * (scan - 1) / 8;
 		fill(&c, 0, y, w, y + light, 255);
 		return;
 	}

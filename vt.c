@@ -2461,7 +2461,6 @@ HOT void vt_write(struct vt *vt, const char *buf, size_t len)
 size_t vt_key(const struct vt *vt, enum vt_key key, unsigned mods, char *buf, size_t cap)
 {
 	static const char cursor[] = "BCDHFE"; /* after A for VT_KEY_UP */
-	static const char fn[] = "PQRS";
 	static const int tilde[] = {
 		[VT_KEY_INSERT] = 2, [VT_KEY_DELETE] = 3, [VT_KEY_PAGE_UP] = 5,
 		[VT_KEY_PAGE_DOWN] = 6, [VT_KEY_MENU] = 29, [VT_KEY_F5] = 15, [VT_KEY_F6] = 17,
@@ -2481,7 +2480,7 @@ size_t vt_key(const struct vt *vt, enum vt_key key, unsigned mods, char *buf, si
 		n = m > 1 ? snprintf(tmp, sizeof tmp, "\033[1;%d%c", m, c) :
 		    snprintf(tmp, sizeof tmp, (vt->mode & MODE_APPCURSOR) ? "\033O%c" : "\033[%c", c);
 	} else if (key >= VT_KEY_F1 && key <= VT_KEY_F4) {
-		char c = fn[key - VT_KEY_F1];
+		char c = (char)('P' + (key - VT_KEY_F1)); /* SS3 P to S */
 		n = m > 1 ? snprintf(tmp, sizeof tmp, "\033[1;%d%c", m, c) :
 		    snprintf(tmp, sizeof tmp, "\033O%c", c);
 	} else if (key < VT_KEY_BACKSPACE) {
