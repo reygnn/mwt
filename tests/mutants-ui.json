@@ -502,6 +502,16 @@
  },
  {
   "file": "mwt.c",
+  "name": "redraw a block with rows outside it never moves the whole picture",
+  "old": "\t       move_whole(vt->rows, s.top, s.bot, s.n) &&\n",
+  "new": "\t       move_whole(vt->rows, s.top, s.bot, s.n) && s.top == 0 && s.bot == vt->rows - 1 &&\n",
+  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
+  "run": [
+   "REDRAW_SEED=1 REDRAW_SECONDS=1 tests/headless.sh tests/redraw.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "redraw a selection a move ends leaves its pixels where its rows went",
   "old": "\t\tif (was && MAX(a, from) <= MIN(b, to))",
   "new": "\t\tif (false)",

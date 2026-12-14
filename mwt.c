@@ -217,6 +217,43 @@ static void die_errno(const char *msg)
 	exit(EXIT_MWT);
 }
 
+#ifdef MWT_CHECK_REDRAW
+/* For tests/redraw.py: each way a frame comes to its picture, said on stderr
+ * the first time this window takes it. The check of each frame against a full
+ * redraw (check_redraw()) says nothing of a way no scene took; with these the
+ * test asks for every one. */
+enum way {
+	WAY_FULL,        /* all of it drawn anew */
+	WAY_CATCH_UP,    /* the rows that differ copied from the buffer shown */
+	WAY_LAG,         /* what a scroll moved in the buffer shown moved here too */
+	WAY_SCROLL,      /* the picture started further on in its pool */
+	WAY_SCROLL_COPY, /* and at the pool's end copied to its start */
+	WAY_REGION,      /* the rows of a region copied */
+	WAY_WHOLE,       /* the whole picture moved for a block with rows outside it */
+	WAY_ANEW,        /* a block that moved, each of its rows marked: drawn anew */
+	WAY_TOO_TALL,    /* a block in a grid taller than the buffer: drawn anew */
+	WAY_SAME,        /* a block moved in the buffer shown last */
+	WAY_SHOWN,       /* a row marked that the picture has as it is */
+	WAY_NONE,        /* nothing new: no commit */
+	WAY_SEL_ENDS,    /* a move ended the selection: the rows it went to marked */
+	WAY_COUNT
+};
+
+static void way(enum way w)
+{
+	static const char *const name[WAY_COUNT] = {
+		"full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole",
+		"anew", "too-tall", "same", "shown", "none", "sel-ends",
+	};
+	static bool said[WAY_COUNT];
+	if (!said[w])
+		fprintf(stderr, "mwt: redraw way: %s\n", name[w]);
+	said[w] = true;
+}
+#else
+#define way(w) ((void)0)
+#endif
+
 /* ---- pty output ------------------------------------------------------- */
 
 #define REPLY_BACKLOG_MAX (1024 * 1024) /* replies waiting for the pty */
@@ -349,8 +386,10 @@ static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 	bool was = t.sel.active;
 	if (sel_moved(&t.sel, t.vt, lo, hi, n) == SEL_ENDS) {
 		int64_t from = n > 0 ? lo + n : lo, to = n > 0 ? hi : hi + n;
-		if (was && MAX(a, from) <= MIN(b, to))
+		if (was && MAX(a, from) <= MIN(b, to)) {
 			sel_mark_lines(t.vt, MAX(a, from) - n, MIN(b, to) - n);
+			way(WAY_SEL_ENDS);
+		}
 		sel_clear();
 	} else {
 		sel_mark(t.vt, &t.sel);
@@ -1176,6 +1215,7 @@ static bool buffer_scroll(struct buffer *b, int px)
 	b->data = to;
 	fill_rect(b, 0, 0, b->w, t.pad, t.col.bg);
 	fill_rect(b, 0, b->h - px, b->w, px, t.col.bg);
+	way(copy ? WAY_SCROLL_COPY : WAY_SCROLL);
 	return true;
 }
 
@@ -1187,6 +1227,7 @@ static void shift_pixels(struct buffer *b, int y0, int y1, int px)
 		return;
 	memmove(b->data + (size_t)y0 * b->w, b->data + (size_t)(y0 + px) * b->w,
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
+	way(WAY_REGION);
 }
 
 /* Whether draw_shift() moves the whole picture for the block the VT core moved
@@ -1232,9 +1273,11 @@ static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 		t.lag_px = 0;
 		return;
 	}
+	way(WAY_CATCH_UP);
 	if (t.lag_px) {
 		shift_pixels(to, t.lag_y0, t.lag_y1, t.lag_px);
 		t.lag_px = 0;
+		way(WAY_LAG);
 	}
 	const struct vt *vt = t.vt;
 	/* the rows outside the block draw_shift() draws anew, which it marks
@@ -1326,9 +1369,13 @@ static void draw_shift(struct buffer *b)
 	vt_shift_taken(vt);
 	/* All of the block is drawn anew: nothing to move. In a flood more than a
 	 * screen scrolls by in a frame, and the VT core's count starts again. */
-	if (vt_marked_rows(vt, top, bot) == bot - top + 1)
+	if (vt_marked_rows(vt, top, bot) == bot - top + 1) {
+		way(WAY_ANEW);
 		return;
+	}
 	if (whole) {
+		if (top > 0 || bot < vt->rows - 1)
+			way(WAY_WHOLE);
 		shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px);
 		vt_mark_rows(vt, 0, top - 1);
 		vt_mark_rows(vt, bot + 1, vt->rows - 1);
@@ -1336,13 +1383,16 @@ static void draw_shift(struct buffer *b)
 		bot = vt->rows - 1;
 	} else if (!shift_span(t.pad, t.ch, top, bot, n, b->h, &y0, &y1, &px)) {
 		vt_mark_rows(vt, top, bot);
+		way(WAY_TOO_TALL);
 		return;
 	}
 	shift_pixels(b, y0, y1, px);
 	shown_shift(top, bot, n);
 	wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);
-	if (b == t.last)
+	if (b == t.last) {
 		buffers_differ_all(b->h);
+		way(WAY_SAME);
+	}
 	t.lag_y0 = y0;
 	t.lag_y1 = y1;
 	t.lag_px = px;
@@ -1381,13 +1431,16 @@ static void draw(void)
 		memset(t.next_ok, 0, (size_t)vt->rows);
 	if (t.last && t.last->w == W && t.last->h == H)
 		for (int r = 0; r < vt->rows; r++)
-			if (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec))
+			if (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec)) {
 				vt_drawn(vt, r);
+				way(WAY_SHOWN);
+			}
 	/* Nothing new, as for a title alone: no commit. One a configure waits
 	 * for still goes out. */
 	if (t.last && t.last->w == W && t.last->h == H && !t.acked &&
 	    !vt_marked_rows(vt, 0, vt->rows - 1)) {
 		t.need_redraw = false;
+		way(WAY_NONE);
 		return;
 	}
 
@@ -1435,6 +1488,7 @@ static void draw(void)
 		shown_reset();
 		buffers_differ_all(H);
 		t.lag_px = 0;
+		way(WAY_FULL);
 	}
 	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
 		draw_shift(b);

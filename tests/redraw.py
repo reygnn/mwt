@@ -10,6 +10,10 @@ without it, so that each run sees other scenes; it is printed),
 REDRAW_ONLY=marked runs that step alone. The comparison is of the
 buffer in memory before its commit: the damage and the offset in the pool that
 the compositor shows are not in it, tests/pixel.py's partial redraws see those.
+The check says nothing of a way to a picture that no scene took: the build says
+each on stderr the first time a window takes it (way() in mwt.c), and each of
+WANT must have been taken once the scenes that take them whatever the seed are
+through (each_way, selection_ends_with_move).
 Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
 import os
 import random
@@ -23,6 +27,17 @@ import mwtlib
 from mwtlib import PAD, Mouse, Window, check, combo, finish, rect, settle
 
 REPORT = re.compile(r"AddressSanitizer|runtime error|redraw check failed")
+# The ways a frame came to its picture, of every window so far (way() in mwt.c)
+WAY = re.compile(r"^mwt: redraw way: (\S+)$", re.M)
+WAYS = set()
+# Those a scene here takes whatever the seed, under a compositor that holds
+# the buffer it shows, as sway's pixman renderer does. Not among them:
+# too-tall, a block in a grid taller than its buffer, which only a window
+# made smaller with the pointer has, when a frame falls into its wait
+# (drag_smaller); same, the buffer shown last drawn in again, which only a
+# compositor that lets go of it at once gives (make gles).
+WANT = ["full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole", "anew",
+        "shown", "none", "sel-ends"]
 # long words with punctuation
 WORDS = [b"example.org/a", b"localhost:8080/x?y=1", b"de.wikipedia.org/wiki/Terminal"]
 SIZES = [(80, 24), (40, 12), (100, 30), (20, 6)]
@@ -177,6 +192,7 @@ class Scene:
 def reported(path):
     with open(path, errors="replace") as f:
         log = f.read()
+    WAYS.update(WAY.findall(log))
     m = REPORT.search(log)
     return log[m.start():m.start() + 400] if m else None
 
@@ -262,6 +278,43 @@ def selection_ends_with_move(mouse):
         time.sleep(0.35)  # the next press is no double click
 
 
+def each_way():
+    """The ways to a picture that output alone takes, one after the other, with
+    frames between the steps: the picture started further on in its pool for a
+    screen that scrolls, to the pool's end and over it; the whole picture
+    moved for a region with one row below it, as an editor's with its mode
+    line; a region's rows copied where more rows lie outside it than in it; a
+    block that moved, with each of its rows written again in the same write;
+    and a row written again as it is with the cursor back where it was, which
+    is no frame. Each frame against a full redraw, as in every scene."""
+    log = os.path.join(mwtlib.DIR, "ways.log")
+    win = Window(geometry="80x24", stderr=log)
+    win.feed(b"".join(b"\033[%d;1Hzeile %d %s" % (y, y, WORDS[y % 3]) for y in range(1, 25)))
+    settle()
+    # the same row again, the cursor saved and put back: nothing to draw
+    win.feed(b"\0337\033[5;1Hzeile 5 %s\0338" % WORDS[5 % 3])
+    settle()
+    # ninety line feeds in the last row, a few to a frame: nearly four screens
+    win.feed(b"\033[24;1H")
+    for i in range(90):
+        win.feed(b"\r\nneu %d example.org/%d" % (i, i))
+        time.sleep(0.015)
+    settle()
+    for region, rows in ((b"\033[1;23r\033[23;1H", 6), (b"\033[5;10r\033[10;1H", 4)):
+        win.feed(region)
+        for i in range(rows):
+            win.feed(b"\r\nregion %d" % i)
+            time.sleep(0.05)
+        settle()
+    # in the region of rows 5 to 10 still: a line feed, and each row anew
+    win.feed(b"\033[10;1H\r\n" + b"".join(b"\033[%d;1Hganz %d" % (y, y) for y in range(5, 11)))
+    settle()
+    rep = reported(log)
+    check(not rep, "each way to a picture output alone takes: each frame as a full redraw", rep or "")
+    win.feed(b"\033[r")
+    win.close()
+
+
 def main():
     if b"redraw check failed" not in open(mwtlib.MWT, "rb").read():
         check(False, "mwt is a build with -DMWT_CHECK_REDRAW")
@@ -269,6 +322,14 @@ def main():
     mouse = Mouse()
     selection_ends_with_move(mouse)
     drag_smaller(mouse)
+    each_way()
+    # sway's gles2 renderer lets go of a buffer at once (make gles): which
+    # of the ways mwt takes then is not measured yet, so they are only said
+    held = os.environ.get("MWT_RENDERER", "pixman") != "gles2"
+    missing = [w for w in WANT if w not in WAYS]
+    if held:
+        check(not missing, "each way a frame comes to its picture is taken by a scene",
+              "not taken: " + " ".join(missing))
     end = time.time() + float(os.environ.get("REDRAW_SECONDS", "120"))
     seed = int(os.environ.get("REDRAW_SEED") or random.SystemRandom().randrange(1, 10**9))
     print(f"info: scenes from REDRAW_SEED={seed}", flush=True)
@@ -295,6 +356,7 @@ def main():
         seed += 1
     mouse.close()
     print(f"info: {scenes} scenes, {steps} steps")
+    print("info: ways taken: " + " ".join(sorted(WAYS)))
     check(not bad, "random scenes: each frame as a full redraw", bad or "")
     return finish()
 

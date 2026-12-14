@@ -36,12 +36,13 @@ Tests, die noch fehlen, als Kür:
   Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs,
   TERMINFO nicht gelesen, beim 17. hängenden Leser der zweitälteste
   abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt.
-* make redraw zählt nicht, welche Wege es nimmt: buffer_scroll, move_whole,
-  das memmove einer Region, buffer_catch_up, den Zweig von draw_shift für
-  eine Markierung. Im Build mit MWT_CHECK_REDRAW je Weg einen Zähler nach
-  stderr, und redraw.py verlangt jeden über 0. Ein Schritt, der den Fokus
-  wechselt, fehlt auch: den Mutanten der Cursorzeile beim Fokusverlust fängt
-  nur pixel.py.
+* make redraw unter gles2 (make gles) sagt die Wege nur an und verlangt
+  keinen: welche mwt nimmt, wenn der Compositor den Puffer sofort freigibt
+  (same statt catch-up und lag), ist dort nicht gemessen. Auch too-tall
+  verlangt kein Lauf: nur drag_smaller kommt hin, und nur, wenn ein Frame in
+  die Wartezeit des Resize fällt. Ein Schritt, der den Fokus wechselt, fehlt
+  in redraw.py: den Mutanten der Cursorzeile beim Fokusverlust fängt nur
+  pixel.py.
 * font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
   strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
   Bitmaps.

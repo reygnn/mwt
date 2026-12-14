@@ -38,7 +38,7 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute, measures only |
 | `make profile` | where mwt spends its time, in the `make evil` container, among others at 60 Hz with the whole screen new (`full`), the same screen again (`same`) and a region scrolled as Emacs does with its mode line (`region`); measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
-| `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
+| `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), and each way a frame comes to its picture taken by a scene (`way()` in `mwt.c`, `WANT` in `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
 | `make terms` | mwt against foot, Alacritty, kitty, xterm, urxvt and st: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 
@@ -93,8 +93,9 @@ move. A compositor that draws with GL lets go of a buffer at once and gets the
 same one again: it scrolls in place, and the other takes the whole picture
 should it be used. sway's pixman renderer, which `make evil` runs under, holds the
 buffer shown; `make gles` runs `make pixel` under its gles2 renderer for that path. Output follows frame callbacks. A build with
-`-DMWT_CHECK_REDRAW` compares each frame with a full redraw; `make evil` runs `make
-pixel` and `tests/redraw.py` with it.
+`-DMWT_CHECK_REDRAW` compares each frame with a full redraw and says each way a
+frame comes to its picture the first time it is taken; `make evil` runs `make
+pixel` and `tests/redraw.py` with it, which asks for every way.
 
 
 ## Rules
