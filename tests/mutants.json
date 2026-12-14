@@ -2306,20 +2306,14 @@
  {
   "file": "sel.c",
   "name": "SEL9 sel_mark_lines misses the last row",
-  "old": "r <= hi",
-  "new": "r < hi"
+  "old": "vt_mark_rows(vt, (int)lo, (int)hi);",
+  "new": "vt_mark_rows(vt, (int)lo, (int)hi - 1);"
  },
  {
   "file": "sel.c",
   "name": "SEL9 sel_mark_lines ignores the view",
   "old": "int64_t top = (int64_t)vt->scrolled - vt->view;",
   "new": "int64_t top = (int64_t)vt->scrolled;"
- },
- {
-  "file": "sel.c",
-  "name": "SEL9 sel_mark_lines marks past the screen",
-  "old": "vt->rows - 1)",
-  "new": "vt->rows)"
  },
  {
   "file": "sel.c",
@@ -3598,6 +3592,126 @@
   "name": "VT33 the cursor's shape marks no row",
   "old": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;\n\t\t\tmark_row(vt, c->y);",
   "new": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark marks no row",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
+  "new": "\tif (r >= 0 && r < vt->rows)\n\t\t(void)0;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark marks a row before the first",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
+  "new": "\tif (r < vt->rows)\n\t\tvt->dirty[r] = true;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark marks a row past the last",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
+  "new": "\tif (r >= 0)\n\t\tvt->dirty[r] = true;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark_rows marks no row",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\t(void)0;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark_rows leaves out the last row",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r < b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark_rows marks rows before the first",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
+  "new": "\tfor (int r = a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_mark_rows marks rows past the last",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r <= b; r++)\n\t\tvt->dirty[r] = true;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked says no row is marked",
+  "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
+  "new": "\treturn false;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked asks for a row before the first",
+  "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
+  "new": "\treturn r < vt->rows && vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked asks for a row past the last",
+  "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
+  "new": "\treturn r >= 0 && vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked_rows counts the last row alone",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn = vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked_rows leaves out the last row",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r < b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked_rows counts rows before the first",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
+  "new": "\tfor (int r = a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_marked_rows counts rows past the last",
+  "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
+  "new": "\tfor (int r = a < 0 ? 0 : a; r <= b; r++)\n\t\tn += vt->dirty[r];"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_drawn leaves the mark",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
+  "new": "\tif (r >= 0 && r < vt->rows)\n\t\t(void)0;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_drawn takes a row before the first",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
+  "new": "\tif (r < vt->rows)\n\t\tvt->dirty[r] = false;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_drawn takes a row past the last",
+  "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
+  "new": "\tif (r >= 0)\n\t\tvt->dirty[r] = false;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_shift says no block moved",
+  "old": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };",
+  "new": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, 0 };"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_shift gives the block's rows the other way round",
+  "old": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };",
+  "new": "\treturn (struct vt_shift){ vt->shift_bot, vt->shift_top, vt->shift_n };"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT44 vt_shift_taken leaves the block waiting",
+  "old": "\tvt->shift_n = 0;",
+  "new": "\t(void)vt;"
  },
  {
   "name": "VT34 no row",

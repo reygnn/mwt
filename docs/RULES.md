@@ -741,6 +741,18 @@ The view and the display:
   shift_bot of the old picture moved up by shift_n, and then each row marked
   in vt.dirty drawn anew. `vt_mark_all()` marks every row. A change of the
   cursor's shape marks its row.
+- **VT44.** What draws takes the marks of VT33 through functions, not by
+  the fields. `vt_mark()` marks a row of the rows shown and `vt_mark_rows()`
+  rows a to b, both of them, for what is drawn there besides the cells: the
+  cursor, the focus, a selection. `vt_marked()` says whether a row is marked,
+  `vt_marked_rows()` how many of rows a to b are, and `vt_drawn()` takes the
+  mark of a row that is in the picture. A row the screen does not have is
+  never marked, and marking, asking for or taking it does nothing; rows a to
+  b are those of them the screen has, none where b is before a. `vt_shift()`
+  gives the block of VT33, rows top to bot up by n, n 0 for none, and after
+  `vt_shift_taken()` none waits: the display moved its picture by it, or
+  marked its rows to draw them anew. The marks stay as they are then, and
+  the next scroll starts a block anew.
 - **VT34.** `vt_new()` clamps its size to 1 to 4096 columns and 1 to 2048
   rows, and a negative history to none; out of memory it gives NULL and has
   nothing allocated. The terminal is as after `RIS`.
@@ -899,6 +911,9 @@ get there is `mwt.c`'s.
   (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
+- **CHECK8. The marks through their functions.** `mwt.c` and `sel.c` name
+  neither `vt.dirty` nor `vt.shift_n`, `vt.shift_top` or `vt.shift_bot` in
+  their code: they take the marks as VT44 says. `tests/a7.py` checks it.
 
 
 ## 4. Open questions

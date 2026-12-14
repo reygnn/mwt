@@ -137,6 +137,8 @@ struct vt {
 	int cols, rows;
 	struct row **line;        /* current screen (points to pri or alt) */
 	struct row **pri, **alt;
+	/* The marks: the VT core's, and what draws takes them through vt_mark()
+	 * and the functions after it, not by these fields (VT44). */
 	bool *dirty;              /* by rows shown: with the view back, screen row + view */
 	/* Rows shift_top to shift_bot of the screen moved up by shift_n since the
 	 * display last drew, as a block: it moves their pixels and draws what dirty
@@ -268,6 +270,68 @@ bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi);
 /* Nothing changed from here on, on either screen (VT38). */
 void vt_changed_start(struct vt *vt);
 void vt_mark_all(struct vt *vt);
+
+/* ---- the marks, as what draws takes them (VT33, VT44) ------------------
+ * vt.dirty and vt.shift_* are the VT core's. The display and the selection
+ * read and change them through these alone, so that what a mark is can
+ * change in one place; tests/a7.py holds mwt.c and sel.c to it (CHECK8).
+ * Inline: a frame asks for every row, and vt.c's code stays where it is. */
+
+/* Row r of the rows shown is drawn anew with the next picture: for what is
+ * drawn there besides its cells, the cursor, the focus, a selection. A row
+ * the screen does not have is none (VT44). */
+static inline void vt_mark(struct vt *vt, int r)
+{
+	if (r >= 0 && r < vt->rows)
+		vt->dirty[r] = true;
+}
+
+/* rows a to b, those of them the screen has (VT44) */
+static inline void vt_mark_rows(struct vt *vt, int a, int b)
+{
+	for (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)
+		vt->dirty[r] = true;
+}
+
+/* whether row r is marked; one the screen does not have never is (VT44) */
+static inline bool vt_marked(const struct vt *vt, int r)
+{
+	return r >= 0 && r < vt->rows && vt->dirty[r];
+}
+
+/* how many of rows a to b are marked (VT44) */
+static inline int vt_marked_rows(const struct vt *vt, int a, int b)
+{
+	int n = 0;
+	for (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)
+		n += vt->dirty[r];
+	return n;
+}
+
+/* Row r is in the picture as the screen has it: its mark goes (VT44) */
+static inline void vt_drawn(struct vt *vt, int r)
+{
+	if (r >= 0 && r < vt->rows)
+		vt->dirty[r] = false;
+}
+
+/* The block the VT core moved since the display last took one (VT33): rows
+ * top to bot of the screen up by n. n is 0 for none, and top and bot say
+ * nothing then (VT44). */
+struct vt_shift {
+	int top, bot, n;
+};
+static inline struct vt_shift vt_shift(const struct vt *vt)
+{
+	return (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };
+}
+
+/* The display took the block: it moved its picture by it, or marked its rows
+ * to draw them anew. None waits (VT44). */
+static inline void vt_shift_taken(struct vt *vt)
+{
+	vt->shift_n = 0;
+}
 
 /* Keys that send an escape sequence or a control byte rather than text. The
  * display side maps its own key codes (xkb keysyms in mwt.c) onto these; the

@@ -1051,19 +1051,20 @@ static void shown_row(const struct vt *vt, int r, struct cell *out)
 }
 
 /* A frame as mwt.c draws one: the block that moved up moved in the picture,
- * then the rows marked drawn anew */
+ * then the rows marked drawn anew; the marks taken as mwt.c takes them (VT44) */
 static void shift_frame(struct vt *vt, struct cell *pic)
 {
 	int c = vt->cols;
-	if (vt->shift_n)
-		memmove(pic + (size_t)vt->shift_top * c, pic + (size_t)(vt->shift_top + vt->shift_n) * c,
-			(size_t)(vt->shift_bot - vt->shift_top + 1 - vt->shift_n) * c * sizeof *pic);
+	struct vt_shift s = vt_shift(vt);
+	if (s.n)
+		memmove(pic + (size_t)s.top * c, pic + (size_t)(s.top + s.n) * c,
+			(size_t)(s.bot - s.top + 1 - s.n) * c * sizeof *pic);
+	vt_shift_taken(vt);
 	for (int r = 0; r < vt->rows; r++)
-		if (vt->dirty[r]) {
+		if (vt_marked(vt, r)) {
 			shown_row(vt, r, pic + (size_t)r * c);
-			vt->dirty[r] = false;
+			vt_drawn(vt, r);
 		}
-	vt->shift_n = 0;
 }
 
 /* VT33: rows that only move up are no rows to draw: the display moves their
@@ -2260,6 +2261,64 @@ static void test_index_and_charsets(void)
 	CHECK(vt->pri[1]->c[0].cp == 'q' && vt->c.gl == 0);
 	w(vt, "\0338q");
 	CHECK(vt->pri[1]->c[0].cp == 0x2500 && vt->c.gl == 1 && vt->c.x == 1);
+	vt_free(vt);
+}
+
+/* VT44: the marks as what draws takes them. A row marked, rows marked, asked
+ * for, counted and taken, and none of it for a row the screen does not have,
+ * nor past the marks (under ASan); the block that moved, and none once it is
+ * taken. */
+static void test_vt44_marks(void)
+{
+	struct vt *vt = mk(10, 4, 10);
+	CHECK(vt_marked_rows(vt, 0, 3) == 4 && vt_shift(vt).n == 0); /* as new: all, no block */
+	for (int r = 0; r < 4; r++)
+		vt_drawn(vt, r);
+	CHECK(!vt_marked_rows(vt, 0, 3));
+	vt_mark(vt, 2);
+	CHECK(!vt_marked(vt, 0) && !vt_marked(vt, 1) && vt_marked(vt, 2) && !vt_marked(vt, 3));
+	CHECK(vt_marked_rows(vt, 0, 3) == 1 && vt_marked_rows(vt, 2, 2) == 1);
+	CHECK(!vt_marked_rows(vt, 0, 1) && !vt_marked_rows(vt, 3, 3));
+	/* a row the screen does not have is not marked, asked for or taken */
+	vt_mark(vt, -1);
+	vt_mark(vt, 4);
+	CHECK(!vt_marked(vt, -1) && !vt_marked(vt, 4) && vt_marked_rows(vt, 0, 3) == 1);
+	vt_drawn(vt, -1);
+	vt_drawn(vt, 4);
+	CHECK(vt_marked(vt, 2));
+	vt_drawn(vt, 2);
+	CHECK(!vt_marked(vt, 2) && !vt_marked_rows(vt, 0, 3));
+	/* rows a to b, both of them, and those of them the screen has */
+	vt_mark_rows(vt, 1, 2);
+	CHECK(!vt_marked(vt, 0) && vt_marked(vt, 1) && vt_marked(vt, 2) && !vt_marked(vt, 3));
+	CHECK(vt_marked_rows(vt, 1, 2) == 2 && vt_marked_rows(vt, 1, 1) == 1);
+	vt_mark_rows(vt, 1, 0); /* none */
+	CHECK(vt_marked_rows(vt, 0, 3) == 2 && !vt_marked_rows(vt, 2, 1));
+	vt_mark_rows(vt, -5, 0);
+	CHECK(vt_marked(vt, 0) && !vt_marked(vt, 3));
+	vt_mark_rows(vt, 3, 99);
+	CHECK(vt_marked_rows(vt, 0, 3) == 4 && vt_marked_rows(vt, -5, 99) == 4);
+	/* what the VT core marks is asked for and taken the same way (VT33) */
+	for (int r = 0; r < 4; r++)
+		vt_drawn(vt, r);
+	w(vt, "\033[2;1Hx");
+	CHECK(vt_marked(vt, 1) && vt_marked_rows(vt, 0, 3) == 1);
+	vt_mark_all(vt);
+	CHECK(vt_marked_rows(vt, 0, 3) == 4);
+	/* the block: a region that scrolled, its first and last row and by how
+	 * many; taken, none waits, the marks stay, and the next starts anew */
+	w(vt, "\033[1;1Ha\r\nb\r\nc\r\nd");
+	for (int r = 0; r < 4; r++)
+		vt_drawn(vt, r);
+	CHECK(vt_shift(vt).n == 0);
+	w(vt, "\033[2;3r\033[3;1H\r\n");
+	struct vt_shift s = vt_shift(vt);
+	CHECK(s.n == 1 && s.top == 1 && s.bot == 2);
+	CHECK(vt_marked(vt, 2) && vt_marked_rows(vt, 0, 3) == 1);
+	vt_shift_taken(vt);
+	CHECK(vt_shift(vt).n == 0 && vt_marked(vt, 2) && vt_marked_rows(vt, 0, 3) == 1);
+	w(vt, "\r\n");
+	CHECK(vt_shift(vt).n == 1);
 	vt_free(vt);
 }
 
@@ -5598,6 +5657,7 @@ int main(void)
 	test_vt39_moved();
 	test_vt39_went();
 	test_vt39_told();
+	test_vt44_marks();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_joins();

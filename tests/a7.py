@@ -7,7 +7,11 @@ are not rules by A7.
 RULES.md CHECK1: each rule of its section 2 is named in a comment of its
 module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
 and in test_vt.c or test_resize.c. A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
-have. Lists what is missing and fails for it."""
+have. Lists what is missing and fails for it.
+
+RULES.md CHECK8: the code of mwt.c and sel.c, their comments apart, names no
+mark of the VT core by its field (vt.dirty, vt.shift_*): they go through the
+functions of VT44."""
 import os, re, sys
 
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -67,6 +71,22 @@ def names(text):
     return found
 
 
+MARKS = re.compile(r'->\s*(dirty|shift_n|shift_top|shift_bot)\b')
+
+
+def marks_by_field():
+    """CHECK8: (file, line, field) for each mark mwt.c or sel.c takes by its
+    field."""
+    out = []
+    for f in ('mwt.c', 'sel.c'):
+        # comments blanked, their line breaks kept for the line numbers
+        code = re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group(0)),
+                      read(f), flags=re.S)
+        for n, line in enumerate(code.split('\n'), 1):
+            out += [(f, n, m.group(1)) for m in MARKS.finditer(line)]
+    return out
+
+
 def main():
     code = names(comments(read('vt.c')) + comments(read('vt.h')))
     test = names(read('test_vt.c') + read('test_resize.c'))
@@ -109,10 +129,14 @@ def main():
                 if n not in known and n not in TERMINALS:
                     print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
                     bad += 1
+    for f, n, field in marks_by_field():
+        print('a7: %s:%d takes vt.%s by the field, not as VT44 says (CHECK8)' % (f, n, field))
+        bad += 1
     if bad:
         sys.exit(1)
     print('a7: every rule of RESIZE.md is named in vt.c and in a test, '
-          'every rule of RULES.md in its module and its test')
+          'every rule of RULES.md in its module and its test; mwt.c and sel.c '
+          'take the marks through their functions')
 
 
 if __name__ == '__main__':

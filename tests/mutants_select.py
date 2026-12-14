@@ -14,8 +14,8 @@ from mutants import SRC, modules_for, ui_env, ui_selected  # noqa: E402
 
 MAKEFILE = open(os.path.join(SRC, 'Makefile'), encoding='utf-8').read()
 CASES = [
-    ({'version.h'}, {'vt.c', 'input.c', 'sel.c', 'paste.c'}),
-    ({'vt.h'}, {'vt.c', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h'}),
+    ({'version.h'}, {'vt.c', 'vt.h', 'input.c', 'sel.c', 'paste.c'}),
+    ({'vt.h'}, {'vt.c', 'vt.h', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h'}),
     ({'paste.c'}, {'paste.c', 'sel.c', 'shell.c'}),
     ({'look.h'}, {'look.c', 'look.h'}),
     ({'README.md'}, set()),

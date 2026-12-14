@@ -896,9 +896,10 @@ static bool row_shown(int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 	const struct cell *l = row_marks(m, r, sel, ba, bc, ea, ec);
 	t.next_ok[r] = true;
 	int e = r;
-	if (vt->shift_n && r >= vt->shift_top && r <= vt->shift_bot) {
-		e = r + vt->shift_n;
-		if (e > vt->shift_bot)
+	struct vt_shift s = vt_shift(vt);
+	if (s.n && r >= s.top && r <= s.bot) {
+		e = r + s.n;
+		if (e > s.bot)
 			return false;
 	}
 	const struct pic_row *p = &t.pic[e];
@@ -1194,10 +1195,11 @@ static void shift_pixels(struct buffer *b, int y0, int y1, int px)
  * grid fits the buffer. */
 static bool shift_whole(const struct vt *vt, int h)
 {
-	int top = vt->shift_top, bot = vt->shift_bot, y0, y1, px;
-	return vt->shift_n && memchr(vt->dirty + top, false, (size_t)(bot - top + 1)) &&
-	       move_whole(vt->rows, top, bot, vt->shift_n) &&
-	       shift_span(t.pad, t.ch, 0, vt->rows - 1, vt->shift_n, h, &y0, &y1, &px);
+	struct vt_shift s = vt_shift(vt);
+	int y0, y1, px;
+	return s.n && vt_marked_rows(vt, s.top, s.bot) < s.bot - s.top + 1 &&
+	       move_whole(vt->rows, s.top, s.bot, s.n) &&
+	       shift_span(t.pad, t.ch, 0, vt->rows - 1, s.n, h, &y0, &y1, &px);
 }
 
 /* Whether this frame draws the grid of row r of the picture as the last frame
@@ -1207,11 +1209,12 @@ static bool shift_whole(const struct vt *vt, int h)
  * block. */
 static bool drawn_anew(const struct vt *vt, int r, bool whole)
 {
-	if (vt->shift_n && r >= vt->shift_top && r <= vt->shift_bot) {
-		r -= vt->shift_n;
-		return r < vt->shift_top || vt->dirty[r];
+	struct vt_shift s = vt_shift(vt);
+	if (s.n && r >= s.top && r <= s.bot) {
+		r -= s.n;
+		return r < s.top || vt_marked(vt, r);
 	}
-	return whole || vt->dirty[r];
+	return whole || vt_marked(vt, r);
 }
 
 /* A compositor may hold on to the buffer it shows, so frames alternate between two,
@@ -1317,21 +1320,22 @@ static void check_redraw(const struct buffer *b, int64_t ba, int bc, int64_t ea,
 static void draw_shift(struct buffer *b)
 {
 	struct vt *vt = t.vt;
-	int top = vt->shift_top, bot = vt->shift_bot, n = vt->shift_n, y0, y1, px;
+	struct vt_shift s = vt_shift(vt);
+	int top = s.top, bot = s.bot, n = s.n, y0, y1, px;
 	bool whole = shift_whole(vt, b->h); /* as buffer_catch_up() took it */
-	vt->shift_n = 0;
+	vt_shift_taken(vt);
 	/* All of the block is drawn anew: nothing to move. In a flood more than a
 	 * screen scrolls by in a frame, and the VT core's count starts again. */
-	if (!memchr(vt->dirty + top, false, (size_t)(bot - top + 1)))
+	if (vt_marked_rows(vt, top, bot) == bot - top + 1)
 		return;
 	if (whole) {
 		shift_span(t.pad, t.ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px);
-		memset(vt->dirty, true, (size_t)top);
-		memset(vt->dirty + bot + 1, true, (size_t)(vt->rows - 1 - bot));
+		vt_mark_rows(vt, 0, top - 1);
+		vt_mark_rows(vt, bot + 1, vt->rows - 1);
 		top = 0;
 		bot = vt->rows - 1;
 	} else if (!shift_span(t.pad, t.ch, top, bot, n, b->h, &y0, &y1, &px)) {
-		memset(vt->dirty + top, true, (size_t)(bot - top + 1));
+		vt_mark_rows(vt, top, bot);
 		return;
 	}
 	shift_pixels(b, y0, y1, px);
@@ -1351,15 +1355,16 @@ static void draw(void)
 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(t.vt);
-	if (shown != t.last_shown || vt->c.x != t.last_cx || vt->c.y != t.last_cy || vt->shift_n) {
+	struct vt_shift s = vt_shift(vt);
+	if (shown != t.last_shown || vt->c.x != t.last_cx || vt->c.y != t.last_cy || s.n) {
 		/* the cursor drawn last moved with its row, if that moved */
 		int y = t.last_cy;
-		bool moved = vt->shift_n && y >= vt->shift_top && y <= vt->shift_bot;
-		y -= moved ? vt->shift_n : 0;
-		if (t.last_shown && y < vt->rows && (!moved || y >= vt->shift_top))
-			vt->dirty[y] = true;
+		bool moved = s.n && y >= s.top && y <= s.bot;
+		y -= moved ? s.n : 0;
+		if (t.last_shown && y < vt->rows && (!moved || y >= s.top))
+			vt_mark(vt, y);
 		if (shown)
-			vt->dirty[vt->c.y] = true;
+			vt_mark(vt, vt->c.y);
 	}
 	t.last_shown = shown;
 	t.last_cx = vt->c.x;
@@ -1376,12 +1381,12 @@ static void draw(void)
 		memset(t.next_ok, 0, (size_t)vt->rows);
 	if (t.last && t.last->w == W && t.last->h == H)
 		for (int r = 0; r < vt->rows; r++)
-			if (vt->dirty[r] && row_shown(r, t.sel.active, ba, bc, ea, ec))
-				vt->dirty[r] = false;
+			if (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec))
+				vt_drawn(vt, r);
 	/* Nothing new, as for a title alone: no commit. One a configure waits
 	 * for still goes out. */
 	if (t.last && t.last->w == W && t.last->h == H && !t.acked &&
-	    !memchr(vt->dirty, true, vt->rows)) {
+	    !vt_marked_rows(vt, 0, vt->rows - 1)) {
 		t.need_redraw = false;
 		return;
 	}
@@ -1431,19 +1436,19 @@ static void draw(void)
 		buffers_differ_all(H);
 		t.lag_px = 0;
 	}
-	if (vt->shift_n)
+	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
 		draw_shift(b);
 
 	bool keep = t.pic_cols == vt->cols && t.pic_rows == vt->rows;
 	for (int r = 0; r < vt->rows; r++) {
-		if (!vt->dirty[r])
+		if (!vt_marked(vt, r))
 			continue;
 		int r1 = r;
-		while (r1 + 1 < vt->rows && vt->dirty[r1 + 1])
+		while (vt_marked(vt, r1 + 1))
 			r1++;
 		for (int i = r; i <= r1; i++) {
 			draw_row(b, i, t.sel.active, ba, bc, ea, ec);
-			vt->dirty[i] = false;
+			vt_drawn(vt, i);
 			if (keep)
 				shown_drawn(i, t.sel.active, ba, bc, ea, ec);
 		}
@@ -1652,7 +1657,7 @@ static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
 	t.serial = serial;
 	t.focused = true;
 	t.bell_asked = false;
-	t.vt->dirty[t.vt->c.y] = true;
+	vt_mark(t.vt, t.vt->c.y);
 	t.need_redraw = true;
 	if (t.vt->mode & MODE_FOCUS)
 		pty_puts("\033[I");
@@ -1669,7 +1674,7 @@ static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl
 	if (!t.focused)
 		return;
 	t.focused = false;
-	t.vt->dirty[t.vt->c.y] = true;
+	vt_mark(t.vt, t.vt->c.y);
 	t.need_redraw = true;
 	if (t.vt->mode & MODE_FOCUS)
 		pty_puts("\033[O");

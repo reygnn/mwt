@@ -119,11 +119,12 @@ nomem:
 
 void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 {
-	/* SEL9: by where the view is */
+	/* SEL9: by where the view is. Cut to the screen's rows for the cast:
+	 * that no row past them is marked is vt_mark_rows()'s (VT44). */
 	int64_t top = (int64_t)vt->scrolled - vt->view;
 	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt->rows - 1);
-	for (int64_t r = lo; r <= hi; r++)
-		vt->dirty[r] = true;
+	if (lo <= hi)
+		vt_mark_rows(vt, (int)lo, (int)hi);
 }
 
 void sel_mark(struct vt *vt, const struct sel *s)

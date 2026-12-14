@@ -102,7 +102,7 @@
  {
   "file": "mwt.c",
   "name": "redraw the cursor's row not drawn when the focus goes",
-  "old": "\tt.focused = false;\n\tt.vt->dirty[t.vt->c.y] = true;",
+  "old": "\tt.focused = false;\n\tvt_mark(t.vt, t.vt->c.y);",
   "new": "\tt.focused = false;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
@@ -347,7 +347,7 @@
  {
   "file": "mwt.c",
   "name": "pixel rows written as they were are drawn again",
-  "old": "\t\t\tif (vt->dirty[r] && row_shown(r, t.sel.active, ba, bc, ea, ec))",
+  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec))",
   "new": "\t\t\tif (false)",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -494,7 +494,7 @@
   "file": "mwt.c",
   "name": "redraw catch-up skips the rows outside any block that moves",
   "old": "\tbool whole = shift_whole(vt, to->h);",
-  "new": "\tbool whole = vt->shift_n;",
+  "new": "\tbool whole = vt_shift(vt).n;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
    "REDRAW_SEED=1 REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
