@@ -1,6 +1,7 @@
 #!/bin/bash
 # Host side of `make evil`: builds the image and runs tests/container-run.sh in
 # it, with the sources read-only and no network. MWC_DIR is mwc's source tree.
+# PODMAN is what builds and runs the containers, podman; the CI has docker.
 #
 # With sections given (tests/container.sh mutants-ui) one container runs them.
 # Without, the timing cases run first and alone, as other load would change
@@ -10,9 +11,10 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 MWC_DIR=$(readlink -f "${MWC_DIR:-../../mwc}")
 [ -f "$MWC_DIR/tests/vinput.c" ] || { echo "no mwc sources in $MWC_DIR (MWC_DIR)"; exit 1; }
-podman build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
+PODMAN=${PODMAN:-podman}
+"$PODMAN" build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
 box() {
-	podman run --rm --network=none --tmpfs /tmp/.X11-unix:mode=1777 "$@"
+	"$PODMAN" run --rm --network=none --tmpfs /tmp/.X11-unix:mode=1777 "$@"
 }
 # bash reads container-run.sh as it goes: from a copy, so that an edit to the
 # sources meanwhile does not change what a running container does

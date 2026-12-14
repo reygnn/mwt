@@ -1,8 +1,9 @@
 #!/bin/sh
 # What tests/container.sh hands to the container: each variable
-# container-run.sh reads, where it is set, and nothing where it is not. A
-# podman of its own on PATH writes down its arguments; no container runs.
-# For make check.
+# container-run.sh reads, where it is set, and nothing where it is not; and
+# that PODMAN names what runs the containers. A podman of its own on PATH
+# writes down its arguments, and so does a docker, with its name; no container
+# runs. For make check.
 cd "$(dirname "$0")/.." || exit 1
 DIR=$(mktemp -d /tmp/mwt-cenv.XXXXXX) || exit 2
 trap 'rm -rf "$DIR"' EXIT
@@ -13,7 +14,12 @@ cat >"$DIR/bin/podman" <<'POD'
 [ "$1" = run ] && printf '%s\n' "$@" >>"$PODMAN_LOG"
 exit 0
 POD
-chmod +x "$DIR/bin/podman"
+cat >"$DIR/bin/docker" <<'POD'
+#!/bin/sh
+[ "$1" = run ] && printf '%s\n' ENGINE=docker "$@" >>"$PODMAN_LOG"
+exit 0
+POD
+chmod +x "$DIR/bin/podman" "$DIR/bin/docker"
 fails=0
 # runs <want> <args of container.sh>: whether each line of want is among the
 # arguments of a podman run
@@ -36,5 +42,11 @@ if grep -q -- '^ALL=\|^MUTANTS_JOBS=\|^MUTANTS_BASE=\|^REDRAW_SECONDS=\|^REDRAW_
 	echo "container_env: FAIL a variable not set went in"
 	fails=$((fails + 1))
 fi
-[ "$fails" = 0 ] && echo "container_env: what container-run.sh reads goes in where it is set"
+# PODMAN=docker: docker runs them, and podman without it
+if grep -q '^ENGINE=docker$' "$DIR/log"; then
+	echo "container_env: FAIL docker ran the container without PODMAN"
+	fails=$((fails + 1))
+fi
+runs "ENGINE=docker ALL=1" PODMAN=docker ALL=1
+[ "$fails" = 0 ] && echo "container_env: what container-run.sh reads goes in where it is set, and PODMAN runs it"
 [ "$fails" = 0 ]

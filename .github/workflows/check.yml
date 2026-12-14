@@ -1,10 +1,20 @@
-# What runs without a compositor: the VT core and the keys under sanitizers (make
-# check, test_input needs the layouts of xkb-data and libx11-data's Compose,
-# test_vt localedef and the sources of locales), the
-# terminfo entry against the VT core (make terminfo), the recorded files through
-# the VT core (make replay, which fetches them), and mwt itself built with
-# warnings as errors. The tests under sway and in Podman (make test, make evil,
-# make fonts) stay on the developer's machine.
+# check: what runs without a compositor, with GCC. The VT core and the keys
+# under sanitizers (make check, test_input needs the layouts of xkb-data and
+# libx11-data's Compose, test_vt localedef and the sources of locales), GCC's
+# static analyzer over each module (make analyze), the terminfo entry against
+# the VT core (make terminfo), the recorded files through the VT core (make
+# replay, which fetches them), and mwt itself built with warnings as errors.
+#
+# clang: the same build and make check with clang, the second compiler.
+#
+# sway: what only a compositor shows, in the image of make evil
+# (tests/Containerfile, Arch) with docker for podman: terminfo, keys, bell,
+# wayland, pixel, mouse, keyboard, emacs, vim and leaks under sanitizers
+# (headless), then pixel and the random scenes with each frame against a full
+# redraw (redraw). mwc's sources come along for its vinput.
+#
+# The cases that measure time or flood the machine (make evil's timing, evil
+# and mutants), make fonts and make gles stay on the developer's machine.
 name: check
 on: [push, pull_request]
 jobs:
@@ -24,9 +34,46 @@ jobs:
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Build mwt, warnings as errors
         run: CFLAGS="-O2 -g -Werror" make mwt
+      - name: make analyze
+        run: make analyze
       - name: make check
         run: make check
       - name: make terminfo
         run: make terminfo
       - name: make replay
         run: make replay
+
+  clang:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # libclang-rt-18-dev has the sanitizers' runtime, which clang only
+      # recommends: without it the tests do not link.
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libwayland-dev \
+            libxkbcommon-dev wayland-protocols libfontconfig-dev libfreetype-dev \
+            xkb-data libx11-data locales clang libclang-rt-18-dev
+      - name: Sanitizers and ASLR
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Build mwt with clang, warnings as errors
+        run: CC=clang CFLAGS="-O2 -g -Werror" make mwt
+      - name: make check with clang
+        run: make check CC=clang
+
+  sway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mwt
+      - uses: actions/checkout@v4
+        with:
+          repository: reygnn/mwc
+          path: mwc
+      # tests/container.sh builds the image and ends with the sections' status
+      - name: headless and redraw in the image of make evil
+        working-directory: mwt
+        run: PODMAN=docker MWC_DIR="$GITHUB_WORKSPACE/mwc" tests/container.sh headless redraw

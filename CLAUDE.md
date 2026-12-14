@@ -10,12 +10,14 @@ The host has no sway, grim, wtype or clang; what needs them runs in Podman. The 
 under sway need the image's sway (Arch); sway 1.9 takes vinput's devices off the seat at
 any `swaymsg seat` command, which they no longer work around. Tests that
 use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
-`MWC_DIR=~/data/C-Projects/mwc make evil`.
+`MWC_DIR=~/data/C-Projects/mwc make evil`. `PODMAN` names another program than podman
+for `tests/container.sh`, as the CI's docker.
 
 | Target | |
 |---|---|
 | `make` | mwt |
 | `make check` | `test_vt`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_shell`, `test_util`, `test_box`, `test_resize` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`) and RESIZE.md A7 and RULES.md CHECK1, each rule named at the code and in a test, and CHECK8, the VT core's marks taken through their functions (`tests/a7.py`), which modules `make mutants` takes for a change and that a UI mutant runs its own mwt (`tests/mutants_select.py`), what `tests/container.sh` hands to the container (`tests/container_env.sh`), and the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (`tests/buildflags.sh`), headless |
+| `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); `FUZZ=sel` on the selection over it (`tests/fuzz_sel.c`): the same however output falls into reads, no text it did not hold, at sizes and with resizes from the input, no run over five seconds; clang on the host or the `make evil` container |
 | `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests: each named by the rule it breaks: in `vt.c` one of RESIZE.md or of RULES.md 2.9 (`VT`), against `test_vt`, `test_resize` or `fuzz_regress`; in the others one of RULES.md; every rule with one, no mutant without a rule; only the modules changed since the branch left `main`, as `make evil` does, `ALL=1` all of them, about 7 minutes; each built from the objects of all tests built once, a test ended at its first `FAIL` line |
@@ -42,8 +44,10 @@ use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
 | `make terms` | mwt against foot, Alacritty, kitty, xterm, urxvt and st: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 
-CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make check`, `make terminfo`
-and `make replay`.
+CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make analyze`, `make check`,
+`make terminfo` and `make replay` with GCC, the build and `make check` again with clang,
+and the sections `headless` and `redraw` of `make evil` in its image, with docker
+(`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt.
 
 `tests/vt100` and `tests/esctest` are fetched, not kept: the first has no clear license,
 esctest is GPL. The containers have no network, so fetch on the host first with

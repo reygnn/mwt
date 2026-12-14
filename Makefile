@@ -230,6 +230,15 @@ fuzz:
 mutants: $(VERSION_H)
 	tests/mutants.py $(if $(ALL),,-c)
 
+# GCC's static analyzer over each module, with the Makefile's flags; a finding
+# fails. At -O0: at -O2 an allocation used unchecked and freed again is gone
+# before the analyzer sees it. A quarter of a minute. The CI runs it with GCC 13.
+analyze: $(PROTO_H) $(VERSION_H)
+	@for f in $(patsubst %.o,%.c,$(filter-out %-protocol.o,$(OBJ))); do \
+		echo "analyze $$f"; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) -O0 -fanalyzer -Werror -c $$f -o /dev/null || exit 1; \
+	done
+
 # Each capability of mwt.info against the VT core. Needs python3 and ncurses.
 vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtdump.c vt.c
@@ -347,4 +356,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
+.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
