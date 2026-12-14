@@ -920,8 +920,11 @@ get there is `mwt.c`'s.
 - **CHECK9. Every mutant has its place.** Each entry of `tests/mutants.json`
   and of `tests/mutants-ui.json` has its text in its file once, and changes
   the file there. The text counts as written; where it is nowhere as written,
-  white space apart: each run of white space in it for any, that at its ends
-  for none, so that a line wrapped or indented anew keeps its mutants.
+  white space apart: each run of white space inside it for any run of white
+  space, never for none, and white space at an end for white space or the
+  file's end there, so that a line wrapped or indented anew keeps its mutants
+  and no part of a longer word is their place. There the new text goes in
+  without white space at its ends, and the file keeps its own.
   `tests/mutants.py -a` checks it at every `make check`, without building,
   and `tests/mutants_select.py` what counts as the place.
 

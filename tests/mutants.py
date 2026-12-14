@@ -80,8 +80,10 @@ BASE = None  # the sources with every test built once, which each mutant copies
 def place(src, old):
     """Where a mutant's text is in its file, as (first, end) of each place,
     and whether as written. Where it is nowhere as written, each run of white
-    space in it stands for any white space, and that at its ends for none: a
-    line wrapped or indented anew is still the same code."""
+    space inside it stands for any run of white space, never for none, and
+    white space at an end for white space or the file's end there, which the
+    place leaves out: a line wrapped or indented anew is still the same code,
+    and no part of a longer word is."""
     if not old:
         return [], True
     at, i = [], src.find(old)
@@ -91,22 +93,24 @@ def place(src, old):
     if at or not old.split():
         return at, True
     apart = r'\s+'.join(re.escape(w) for w in old.split())
+    if old[0].isspace():
+        apart = r'(?<!\S)' + apart
+    if old[-1].isspace():
+        apart += r'(?!\S)'
     return [m.span() for m in re.finditer(apart, src)], False
 
 
 def mutate(src, m):
     """The file with the mutant's change at its one place (place()). At a place
     found white space apart, the new text goes in without the white space at
-    its ends, which the file has kept; where nothing is left of it and the old
-    text had some there, a blank, so that what stood on both sides stays two
-    words."""
+    its ends: the file keeps its own there, as place() left it out."""
     if not m['old']:
         return src  # the run without a change
     at, written = place(src, m['old'])
     (a, b), = at
     new = m['new']
     if not written:
-        new = new.strip() or (' ' if m['old'] != m['old'].strip() else '')
+        new = new.strip()
     return src[:a] + new + src[b:]
 
 
