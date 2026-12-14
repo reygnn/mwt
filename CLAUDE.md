@@ -37,7 +37,7 @@ for `tests/container.sh`, as the CI's docker.
 | `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, and the mutants of the modules changed since `main` (about 16 minutes with all of them, `ALL=1`; the shard of headless, redraw and esctest is the longest): the timing cases first and alone, then the rest in four containers at once (`EVIL_JOBS=1` for one, in order), each section with its time; `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
-| `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute, measures only |
+| `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute; fails for a load slower by `LIMIT` (3) % or more |
 | `make profile` | where mwt spends its time, in the `make evil` container, among others at 60 Hz with the whole screen new (`full`), the same screen again (`same`) and a region scrolled as Emacs does with its mode line (`region`); measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
 | `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), and each way a frame comes to its picture taken by a scene (`way()` in `mwt.c`, `WANT` in `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
@@ -114,7 +114,9 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
 - A change to what the VT core does for each character, line feed or line into
   the history (`put()`, `scroll_up()`, `push_hist()`, the resize) or to the
   drawing is measured against `main` before its commit: `make bench`, for the
-  drawing `make profile`. A load slower by more than code placement explains
-  (CJK moves most with it) goes to the user with its numbers first. Tests and
-  mutants do not show it: a change that passed them made a scrolling region
-  10 % slower.
+  drawing `make profile`. A load slower by 3 % or more, which `make bench`
+  fails for (`LIMIT`), goes to the user with its numbers first; less is within
+  what code placement and the machine do between runs, and no reason for an
+  attribute or a hint on the code (`HOT` is the one there is, RESIZE.md M1).
+  Tests and mutants do not show it: a change that passed them made a scrolling
+  region 10 % slower.

@@ -417,7 +417,7 @@ HOT static void push_hist(struct vt *vt, const struct row *row)
 	int len = hist_cells(row), slot = vt->hist_head;
 	/* the oldest line falls out at a full history: one changed since the
 	 * start stays changed (VT38), as the slot takes another */
-	if (vt->hist_count == vt->hist_cap && __builtin_expect(vt->hist_chg[slot], 0)) {
+	if (vt->hist_count == vt->hist_cap && vt->hist_chg[slot]) {
 		int64_t old = (int64_t)vt->scrolled - vt->hist_cap;
 		if (old >= vt->chg_from) {
 			vt->fell_lo = MIN(vt->fell_lo, old);
@@ -524,9 +524,8 @@ static inline void end_line(struct row *l)
 }
 
 /* The move in place the VT core has waiting, told; then lo to hi by n waits
- * (VT39). Out of the scrolls' way as renumber_start(). */
-__attribute__((cold, noinline)) static void moved_start(struct vt *vt, int64_t lo, int64_t hi,
-							   int64_t n)
+ * (VT39). */
+static void moved_start(struct vt *vt, int64_t lo, int64_t hi, int64_t n)
 {
 	if (vt->mv_n && vt->cb.moved)
 		vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);
@@ -538,10 +537,8 @@ __attribute__((cold, noinline)) static void moved_start(struct vt *vt, int64_t l
 	vt->mv_alt = vt->mode & MODE_ALTSCREEN;
 }
 
-/* The renumber the VT core has waiting, told; then from on n waits. Out of
- * scroll_up's way: it runs once a write, the line feeds many times. */
-__attribute__((cold, noinline)) static void renumber_start(struct vt *vt, int64_t from,
-							      int64_t n)
+/* The renumber the VT core has waiting, told; then from on n waits. */
+static void renumber_start(struct vt *vt, int64_t from, int64_t n)
 {
 	if (vt->renum_n)
 		vt->cb.renumber(vt->cb.ud, vt->renum_from, vt->renum_n);
@@ -555,15 +552,13 @@ __attribute__((cold, noinline)) static void renumber_start(struct vt *vt, int64_
 /* The n rows a region from the first row pushed into the history renumber
  * the rows below it. One line at a time that was an indirect call a line, 13 %
  * on short ones: a move that goes on from the last, from where its lines are
- * now, is one with it, (f, n1) then (f + n1, n2) being (f, n1 + n2). Not in
- * scroll_up, whose size moves the code after it: 96 bytes there cost the whole
- * screen's scroll 1 to 2 %. */
+ * now, is one with it, (f, n1) then (f + n1, n2) being (f, n1 + n2). */
 static inline void renumber_below(struct vt *vt, int n)
 {
 	if (!vt->renum_on)
 		return;
 	int64_t from = (int64_t)vt->scrolled + vt->bot + 1; /* before the push */
-	if (__builtin_expect(from == vt->renum_next, 1)) {
+	if (from == vt->renum_next) {
 		vt->renum_n += n;
 		vt->renum_next += n;
 	} else {
@@ -578,7 +573,7 @@ static inline void renumber_below(struct vt *vt, int n)
  * move counts it, before mv_n took this scroll (before). One that came in
  * during the move falls outside the move's lines: it goes only after all
  * of them, and then no selection there is left. */
-__attribute__((cold, noinline)) static void went_changed(struct vt *vt, int r, int64_t before)
+static void went_changed(struct vt *vt, int r, int64_t before)
 {
 	int64_t l = (int64_t)vt->scrolled + r + before;
 	vt->went_lo = MIN(vt->went_lo, l);
@@ -591,9 +586,8 @@ __attribute__((cold, noinline)) static void went_changed(struct vt *vt, int r, i
 static inline void moved(struct vt *vt, int orig, int n)
 {
 	int64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;
-	if (__builtin_expect(vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&
-			     (n > 0) == (vt->mv_n > 0) &&
-			     !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt, 1)) {
+	if (vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi && (n > 0) == (vt->mv_n > 0) &&
+	    !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt) {
 		vt->mv_n += n;
 	} else {
 		if (vt->renum_n) /* the renumber before it is told before it */
@@ -602,7 +596,7 @@ static inline void moved(struct vt *vt, int orig, int n)
 	}
 	int g0 = n > 0 ? orig : vt->bot + n + 1, g1 = n > 0 ? orig + n - 1 : vt->bot;
 	for (int r = g0; r <= g1; r++)
-		if (__builtin_expect(vt->line[r]->changed, 0))
+		if (vt->line[r]->changed)
 			went_changed(vt, r, vt->mv_n - n);
 }
 
@@ -1102,9 +1096,8 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 
 /* Format characters of width 0 that are not marks on the one before: those
  * xterm 407 counts as controls (charclass.c), but FFF9 to FFFB, of width 1 to
- * glibc; other ones of width 0 are marks to it. Out of put()'s way: inlined,
- * it made UTF-8 text 8 % slower. */
-__attribute__((noinline, cold)) static bool format_char(uint32_t cp)
+ * glibc; other ones of width 0 are marks to it. */
+static bool format_char(uint32_t cp)
 {
 	return (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x202a && cp <= 0x202e) ||
 	       (cp >= 0x2060 && cp <= 0x206f) || cp == 0xfeff;
@@ -1446,9 +1439,8 @@ static bool ul_clean(struct vt *vt)
 	return true;
 }
 
-/* VT40: the number of a colour not kept, or 0 when it is not taken. Apart
- * and cold: inlined into sgr() it made a load of SGR 4 % slower. */
-__attribute__((noinline, cold)) static int ul_add(struct vt *vt, uint32_t col);
+/* VT40: the number of a colour not kept, or 0 when it is not taken */
+static int ul_add(struct vt *vt, uint32_t col);
 
 /* VT40: the number a cell keeps for the colour of 58, or 0 when it is not
  * taken */
@@ -1724,10 +1716,8 @@ static void decrqcra(struct vt *vt)
 	reply(vt, "\033P%d!~%04X\033\\", arg(vt, 0, 0), -sum & 0xffff);
 }
 
-/* CSI > ...: rare, and not in csi_dispatch(), which sgr goes through: in it
- * XTMODKEYS made sgr 3 % slower. Not cold either: in .text.unlikely it made
- * seq 2 % slower (RESIZE.md M1). */
-static __attribute__((noinline)) void csi_gt(struct vt *vt, uint32_t f)
+/* CSI > ...: rare, and apart from csi_dispatch() for that */
+static void csi_gt(struct vt *vt, uint32_t f)
 {
 	if (vt->ninter)
 		return;

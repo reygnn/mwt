@@ -310,7 +310,8 @@ esctest: mwt-esctest
 	tests/esctest.sh
 
 # The VT core of the working tree against BASE (main), from memory, at four code
-# offsets (RESIZE.md M1). Measures only, about half a minute; ROUNDS (9) a load.
+# offsets (RESIZE.md M1). About half a minute; ROUNDS (9) a load. Fails for a
+# load slower by LIMIT (3) % or more.
 bench:
 	python3 tests/bench.py
 

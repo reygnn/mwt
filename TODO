@@ -16,13 +16,14 @@ Performance:
 
 * Beim Resize bei jedem Schritt zwei neue memfd-Puffer; ein Pool,
   der nur wächst, sparte die Seitenfehler.
-* IL und DL im Wechsel sind seit der Arbeit an der Selektion 5,8 % langsamer
-  (make bench, gegen den Stand davor): jeder Wechsel der Richtung meldet die
-  wartende Verschiebung über moved_start() (VT39). Ohne cold und noinline
-  daran gewann IL/DL 2,3 %, SGR verlor 5,7 %. Zu versuchen: die Verschiebung
-  nur führen, wo es den Callback gibt, oder Verschiebungen derselben Zeilen
-  in beide Richtungen zusammenfassen. Akzeptiert am 2026-12-04, wie seq
-  -2,5 % für die Zeilen, die aus der History fallen.
+* IL und DL im Wechsel sind seit der Arbeit an der Selektion langsamer: jeder
+  Wechsel der Richtung meldet die wartende Verschiebung über moved_start()
+  (VT39). Seit cold und noinline daran weg sind (nur noch HOT, 2026-12-14),
+  mit GCC 16 noch einmal 2,5 % (make bench gegen main, zwei Läufe, an allen
+  vier Offsets gleich); seq und SGR gewannen dabei 3 bis 4 %. Zu versuchen:
+  die Verschiebung nur führen, wo es den Callback gibt, oder Verschiebungen
+  derselben Zeilen in beide Richtungen zusammenfassen. Akzeptiert am
+  2026-12-14, wie seq -2,5 % für die Zeilen, die aus der History fallen.
 
 Tests, die noch fehlen, als Kür:
 

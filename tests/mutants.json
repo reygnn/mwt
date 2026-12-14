@@ -4533,7 +4533,7 @@
  {
   "file": "vt.c",
   "name": "VT38 an unchanged line that falls out has changed",
-  "old": "if (vt->hist_count == vt->hist_cap && __builtin_expect(vt->hist_chg[slot], 0)) {",
+  "old": "if (vt->hist_count == vt->hist_cap && vt->hist_chg[slot]) {",
   "new": "if (vt->hist_count == vt->hist_cap) {"
  },
  {
@@ -4611,8 +4611,8 @@
  {
   "file": "vt.c",
   "name": "VT39 each scroll is told by itself",
-  "old": "\tif (__builtin_expect(vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi &&",
-  "new": "\tif (__builtin_expect(0 && lo == vt->mv_lo && hi == vt->mv_hi &&"
+  "old": "\tif (vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi && (n > 0) == (vt->mv_n > 0) &&",
+  "new": "\tif (0 && lo == vt->mv_lo && hi == vt->mv_hi && (n > 0) == (vt->mv_n > 0) &&"
  },
  {
   "file": "vt.c",
@@ -4629,14 +4629,14 @@
  {
   "file": "vt.c",
   "name": "VT39 a move goes on from one the other way",
-  "old": "\t\t\t     (n > 0) == (vt->mv_n > 0) &&\n",
-  "new": ""
+  "old": " && (n > 0) == (vt->mv_n > 0) &&\n",
+  "new": " &&\n"
  },
  {
   "file": "vt.c",
   "name": "VT39 a move goes on from one of the other screen",
-  "old": " &&\n\t\t\t     !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt, 1)) {",
-  "new": ", 1)) {"
+  "old": " &&\n\t    !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt) {",
+  "new": ") {"
  },
  {
   "file": "vt.c",
@@ -4689,7 +4689,7 @@
  {
   "file": "vt.c",
   "name": "VT39 a changed row that goes is not noted",
-  "old": "\t\tif (__builtin_expect(vt->line[r]->changed, 0))\n\t\t\twent_changed(vt, r, vt->mv_n - n);",
+  "old": "\t\tif (vt->line[r]->changed)\n\t\t\twent_changed(vt, r, vt->mv_n - n);",
   "new": "\t\tif (0)\n\t\t\twent_changed(vt, r, vt->mv_n - n);"
  },
  {

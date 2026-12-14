@@ -3,8 +3,9 @@
 memory (tests/profbench.c mem), as RESIZE.md M1 measures: seven loads of 4 MB,
 each build at four code offsets, the median of ROUNDS runs at each offset,
 their mean compared. Builds and loads go to a directory of their own, removed
-at the end. Measures only: whether a difference is more than placement is the
-reader's call, CJK moves most with it."""
+at the end. Fails for a load slower than BASE by LIMIT (3) % or more: that
+goes to the user with its numbers (CLAUDE.md). Less is within what placement
+and the machine do between runs; CJK moves most with them."""
 import os
 import random
 import shutil
@@ -17,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
 BASE = os.environ.get('BASE') or 'main'
 ROUNDS = int(os.environ.get('ROUNDS') or 9)
+LIMIT = float(os.environ.get('LIMIT') or 3)
 OFFSETS = (0, 16, 32, 48)
 FILES = ('vt.c', 'vt.h', 'sel.c', 'sel.h', 'paste.c', 'paste.h', 'version.h', 'config.h',
          'util.h', 'tests/profbench.c')
@@ -97,6 +99,7 @@ def main():
             build(b)
         print(f'bench: MB/s, {ROUNDS} rounds, offsets {OFFSETS}; {BASE} against the working tree',
               flush=True)
+        slower = []
         for name in names:
             got = {}
             for _ in range(ROUNDS):
@@ -109,9 +112,13 @@ def main():
             mean = {label: statistics.mean(statistics.median(got[(label, o)]) for o in OFFSETS)
                     for label in builds}
             each = ' '.join('%.0f' % statistics.median(got[('tree', o)]) for o in OFFSETS)
+            by = 100 * (mean['tree'] / mean[BASE] - 1)
+            if by <= -LIMIT:
+                slower.append(name)
             print(f'{name:7} {BASE} {mean[BASE]:7.1f}  tree {mean["tree"]:7.1f}  '
-                  f'{100 * (mean["tree"] / mean[BASE] - 1):+5.1f} %   (tree by offset: {each})',
-                  flush=True)
+                  f'{by:+5.1f} %   (tree by offset: {each})', flush=True)
+        if slower:
+            sys.exit(f'bench: slower than {BASE} by {LIMIT:g} % or more: {" ".join(slower)}')
     finally:
         shutil.rmtree(d)
 
