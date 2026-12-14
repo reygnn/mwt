@@ -2,15 +2,16 @@
 """make mutants takes the modules whose tests are built from a changed file,
 as the Makefile names them, through its variables too: version.h is in
 $(VERSION_H) only. make mutants-ui takes the mutants a change touches
-(ui_selected), each against the mwt of its own tree (ui_env). Run by make
-check."""
+(ui_selected), each against the mwt of its own tree (ui_env). A mutant has
+its place by its text as written, and white space apart where the file was
+wrapped or indented anew (place, mutate). Run by make check."""
 import json
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from mutants import SRC, modules_for, ui_env, ui_selected  # noqa: E402
+from mutants import SRC, modules_for, mutate, place, ui_env, ui_selected  # noqa: E402
 
 MAKEFILE = open(os.path.join(SRC, 'Makefile'), encoding='utf-8').read()
 CASES = [
@@ -52,6 +53,44 @@ for what, names, hunks, was, want in UI:
         print('mutants_select: ui, %s: takes %s, not %s' % (what, got, want))
         bad += 1
 
+# ui_selected finds a mutant's lines white space apart too: two's text, wrapped
+# to three lines, is on lines 4 to 6
+WRAPPED = {'mwt.c': 'a\nold one\nc\n\told\n\t\ttwo\nstill   two\nf\n'}
+for what, hunks, want in (('wrapped, its last line', {'mwt.c': [(6, 6)]}, ['two']),
+                          ('wrapped, far from it', {'mwt.c': [(9, 9)]}, [])):
+    got = [m['name'] for m in ui_selected(M, WAS, {'mwt.c'}, hunks, WRAPPED)]
+    if got != want:
+        print('mutants_select: ui, %s: takes %s, not %s' % (what, got, want))
+        bad += 1
+
+# place and mutate: (what, the file, old, new, places, as written, the file mutated)
+PLACE = [
+    ('as written', 'if (a &&\n    b)\n', 'a &&\n    b', 'a', 1, True, 'if (a)\n'),
+    ('as written, though it is there white space apart as well',
+     'x = a  +  b;\ny = a + b;\n', 'a + b', 'a', 1, True, 'x = a  +  b;\ny = a;\n'),
+    ('twice as written', 'a + b;\na + b;\n', 'a + b', 'a', 2, True, None),
+    ('nowhere', 'a - b;\n', 'a + b', 'a', 0, False, None),
+    ('wrapped anew', 'if (a &&\n\t\tb)\n', 'a && b', 'a', 1, False, 'if (a)\n'),
+    ('joined to one line', 'if (a && b)\n', 'a &&\n    b', 'a', 1, False, 'if (a)\n'),
+    ('indented anew, the white space at its ends the file\'s',
+     '    if (x)\n        y = 1;\n', '\tif (x)\n\t\ty = 1;\n', '\tif (0)\n\t\ty = 1;\n', 1, False,
+     '    if (0)\n\t\ty = 1;\n'),
+    ('twice white space apart', 'a  + b;\na +  b;\n', 'a + b', 'a', 2, False, None),
+    ('a blank where it had none', 'f (x);\n', 'f(x)', 'g(x)', 0, False, None),
+    ('no part of a longer word less', 'a +b;\n', 'a + b', 'a', 0, False, None),
+    ('taken out: what stood beside it stays two words',
+     'return a\n\t&& b;\n', ' && b', '', 1, False, 'return a\n\t ;\n'),
+    ('taken out, with no white space at its ends', 'f(a  +  b, c);\n', 'a + b,', '', 1, False, 'f( c);\n'),
+    ('the run without a change', 'a;\n', '', '', 0, True, 'a;\n'),
+]
+for what, src, old, new, n, written, want in PLACE:
+    at, w = place(src, old)
+    got = mutate(src, {'old': old, 'new': new}) if len(at) == 1 or not old else None
+    if (len(at), w, got) != (n, written, want):
+        print('mutants_select: place, %s: %d places, as written %s, mutated %r; not %d, %s, %r'
+              % (what, len(at), w, got, n, written, want))
+        bad += 1
+
 # ui_env: a mutant's tests run its own mwt, also where the caller has MWT set
 # to another build, which every mutant would otherwise survive or fail with
 env = ui_env('/w/mwt', {'MWT': '/old/mwt', 'MWT_FAIL_FAST': '1', 'HOME': '/h'}, '-O0')
@@ -62,4 +101,5 @@ if env != want:
 if bad:
     sys.exit(1)
 print('mutants_select: each change takes the modules whose tests are built from it, '
-      'the mutants of mwt.c it touches, and runs them on their own mwt')
+      'the mutants of mwt.c it touches, and runs them on their own mwt; a mutant has '
+      'its place white space apart')

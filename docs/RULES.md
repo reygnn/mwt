@@ -917,6 +917,13 @@ get there is `mwt.c`'s.
   comments and string and character literals, and a field is named by `->`
   or `.`, over line breaks too. `tests/a7.py` checks it, and itself on each
   such form.
+- **CHECK9. Every mutant has its place.** Each entry of `tests/mutants.json`
+  and of `tests/mutants-ui.json` has its text in its file once, and changes
+  the file there. The text counts as written; where it is nowhere as written,
+  white space apart: each run of white space in it for any, that at its ends
+  for none, so that a line wrapped or indented anew keeps its mutants.
+  `tests/mutants.py -a` checks it at every `make check`, without building,
+  and `tests/mutants_select.py` what counts as the place.
 
 
 ## 4. Open questions

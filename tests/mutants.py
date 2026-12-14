@@ -16,6 +16,10 @@ of its 2.9, or one of the VT core's in docs/RULES.md 2.9, and its name begins
 with the rule. A change to another module breaks a rule of docs/RULES.md (CHECK2), and
 its name begins with that rule, or several joined by "/".
 
+A change has its place by its text ("old"): where that is in the file as
+written. Where it is not, white space apart counts: a line wrapped or indented
+anew keeps its mutants (place()). Text that changed otherwise is written anew.
+
 Fails for a change that the tests pass, for one whose text is not in its file
 exactly once (the file moved on: write it anew), for one that does not build,
 for a rule of RESIZE.md section 2 or of RULES.md section 2 that no change
@@ -32,6 +36,10 @@ module (CHECK3).
                                   evil; ALL=1 for all); MUTANTS_BASE for
                                   another branch than main
     tests/mutants.py -d J7        print their diffs, run nothing
+    tests/mutants.py -a           make check: that each entry of mutants.json
+                                  and mutants-ui.json has its place once and
+                                  changes its file; builds and runs nothing
+                                  (RULES.md CHECK9)
     MUTANTS_JSON=x.json ...       another list; the coverage then only for its files
 
 An entry with "run" is for what only a compositor shows (tests/mutants-ui.json,
@@ -69,6 +77,39 @@ ARGS = {'fuzz_regress': REGRESS}
 BASE = None  # the sources with every test built once, which each mutant copies
 
 
+def place(src, old):
+    """Where a mutant's text is in its file, as (first, end) of each place,
+    and whether as written. Where it is nowhere as written, each run of white
+    space in it stands for any white space, and that at its ends for none: a
+    line wrapped or indented anew is still the same code."""
+    if not old:
+        return [], True
+    at, i = [], src.find(old)
+    while i >= 0:
+        at.append((i, i + len(old)))
+        i = src.find(old, i + len(old))
+    if at or not old.split():
+        return at, True
+    apart = r'\s+'.join(re.escape(w) for w in old.split())
+    return [m.span() for m in re.finditer(apart, src)], False
+
+
+def mutate(src, m):
+    """The file with the mutant's change at its one place (place()). At a place
+    found white space apart, the new text goes in without the white space at
+    its ends, which the file has kept; where nothing is left of it and the old
+    text had some there, a blank, so that what stood on both sides stays two
+    words."""
+    if not m['old']:
+        return src  # the run without a change
+    at, written = place(src, m['old'])
+    (a, b), = at
+    new = m['new']
+    if not written:
+        new = new.strip() or (' ' if m['old'] != m['old'].strip() else '')
+    return src[:a] + new + src[b:]
+
+
 def build_base(tests):
     """A copy of the sources with tests built by the Makefile, as make check
     builds them: a mutant's copy then builds only the objects its change
@@ -94,7 +135,7 @@ def run(m, src):
     work = tempfile.mkdtemp(prefix='mwt-mutant-')
     try:
         shutil.copytree(BASE, work, dirs_exist_ok=True)  # copy2: times kept
-        open(os.path.join(work, f), 'w').write(src.replace(m['old'], m['new']))
+        open(os.path.join(work, f), 'w').write(mutate(src, m))
         r = subprocess.run(['make', '-s'] + TESTS[f], cwd=work, capture_output=True, text=True)
         if r.returncode:
             return 'DOES NOT BUILD', r.stdout + r.stderr
@@ -160,7 +201,7 @@ def run_ui(m, src, fast=True):
         tree = work + '/mwt'
         shutil.copytree(SRC, tree, symlinks=True,
                         ignore=shutil.ignore_patterns('.git', 'build', '*.o'))
-        open(os.path.join(tree, f), 'w').write(src.replace(m['old'], m['new']))
+        open(os.path.join(tree, f), 'w').write(mutate(src, m))
         env = ui_env(tree, os.environ, m.get('cflags'))
         subprocess.run(['make', '-s', 'clean'], cwd=tree, capture_output=True)
         r = subprocess.run(['make', '-s', 'mwt'], cwd=tree, capture_output=True, text=True, env=env)
@@ -269,12 +310,12 @@ def ui_selected(M, was, names, hunks, srcs):
             out.append(m)
             continue
         src = srcs.get(m['file'], '')
-        at = src.find(m['old'])
-        if at < 0:
+        at = place(src, m['old'])[0]
+        if not at:
             out.append(m)  # it no longer applies: run, to say so
             continue
-        first = src.count('\n', 0, at) + 1
-        last = first + m['old'].count('\n')
+        first = src.count('\n', 0, at[0][0]) + 1
+        last = src.count('\n', 0, at[0][1]) + 1
         if any(a <= last + 1 and b >= first - 1 for a, b in hunks.get(m['file'], [])):
             out.append(m)
     return out
@@ -304,8 +345,43 @@ def changed_ui(M, srcs):
     return ui_selected(M, was, names, hunks, srcs)
 
 
+def applies():
+    """-a, for make check: each entry of tests/mutants.json and of
+    tests/mutants-ui.json has its place in its file once and changes the file
+    (RULES.md CHECK9). Reads only: a change to a line a mutant stands on shows
+    here, not minutes into make mutants. Returns the exit status."""
+    bad, said, srcs = 0, [], {}
+    for name in ('mutants.json', 'mutants-ui.json'):
+        M = json.load(open(os.path.join(HERE, name), encoding='utf-8'))
+        apart = 0
+        for m in M:
+            f = m.get('file', 'vt.c')
+            if f not in TESTS:
+                print('mutants: %s: no tests known for %s (%s)' % (name, f, m['name']))
+                bad += 1
+                continue
+            if f not in srcs:
+                srcs[f] = open(os.path.join(SRC, f), encoding='utf-8').read()
+            at, written = place(srcs[f], m['old'])
+            if len(at) != 1:
+                print('mutants: %s: NO LONGER APPLIES  %s (its text is in %s %d times)'
+                      % (name, m['name'], f, len(at)))
+                bad += 1
+            elif mutate(srcs[f], m) == srcs[f]:
+                print('mutants: %s: CHANGES NOTHING  %s' % (name, m['name']))
+                bad += 1
+            else:
+                apart += not written
+        said.append('%d of %s' % (len(M), name) + (' (%d white space apart)' % apart if apart else ''))
+    if not bad:
+        print('mutants: each change has its place in its file once: ' + ', '.join(said))
+    return 1 if bad else 0
+
+
 def main():
     args = sys.argv[1:]
+    if args == ['-a']:
+        sys.exit(applies())
     diff_only = bool(args) and args[0] == '-d'
     if diff_only:
         args = args[1:]
@@ -368,12 +444,13 @@ def main():
         if only and not any(m['name'].startswith(o) for o in only):
             continue
         src = srcs[f]
-        if src.count(m['old']) != 1:
-            print('NO LONGER APPLIES  %s (its text is in %s %d times)' % (m['name'], f, src.count(m['old'])))
+        at = place(src, m['old'])[0]
+        if len(at) != 1:
+            print('NO LONGER APPLIES  %s (its text is in %s %d times)' % (m['name'], f, len(at)))
             bad += 1
             continue
         if diff_only:
-            new = src.replace(m['old'], m['new'])
+            new = mutate(src, m)
             print('# ' + m['name'])
             sys.stdout.writelines(difflib.unified_diff(
                 src.splitlines(True), new.splitlines(True), 'a/' + f, 'b/' + f, n=2))
