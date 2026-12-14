@@ -71,20 +71,45 @@ def names(text):
     return found
 
 
-MARKS = re.compile(r'->\s*(dirty|shift_n|shift_top|shift_bot)\b')
+MARKS = re.compile(r'(?:->|\.)\s*(dirty|shift_n|shift_top|shift_bot)\b')
+LEX = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+
+
+def code_only(text):
+    """C text with its comments and string and character literals blanked,
+    line breaks kept: a "/*" in a string starts no comment."""
+    return LEX.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+
+
+def marks_in(text):
+    """CHECK8: (line, field) for each mark the code of text takes by its
+    field, by -> or by ., over line breaks too; the line is the field's."""
+    code = code_only(text)
+    return [(code.count('\n', 0, m.start(1)) + 1, m.group(1))
+            for m in MARKS.finditer(code)]
+
+
+# each form a field is taken by, and what is no code
+CHECK8_CASES = [
+    ('vt->dirty[y] = true;', [(1, 'dirty')]),
+    ('(*vt).dirty[y] = true;', [(1, 'dirty')]),
+    ('t.vt[0].shift_n = 0;', [(1, 'shift_n')]),
+    ('x = vt ->\n    shift_top;', [(2, 'shift_top')]),
+    ('a;\nb = vt\n  .shift_bot;', [(3, 'shift_bot')]),
+    ('s = "http://x"; vt->dirty[0] = 1;', [(1, 'dirty')]),
+    ('s = "/*"; vt->dirty[0] = 1; /* */', [(1, 'dirty')]),
+    ('c = \'"\'; vt->dirty[0] = 1; s = "";', [(1, 'dirty')]),
+    ('/* vt->dirty */ // vt.shift_n\n', []),
+    ('s = "vt->dirty \\" vt.shift_n";', []),
+    ('vt->dirty_rows; vt_marked(vt, y);', []),
+]
 
 
 def marks_by_field():
     """CHECK8: (file, line, field) for each mark mwt.c or sel.c takes by its
     field."""
-    out = []
-    for f in ('mwt.c', 'sel.c'):
-        # comments blanked, their line breaks kept for the line numbers
-        code = re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group(0)),
-                      read(f), flags=re.S)
-        for n, line in enumerate(code.split('\n'), 1):
-            out += [(f, n, m.group(1)) for m in MARKS.finditer(line)]
-    return out
+    return [(f, n, field) for f in ('mwt.c', 'sel.c')
+            for n, field in marks_in(read(f))]
 
 
 def main():
@@ -129,6 +154,11 @@ def main():
                 if n not in known and n not in TERMINALS:
                     print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
                     bad += 1
+    for text, want in CHECK8_CASES:
+        got = marks_in(text)
+        if got != want:
+            print('a7: CHECK8 finds %r in %r, not %r' % (got, text, want))
+            bad += 1
     for f, n, field in marks_by_field():
         print('a7: %s:%d takes vt.%s by the field, not as VT44 says (CHECK8)' % (f, n, field))
         bad += 1

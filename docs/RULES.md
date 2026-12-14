@@ -913,7 +913,10 @@ get there is `mwt.c`'s.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. The marks through their functions.** `mwt.c` and `sel.c` name
   neither `vt.dirty` nor `vt.shift_n`, `vt.shift_top` or `vt.shift_bot` in
-  their code: they take the marks as VT44 says. `tests/a7.py` checks it.
+  their code: they take the marks as VT44 says. Their code is all but
+  comments and string and character literals, and a field is named by `->`
+  or `.`, over line breaks too. `tests/a7.py` checks it, and itself on each
+  such form.
 
 
 ## 4. Open questions

@@ -73,6 +73,10 @@ jobs:
         with:
           repository: reygnn/mwc
           path: mwc
+      # the sections build with ASan too, and the container has the
+      # runner's kernel
+      - name: Sanitizers and ASLR
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
       # tests/container.sh builds the image and ends with the sections' status
       - name: headless and redraw in the image of make evil
         working-directory: mwt
