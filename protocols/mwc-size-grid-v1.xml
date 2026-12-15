@@ -68,15 +68,20 @@
       pointer or the keyboard resizes the window. A window that fills a place
       it was given has that place's size, on the grid or not: one maximized,
       fullscreen or tiled, or one that shares its place with other windows.
-      A smallest and largest size the client set (xdg_toplevel.set_min_size,
-      .set_max_size) hold before the grid does: where the grid has no size
-      between them, the compositor picks as it would without a grid.
+      A resize that drags one edge leaves the other way's size as it was, on
+      the grid or not. A smallest and largest size the client set
+      (xdg_toplevel.set_min_size, .set_max_size) hold before the grid does:
+      where the grid has no size between them, the compositor picks as it
+      would without a grid.
 
       The client takes each size as it comes, and fills what its cells leave
       of a size that is not on the grid. It chooses a size itself only where
-      a configure says zero, and then one on the grid.
+      a configure says zero, and then one on the grid. A size the client
+      takes against a configure is not taken over: the configures after it
+      carry the compositor's size, not the client's.
 
-      A toplevel that is gone leaves the object inert.
+      The grid stays across an unmap and a new map of the toplevel. A
+      toplevel that is gone leaves the object inert.
     </description>
 
     <enum name="error">

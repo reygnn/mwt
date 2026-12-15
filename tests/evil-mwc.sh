@@ -263,21 +263,19 @@ resize_cells() {
 	if poll size_is "26 83"; then ok "and the pty has them: 26 83"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 83 expected"; fi
 }
 # The same with the keyboard: Alt+F8 puts the pointer on the frame's corner, an arrow
-# moves it 10 pixels, Return ends the resize; mwc takes the cells that fit, the step
-# below. 40 pixels right, 30 down.
+# moves it a cell on the grid, with Shift too, Return ends the resize.
 resize_keys() {
 	start_mwt
-	local w h cw ch dc dr
+	local w h cw ch
 	w=$(get w); h=$(get h)
 	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
-	dc=$((40 / cw)); dr=$((30 / ch))
 	v key alt+F8
-	v key Right; v key Right; v key Right; v key Right
-	v key Down; v key Down; v key Down
+	v key Right; v key Right; v key Right; v key shift+Right
+	v key Down; v key shift+Down
 	v key Return
-	if poll view_size "$((w + dc * cw))x$((h + dr * ch))"; then ok "a resize with the keys ends on whole cells: $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"
-	else gap "a resize by 40 and 30 pixels with the keys ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
-	if poll size_is "$((24 + dr)) $((80 + dc))"; then ok "and the pty has them: $((24 + dr)) $((80 + dc))"; else gap "the pty has $(stty -F "$TTY" size) after it, $((24 + dr)) $((80 + dc)) expected"; fi
+	if poll view_size "$((w + 4 * cw))x$((h + 2 * ch))"; then ok "a resize with the keys goes a cell an arrow: $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"
+	else gap "a resize by 4 and 2 arrows ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
+	if poll size_is "26 84"; then ok "and the pty has them: 26 84"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 84 expected"; fi
 }
 tiling() {
 	start_mwt; start_mwt; start_mwt
