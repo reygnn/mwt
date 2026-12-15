@@ -262,6 +262,23 @@ resize_cells() {
 	else gap "a resize by 3 cells and 5 pixels, 2 rows and 7 ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 83"; then ok "and the pty has them: 26 83"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 83 expected"; fi
 }
+# The same with the keyboard: Alt+F8 puts the pointer on the frame's corner, an arrow
+# moves it 10 pixels, Return ends the resize; mwc takes the cells that fit, the step
+# below. 40 pixels right, 30 down.
+resize_keys() {
+	start_mwt
+	local w h cw ch dc dr
+	w=$(get w); h=$(get h)
+	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
+	dc=$((40 / cw)); dr=$((30 / ch))
+	v key alt+F8
+	v key Right; v key Right; v key Right; v key Right
+	v key Down; v key Down; v key Down
+	v key Return
+	if poll view_size "$((w + dc * cw))x$((h + dr * ch))"; then ok "a resize with the keys ends on whole cells: $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"
+	else gap "a resize by 40 and 30 pixels with the keys ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
+	if poll size_is "$((24 + dr)) $((80 + dc))"; then ok "and the pty has them: $((24 + dr)) $((80 + dc))"; else gap "the pty has $(stty -F "$TTY" size) after it, $((24 + dr)) $((80 + dc)) expected"; fi
+}
 tiling() {
 	start_mwt; start_mwt; start_mwt
 	local size
@@ -279,6 +296,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]

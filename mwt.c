@@ -2087,6 +2087,13 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 		if (t.configured) {
 			w = t.width;
 			h = t.height;
+			/* A size of mwt's own, where mwc_size_grid_v1 says it is on the grid:
+			 * the last one, maximized say, down to whole cells. */
+			if (t.grid_mgr) {
+				int cols = INT_MAX, rows = INT_MAX;
+				fit_bounds(&cols, &rows, w, h, t.pad, t.cw, t.ch);
+				snap(cols, rows, &w, &h);
+			}
 		} else {
 			/* -g, but no larger than the compositor says fits */
 			int cols = t.init_cols, rows = t.init_rows;
