@@ -228,6 +228,22 @@ wheel_notches() {
 	n=$(grep -o '\[<65;' "$HOME/res" 2>/dev/null | wc -l)
 	if [ "$n" = 6 ]; then ok "six wheel notches under mwc are six reports"; else gap "six wheel notches under mwc gave $n reports"; fi
 }
+# mwt tells mwc its cells (mwc_size_grid_v1), and mwc picks the sizes of a resize: the
+# frame's bottom right corner dragged by 3 cells and 5 pixels, 2 rows and 7.
+resize_cells() {
+	start_mwt
+	local x y w h bw th cw ch cx cy
+	x=$(get x); y=$(get y); w=$(get w); h=$(get h); bw=$(get bw); th=$(get th)
+	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
+	cx=$((x + w + 2 * bw - 2)); cy=$((y + h + 2 * bw + th - 2))
+	v move "$cx" "$cy"
+	v down left
+	v move $((cx + 3 * cw + 5)) $((cy + 2 * ch + 7))
+	v up left
+	if poll view_size "$((w + 3 * cw))x$((h + 2 * ch))"; then ok "a resize with the pointer ends on whole cells: $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"
+	else gap "a resize by 3 cells and 5 pixels, 2 rows and 7 ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
+	if poll size_is "26 83"; then ok "and the pty has them: 26 83"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 83 expected"; fi
+}
 tiling() {
 	start_mwt; start_mwt; start_mwt
 	local size
@@ -245,6 +261,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches resize_cells tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="mwc_size_grid_v1">
+  <copyright><![CDATA[
+    SPDX-FileCopyrightText: 2026 reygnn
+
+    SPDX-License-Identifier: MIT
+  ]]></copyright>
+
+  <description summary="the sizes a window can use, told once">
+    A window made of cells, a terminal's, has a use only for the sizes that
+    hold whole cells. xdg-shell lets such a client take less than a configure
+    gives, and the smaller size then comes from the client. A compositor that
+    sends the size of a window on with a later configure sends that one back,
+    and the client cannot tell a configure sent before the compositor saw its
+    size from one sent after: xdg_surface.configure numbers what the
+    compositor sends, and nothing numbers what the client chose. Under load
+    the older size arrives last, and the window ends at it.
+
+    With this protocol the client chooses nothing. It says once which sizes
+    it can use, as WM_NORMAL_HINTS does on X11 with a base size and a resize
+    increment, and the compositor picks one of them wherever the size is its
+    own to pick. The size goes one way only, from the compositor to the
+    client, and the last configure is the one that holds.
+
+    This is mwc's own protocol and not one of wayland-protocols.
+  </description>
+
+  <interface name="mwc_size_grid_manager_v1" version="1">
+    <description summary="size grids for toplevels">
+      The global. It makes the object a toplevel's grid is set with.
+    </description>
+
+    <enum name="error">
+      <entry name="already_exists" value="0"
+             summary="the toplevel has a size grid object already"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        The size grid objects made with it stay as they are.
+      </description>
+    </request>
+
+    <request name="get_size_grid">
+      <description summary="the size grid object of a toplevel">
+        Makes the object for the toplevel's grid. The toplevel has no grid
+        until set_grid. A toplevel has one such object at most:
+        already_exists otherwise.
+
+        A client that wants its first size on the grid makes the object and
+        sets the grid before the toplevel's first commit.
+      </description>
+      <arg name="id" type="new_id" interface="mwc_size_grid_v1"/>
+      <arg name="toplevel" type="object" interface="xdg_toplevel"/>
+    </request>
+  </interface>
+
+  <interface name="mwc_size_grid_v1" version="1">
+    <description summary="the size grid of one toplevel">
+      The sizes on a grid are, each way, base + n * increment with n at
+      least 1, in the surface's coordinates and of its window geometry, as
+      the sizes of xdg_toplevel.configure are.
+
+      While a toplevel has a grid:
+
+      The compositor sends it, with xdg_toplevel.configure, zero or a size on
+      the grid wherever the size is the compositor's own to pick, as while a
+      pointer or the keyboard resizes the window. A window that fills a place
+      it was given has that place's size, on the grid or not: one maximized,
+      fullscreen or tiled, or one that shares its place with other windows.
+      A smallest and largest size the client set (xdg_toplevel.set_min_size,
+      .set_max_size) hold before the grid does: where the grid has no size
+      between them, the compositor picks as it would without a grid.
+
+      The client takes each size as it comes, and fills what its cells leave
+      of a size that is not on the grid. It chooses a size itself only where
+      a configure says zero, and then one on the grid.
+
+      A toplevel that is gone leaves the object inert.
+    </description>
+
+    <enum name="error">
+      <entry name="invalid_grid" value="0"
+             summary="a base below zero or an increment below one"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="the toplevel has no grid any more">
+        From now on the compositor picks any size again.
+      </description>
+    </request>
+
+    <request name="set_grid">
+      <description summary="set the grid">
+        The base is what the window takes around its cells, the increment a
+        cell. Neither is state of the surface: the grid holds at once, for
+        the sizes the compositor picks from now on, and needs no commit. The
+        size the window has is left as it is until the compositor picks the
+        next one.
+
+        A base below zero or an increment below one is invalid_grid.
+      </description>
+      <arg name="base_width" type="int"/>
+      <arg name="base_height" type="int"/>
+      <arg name="width_increment" type="int"/>
+      <arg name="height_increment" type="int"/>
+    </request>
+  </interface>
+</protocol>

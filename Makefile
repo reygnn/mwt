@@ -15,11 +15,14 @@ TEST_CFLAGS = -std=c11 -Wall -Wextra -g $(SAN)
 FONT_CFLAGS = $(TEST_CFLAGS) -O1 -I. $(shell pkg-config --cflags fontconfig freetype2)
 FONT_LIBS = $(shell pkg-config --libs fontconfig freetype2) -lm
 
-PROTOS = xdg-shell xdg-decoration-unstable-v1 primary-selection-unstable-v1 xdg-activation-v1
+PROTOS = xdg-shell xdg-decoration-unstable-v1 primary-selection-unstable-v1 xdg-activation-v1 \
+	mwc-size-grid-v1
 xdg-shell_XML = $(WP)/stable/xdg-shell/xdg-shell.xml
 xdg-activation-v1_XML = $(WP)/staging/xdg-activation/xdg-activation-v1.xml
 xdg-decoration-unstable-v1_XML = $(WP)/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
 primary-selection-unstable-v1_XML = $(WP)/unstable/primary-selection/primary-selection-unstable-v1.xml
+# mwc's own, a copy of the one in mwc's protocols/
+mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)

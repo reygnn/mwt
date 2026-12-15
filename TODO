@@ -36,7 +36,9 @@ Tests, die noch fehlen, als Kür:
   einem gescheiterten Buffer, U+202E aus einer Paste verworfen,
   Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs,
   TERMINFO nicht gelesen, beim 17. hängenden Leser der zweitälteste
-  abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt.
+  abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt, die
+  Zellen mwc nicht gemeldet (mwc_size_grid_v1, resize_cells in
+  evil-mwc.sh).
 * make redraw unter gles2 (make gles) sagt die Wege nur an und verlangt
   keinen: welche mwt nimmt, wenn der Compositor den Puffer sofort freigibt
   (same statt catch-up und lag), ist dort nicht gemessen. Auch too-tall

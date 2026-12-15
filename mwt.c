@@ -34,6 +34,7 @@
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "primary-selection-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
+#include "mwc-size-grid-v1-client-protocol.h"
 
 #include "config.h"
 #include "version.h"
@@ -93,6 +94,7 @@ static struct {
 	struct wl_keyboard *keyboard;
 	struct wl_pointer *pointer;
 	struct zxdg_decoration_manager_v1 *deco_mgr;
+	struct mwc_size_grid_manager_v1 *grid_mgr; /* mwc's own, NULL elsewhere */
 	struct wl_data_device_manager *ddm;
 	struct wl_data_device *ddev;
 	struct zwp_primary_selection_device_manager_v1 *psm;
@@ -2180,6 +2182,8 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 			&zwp_primary_selection_device_manager_v1_interface, 1);
 	} else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
 		t.activation = wl_registry_bind(r, name, &xdg_activation_v1_interface, 1);
+	} else if (!strcmp(iface, mwc_size_grid_manager_v1_interface.name)) {
+		t.grid_mgr = wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1);
 	}
 	seat_devices();
 }
@@ -2432,6 +2436,13 @@ done:;
 	xdg_toplevel_set_app_id(t.toplevel, app_id);
 	xdg_toplevel_set_title(t.toplevel, title);
 	send_min_size();
+	/* The cells, where the compositor asks for them (mwc): it then picks sizes of
+	 * whole cells in a resize, and mwt goes on taking each size as it comes. Before
+	 * the first commit, for the sizes from the first one on. */
+	if (t.grid_mgr)
+		mwc_size_grid_v1_set_grid(
+			mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel),
+			2 * t.pad, 2 * t.pad, t.cw, t.ch);
 	if (t.deco_mgr) {
 		t.deco = zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel);
 		zxdg_toplevel_decoration_v1_set_mode(t.deco,

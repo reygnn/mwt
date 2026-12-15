@@ -155,5 +155,9 @@ checks:
 ## In mwc
 
 Frames come through xdg-decoration. xdg-shell has no size step: mwt takes the size it is
-given, floating too, and fills the rest with the background. mwc's resize box therefore
-shows pixels, not columns and rows.
+given, floating too, and fills the rest with the background. mwc has a protocol of its
+own for the step, mwc_size_grid_v1 (`protocols/mwc-size-grid-v1.xml`, a copy of mwc's):
+mwt tells mwc its cells and the padding, a resize with the pointer or the keyboard then
+stops at whole cells, and mwc's resize box shows columns and rows. Maximized, fullscreen,
+snapped or tiled, the window has the size of its place, and the rest is background as
+elsewhere.
