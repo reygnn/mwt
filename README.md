@@ -159,5 +159,5 @@ given, floating too, and fills the rest with the background. mwc has a protocol 
 own for the step, mwc_size_grid_v1 (`protocols/mwc-size-grid-v1.xml`, a copy of mwc's):
 mwt tells mwc its cells and the padding, a resize with the pointer or the keyboard then
 stops at whole cells, and mwc's resize box shows columns and rows. Maximized, fullscreen,
-snapped or tiled, the window has the size of its place, and the rest is background as
-elsewhere.
+snapped, tiled or in a tab group, the window has the size of its place, and the rest is
+background as elsewhere.

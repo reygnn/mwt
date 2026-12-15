@@ -3,8 +3,8 @@
 # from files the shell writes, since mwc has no data-control for wl-paste.
 # Fails on a GAP or a CRASH. Run with `make evil`; it needs a container.
 set -u
-[ -e /run/.containerenv ] || {
-	echo "evil: only in a container, it takes mwc's keys and pointer: make evil"
+[ -e /run/.containerenv ] || [ -e /.dockerenv ] || {
+	echo "evil: only in a container, with the mwc, vinput and xdgc it builds: make evil"
 	exit 1
 }
 cd "$(dirname "$0")/.." || exit 1
@@ -12,9 +12,10 @@ MWT=${MWT:-$PWD/mwt}
 NAME=$(basename "$MWT")
 MWC=${MWC:-${MWC_DIR:-../../mwc}/mwc}
 VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+XDGC=${XDGC:-${MWC_DIR:-../../mwc}/build/xdgc}
 GAPS=0
 CRASHES=0
-for b in "$MWT" "$MWC" "$VINPUT"; do
+for b in "$MWT" "$MWC" "$VINPUT" "$XDGC"; do
 	[ -x "$b" ] || { echo "evil: $b not built"; exit 1; }
 done
 # lib.sh for the directory, the keys and the waits; mwc in place of sway
@@ -24,8 +25,8 @@ export ASAN_OPTIONS=detect_leaks=0 MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
 # the prompts counted, as in evil.sh; synced for mwt to have read the output
 printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
 KEY_PAUSE=0 # each step waits for what it needs
-CASE=none; LOG=$DIR/log.none; PID=
-trap 'kill "${PID:-}" 2>/dev/null; kill -9 $(mine) 2>/dev/null; rm -rf "$DIR"' EXIT
+CASE=none; LOG=$DIR/log.none; PID=; SIDS=; XPID=
+trap 'kill "${PID:-}" ${XPID:-} 2>/dev/null; kill -9 $(mine) 2>/dev/null; rm -rf "$DIR"' EXIT
 start_mwc() {
 	rm -f "$DIR"/wayland-*
 	"$MWC" -s 'exec sleep 3000' >"$DIR/mwc.log" 2>&1 &
@@ -69,6 +70,20 @@ new_focused() {
 }
 minimized() { refresh; grep -q '^view app=mwt .* min=1 ' "$DIR/state"; }
 view_size() { [ "$(get w)x$(get h)" = "$1" ]; }
+# view_is APP FIELD=VALUE: mwc's state says so of the window with that app_id
+view_is() { refresh; grep -q "^view app=$1 .* $2 " "$DIR/state"; }
+# The window moved up with the keys (Alt+F7, 10 pixels an arrow) to near the top,
+# wherever mwc's cascade put it: a drag down and right from its corner stays on the
+# output.
+to_top() {
+	local y n i
+	y=$(get y); n=$(((y - 40) / 10))
+	[ "$n" -gt 0 ] || return 0
+	v key alt+F7
+	for ((i = 0; i < n; i++)); do v key Up; done
+	v key Return
+	poll view_is mwt "y=$((y - 10 * n))" || gap "Alt+F7 and $n times Up left the window at y=$(get y), not $((y - 10 * n))"
+}
 # the newest mwt window has the keyboard and is not minimized
 focused() { refresh; grep '^view app=mwt ' "$DIR/state" | tail -1 | grep -q ' kbfocus=1 .*min=0 '; }
 # A new window, until it has the keyboard and its shell its first prompt. The
@@ -80,7 +95,7 @@ start_mwt() {
 	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
 	poll new_focused || gap "no new mwt window with the keyboard"
 	poll prompted 0
-	shell_tty
+	shell_tty && SIDS+=" $SHELL_PID"
 }
 TP() {
 	local n
@@ -88,11 +103,15 @@ TP() {
 	T "$@" -k Return
 	poll prompted "$n"
 }
-# the shells' sessions, each led by its shell, which mwt started with setsid()
-in_sessions() { local s; for s in $SIDS; do pgrep -s "$s" >/dev/null && return 0; done; return 1; }
+# The case's shells' sessions, each led by its shell (login_tty() in shell.c), kept
+# as the windows start: a shell whose mwt is gone already is still swept. gone and
+# running look only there, not at another tree's cat, yes or sleep.
+in_sessions() { local s; for s in $SIDS; do pgrep -s "$s" ${1:+-f "$1"} >/dev/null && return 0; done; return 1; }
+gone() { ! in_sessions "$1"; }
+running() { in_sessions "$1"; }
 cleared() { dead && ! in_sessions; }
 stop_mwt() {
-	SIDS=$(shells)
+	SIDS+=" $(shells)"
 	kill $(mine) 2>/dev/null
 	TIMEOUT=1 poll dead
 	kill -9 $(mine) 2>/dev/null
@@ -102,12 +121,17 @@ stop_mwt() {
 file_grep() { grep -q -- "$2" "$1" 2>/dev/null; }
 start_mwc
 ok() { echo "OK    [$CASE] $*"; }
-gap() { GAPS=$((GAPS + 1)); echo "GAP   [$CASE] $*"; }
+gap() {
+	GAPS=$((GAPS + 1)); echo "GAP   [$CASE] $*"
+	# tests/mutants.py for a mutant: one gap is enough
+	[ -z "${MWT_FAIL_FAST:-}" ] || exit 1
+}
 info() { echo "INFO  [$CASE] $*"; }
 waitfile() { local i; for ((i = 0; i < $2 * 5; i++)); do [ -s "$1" ] && return 0; sleep 0.2; done; return 1; }
 run() {
 	CASE=$1
 	if [ -n "${ONLY:-}" ] && ! [[ " $ONLY " == *" $1 "* ]]; then return; fi
+	LOG=$DIR/log.$CASE; SIDS=
 	local t0=$SECONDS m0
 	# a window mwc starts writes to mwc's log
 	m0=$(stat -c %s "$DIR/mwc.log" 2>/dev/null || echo 0)
@@ -120,6 +144,7 @@ run() {
 	if grep -qi 'protocol error' "$LOG" 2>/dev/null; then gap "Wayland protocol error: $(grep -i -m1 'protocol error' "$LOG" | cut -c1-160)"; fi
 	if grep -qi 'critical\|lost the connection' "$LOG" 2>/dev/null; then echo "LOG   [$CASE] $(grep -i -m3 'critical\|lost the connection' "$LOG" | cut -c1-160 | tr '\n' '|')"; fi
 	stop_mwt
+	[ -z "$XPID" ] || { kill "$XPID" 2>/dev/null; wait "$XPID" 2>/dev/null; XPID=; }
 	rm -f "$HOME"/res*
 	echo "      ($1: $((SECONDS - t0))s)"
 }
@@ -243,13 +268,16 @@ wheel_notches() {
 # mwt's copy of mwc's protocol is the one this mwc was built with.
 grid_protocol() {
 	local f=protocols/mwc-size-grid-v1.xml
-	if cmp -s "$f" "$(dirname "$MWC")/$f"; then ok "$f is mwc's"
-	else gap "$f differs from mwc's, copy it from $(dirname "$MWC")/$f"; fi
+	local m; m=$(dirname "$MWC")/$f
+	if [ ! -e "$m" ]; then gap "mwc has no $m"
+	elif cmp -s "$f" "$m"; then ok "$f is mwc's"
+	else gap "$f differs from mwc's, copy it from $m"; fi
 }
 # mwt tells mwc its cells (mwc_size_grid_v1), and mwc picks the sizes of a resize: the
 # frame's bottom right corner dragged by 3 cells and 5 pixels, 2 rows and 7.
 resize_cells() {
 	start_mwt
+	to_top
 	local x y w h bw th cw ch cx cy
 	x=$(get x); y=$(get y); w=$(get w); h=$(get h); bw=$(get bw); th=$(get th)
 	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
@@ -266,6 +294,7 @@ resize_cells() {
 # moves it a cell on the grid, with Shift too, Return ends the resize.
 resize_keys() {
 	start_mwt
+	to_top
 	local w h cw ch
 	w=$(get w); h=$(get h)
 	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
@@ -276,6 +305,28 @@ resize_keys() {
 	if poll view_size "$((w + 4 * cw))x$((h + 2 * ch))"; then ok "a resize with the keys goes a cell an arrow: $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"
 	else gap "a resize by 4 and 2 arrows ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 84"; then ok "and the pty has them: 26 84"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 84 expected"; fi
+}
+# A window that asked to be maximized before its first buffer has no size saved to go
+# back to; mwt tabbed onto it takes its place (Super+G), and its restore (Alt+F5) gives
+# mwt a configure of 0. mwt then takes the cells its maximized size holds, as
+# mwc_size_grid_v1 asks of a size the client picks.
+tab_restore() {
+	(cd "$HOME" && exec "$XDGC" app=big pre_late=max) >"$DIR/xdgc.log" 2>&1 &
+	XPID=$!
+	poll view_is big max=1 || { gap "xdgc pre_late=max came up not maximized"; return; }
+	start_mwt
+	local w h cw ch w2 h2
+	w=$(get w); h=$(get h)
+	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
+	v key super+g
+	poll view_is mwt max=1 || { gap "Super+G did not give mwt the maximized place"; return; }
+	v key alt+F5
+	poll view_is mwt max=0 || { gap "Alt+F5 did not restore mwt"; return; }
+	on_grid() { w2=$(get w); h2=$(get h); [ $(((w2 - 2 * PAD) % cw)) = 0 ] && [ $(((h2 - 2 * PAD) % ch)) = 0 ]; }
+	if poll on_grid; then ok "restored from a place with no size, mwt takes whole cells: ${w2}x$h2, cells of ${cw}x$ch"
+	else gap "restored from a place with no size, mwt is ${w2}x$h2, not whole cells of ${cw}x$ch"; fi
+	local want="$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"
+	if poll size_is "$want"; then ok "and the pty has them: $want"; else gap "the pty has $(stty -F "$TTY" size) after it, $want expected"; fi
 }
 tiling() {
 	start_mwt; start_mwt; start_mwt
@@ -294,6 +345,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys tab_restore tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]

@@ -2085,14 +2085,19 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	int w = t.cfg_w, h = t.cfg_h;
 	if (w <= 0 || h <= 0) {
 		if (t.configured) {
-			/* Under a grid (mwc_size_grid_v1) a size of mwt's own must be
-			 * on it. This one is: mwc sends 0 after the first configure
-			 * only to a window that asked for a state before its first
-			 * buffer, and mwt asks for none. An option that does
-			 * (maximized, fullscreen) has to round this down to whole
-			 * cells. */
 			w = t.width;
 			h = t.height;
+			/* Under a grid (mwc_size_grid_v1) a size of mwt's own is one
+			 * on it. mwc repeats 0 until it picks a size, and then this
+			 * is mwt's first, on the grid already; but it also sends 0
+			 * where a window leaves a state with no size saved, as one
+			 * mwt took over in a tab group: the last size, maximized
+			 * say, down to whole cells. */
+			if (t.grid_mgr) {
+				int cols = INT_MAX, rows = INT_MAX;
+				fit_bounds(&cols, &rows, w, h, t.pad, t.cw, t.ch);
+				snap(cols, rows, &w, &h);
+			}
 		} else {
 			/* -g, but no larger than the compositor says fits */
 			int cols = t.init_cols, rows = t.init_rows;

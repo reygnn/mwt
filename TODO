@@ -28,15 +28,16 @@ Performance:
 Tests, die noch fehlen, als Kür:
 
 * Die Mutanten der Durchsicht der Black-box-Tests (2026-12-06), die nicht in
-  tests/mutants-ui.json stehen: evil.sh und evil-mwc.sh beenden und zählen
-  jedes mwt ihres Containers (pkill -x, pgrep -x), make mutants-ui lässt aber
-  vier nebeneinander laufen. Mit own_mwt() aus tests/lib.sh auf das eigene
-  mwt begrenzt kämen sie dazu: eine Paste über 16 MiB verworfen, die Shell
-  ohne die aus passwd, pidfd_open der glibc, nichts mehr gezeichnet nach
-  einem gescheiterten Buffer, U+202E aus einer Paste verworfen,
-  Ctrl+Shift+C kopiert nichts, Vollbild nicht in der Größe des Outputs,
-  TERMINFO nicht gelesen, beim 17. hängenden Leser der zweitälteste
-  abgeschnitten, Ctrl+C lässt eine Paste weiterlesen, die noch kommt.
+  tests/mutants-ui.json stehen: evil.sh beendet und zählt jedes mwt seines
+  Containers (pkill -x, pgrep -x), make mutants-ui lässt aber vier
+  nebeneinander laufen. Auf das eigene mwt begrenzt wie evil-mwc.sh (mine(),
+  die Sitzungen der Shells) kämen sie dazu: eine Paste über 16 MiB
+  verworfen, die Shell ohne die aus passwd, pidfd_open der glibc, nichts
+  mehr gezeichnet nach einem gescheiterten Buffer, U+202E aus einer Paste
+  verworfen, Ctrl+Shift+C kopiert nichts, TERMINFO nicht gelesen, beim 17.
+  hängenden Leser der zweitälteste abgeschnitten, Ctrl+C lässt eine Paste
+  weiterlesen, die noch kommt. Aus evil-mwc.sh, das schon begrenzt ist,
+  fehlt der Mutant für Vollbild nicht in der Größe des Outputs (states).
 * make redraw unter gles2 (make gles) sagt die Wege nur an und verlangt
   keinen: welche mwt nimmt, wenn der Compositor den Puffer sofort freigibt
   (same statt catch-up und lag), ist dort nicht gemessen. Auch too-tall

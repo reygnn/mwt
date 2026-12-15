@@ -528,5 +528,14 @@
   "run": [
    "ONLY=resize_cells tests/evil-mwc.sh"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "mwc a size of 0 taken as it is, off the grid",
+  "old": "\t\t\tif (t.grid_mgr) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
+  "new": "\t\t\tif (0) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
+  "run": [
+   "ONLY=tab_restore tests/evil-mwc.sh"
+  ]
  }
 ]
