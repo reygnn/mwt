@@ -615,14 +615,6 @@ def test_resize_forgets_press():
     apart without the resize first: they make a double click, else the
     resize took too long to tell anything."""
     log = session(b"wort-eins zwei\r\n")
-    # the pty's size, which update_grid() sets after the selection's end
-    child = subprocess.run(["pgrep", "-P", str(log.win.proc.pid)], capture_output=True,
-                           text=True).stdout.split()[0]
-    tty = os.readlink(f"/proc/{child}/fd/0")
-
-    def rows():
-        out = subprocess.run(["stty", "-F", tty, "size"], capture_output=True, text=True).stdout
-        return int(out.split()[0]) if out else 0
 
     def clicks(resize, wait=0.0):
         subprocess.run(["wl-copy", "-p", "vorher"], check=True)
@@ -633,16 +625,15 @@ def test_resize_forgets_press():
         t0 = time.monotonic()
         mouse.send("click", "left")
         if resize:
-            before = rows()
-            mwtlib.resize("mwt", w, h + 3 * ch)
-            for _ in range(200):
-                if rows() != before:
-                    break
-                time.sleep(0.002)
+            # Taller at the bottom edge only, the cell staying where it was.
+            # Until sway shows the window at its new size, with mwt's commit
+            # of it, the clicks are lost: shown once the new last pixel row
+            # has mwt's background. The commit comes after update_grid(),
+            # so the selection has ended by then.
+            mwtlib.swaymsg('[app_id="mwt"]', "resize", "grow", "down", str(3 * ch), "px")
+            mwtlib.until(lambda: mwtlib.pixel(x + w // 2, y + h + 3 * ch - 1) == mwtlib.BG, 2.0)
         else:
             time.sleep(wait)
-        # sway grows a floating window about its middle: the same cell again
-        x, y, _, _ = rect()
         mouse.send("move", x + mwtlib.PAD + 2 * cw + cw // 2, y + mwtlib.PAD + ch // 2)
         mouse.send("click", "left")
         took = time.monotonic() - t0

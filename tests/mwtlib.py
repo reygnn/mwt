@@ -14,13 +14,14 @@ MWT = os.environ["MWT"]
 LOG = os.path.join(DIR, "log")
 
 
-def _config(pattern):
+def _config(pattern, base=10):
     """A value of config.h's"""
     with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.h")) as f:
-        return int(re.search(pattern, f.read()).group(1))
+        return int(re.search(pattern, f.read()).group(1), base)
 
 
 PAD = _config(r"static const int padding = (\d+);")
+BG = _config(r"static const uint32_t color_bg = 0x([0-9a-f]+);", 16)
 fails = 0
 _count = 0
 # where mwt's stderr goes: the log, and each file a Window was given instead
@@ -116,6 +117,12 @@ def shot(app_id="mwt"):
     png = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"],
                          capture_output=True, check=True).stdout
     return Image(png)
+
+
+def pixel(x, y):
+    """The colour on the screen at x, y, as sway shows it now."""
+    return Image(subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} 1x1", "-"],
+                                capture_output=True, check=True).stdout).px(0, 0)
 
 
 def resize(app_id, w, h):
