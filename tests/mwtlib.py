@@ -21,7 +21,8 @@ def _config(pattern, base=10):
 
 
 PAD = _config(r"static const int padding = (\d+);")
-BG = _config(r"static const uint32_t color_bg = 0x([0-9a-f]+);", 16)
+DOUBLE_CLICK_MS = _config(r"static const int double_click_ms = (\d+);")
+BG = _config(r"static const uint32_t color_bg = 0x([0-9a-fA-F]+);", 16)
 fails = 0
 _count = 0
 # where mwt's stderr goes: the log, and each file a Window was given instead

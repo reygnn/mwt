@@ -612,9 +612,17 @@ def test_leave_lets_go():
 def test_resize_forgets_press():
     """SEL20: a resize forgets the press before, so a press on the same cell
     soon after counts one and selects nothing. The same two clicks as far
-    apart without the resize first: they make a double click, else the
-    resize took too long to tell anything."""
+    apart again after it, with no resize between: they make a double click,
+    else the resize took too long to tell anything."""
     log = session(b"wort-eins zwei\r\n")
+
+    def shown(x, y, w, h, ch):
+        # polled without a pause: the time goes into how far apart the clicks are
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
+            if mwtlib.pixel(x + w // 2, y + h + 3 * ch - 1) == mwtlib.BG:
+                return True
+        return False
 
     def clicks(resize, wait=0.0):
         subprocess.run(["wl-copy", "-p", "vorher"], check=True)
@@ -627,11 +635,12 @@ def test_resize_forgets_press():
         if resize:
             # Taller at the bottom edge only, the cell staying where it was.
             # Until sway shows the window at its new size, with mwt's commit
-            # of it, the clicks are lost: shown once the new last pixel row
-            # has mwt's background. The commit comes after update_grid(),
-            # so the selection has ended by then.
+            # of it, the clicks are lost (mwt's Wayland log has no button
+            # for them): shown once the new last pixel row has mwt's
+            # background. The commit comes after update_grid(), so the press
+            # is forgotten by then.
             mwtlib.swaymsg('[app_id="mwt"]', "resize", "grow", "down", str(3 * ch), "px")
-            mwtlib.until(lambda: mwtlib.pixel(x + w // 2, y + h + 3 * ch - 1) == mwtlib.BG, 2.0)
+            check(shown(x, y, w, h, ch), "the window shown at its new size within 2 s")
         else:
             time.sleep(wait)
         mouse.send("move", x + mwtlib.PAD + 2 * cw + cw // 2, y + mwtlib.PAD + ch // 2)
@@ -647,6 +656,8 @@ def test_resize_forgets_press():
 
     got, took = clicks(True)
     control, took2 = clicks(False, took)
+    print(f"info: the clicks around the resize {took * 1000:.0f} ms apart, of {mwtlib.DOUBLE_CLICK_MS} for a double click",
+          flush=True)
     check(control == "wort-eins", f"two clicks {took2 * 1000:.0f} ms apart are a double click",
           f"primary is {control!r}: the resize took too long to tell")
     check(got == "wort-eins", "a click after a resize counts one, the next makes a double click",
