@@ -927,6 +927,11 @@ get there is `mwt.c`'s.
   without white space at its ends, and the file keeps its own.
   `tests/mutants.py -a` checks it at every `make check`, without building,
   and `tests/mutants_select.py` what counts as the place.
+- **CHECK10. An mwt that ends at its start.** A black-box test's window
+  (`mwtlib.Window`) whose mwt ends before its program runs fails at once and
+  names mwt's status; it does not wait for the program, which never comes, so
+  a mutant that breaks the start ends in seconds, not at its timeout.
+  `tests/mwtlib_start.py` checks it at every `make check`, without sway.
 
 
 ## 4. Open questions

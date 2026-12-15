@@ -146,6 +146,7 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	tests/args.sh
 	tests/a7.py
 	tests/mutants_select.py
+	tests/mwtlib_start.py
 	python3 tests/bench.py -t
 	tests/mutants.py -a
 	tests/container_env.sh

@@ -192,7 +192,19 @@ class Window:
             err.close()
         self.out = None
         if not args:
-            self.out = open(self.fifo, "wb", buffering=0)
+            # The program opens the fifo to read, and a plain open waits for
+            # that. An mwt that ends before its program runs leaves no reader,
+            # and the test would wait for good (RULES.md CHECK10).
+            while True:
+                try:
+                    fd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)
+                    break
+                except OSError:  # ENXIO: no reader yet
+                    if self.proc.poll() is not None:
+                        raise RuntimeError(f"mwt ended with {self.proc.returncode} before its program ran") from None
+                    time.sleep(0.01)
+            os.set_blocking(fd, True)
+            self.out = os.fdopen(fd, "wb", buffering=0)
         for _ in range(100):
             if rect(app_id):
                 break
