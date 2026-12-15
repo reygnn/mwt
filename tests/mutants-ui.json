@@ -535,7 +535,16 @@
   "old": "\t\t\tif (t.grid_mgr) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
   "new": "\t\t\tif (0) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
   "run": [
-   "ONLY=tab_restore tests/evil-mwc.sh"
+   "ONLY=maximized_restore tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "-m not asked for",
+  "old": "\tif (maximized)\n\t\txdg_toplevel_set_maximized(t.toplevel);\n",
+  "new": "",
+  "run": [
+   "ONLY=maximized_restore tests/evil-mwc.sh"
   ]
  }
 ]

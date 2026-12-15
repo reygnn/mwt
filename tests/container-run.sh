@@ -11,8 +11,8 @@ mkdir -p ~/w/mwc
 cp -r /src/mwt ~/w/mwt
 cp -r /src/mwc/. ~/w/mwc/
 cd ~/w/mwc && rm -rf build mwc .git
-make -j"$(nproc)" mwc build/vinput build/xdgc >/dev/null 2>&1 || { echo "mwc did not build"; exit 1; }
-export MWC=$HOME/w/mwc/mwc VINPUT=$HOME/w/mwc/build/vinput XDGC=$HOME/w/mwc/build/xdgc VIN_LAYOUTS=1
+make -j"$(nproc)" mwc build/vinput >/dev/null 2>&1 || { echo "mwc did not build"; exit 1; }
+export MWC=$HOME/w/mwc/mwc VINPUT=$HOME/w/mwc/build/vinput VIN_LAYOUTS=1
 cd ~/w/mwt || exit 1
 
 SAN="-O1 -g -fsanitize=address,undefined"

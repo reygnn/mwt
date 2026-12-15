@@ -51,7 +51,7 @@ the `vimrc` gives it the curly underline and its color.
 
 ## Usage
 
-    mwt [-v] [-h] [-f font] [-a app-id] [-T title] [-g COLSxROWS] [-e] [command [args...]]
+    mwt [-v] [-h] [-f font] [-a app-id] [-T title] [-g COLSxROWS] [-m] [-e] [command [args...]]
 
 * `-v` prints the version, set in `version.h`, and the commit built, as
   `0.3.6+DATE.TIME.HASH` with its commit time in UTC and `.dirty` for changes not
@@ -64,6 +64,9 @@ the `vimrc` gives it the curly underline and its color.
   more in the same word, as `-evim`, mwt prints the usage and exits with 125.
 * `-g` takes 1x1 to 4096x2048, as long as the window buffer stays under 2 GiB;
   beyond that mwt exits with code 125.
+* `-m` asks the compositor to show the window maximized from the start. Restored
+  under mwc, which has no other size saved for it then, it keeps the maximized size
+  down to whole cells.
 * Without a command, mwt starts `$SHELL`; where that is empty, not an absolute path or
   does not start, the passwd entry's shell, then `/bin/sh`.
 * mwt exits with the command's code, with 0 when its window is closed, and with 125

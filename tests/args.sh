@@ -77,6 +77,9 @@ if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	run 125 'out of range' -f 'monospace:size=100000'
 	run 125 'cannot connect to Wayland display' -g 80x24
 	run 125 'cannot connect to Wayland display' -g 1x1 -e true
+	# -m takes no argument, alone or with others in its word
+	run 125 'cannot connect to Wayland display' -m
+	run 125 'cannot connect to Wayland display' -mg 80x24
 	# -e ends the options as a word of its own, also before a command with a dash
 	run 125 'cannot connect to Wayland display' -e -evim
 	# a family fontconfig does not know: a warning where it gives a proportional one

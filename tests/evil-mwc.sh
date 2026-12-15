@@ -4,7 +4,7 @@
 # Fails on a GAP or a CRASH. Run with `make evil`; it needs a container.
 set -u
 [ -e /run/.containerenv ] || [ -e /.dockerenv ] || {
-	echo "evil: only in a container, with the mwc, vinput and xdgc it builds: make evil"
+	echo "evil: only in a container, with the mwc and vinput it builds: make evil"
 	exit 1
 }
 cd "$(dirname "$0")/.." || exit 1
@@ -12,10 +12,9 @@ MWT=${MWT:-$PWD/mwt}
 NAME=$(basename "$MWT")
 MWC=${MWC:-${MWC_DIR:-../../mwc}/mwc}
 VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
-XDGC=${XDGC:-${MWC_DIR:-../../mwc}/build/xdgc}
 GAPS=0
 CRASHES=0
-for b in "$MWT" "$MWC" "$VINPUT" "$XDGC"; do
+for b in "$MWT" "$MWC" "$VINPUT"; do
 	[ -x "$b" ] || { echo "evil: $b not built"; exit 1; }
 done
 # lib.sh for the directory, the keys and the waits; mwc in place of sway
@@ -25,8 +24,8 @@ export ASAN_OPTIONS=detect_leaks=0 MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
 # the prompts counted, as in evil.sh; synced for mwt to have read the output
 printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
 KEY_PAUSE=0 # each step waits for what it needs
-CASE=none; LOG=$DIR/log.none; PID=; SIDS=; XPID=
-trap 'kill "${PID:-}" ${XPID:-} 2>/dev/null; kill -9 $(mine) 2>/dev/null; rm -rf "$DIR"' EXIT
+CASE=none; LOG=$DIR/log.none; PID=; SIDS=
+trap 'kill "${PID:-}" 2>/dev/null; kill -9 $(mine) 2>/dev/null; rm -rf "$DIR"' EXIT
 start_mwc() {
 	rm -f "$DIR"/wayland-*
 	"$MWC" -s 'exec sleep 3000' >"$DIR/mwc.log" 2>&1 &
@@ -86,13 +85,13 @@ to_top() {
 }
 # the newest mwt window has the keyboard and is not minimized
 focused() { refresh; grep '^view app=mwt ' "$DIR/state" | tail -1 | grep -q ' kbfocus=1 .*min=0 '; }
-# A new window, until it has the keyboard and its shell its first prompt. The
-# others' shells wait at theirs and count no more.
+# A new window, with mwt's options given, until it has the keyboard and its shell
+# its first prompt. The others' shells wait at theirs and count no more.
 start_mwt() {
 	LOG=$DIR/log.$CASE
 	IDS=$(ids)
 	rm -f "$PROMPTS"
-	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
+	(cd "$HOME" && sh -c 'm=$0 l=$1; shift; "$m" "$@" >>"$l" 2>&1 &' "$MWT" "$LOG" "$@")
 	poll new_focused || gap "no new mwt window with the keyboard"
 	poll prompted 0
 	shell_tty && SIDS+=" $SHELL_PID"
@@ -144,7 +143,6 @@ run() {
 	if grep -qi 'protocol error' "$LOG" 2>/dev/null; then gap "Wayland protocol error: $(grep -i -m1 'protocol error' "$LOG" | cut -c1-160)"; fi
 	if grep -qi 'critical\|lost the connection' "$LOG" 2>/dev/null; then echo "LOG   [$CASE] $(grep -i -m3 'critical\|lost the connection' "$LOG" | cut -c1-160 | tr '\n' '|')"; fi
 	stop_mwt
-	[ -z "$XPID" ] || { kill "$XPID" 2>/dev/null; wait "$XPID" 2>/dev/null; XPID=; }
 	rm -f "$HOME"/res*
 	echo "      ($1: $((SECONDS - t0))s)"
 }
@@ -306,25 +304,24 @@ resize_keys() {
 	else gap "a resize by 4 and 2 arrows ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 84"; then ok "and the pty has them: 26 84"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 84 expected"; fi
 }
-# A window that asked to be maximized before its first buffer has no size saved to go
-# back to; mwt tabbed onto it takes its place (Super+G), and its restore (Alt+F5) gives
-# mwt a configure of 0. mwt then takes the cells its maximized size holds, as
-# mwc_size_grid_v1 asks of a size the client picks.
-tab_restore() {
-	(cd "$HOME" && exec "$XDGC" app=big pre_late=max) >"$DIR/xdgc.log" 2>&1 &
-	XPID=$!
-	poll view_is big max=1 || { gap "xdgc pre_late=max came up not maximized"; return; }
+# mwt -m comes up maximized, so mwc has no size saved to go back to: its restore
+# (Alt+F5) gives mwt a configure of 0, and mwt takes the cells its maximized size
+# holds, as mwc_size_grid_v1 asks of a size the client picks. The cell is measured
+# on a window of -g's 80x24 first.
+maximized_restore() {
 	start_mwt
 	local w h cw ch w2 h2
 	w=$(get w); h=$(get h)
 	cw=$(((w - 2 * PAD) / 80)); ch=$(((h - 2 * PAD) / 24))
-	v key super+g
-	poll view_is mwt max=1 || { gap "Super+G did not give mwt the maximized place"; return; }
+	stop_mwt
+	start_mwt -m
+	if poll view_is mwt max=1; then ok "mwt -m comes up maximized: $(get w)x$(get h)"
+	else gap "mwt -m came up not maximized"; return; fi
 	v key alt+F5
 	poll view_is mwt max=0 || { gap "Alt+F5 did not restore mwt"; return; }
 	on_grid() { w2=$(get w); h2=$(get h); [ $(((w2 - 2 * PAD) % cw)) = 0 ] && [ $(((h2 - 2 * PAD) % ch)) = 0 ]; }
-	if poll on_grid; then ok "restored from a place with no size, mwt takes whole cells: ${w2}x$h2, cells of ${cw}x$ch"
-	else gap "restored from a place with no size, mwt is ${w2}x$h2, not whole cells of ${cw}x$ch"; fi
+	if poll on_grid; then ok "restored with no size saved, mwt takes whole cells: ${w2}x$h2, cells of ${cw}x$ch"
+	else gap "restored with no size saved, mwt is ${w2}x$h2, not whole cells of ${cw}x$ch"; fi
 	local want="$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"
 	if poll size_is "$want"; then ok "and the pty has them: $want"; else gap "the pty has $(stty -F "$TTY" size) after it, $want expected"; fi
 }
@@ -345,6 +342,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys tab_restore tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys maximized_restore tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]

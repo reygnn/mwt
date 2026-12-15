@@ -2090,9 +2090,9 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 			/* Under a grid (mwc_size_grid_v1) a size of mwt's own is one
 			 * on it. mwc repeats 0 until it picks a size, and then this
 			 * is mwt's first, on the grid already; but it also sends 0
-			 * where a window leaves a state with no size saved, as one
-			 * mwt took over in a tab group: the last size, maximized
-			 * say, down to whole cells. */
+			 * where a window leaves a state it came up in, with -m, and
+			 * has no size saved: the maximized one, down to whole
+			 * cells. */
 			if (t.grid_mgr) {
 				int cols = INT_MAX, rows = INT_MAX;
 				fit_bounds(&cols, &rows, w, h, t.pad, t.cw, t.ch);
@@ -2315,7 +2315,7 @@ static void read_pty(void)
 _Noreturn static void usage(bool asked)
 {
 	fprintf(asked ? stdout : stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] "
-		"[-g COLSxROWS] [-e] [command [args...]]\n");
+		"[-g COLSxROWS] [-m] [-e] [command [args...]]\n");
 	exit(asked ? 0 : EXIT_MWT);
 }
 
@@ -2326,6 +2326,7 @@ int main(int argc, char **argv)
 	const char *app_id = default_app_id, *title = default_title, *font = font_spec;
 	t.init_cols = default_cols;
 	t.init_rows = default_rows;
+	bool maximized = false;
 	int opt;
 	/* at: optind before the option, which getopt moves on once a word ends */
 	for (int at = optind; (opt = getopt(argc, argv, MWT_OPTS)) != -1; at = optind) {
@@ -2342,6 +2343,7 @@ int main(int argc, char **argv)
 			app_id = optarg;
 			break;
 		case 'T': title = optarg; break;
+		case 'm': maximized = true; break;
 		case 'g':
 			switch (parse_geometry(optarg, VT_MAX_COLS, VT_MAX_ROWS,
 					       &t.init_cols, &t.init_rows)) {
@@ -2446,6 +2448,9 @@ done:;
 	xdg_toplevel_add_listener(t.toplevel, &tl_listener, NULL);
 	xdg_toplevel_set_app_id(t.toplevel, app_id);
 	xdg_toplevel_set_title(t.toplevel, title);
+	/* before the first commit: the window comes up maximized, not moved there */
+	if (maximized)
+		xdg_toplevel_set_maximized(t.toplevel);
 	send_min_size();
 	/* The cells, where the compositor asks for them (mwc): it then picks sizes of
 	 * whole cells in a resize, and mwt goes on taking each size as it comes. Before

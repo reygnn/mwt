@@ -83,6 +83,6 @@ bool app_id_ok(const char *s);
 int pointer_size(const char *xcursor_size);
 
 /* mwt's options for getopt; -e ends them, the rest is the command. */
-#define MWT_OPTS "+f:a:T:g:ehv"
+#define MWT_OPTS "+f:a:T:g:mehv"
 
 #endif
