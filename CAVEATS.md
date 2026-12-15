@@ -64,9 +64,10 @@ mwt's own would come back from sway as a configure, which during a drag could co
 a later size and leave the window short of the pointer. Only the first size, for `-g`, is
 mwt's. Under mwc the sizes of a resize are of whole cells all the same: mwt tells mwc its
 cells (mwc_size_grid_v1, mwc's own protocol) and mwc picks them, so the size still comes
-from the compositor alone. Where mwc leaves the size to mwt later, a configure of 0 after
-a window was maximized from its start, mwt takes the cells its last size holds, as the
-protocol asks.
+from the compositor alone. mwt never picks a size off the grid there, as it asks for no
+state before its first buffer: mwc sends a configure of 0 after the first only to a
+window that did, when it leaves that state, and the size mwt has then is its own of
+whole cells.
 
 While the pointer resizes the window (the configure says `resizing`), the grid and the
 shell follow only once the size has rested 100 ms (`resize_delay_ms` in `config.h`) or
