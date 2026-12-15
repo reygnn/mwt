@@ -1446,23 +1446,14 @@ static void draw(void)
 		return;
 	}
 
-	struct buffer *b = NULL;
-	if (t.last && !t.last->busy)
-		b = t.last;
-	for (int i = 0; !b && i < 2; i++)
-		if (!t.bufs[i].busy)
-			b = &t.bufs[i];
-	/* Both held, and a configure waits for a size the other has not: sway holds
-	 * the buffer shown before until that commit or its 200 ms timeout, so a
-	 * wait for the release stalls each resize. That one is made anew: the
-	 * compositor keeps its memory mapped, mwt writes no more to it. */
-	if (!b && t.acked && t.last) {
-		struct buffer *o = t.last == &t.bufs[0] ? &t.bufs[1] : &t.bufs[0];
-		if (o->w != W || o->h != H)
-			b = o;
-	}
-	if (!b)
+	/* UTIL19: with both held for a configure, one made anew */
+	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
+	bool sized[2] = { t.bufs[0].w == W && t.bufs[0].h == H,
+			  t.bufs[1].w == W && t.bufs[1].h == H };
+	int bi = frame_buffer(t.last ? (int)(t.last - t.bufs) : -1, busy, sized, t.acked);
+	if (bi < 0)
 		return; /* both held by the compositor; retry on release */
+	struct buffer *b = &t.bufs[bi];
 
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of

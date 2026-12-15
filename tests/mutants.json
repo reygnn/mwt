@@ -3853,6 +3853,48 @@
   "new": "\tif (!s || end == s || *end || n < 0)\n\t\treturn POINTER_SIZE_DEFAULT;\n\treturn errno"
  },
  {
+  "name": "UTIL19 the one shown last not taken first",
+  "file": "util.c",
+  "old": "\tif (last >= 0 && !busy[last])\n\t\treturn last;\n",
+  "new": ""
+ },
+ {
+  "name": "UTIL19 a held one taken as free",
+  "file": "util.c",
+  "old": "\t\tif (!busy[i])\n\t\t\treturn i;",
+  "new": "\t\tif (true)\n\t\t\treturn i;"
+ },
+ {
+  "name": "UTIL19 none made anew for a configure",
+  "file": "util.c",
+  "old": "\tif (acked && last >= 0 && !sized[1 - last])\n\t\treturn 1 - last;\n",
+  "new": ""
+ },
+ {
+  "name": "UTIL19 one made anew without a configure",
+  "file": "util.c",
+  "old": "\tif (acked && last >= 0 && !sized[1 - last])",
+  "new": "\tif (last >= 0 && !sized[1 - last])"
+ },
+ {
+  "name": "UTIL19 one made anew of the new size",
+  "file": "util.c",
+  "old": "\tif (acked && last >= 0 && !sized[1 - last])",
+  "new": "\tif (acked && last >= 0)"
+ },
+ {
+  "name": "UTIL19 the one shown made anew",
+  "file": "util.c",
+  "old": "\t\treturn 1 - last;\n\treturn -1;",
+  "new": "\t\treturn last;\n\treturn -1;"
+ },
+ {
+  "name": "UTIL19 one made anew before any was shown",
+  "file": "util.c",
+  "old": "\tif (acked && last >= 0 && !sized[1 - last])",
+  "new": "\tif (acked && !sized[1 - last])"
+ },
+ {
   "file": "input.c",
   "name": "INPUT14 input_key a text that does not fit reads as nothing",
   "old": "\tif (n >= (int)sizeof buf)\n\t\tout->act = DO_TOO_LONG;\n",

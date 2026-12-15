@@ -473,15 +473,6 @@
  },
  {
   "file": "mwt.c",
-  "name": "resize with the pointer: a configure waits for the buffer sway holds",
-  "old": "\tif (!b && t.acked && t.last) {",
-  "new": "\tif (false) {",
-  "run": [
-   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
-  ]
- },
- {
-  "file": "mwt.c",
   "name": "resize with the pointer: a grid new at a drawn size is drawn in its rows only",
   "old": "\tbool full = t.grid_new;",
   "new": "\tbool full = false;",

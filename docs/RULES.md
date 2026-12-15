@@ -474,6 +474,13 @@ The child:
 - **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
   `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
   it, or with anything else, 24.
+- **UTIL19.** Of the window's two buffers a frame is drawn into the one shown
+  last where the compositor has let go of it, else into a free one, the first
+  before any was shown. With both held and a configure answered but not yet
+  committed, it goes into the one not shown where that is not of the new size:
+  it is made anew at it, and the compositor keeps the memory it holds. Waiting
+  for its release would stall each resize: sway holds the buffer shown until
+  that commit, or its 200 ms timeout. Else into none, until a release.
 
 ### 2.9 vt: the VT core
 

@@ -82,6 +82,12 @@ bool app_id_ok(const char *s);
 #define POINTER_SIZE_MAX 256
 int pointer_size(const char *xcursor_size);
 
+/* The buffer a frame is drawn into, 0 or 1, or -1 for none until a release:
+ * last the one shown last, -1 before any; busy, which the compositor holds;
+ * sized, which have the size of the frame; acked, a configure answered and not
+ * yet committed (UTIL19). */
+int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
+
 /* mwt's options for getopt; -e ends them, the rest is the command. */
 #define MWT_OPTS "+f:a:T:g:mehv"
 

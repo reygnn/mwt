@@ -350,6 +350,38 @@ static void test_pointer_size(void)
 		CHECK(pointer_size(cases[i].in) == cases[i].want);
 }
 
+/* UTIL19 */
+static void test_frame_buffer(void)
+{
+	static const struct {
+		int last; bool busy0, busy1, sized0, sized1, acked; int want;
+	} cases[] = {
+		/* the one shown last, let go of */
+		{ 0, false, false, true, true, false, 0 },
+		{ 1, false, false, true, true, false, 1 },
+		{ 1, false, false, false, false, true, 1 },
+		/* held: the free one */
+		{ 0, true, false, true, true, false, 1 },
+		{ 1, false, true, true, true, true, 0 },
+		/* none shown yet: the first free one */
+		{ -1, false, false, false, false, false, 0 },
+		{ -1, true, false, false, false, false, 1 },
+		{ -1, true, true, false, false, true, -1 },
+		/* both held, a configure answered: the one not shown, of another size */
+		{ 0, true, true, true, false, true, 1 },
+		{ 1, true, true, false, true, true, 0 },
+		/* not where it has the new size already, nor without a configure */
+		{ 0, true, true, false, true, true, -1 },
+		{ 0, true, true, true, false, false, -1 },
+		{ 1, true, true, false, false, false, -1 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		bool busy[2] = { cases[i].busy0, cases[i].busy1 };
+		bool sized[2] = { cases[i].sized0, cases[i].sized1 };
+		CHECK(frame_buffer(cases[i].last, busy, sized, cases[i].acked) == cases[i].want);
+	}
+}
+
 int main(void)
 {
 	test_geometry();
@@ -365,6 +397,7 @@ int main(void)
 	test_app_id();
 	test_pointer_size();
 	test_move_whole();
+	test_frame_buffer();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }
