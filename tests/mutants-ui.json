@@ -519,5 +519,14 @@
   "run": [
    "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
   ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "mwc not told the cells",
+  "old": "\tif (t.grid_mgr)\n\t\tmwc_size_grid_v1_set_grid(",
+  "new": "\tif (t.grid_mgr && 0)\n\t\tmwc_size_grid_v1_set_grid(",
+  "run": [
+   "ONLY=resize_cells tests/evil-mwc.sh"
+  ]
  }
 ]

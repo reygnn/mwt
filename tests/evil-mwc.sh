@@ -4,7 +4,7 @@
 # Fails on a GAP or a CRASH. Run with `make evil`; it needs a container.
 set -u
 [ -e /run/.containerenv ] || {
-	echo "evil: only in a container, it kills every mwt, sleep and yes it finds: make evil"
+	echo "evil: only in a container, it takes mwc's keys and pointer: make evil"
 	exit 1
 }
 cd "$(dirname "$0")/.." || exit 1
@@ -25,7 +25,7 @@ export ASAN_OPTIONS=detect_leaks=0 MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
 printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
 KEY_PAUSE=0 # each step waits for what it needs
 CASE=none; LOG=$DIR/log.none; PID=
-trap 'kill "${PID:-}" 2>/dev/null; pkill -x "$NAME" 2>/dev/null; rm -rf "$DIR"' EXIT
+trap 'kill "${PID:-}" 2>/dev/null; kill -9 $(mine) 2>/dev/null; rm -rf "$DIR"' EXIT
 start_mwc() {
 	rm -f "$DIR"/wayland-*
 	"$MWC" -s 'exec sleep 3000' >"$DIR/mwc.log" 2>&1 &
@@ -40,9 +40,17 @@ v() { echo "$*" >&"${VIN[1]}"; read -r -t 3 _ <&"${VIN[0]}"; }
 # Selects by dragging from inside the view to its corner, which mwt takes as cell
 # 0,0: x and y may be the frame's, and a drag that starts there moves the window.
 sel_view() { local x y; x=$(get x); y=$(get y); v move $((x + 400)) $((y + 200)); v down left; v move "$x" "$y"; v up left; }
-alive() { pgrep -x "$NAME" >/dev/null; }
+# The mwt processes of this MWT, and the sessions of their shells: make mutants-ui
+# runs this beside the tests of other trees, whose mwt, yes and seq it leaves alone.
+mine() {
+	local p e
+	e=$(readlink -f "$MWT")
+	for p in $(pgrep -x "$NAME"); do [ "$(readlink "/proc/$p/exe")" = "$e" ] && echo "$p"; done
+}
+shells() { local m; for m in $(mine); do pgrep -P "$m"; done; }
+alive() { [ -n "$(mine)" ]; }
 dead() { ! alive; }
-count() { pgrep -xc "$NAME"; }
+count() { mine | wc -l; }
 count_is() { [ "$(count)" = "$1" ]; }
 refresh() { rm -f "$DIR/state"; kill -USR1 "$PID"; for ((i = 0; i < 100; i++)); do [ -e "$DIR/state" ] && return; sleep 0.02; done; }
 get() { refresh; awk -v k="$1=" '$1 == "view" && $2 == "app=mwt" { for (i = 3; i <= NF; i++) if (index($i, k) == 1) { print substr($i, length(k) + 1); exit } }' "$DIR/state"; }
@@ -80,11 +88,15 @@ TP() {
 	T "$@" -k Return
 	poll prompted "$n"
 }
-cleared() { ! { pgrep -x "$NAME" || pgrep -x yes || pgrep -x seq || pgrep -f 'sleep 7[0-9][0-9]'; } >/dev/null; }
+# the shells' sessions, each led by its shell, which mwt started with setsid()
+in_sessions() { local s; for s in $SIDS; do pgrep -s "$s" >/dev/null && return 0; done; return 1; }
+cleared() { dead && ! in_sessions; }
 stop_mwt() {
-	pkill -x "$NAME" 2>/dev/null
+	SIDS=$(shells)
+	kill $(mine) 2>/dev/null
 	TIMEOUT=1 poll dead
-	pkill -9 -x "$NAME" 2>/dev/null; pkill -x yes 2>/dev/null; pkill -x seq 2>/dev/null; pkill -f 'sleep 7[0-9][0-9]' 2>/dev/null
+	kill -9 $(mine) 2>/dev/null
+	local s; for s in $SIDS; do pkill -9 -s "$s" 2>/dev/null; done
 	poll cleared
 }
 file_grep() { grep -q -- "$2" "$1" 2>/dev/null; }
@@ -228,6 +240,12 @@ wheel_notches() {
 	n=$(grep -o '\[<65;' "$HOME/res" 2>/dev/null | wc -l)
 	if [ "$n" = 6 ]; then ok "six wheel notches under mwc are six reports"; else gap "six wheel notches under mwc gave $n reports"; fi
 }
+# mwt's copy of mwc's protocol is the one this mwc was built with.
+grid_protocol() {
+	local f=protocols/mwc-size-grid-v1.xml
+	if cmp -s "$f" "$(dirname "$MWC")/$f"; then ok "$f is mwc's"
+	else gap "$f differs from mwc's, copy it from $(dirname "$MWC")/$f"; fi
+}
 # mwt tells mwc its cells (mwc_size_grid_v1), and mwc picks the sizes of a resize: the
 # frame's bottom right corner dragged by 3 cells and 5 pixels, 2 rows and 7.
 resize_cells() {
@@ -261,6 +279,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches resize_cells tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]
