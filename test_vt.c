@@ -250,49 +250,68 @@ static void test_history_slots(void)
 	vt_free(vt);
 }
 
-/* The count of written cells per row (row.used): whatever changes a row must
- * keep it at or above the last cell that is not a default blank, and the history
- * must come out as before it existed. */
-static int used(const struct vt *vt, int r) { return vt->line[r]->used; }
+/* The bound of each row's cells (row.used) is vt.c's own: how far it
+ * reaches is speed only, and no rule gives its value. What a rule needs of it
+ * is that it covers every cell that is not a default blank, which is copied
+ * into the history (H1), cut (R3, R4) and laid out (R1) by it, and the join
+ * (I2), and stays within the row. */
 static bool used_ok(const struct vt *vt)
 {
 	struct row **sc[2] = { vt->pri, vt->alt };
 	for (int s = 0; s < 2; s++)
-		for (int r = 0; r < vt->rows; r++)
-			for (int x = sc[s][r]->used; x < vt->cols; x++) {
-				struct cell c = sc[s][r]->c[x];
+		for (int r = 0; r < vt->rows; r++) {
+			const struct row *l = sc[s][r];
+			if (l->used < 0 || l->used > vt->cols || l->used < l->wrap)
+				return false;
+			for (int x = l->used; x < vt->cols; x++) {
+				struct cell c = l->c[x];
 				if (c.cp != ' ' || c.fg != COL_DEFAULT_FG || c.bg != COL_DEFAULT_BG || c.attr)
 					return false;
 			}
+		}
 	return true;
 }
 
-static void test_row_extent(void)
+/* Whatever changes a row keeps its bound over its cells (used_ok()), and the
+ * history comes out with each row's content (H1). */
+static void test_row_bound(void)
 {
 	struct vt *vt = mk(12, 3, 10);
-	CHECK(used(vt, 0) == 0);
+	CHECK(used_ok(vt));
 	w(vt, "abc");
-	CHECK(used(vt, 0) == 3);
-	/* erasing to the end with default blanks lowers it, in the middle not */
+	CHECK(used_ok(vt));
+	/* erasing to the end and in the middle */
 	w(vt, "\033[1;2H\033[K");
-	CHECK(used(vt, 0) == 1 && used_ok(vt));
+	CHECK_STR(row(vt, 0), "a");
+	CHECK(used_ok(vt));
 	w(vt, "\033[1;1Habcdef\033[1;2H\033[2X");
-	CHECK(used(vt, 0) == 6 && used_ok(vt));
+	CHECK_STR(row(vt, 0), "a  def");
+	CHECK(used_ok(vt));
+	{ /* and the history gets the row with what is behind the erase (H1) */
+		struct vt *h = mk(12, 1, 10);
+		w(h, "abcdef\033[1;2H\033[2X\r\n");
+		int hl;
+		CHECK(vt_abs_line(h, vt_abs_first(h), &hl) && hl == 6);
+		CHECK_STR(hist_line(h, 1), "a  def");
+		vt_free(h);
+	}
 	/* a colored erase is written, all of it (BCE) */
 	w(vt, "\033[2;3H\033[41m\033[K\033[m");
-	CHECK(used(vt, 1) == 12 && used_ok(vt));
+	CHECK(vt->line[1]->c[11].bg == 1 && used_ok(vt));
 	/* ICH pushes text right, DCH pulls it back, with colored blanks too */
 	w(vt, "\033[3;1Hxy\033[1;1H\033[3@");
-	CHECK(used(vt, 0) == 9 && used_ok(vt));
 	CHECK_STR(row(vt, 0), "   a  def");
+	CHECK(used_ok(vt));
 	w(vt, "\033[44m\033[2P\033[m");
-	CHECK(used(vt, 0) == 12 && used_ok(vt));
-	/* insert mode, a wide glyph, a wrap: each raises it */
+	CHECK(vt->line[0]->c[11].bg == 4 && used_ok(vt));
+	/* insert mode, a wide glyph, a wrap */
 	w(vt, "\033[3;1H\033[4h\xe6\xbc\xa2\033[4l");
-	CHECK(used(vt, 2) == 4 && used_ok(vt));
+	CHECK_STR(row(vt, 2), "\xe6\xbc\xa2xy");
+	CHECK(used_ok(vt));
 	w(vt, "\033[3;12Hzq"); /* the wrap scrolls: z's row is full, q's new */
-	CHECK(used(vt, 1) == 12 && used(vt, 2) == 1 && vt->line[2]->c[0].cp == 'q');
-	/* the history is trimmed the same as before: short lines, colored ones not */
+	CHECK_STR(row(vt, 2), "q");
+	CHECK(vt->line[1]->c[11].cp == 'z' && used_ok(vt));
+	/* the history keeps each row's content: short lines, colored ones not */
 	w(vt, "\033[2J\033[H1\r\n22\r\n\033[42m\033[K\033[m\r\n\n\n\n");
 	int len;
 	int64_t a = vt_abs_first(vt) + vt->hist_count - 4;
@@ -301,24 +320,36 @@ static void test_row_extent(void)
 	CHECK(vt_abs_line(vt, a + 2, &len) && len == 12);
 	CHECK(vt_abs_line(vt, a + 3, &len) && len == 0);
 	CHECK(used_ok(vt));
-	/* the scroll region rotates rows, the count goes with them */
+	/* the scroll region rotates rows, their cells go with them */
 	w(vt, "\033[H\033[2Jtop\r\nmid\033[1;2r\033[1;1H\033M\033[r");
-	CHECK(used(vt, 0) == 0 && used(vt, 1) == 3 && used(vt, 2) == 0 && used_ok(vt));
-	/* every row written to its end, the alternate screen has its own counts */
+	CHECK_STR(row(vt, 1), "top");
+	CHECK(used_ok(vt));
+	/* every row written to its end, the alternate screen has its own rows */
 	w(vt, "\033[HEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE");
-	CHECK(used(vt, 0) == 12 && used(vt, 2) == 12 && used_ok(vt));
+	CHECK(used_ok(vt));
 	w(vt, "\033[?1049h");
-	CHECK(used(vt, 0) == 0 && used_ok(vt));
+	CHECK_STR(row(vt, 0), "");
+	CHECK(used_ok(vt));
 	w(vt, "alt\033[?1049l");
-	CHECK(used(vt, 0) == 12 && used_ok(vt));
-	/* a resize cuts the rows, and counts what it keeps of each; a taller
-	 * one takes a row back from the history above the full screen (V2) */
-	CHECK(vt_resize(vt, 5, 3));
-	CHECK(used(vt, 0) == 5 && used(vt, 2) == 5 && used_ok(vt));
-	CHECK(vt_resize(vt, 20, 4));
-	CHECK(vt->c.y == 3 && used(vt, 2) == 5 && used(vt, 3) == 5 && used_ok(vt));
+	CHECK_STR(row(vt, 0), "EEEEEEEEEEEE");
+	CHECK(used_ok(vt));
+	/* a resize cuts the rows of the screen (R4) and lays the history out
+	 * anew (R1), the rows taken back from the history too */
+	w(vt, "\033[H\033[2J\033[3J" "EEEEEEEEEEEEEEEEEEEEEEEE\r\nabc");
+	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 0 && vt->c.y == 2);
+	CHECK_STR(row(vt, 0), "EEEEE");
+	CHECK_STR(row(vt, 2), "abc");
+	CHECK(used_ok(vt));
+	CHECK(vt_resize(vt, 2, 3) && used_ok(vt));
+	CHECK_STR(row(vt, 2), "ab");
+	w(vt, "\r\n\r\n");
+	CHECK(vt->hist_count == 2 && vt_resize(vt, 20, 4) && vt->hist_count == 1 && vt->c.y == 3);
+	CHECK_STR(row(vt, 0), "EE");
+	CHECK_STR(row(vt, 1), "ab");
+	CHECK(used_ok(vt));
 	w(vt, "\033c");
-	CHECK(used(vt, 0) == 0 && used_ok(vt));
+	CHECK_STR(row(vt, 0), "");
+	CHECK(used_ok(vt));
 	vt_free(vt);
 }
 
@@ -554,7 +585,7 @@ static const char *fuzz_broken(const struct vt *vt)
 		return "cursor outside the grid";
 	if (vt->top < 0 || vt->bot >= vt->rows || vt->top > vt->bot)
 		return "scroll region outside the grid";
-	/* the history is cut to the screen's width, as the main screen is */
+	/* no row of the history longer than the screen is wide (I7) */
 	for (int64_t i = vt_abs_first(vt); i < (int64_t)vt->scrolled; i++) {
 		int n;
 		vt_abs_line(vt, i, &n);
@@ -856,8 +887,7 @@ static void test_rep(void)
 		 * screen is the same (RESIZE.md W1) */
 		for (int y = 0; y < rows; y++)
 			same &= fuzz_cells(a->line[y]->c, b->line[y]->c, cols) &&
-				a->line[y]->wrap == b->line[y]->wrap &&
-				a->line[y]->used == b->line[y]->used && a->dirty[y] >= b->dirty[y];
+				a->line[y]->wrap == b->line[y]->wrap && a->dirty[y] >= b->dirty[y];
 		if (n <= limit) { /* the history too, line by line */
 			same &= a->hist_count == b->hist_count;
 			for (int64_t i = vt_abs_first(a); same && i < vt_abs_first(a) + a->hist_count; i++) {
@@ -1253,7 +1283,8 @@ static void test_rules_text(void)
 	CHECK(vt_resize(vt, 6, 4));
 	w(vt, "\033c");
 	CHECK(!(vt->mode & MODE_ALTSCREEN) && vt->c.x == 0 && vt->c.y == 0 && !vt->pri_saved);
-	CHECK(vt->pri[0]->used == 0);
+	CHECK_STR(row(vt, 0), "");
+	CHECK(used_ok(vt));
 	vt_free(vt);
 
 	/* 2.9: a resize leaves the tab stops alone, as xterm. Narrower and back
@@ -1444,7 +1475,7 @@ static void test_rules_text(void)
 
 	/* erasing the row a full row went on into keeps that join (J6); a wider
 	 * window keeps it where it was, writing into the row too, and so does
-	 * the width it had again (R1) */
+	 * the width it had again (R4) */
 	for (int mid = 0; mid < 2; mid++) {
 		vt = mk(80, 4, 10);
 		char row[81];
@@ -2020,58 +2051,212 @@ static void test_resize(void)
 	}
 }
 
-/* Another width cuts the rows on the right or pads them there (RESIZE.md R1),
- * the history's too and nothing else of it (H2, H5); the cursors keep their
- * columns, clamped, and a pending wrap only at the same width (C1). */
-static void test_cut(void)
+/* Another width lays the lines of the history out anew (RESIZE.md R1, R2) but
+ * the one that goes on into the screen, cuts that one and the rows of both
+ * screens (R3, R4, R5); the cursors keep their column (C1) and move with their
+ * rows (C2), the screen shows the end of a text that reached its last row still
+ * (V2), and the rows count on from the oldest (H5). */
+static void test_reflow(void)
 {
-	/* narrower: cut; a wide glyph cut in half erased, a join behind the
-	 * cut cleared; wider again, nothing of it comes back */
+	/* R1, R2: narrower, a wide glyph that does not fit goes on in the next
+	 * row, a join one short behind it; wider again, the line is as it was;
+	 * taken back onto the screen (V2), the cell behind the join is a default
+	 * blank */
 	struct vt *vt = mk(6, 3, 10);
-	w(vt, "abcd\xe6\xbc\xa2xy\r\n");
-	CHECK(vt->pri[0]->wrap == 6 && vt->pri[0]->c[4].cp == 0x6f22);
-	CHECK(vt_resize(vt, 5, 3));
-	CHECK_STR(row(vt, 0), "abcd");
-	CHECK(!vt->pri[0]->wrap && vt->pri[0]->c[4].cp == ' ' && !vt->pri[0]->c[4].attr);
-	CHECK_STR(row(vt, 1), "xy");
-	CHECK(vt_resize(vt, 6, 3) && !vt->pri[0]->wrap);
-	CHECK(vt->pri[0]->c[4].cp == ' ' && vt->pri[0]->c[5].cp == ' ' && !vt->pri[0]->c[5].attr);
-	vt_free(vt);
-
-	/* wider: a join that fits stays where it was, the padding behind it;
-	 * what is written there ends the line (J3b) */
-	vt = mk(4, 3, 0);
-	w(vt, "abcdef");
-	CHECK(vt_resize(vt, 8, 3) && vt->pri[0]->wrap == 4 && vt->pri[0]->c[7].bg == COL_DEFAULT_BG);
-	CHECK_STR(row(vt, 0), "abcd");
-	CHECK_STR(row(vt, 1), "ef");
-	w(vt, "\033[1;7Hx");
-	CHECK(!vt->pri[0]->wrap);
-	vt_free(vt);
-
-	/* the history: cut as the screen is, its rows and their numbers stay */
-	vt = mk(4, 2, 10);
-	w(vt, "abcdefgh\r\n");
-	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 4);
+	w(vt, "abcd\xe6\xbc\xa2xy\r\n\r\n\r\n");
 	int64_t first = vt_abs_first(vt);
-	uint64_t scrolled = vt->scrolled;
-	CHECK(vt_resize(vt, 3, 2) && vt->hist_count == 1 && vt_abs_first(vt) == first &&
-	      vt->scrolled == scrolled);
-	CHECK_STR(hist_line(vt, 1), "abc");
-	CHECK(!vt_abs_wraps(vt, first));
-	CHECK(vt_resize(vt, 8, 2));
-	CHECK_STR(hist_line(vt, 1), "abc");
-	CHECK_STR(row(vt, 0), "efg");
+	CHECK(vt->hist_count == 2 && vt_abs_wraps(vt, first) == 6 && vt->c.y == 2);
+	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 2 && vt_abs_first(vt) == first);
+	CHECK_STR(hist_line(vt, 2), "abcd");
+	CHECK(vt_abs_wraps(vt, first) == 4 && vt_abs_wraps(vt, first + 1) == 0);
+	CHECK_STR(hist_line(vt, 1), "\xe6\xbc\xa2xy");
+	CHECK(vt_resize(vt, 6, 3) && vt->hist_count == 2 && vt_abs_wraps(vt, first) == 6);
+	CHECK_STR(hist_line(vt, 2), "abcd\xe6\xbc\xa2");
+	CHECK_STR(hist_line(vt, 1), "xy");
+	CHECK(vt_resize(vt, 5, 5) && vt->hist_count == 0 && vt_abs_first(vt) == first);
+	CHECK_STR(row(vt, 0), "abcd");
+	CHECK(vt->pri[0]->wrap == 4 && vt->pri[0]->c[4].cp == ' ' && !vt->pri[0]->c[4].attr &&
+	      vt->pri[0]->c[4].bg == COL_DEFAULT_BG);
+	CHECK_STR(row(vt, 1), "\xe6\xbc\xa2xy");
+	CHECK(!vt->pri[1]->wrap && vt->c.x == 0 && vt->c.y == 4);
 	vt_free(vt);
 
-	/* C1: a pending wrap stays at the same width, and goes at another; the
-	 * column is clamped, the saved cursor's too */
+	/* R2: one column has no room for a wide glyph */
+	vt = mk(4, 3, 10);
+	w(vt, "a\xe6\xbc\xa2" "b\r\n\r\n\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 1 && vt_resize(vt, 1, 3) && vt->hist_count == 2);
+	CHECK_STR(hist_line(vt, 2), "a");
+	CHECK(vt_abs_wraps(vt, first) == 1);
+	CHECK_STR(hist_line(vt, 1), "b");
+	CHECK(vt_abs_wraps(vt, first + 1) == 0);
+	vt_free(vt);
+
+	/* R1: a line that went on into a row that is empty now, as a line
+	 * editor leaves it, ends in an empty row still */
+	vt = mk(4, 4, 10);
+	w(vt, "abcde\b\033[K\r\n\r\n\r\n\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 2 && vt_abs_wraps(vt, first) == 4);
+	CHECK(vt_resize(vt, 8, 4) && vt->hist_count == 2 && vt_abs_wraps(vt, first) == 4);
+	CHECK_STR(hist_line(vt, 1), "");
+	CHECK(vt_resize(vt, 2, 4) && vt->hist_count == 3);
+	CHECK_STR(hist_line(vt, 3), "ab");
+	CHECK_STR(hist_line(vt, 2), "cd");
+	CHECK(vt_abs_wraps(vt, first) == 2 && vt_abs_wraps(vt, first + 1) == 2);
+	CHECK_STR(hist_line(vt, 1), "");
+	vt_free(vt);
+
+	/* R1, R2: a line of wide glyphs alone that went on into a row empty
+	 * now has no cell left in one column: it is one row */
+	vt = mk(2, 4, 10);
+	w(vt, "\xe6\xbc\xa2\xe6\xbc\xa2\033[2K\r\n\r\n\r\n\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 2 && vt_abs_wraps(vt, first) == 2);
+	CHECK(vt_resize(vt, 1, 4) && vt->hist_count == 1 && vt_abs_first(vt) == first);
+	CHECK_STR(hist_line(vt, 1), "");
+	CHECK(vt_abs_wraps(vt, first) == 0);
+	vt_free(vt);
+
+	/* R5: the history's newest line goes on into the screen's first row:
+	 * its rows in the history are cut as R3 has it, a wide glyph cut in half
+	 * erased, a join behind the cut cleared */
+	vt = mk(4, 2, 10);
+	w(vt, "a\xe6\xbc\xa2" "bcdefghij");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, first) == 4);
+	CHECK(vt->c.x == 3 && vt->c.y == 1 && vt->c.wrapnext);
+	CHECK(vt_resize(vt, 2, 2) && vt->hist_count == 1 && vt_abs_first(vt) == first);
+	int hl;
+	CHECK(vt_abs_line(vt, first, &hl) && hl == 1 && vt_abs_wraps(vt, first) == 0);
+	CHECK_STR(hist_line(vt, 1), "a");
+	CHECK_STR(row(vt, 0), "cd");
+	CHECK(!vt->pri[0]->wrap);
+	CHECK_STR(row(vt, 1), "gh");
+	CHECK(vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
+	vt_free(vt);
+	vt = mk(2, 2, 10);
+	w(vt, "\xe6\xbc\xa2\xe6\xbc\xa2x");
+	CHECK(vt->hist_count == 1 && vt->pri[0]->wrap == 2);
+	CHECK(vt_resize(vt, 1, 2) && vt->hist_count == 1);
+	CHECK_STR(hist_line(vt, 1), "");
+	CHECK(!vt_abs_wraps(vt, vt_abs_first(vt)));
+	CHECK_STR(row(vt, 0), "");
+	CHECK(!vt->pri[0]->wrap);
+	CHECK_STR(row(vt, 1), "x");
+	vt_free(vt);
+	/* R5, V2: a line editor's command line begins in the history; narrower
+	 * and taller, the rows taken back are those it counted, and the line
+	 * above stays where it was */
+	vt = mk(4, 2, 10);
+	w(vt, "x\r\nabcdefghijkl");
+	CHECK(vt->hist_count == 2 && vt->c.y == 1);
+	CHECK(vt_resize(vt, 2, 4) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "x");
+	CHECK_STR(row(vt, 1), "ab");
+	CHECK(!vt->pri[1]->wrap);
+	CHECK_STR(row(vt, 2), "ef");
+	CHECK_STR(row(vt, 3), "ij");
+	CHECK(vt->c.x == 1 && vt->c.y == 3);
+	vt_free(vt);
+
+	/* V2: text that reached the last row still does; taller and wider, the
+	 * history's rows, laid out, come back onto the screen above it. The
+	 * oldest row keeps its number (H5). V3: shorter and narrower, a row
+	 * that moves into the history goes on into the screen: it is cut (R5). */
+	vt = mk(4, 2, 10);
+	w(vt, "abcdefgh\r\nij");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, first) == 4);
+	CHECK(vt_resize(vt, 8, 3) && vt->hist_count == 0 && vt_abs_first(vt) == first);
+	CHECK_STR(row(vt, 0), "abcd");
+	CHECK(vt->pri[0]->wrap == 4);
+	CHECK_STR(row(vt, 1), "efgh");
+	CHECK(!vt->pri[1]->wrap);
+	CHECK_STR(row(vt, 2), "ij");
+	CHECK(vt->c.x == 2 && vt->c.y == 2);
+	CHECK(vt_resize(vt, 2, 2) && vt->hist_count == 1 && vt_abs_first(vt) == first);
+	CHECK_STR(hist_line(vt, 1), "ab");
+	CHECK(!vt_abs_wraps(vt, first));
+	CHECK_STR(row(vt, 0), "ef");
+	CHECK(!vt->pri[0]->wrap);
+	CHECK_STR(row(vt, 1), "ij");
+	CHECK(vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
+	vt_free(vt);
+
+	/* R5: output without a line feed at its end, fish's mark of it wrapped
+	 * into the prompt's row, goes on into the screen: it is cut, and what
+	 * the narrower window cut off is not there again; the line before it
+	 * is laid out (R1) */
+	vt = mk(10, 3, 100);
+	w(vt, "$ cat f\r\n0123456789abcdefghijABCDEFGHIJklm"
+	      "\xe2\x8f\x8e         \r\033[K$ ");
+	CHECK(vt->hist_count == 3);
+	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 4);
+	CHECK_STR(hist_line(vt, 4), "$ cat");
+	CHECK_STR(hist_line(vt, 3), " f");
+	CHECK_STR(hist_line(vt, 2), "01234");
+	CHECK_STR(hist_line(vt, 1), "abcde");
+	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 3);
+	CHECK_STR(hist_line(vt, 3), "$ cat f");
+	CHECK_STR(hist_line(vt, 2), "01234");
+	CHECK_STR(hist_line(vt, 1), "abcde");
+	CHECK_STR(row(vt, 0), "ABCDE");
+	CHECK_STR(row(vt, 2), "$");
+	vt_free(vt);
+
+	/* H3: narrower, more rows than the history holds; the oldest go, and
+	 * the first kept counts on from where they were */
+	vt = mk(4, 1, 2);
+	w(vt, "abcdefghijkl\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 2);
+	CHECK_STR(hist_line(vt, 2), "efgh");
+	CHECK(vt_resize(vt, 2, 1) && vt->hist_count == 2 && vt_abs_first(vt) == first + 2);
+	CHECK_STR(hist_line(vt, 2), "ij");
+	CHECK_STR(hist_line(vt, 1), "kl");
+	CHECK(vt_abs_wraps(vt, first + 2) == 2 && vt_abs_wraps(vt, first + 3) == 0);
+	CHECK_STR(row(vt, 0), "");
+	CHECK(vt->c.x == 0);
+	vt_free(vt);
+	/* H5: without a history the numbers do not count on, also where a
+	 * shorter window moves rows out at another width */
+	vt = mk(4, 3, 0);
+	w(vt, "abcdefgh\r\nij");
+	first = vt_abs_first(vt);
+	CHECK(vt_resize(vt, 2, 1) && vt->hist_count == 0 && vt_abs_first(vt) == first);
+	CHECK_STR(row(vt, 0), "ij");
+	vt_free(vt);
+
+	/* C1, C2: the cursor keeps its column, the last at most; a saved cursor
+	 * whose row went into the history is clamped onto the first row, in its
+	 * column, and then moves with that row */
+	vt = mk(10, 3, 10);
+	w(vt, "abcdefghij\033[1;5H\0337\033[3;1H$ ab\033[3C");
+	CHECK(vt->c.x == 7 && vt->c.y == 2 && vt->saved_pri.x == 4 && vt->saved_pri.y == 0);
+	CHECK(vt_resize(vt, 6, 2) && vt->hist_count == 2);
+	CHECK_STR(hist_line(vt, 2), "abcdef");
+	CHECK_STR(hist_line(vt, 1), "ghij");
+	CHECK_STR(row(vt, 0), "");
+	CHECK_STR(row(vt, 1), "$ ab");
+	CHECK(vt->c.x == 5 && vt->c.y == 1 && !vt->c.wrapnext);
+	CHECK(vt->saved_pri.x == 4 && vt->saved_pri.y == 0);
+	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "abcdefghij");
+	CHECK(!vt->pri[0]->wrap);
+	CHECK_STR(row(vt, 2), "$ ab");
+	CHECK(vt->c.x == 5 && vt->c.y == 2);
+	CHECK(vt->saved_pri.x == 4 && vt->saved_pri.y == 1);
+	vt_free(vt);
+
+	/* C1: a pending wrap stays at the same width, at another it goes, the
+	 * saved cursor's too */
 	vt = mk(4, 2, 0);
-	w(vt, "\033[1;4H\0337\033[1;1Habcd");
-	CHECK(vt->c.wrapnext && vt->c.x == 3);
-	CHECK(vt_resize(vt, 4, 3) && vt->c.wrapnext && vt->c.x == 3);
-	CHECK(vt_resize(vt, 5, 3) && !vt->c.wrapnext && vt->c.x == 3);
-	CHECK(vt_resize(vt, 2, 3) && vt->c.x == 1 && vt->saved_pri.x == 1);
+	w(vt, "abcd\0337");
+	CHECK(vt->c.wrapnext && vt->c.x == 3 && vt->saved_pri.wrapnext);
+	CHECK(vt_resize(vt, 4, 3) && vt->c.wrapnext && vt->c.x == 3 && vt->saved_pri.wrapnext);
+	CHECK(vt_resize(vt, 8, 3) && !vt->c.wrapnext && vt->c.x == 3);
+	CHECK(!vt->saved_pri.wrapnext && vt->saved_pri.x == 3);
 	vt_free(vt);
 
 	/* C1, X1: the alternate screen's saved cursor, its row cut off the top,
@@ -2085,24 +2270,96 @@ static void test_cut(void)
 	CHECK(vt->c.y == 0 && vt->c.x == 9 && vt->alt[0]->c[9].cp == 'y');
 	vt_free(vt);
 
-	/* A1: through wider windows and back, the same state */
-	for (int k = 0; k < 2; k++) {
-		struct vt *a = mk(6, 4, 10), *b = mk(6, 4, 10);
-		const char *in = "abcdefgh\r\n\xe6\xbc\xa2\033[41mxyz\033[K\r\n\033[m12345"
-				 "\xe6\xbc\xa2\r\n\0337ab\033[2;3H";
-		w(a, in);
-		w(b, in);
-		if (k)
-			w(a, "\033[?1049h"), w(b, "\033[?1049h");
-		CHECK(vt_resize(a, 9, 4) && vt_resize(a, 7, 4) && vt_resize(a, 12, 4) &&
-		      vt_resize(a, 6, 4));
-		const char *why = same_state(a, b);
-		CHECK(!why);
-		if (why)
-			fprintf(stderr, "  A1, case %d: %s\n", k, why);
-		vt_free(a);
-		vt_free(b);
+	/* R3, R4: both screens are cut, the main one behind the alternate one
+	 * too, a join behind the cut cleared; the saved cursor 1049 brings back
+	 * keeps its column */
+	vt = mk(6, 4, 10);
+	w(vt, "xyzxyzxy\r\nabcdefgh\033[?1049h\033[HABCDEFGH");
+	CHECK(vt_resize(vt, 4, 4));
+	CHECK_STR(row(vt, 0), "ABCD");
+	CHECK(!vt->alt[0]->wrap);
+	CHECK_STR(row(vt, 1), "GH");
+	w(vt, "\033[?1049l");
+	CHECK(vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "xyzx");
+	CHECK(!vt->pri[0]->wrap);
+	CHECK_STR(row(vt, 1), "xy");
+	CHECK_STR(row(vt, 2), "abcd");
+	CHECK(!vt->pri[2]->wrap);
+	CHECK_STR(row(vt, 3), "gh");
+	CHECK(vt->c.x == 2 && vt->c.y == 3 && !vt->c.wrapnext);
+	vt_free(vt);
+
+	/* R4: a shell's line editor finds its prompt and its line in the rows
+	 * it counted: wider, each row stays where it was, a join that fits
+	 * short of the last column; narrower, a row is cut, a join behind the
+	 * cut cleared, and the text cut off is not there again */
+	vt = mk(10, 4, 10);
+	w(vt, "out1\r\nout2out2out2\r\n$ abcdefghijklm");
+	CHECK(vt->hist_count == 1 && vt->c.x == 5 && vt->c.y == 3);
+	CHECK(vt_resize(vt, 20, 4) && vt->hist_count == 1);
+	CHECK_STR(hist_line(vt, 1), "out1");
+	CHECK_STR(row(vt, 0), "out2out2ou");
+	CHECK_STR(row(vt, 1), "t2");
+	CHECK_STR(row(vt, 2), "$ abcdefgh");
+	CHECK(vt->pri[2]->wrap == 10 && used_ok(vt));
+	CHECK_STR(row(vt, 3), "ijklm");
+	CHECK(vt->c.x == 5 && vt->c.y == 3);
+	CHECK(vt_resize(vt, 6, 4) && vt->hist_count == 1);
+	CHECK_STR(row(vt, 0), "out2ou");
+	CHECK_STR(row(vt, 2), "$ abcd");
+	CHECK(!vt->pri[2]->wrap);
+	CHECK_STR(row(vt, 3), "ijklm");
+	CHECK(vt->c.x == 5 && vt->c.y == 3);
+	CHECK(vt_resize(vt, 10, 4));
+	CHECK_STR(row(vt, 2), "$ abcd");
+	vt_free(vt);
+
+	/* R1: the default blanks before a join are the line's cells: a row that
+	 * goes on over blanks alone, as J2 leaves it, is laid out with them */
+	vt = mk(8, 3, 10);
+	w(vt, "\033[8G\xe6\xbc\xa2\033[2K\r\n\r\n\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 2 && vt_abs_wraps(vt, first) == 7);
+	CHECK(vt_resize(vt, 6, 3) && vt->hist_count == 3);
+	CHECK(vt_abs_wraps(vt, first) == 6 && vt_abs_wraps(vt, first + 1) == 1);
+	vt_free(vt);
+	/* H1, R2: a row laid out keeps its content only: a default blank left
+	 * when the glyph after it is dropped in one column is none */
+	vt = mk(2, 2, 10);
+	w(vt, "\033[2G\xe6\xbc\xa2\r\n\r\n");
+	first = vt_abs_first(vt);
+	CHECK(vt->hist_count == 2 && vt_abs_wraps(vt, first) == 1);
+	CHECK(vt_resize(vt, 1, 2) && vt->hist_count == 1);
+	CHECK(vt_abs_line(vt, first, &hl) && hl == 0 && vt_abs_wraps(vt, first) == 0);
+	vt_free(vt);
+	/* R2: a glyph dropped in one column ends no row: the line is one row */
+	vt = mk(4, 3, 10);
+	w(vt, "a\xe6\xbc\xa2\r\n\r\n\r\n");
+	CHECK(vt->hist_count == 1 && vt_resize(vt, 1, 3) && vt->hist_count == 1);
+	CHECK_STR(hist_line(vt, 1), "a");
+	CHECK(!vt_abs_wraps(vt, vt_abs_first(vt)));
+	vt_free(vt);
+
+	/* V3: e is the last row that has content or goes on: a join over
+	 * default blanks counts, at the same width and at another */
+	for (int cols = 4; cols < 6; cols++) {
+		vt = mk(4, 4, 10);
+		w(vt, "top\033[3;4H\xe6\xbc\xa2\033[2K\033[2;1H");
+		CHECK(vt->pri[2]->wrap == 3 && vt->c.y == 1);
+		CHECK(vt_resize(vt, cols, 2) && vt->hist_count == 1 && vt->c.y == 0);
+		vt_free(vt);
 	}
+
+	/* X2: behind the alternate screen S6 moves with the main screen's rows
+	 * at another width too */
+	vt = mk(10, 4, 10);
+	w(vt, "1\r\n2\r\n3\r\n4\033[?47h");
+	CHECK(vt->pri_y == 3 && vt_resize(vt, 8, 2) && vt->hist_count == 2 && vt->pri_y == 1);
+	w(vt, "\033[?47l");
+	CHECK_STR(row(vt, 0), "3");
+	CHECK_STR(row(vt, 1), "4");
+	vt_free(vt);
 }
 
 /* A taller window takes the newest history lines back onto the main screen, as
@@ -2157,7 +2414,7 @@ static void test_resize_back(void)
 	CHECK(vt_resize(vt, 5, 3));
 	CHECK_STR(row(vt, 0), "abcde");
 	CHECK_STR(row(vt, 1), "fgh");
-	CHECK(vt->pri[0]->wrap == 5 && vt->pri[0]->used == 5 && vt_abs_wraps(vt, 0) == 5);
+	CHECK(vt->pri[0]->wrap == 5 && used_ok(vt) && vt_abs_wraps(vt, 0) == 5);
 	CHECK(vt->pri[1]->wrap == 0);
 	vt_free(vt);
 
@@ -2677,7 +2934,7 @@ static void test_wrap_row(void)
 	CHECK(vt_abs_wraps(vt, 0) == 10);
 	w(vt, "\033[4hq\033[3b\033[4l");
 	CHECK_STR(row(vt, 0), "abXqqqq cd");
-	CHECK(vt_abs_wraps(vt, 0) == 10 && vt->pri[0]->used == 10);
+	CHECK(vt_abs_wraps(vt, 0) == 10 && used_ok(vt));
 	w(vt, "\033[4;1H\r\n");
 	int len;
 	const struct cell *l = vt_abs_line(vt, vt_abs_first(vt), &len);
@@ -2700,7 +2957,7 @@ static void test_wrap_row(void)
 	 * the line's as before. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghi\xe6\xbc\xa2");
-	CHECK(vt->pri[0]->wrap == 9 && vt->pri[0]->used == 9 && vt_abs_wraps(vt, 0) == 9);
+	CHECK(vt->pri[0]->wrap == 9 && used_ok(vt) && vt_abs_wraps(vt, 0) == 9);
 	w(vt, "\r\n");
 	l = vt_abs_line(vt, vt_abs_first(vt), &len);
 	CHECK(l && len == 9 && l[8].cp == 'i' && vt_abs_wraps(vt, vt_abs_first(vt)) == 9);
@@ -2769,11 +3026,12 @@ static void test_wrap_row(void)
 		vt_free(vt);
 	}
 
-	/* A wider window, which lays nothing out anew (R1), here on the alternate screen: the
-	 * line still ends after 10 cells, 12 with two put in before them (J4);
-	 * DCH before them ends it (J3d); blanks put in after them change
-	 * nothing, text there ends it, for good (J3b: erased again, the line does
-	 * not go on again), and a window narrower than the line cuts it */
+	/* A wider window, which lays nothing out anew there (R3), on the
+	 * alternate screen: the line still ends after 10 cells, 12 with two put
+	 * in before them (J4); DCH before them ends it (J3d); blanks put in
+	 * after them change nothing, text there ends it, for good (J3b: erased
+	 * again, the line does not go on again), and a window narrower than the
+	 * line cuts it */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47habcdefghijKLM");
 	CHECK(vt_resize(vt, 20, 4) && vt_abs_wraps(vt, 0) == 10);
@@ -2818,7 +3076,7 @@ static void test_wrap_row(void)
 	vt_free(vt);
 
 	/* a row has one wrap: wrapped, made wider and wrapped again at the new
-	 * end, a narrower window cuts that off, and the first is not back */
+	 * end, a narrower window cuts that off, and the first is not back (R3) */
 	vt = mk(4, 3, 0);
 	w(vt, "\033[?47habcdEF");
 	CHECK(vt_resize(vt, 8, 3) && vt_abs_wraps(vt, 0) == 4);
@@ -2829,12 +3087,14 @@ static void test_wrap_row(void)
 	CHECK(vt_abs_wraps(vt, 0) == 0);
 	vt_free(vt);
 
-	/* blanks erased past what was written leave the count, and rows a taller
-	 * window adds have none written */
+	/* blanks erased past what was written are no content, and rows a
+	 * taller window adds are blank, with no join */
 	vt = mk(10, 2, 0);
 	w(vt, "ab\033[1;6H\033[K");
-	CHECK(vt->pri[0]->used == 2);
-	CHECK(vt_resize(vt, 10, 4) && vt->pri[3]->used == 0 && vt->pri[3]->wrap == 0);
+	CHECK_STR(row(vt, 0), "ab");
+	CHECK(used_ok(vt));
+	CHECK(vt_resize(vt, 10, 4) && vt->pri[3]->wrap == 0 && used_ok(vt));
+	CHECK_STR(row(vt, 3), "");
 	vt_free(vt);
 
 	/* a wide glyph before the wrap with its left half overwritten: the right
@@ -2849,16 +3109,16 @@ static void test_wrap_row(void)
 }
 
 /* The joins are kept right where a row changes, and nothing is checked where
- * one is read (RESIZE.md J3b, J6, I2, R1). The
- * checks read the row's own wrap for that: vt_abs_wraps() gave these answers
- * before, by looking at the cells. */
+ * one is read (RESIZE.md J3b, J6, I2, R1, R3, R4, R5). The checks read the
+ * row's own wrap for that: vt_abs_wraps() gave these answers before, by
+ * looking at the cells. */
 static void test_joins(void)
 {
 	struct vt *vt;
 
 	/* J3b. A wider window leaves a join short of its row, and blanks behind
-	 * it (R1). What is written there ends the line in its row; what an erase
-	 * or a shift leaves there, blanks in any colour, does not (I2). */
+	 * it (R4). What is written there ends the line in its row; what an
+	 * erase or a shift leaves there, blanks in any colour, does not (I2). */
 	static const struct { const char *seq; int wraps; } gap[] = {
 		{ "", 10 },
 		{ "\033[1;13H\033[2X", 10 },             /* ECH, default */
@@ -2883,7 +3143,7 @@ static void test_joins(void)
 	for (size_t i = 0; i < sizeof gap / sizeof *gap; i++) {
 		vt = mk(10, 3, 10);
 		w(vt, "abcdefghijk\r\033[K");
-		bool ok = vt_resize(vt, 20, 3) && vt->pri[0]->wrap == 10 && !vt->pri[1]->used;
+		bool ok = vt_resize(vt, 20, 3) && vt->pri[0]->wrap == 10 && !*row(vt, 1);
 		w(vt, gap[i].seq);
 		checks++;
 		if (!ok || vt->pri[0]->wrap != gap[i].wraps || vt_abs_wraps(vt, 0) != gap[i].wraps) {
@@ -2916,7 +3176,7 @@ static void test_joins(void)
 	CHECK(vt->pri[0]->wrap == 10);
 	vt_free(vt);
 	/* so does one a wider window left, from the history's newest line into
-	 * the first row of the screen too (R1) */
+	 * the first row of the screen too (R5) */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijk\r\033[K");
 	CHECK(vt_resize(vt, 20, 1) && vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
@@ -2948,7 +3208,7 @@ static void test_joins(void)
 	vt_free(vt);
 	/* A wider window pads its rows with default blanks, blanks an erase
 	 * left: a join holds with them behind it, and with the cell erased in a
-	 * colour that a wide glyph did not fit in (R1, I2). */
+	 * colour that a wide glyph did not fit in (R3, I2). */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47haaaaaaaaa\xe6\xbc\xa2");
 	CHECK(vt_resize(vt, 20, 4) && vt->alt[0]->wrap == 9);
@@ -2980,7 +3240,8 @@ static void test_joins(void)
 		"\033M", "\033M", "\033[2;4r", "\033[1;2r", "\033[3;99r", "\033[r", "\033[99;1H",
 	};
 	long short_joins = 0, glyph_joins = 0, cleared = 0;
-	for (long round = 0; round < 4000 && !failures; round++) {
+	int broken = 0; /* the rounds stop at the first, not at a failure before them */
+	for (long round = 0; round < 4000 && !broken; round++) {
 		fuzz_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL + 1;
 		for (int i = 0; i < 5; i++)
 			fuzz_rand();
@@ -3024,12 +3285,13 @@ static void test_joins(void)
 		checks++;
 		if (why) {
 			failures++;
+			broken++;
 			fprintf(stderr, "%s:%d: FAIL: joins, round %ld: %s\n", __FILE__, __LINE__, round, why);
 		}
 		vt_free(vt);
 	}
-	/* and the streams had what the rules are about */
-	CHECK(short_joins > 1000 && glyph_joins > 1000 && cleared > 500);
+	/* and the streams had what the rules are about, where they all ran */
+	CHECK(broken || (short_joins > 1000 && glyph_joins > 1000 && cleared > 500));
 	if (getenv("VT_TEST_STATS"))
 		fprintf(stderr, "joins: %ld short, %ld before a glyph, %ld times fewer\n", short_joins,
 			glyph_joins, cleared);
@@ -3095,25 +3357,25 @@ static void test_rows_move(void)
 		}
 	}
 
-	/* and in another width they are what they were: one line, or two */
+	/* and in the history at another width they are laid out as what they
+	 * were: one line, or two (R1) */
 	vt = mk(10, 4, 10);
 	w(vt, "abcdefghijKLM\r\nxyz\033[2;1H\033[M");
-	CHECK(vt_resize(vt, 20, 4));
-	CHECK_STR(row(vt, 0), "abcdefghij");
-	CHECK_STR(row(vt, 1), "xyz");
+	CHECK(vt_resize(vt, 20, 1));
+	CHECK_STR(hist_line(vt, 1), "abcdefghij");
+	CHECK_STR(row(vt, 0), "xyz");
 	vt_free(vt);
 	vt = mk(10, 4, 10);
 	w(vt, "\033[2;4rabcdefghijKLM\r\nxyz\033[4;1H\n");
-	CHECK(vt_resize(vt, 20, 4));
-	CHECK_STR(row(vt, 0), "abcdefghij");
-	CHECK_STR(row(vt, 1), "xyz");
+	CHECK(vt_resize(vt, 20, 1));
+	CHECK_STR(hist_line(vt, 3), "abcdefghij");
+	CHECK_STR(hist_line(vt, 2), "xyz");
 	vt_free(vt);
 	vt = mk(10, 4, 10);
 	w(vt, "\033[1;3r\033[2;1HabcdefghijKLM\n");
-	CHECK(vt_resize(vt, 20, 4));
-	CHECK_STR(row(vt, 0), "abcdefghij");
-	CHECK(vt->pri[0]->wrap == 10);
-	CHECK_STR(row(vt, 1), "KLM");
+	CHECK(vt_resize(vt, 20, 1));
+	CHECK_STR(hist_line(vt, 1), "abcdefghijKLM");
+	CHECK(!vt_abs_wraps(vt, vt->scrolled - 1));
 	vt_free(vt);
 	/* a region below the first row, with the line in it */
 	vt = mk(10, 6, 10);
@@ -3401,8 +3663,9 @@ static void test_saved_none(void)
 }
 
 
-/* A resize in the alternate screen keeps each screen's cursor line, and the
- * primary's lines above go to the history; a view scrolled back comes down. */
+/* A resize in the alternate screen keeps each screen's cursor row (X1, V4), and
+ * the primary's lines above go to the history; a view scrolled back comes down.
+ */
 static void test_resize_alt_and_view(void)
 {
 	struct vt *vt = mk(10, 5, 10);
@@ -3606,41 +3869,55 @@ static void test_alloc_failures(void)
 			break;
 	}
 	CHECK(fails > 0);
-	/* and for another width, where the history is cut as well: every row of
-	 * it and of the screen, and the terminal is as it was */
-	fails = 0;
-	for (long n = 0;; n++) {
+	/* and for another width, where the history is laid out anew as well:
+	 * a failure leaves the state as it was, success is the state of a
+	 * resize that had the memory (A6); also behind the alternate screen, and
+	 * without a history */
+	static const struct { const char *out; int hist; } wider[] = {
+		{ "0123456789abcdefghijKLM\r\nxy", 10 },
+		{ "0123456789abcdefghijKLM\r\nxy\033[?1049h\033[HALT", 10 },
+		{ "0123456789abcdefghijKLM\r\nxy", 0 },
+	};
+	for (size_t k = 0; k < sizeof wider / sizeof *wider; k++) {
+		fails = 0;
+		for (long n = 0;; n++) {
+			int h = wider[k].hist;
+			struct vt *vt = mk(10, 2, h), *was = mk(10, 2, h), *want = mk(10, 2, h);
+			w(vt, wider[k].out);
+			w(was, wider[k].out);
+			w(want, wider[k].out);
+			CHECK(vt_resize(want, 5, 3));
+			injected = false;
+			countdown = n;
+			bool ok = vt_resize(vt, 5, 3);
+			countdown = -1;
+			const char *why = ok ? same_state(vt, want) : same_state(vt, was);
+			CHECK(!why && ok != injected);
+			if (why)
+				fprintf(stderr, "  another width %zu, allocation %ld failed: %s\n", k, n,
+					why);
+			fails += !ok;
+			bool done = !injected;
+			vt_free(vt);
+			vt_free(was);
+			vt_free(want);
+			if (done)
+				break;
+		}
+		CHECK(fails > 3);
+	}
+	{ /* and what the resize that had the memory gave, by R1, R5 and V2 */
 		struct vt *vt = mk(10, 2, 10);
 		w(vt, "0123456789abcdefghijKLM\r\nxy");
-		injected = false;
-		countdown = n;
-		bool ok = vt_resize(vt, 5, 3);
-		countdown = -1;
-		if (ok) {
-			CHECK(!injected && vt->cols == 5 && vt->rows == 3 && vt->hist_count == 1);
-			CHECK(vt->c.x == 2 && vt->c.y == 2 && vt->scrolled == 1);
-			CHECK_STR(hist_line(vt, 1), "01234");
-			CHECK(!vt_abs_wraps(vt, 0) && !vt->pri[0]->wrap);
-			CHECK_STR(row(vt, 0), "abcde");
-			CHECK_STR(row(vt, 1), "KLM");
-			CHECK_STR(row(vt, 2), "xy");
-		} else {
-			fails++;
-			CHECK(vt->cols == 10 && vt->rows == 2 && vt->hist_count == 2 && vt->scrolled == 2);
-			CHECK(vt->c.x == 2 && vt->c.y == 1);
-			CHECK_STR(hist_line(vt, 2), "0123456789");
-			CHECK(vt_abs_wraps(vt, 0) == 10 && vt_abs_wraps(vt, 1) == 10);
-			CHECK_STR(row(vt, 0), "KLM");
-			CHECK_STR(row(vt, 1), "xy");
-			w(vt, "\r\nmore");
-			CHECK_STR(row(vt, 1), "more");
-			CHECK(vt->hist_count == 3);
-		}
+		CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 1 && vt->scrolled == 1);
+		CHECK(vt->c.x == 2 && vt->c.y == 2);
+		CHECK_STR(hist_line(vt, 1), "01234");
+		CHECK(!vt_abs_wraps(vt, 0) && !vt->pri[0]->wrap);
+		CHECK_STR(row(vt, 0), "abcde");
+		CHECK_STR(row(vt, 1), "KLM");
+		CHECK_STR(row(vt, 2), "xy");
 		vt_free(vt);
-		if (!injected)
-			break;
 	}
-	CHECK(fails > 5);
 	/* a history line that cannot be kept goes in empty: it scrolled off all the
 	 * same, so the numbers of the lines after it stay */
 	{
@@ -5575,7 +5852,7 @@ int main(void)
 	test_renumber();
 	test_cursor_erase();
 	test_scroll_history();
-	test_row_extent();
+	test_row_bound();
 	test_scroll_region_ops();
 	test_sgr();
 	test_wide();
@@ -5592,7 +5869,7 @@ int main(void)
 	test_unsupported_vt100();
 	test_resize();
 	test_resize_back();
-	test_cut();
+	test_reflow();
 	test_origin();
 	test_xterm_details();
 	test_ascii_runs();

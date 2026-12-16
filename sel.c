@@ -241,7 +241,8 @@ void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 	c->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;
 }
 
-/* SEL20: a resize cuts rows and moves them, so neither keeps its text */
+/* SEL20: a resize lays the history out anew, cuts the screens' rows and
+ * moves rows, so neither keeps its text */
 void sel_resized(struct sel *s, struct clicks *c)
 {
 	s->dragging = s->active = false;

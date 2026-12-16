@@ -4,12 +4,13 @@
  * a time. A random state is made by random output; then up to four resizes,
  * with output between them now and then, and after each the model's main
  * screen, history, row numbers, alternate screen, cursors and saved cursors are
- * compared with what vt_resize() gave. Rules: 1.1, R1, C1, C2, V1 to V5, I3,
- * H1, H3, H5, X1, X2, A4; and A1 for each state, through wider windows and
+ * compared with what vt_resize() gave. Rules: 1.1, R1 to R5, C1, C2, V1 to V5,
+ * I3, H1, H3, H5, X1, X2, A4; and A1 for each state, through other widths and
  * back. After each resize every cell keeps what RULES.md VT1 and VT2 promise
  * the modules, and a run over the controls and the code points without width
- * checks them where they can break. The model reads the state through the rows, the history's row
- * interface, the cursors and the row behind the alternate screen (S6).
+ * checks them where they can break. The model reads the state through the rows,
+ * the history's row interface, the cursors and the row behind the alternate
+ * screen (S6).
  *
  * What it reports is fixed in vt.c or in the rules; it is not changed here to
  * fit the code. MODEL_SEEDS sets the rounds (default 20000). */
@@ -133,7 +134,7 @@ static void model_free(struct model *m)
 	free(m->alt);
 }
 
-/* R1: cut at W or padded with default blanks; a wide glyph cut in half
+/* R3: cut at W or padded with default blanks; a wide glyph cut in half
  * erased to a default blank; a join behind the cut cleared. pad: to W cells,
  * as a screen row; otherwise as a history row, its content (H1). */
 static void cut(struct mrow *r, int W, bool pad)
@@ -163,9 +164,197 @@ static void cursor_to(struct vt_cursor *c, int y, int W, int R, bool same)
 		c->x = W - 1;
 }
 
+/* ---- another width: R1, R2 and R5 over the history ---------------------- */
+
+/* An old row's cells of its line (1.1): before the join, or its content */
+static int row_cells(const struct mrow *r)
+{
+	return r->join ? r->join : content(r);
+}
+
+static bool wide_at(const struct cell *c, int k, int n)
+{
+	return (c[k].attr & ATTR_WIDE) && k + 1 < n && (c[k + 1].attr & ATTR_WDUMMY);
+}
+
+static void put_row(struct mrow **out, int64_t *nout, int64_t *cap, struct mrow r)
+{
+	if (*nout + 1 > *cap)
+		*out = realloc(*out, (size_t)(*cap *= 2) * sizeof **out);
+	(*out)[(*nout)++] = r;
+}
+
+/* For A1: what a resize lost */
+static bool model_lost;
+
+/* Lays the first total old rows (the history's, then the screen's) out at W
+ * as lines (R1, R2); the rows of a line that goes on past them are cut as R5
+ * has it. Returns the rows, *nrows of them. */
+static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nrows)
+{
+	const struct mrow **old = xmalloc((size_t)(total ? total : 1) * sizeof *old);
+	for (int g = 0; g < total; g++)
+		old[g] = g < m->nh ? &m->hist[g] : &m->pri[g - m->nh];
+	struct mrow *out = xmalloc(sizeof *out);
+	int64_t nout = 0, cap = 1;
+	for (int g0 = 0; g0 < total;) {
+		/* the line: its rows g0 .. g1, its cells */
+		int g1 = g0;
+		while (old[g1]->join && g1 + 1 < total)
+			g1++;
+		bool goes_on = old[g1]->join > 0; /* into the rows kept (R5) */
+		if (goes_on) { /* R5: each row cut as R3 has it */
+			for (int g = g0; g <= g1; g++) {
+				struct mrow r = row_copy(old[g]->c, old[g]->n, old[g]->join);
+				model_lost |= content(&r) > W; /* for A1 */
+				cut(&r, W, false);
+				put_row(&out, &nout, &cap, r);
+			}
+			break;
+		}
+		int n = 0;
+		for (int g = g0; g <= g1; g++)
+			n += row_cells(old[g]);
+		struct cell *c = xmalloc((size_t)(n ? n : 1) * sizeof *c);
+		int at = 0;
+		for (int g = g0; g <= g1; g++) {
+			int rn = row_cells(old[g]);
+			if (rn)
+				memcpy(c + at, old[g]->c, (size_t)rn * sizeof *c);
+			at += rn;
+		}
+		bool empty_end = g1 > g0 && row_cells(old[g1]) == 0;
+		/* R1, R2: the cells fill rows of W from the left */
+		struct cell *buf = xmalloc((size_t)W * sizeof *buf);
+		int x = 0;
+		for (int k = 0; k < n;) {
+			int wd = wide_at(c, k, n) ? 2 : 1;
+			if (wd > W) { /* R2: dropped */
+				k += wd;
+				continue;
+			}
+			if (x + wd > W) {
+				put_row(&out, &nout, &cap, row_copy(buf, x, x));
+				x = 0;
+			}
+			for (int j = 0; j < wd; j++)
+				buf[x + j] = c[k + j];
+			x += wd;
+			k += wd;
+		}
+		if (empty_end && x) /* R1: it ends in an empty row still */
+			put_row(&out, &nout, &cap, row_copy(buf, x, x)), x = 0;
+		put_row(&out, &nout, &cap, row_copy(buf, x, 0));
+		free(buf);
+		free(c);
+		g0 = g1 + 1;
+	}
+	free(old);
+	*nrows = nout;
+	return out;
+}
+
+static void model_reflow(struct model *m, int W, int R)
+{
+	/* 2.6 as at the same width: e, c, V1 to V4; h counts the rows R1 and R5
+	 * leave, those V3 moves into the history among them */
+	int c = m->alt_shown ? m->pri_y : m->c.y, e = c;
+	for (int y = m->rows - 1; y > c; y--)
+		if (content(&m->pri[y])) {
+			e = y;
+			break;
+		}
+	int64_t t = 0;                                 /* V1 */
+	t -= R > m->rows ? R - m->rows : 0;            /* V2 */
+	if (t < e - (R - 1))                           /* V3 */
+		t = e - (R - 1);
+	if (t > c)                                     /* V4 */
+		t = c;
+	int push = t > 0 ? (int)t : 0;
+	int64_t h;
+	struct mrow *rows = lay_out(m, W, m->nh + push, &h);
+	if (t < -h)                                    /* V3's -h */
+		t = -h;
+	int pull = t < 0 ? (int)-t : 0;
+	int64_t top = h - pull, nh = top < m->cap ? top : m->cap;
+
+	/* the history: the rows before the screen, the oldest beyond the limit
+	 * gone (H3); the oldest kept its number, and they count on (H5) */
+	for (int i = 0; i < m->nh; i++)
+		free(m->hist[i].c);
+	free(m->hist);
+	m->hist = xmalloc((size_t)(nh ? nh : 1) * sizeof *m->hist);
+	for (int64_t i = 0; i < nh; i++) {
+		m->hist[i] = rows[top - nh + i];
+		m->hist[i].n = content(&m->hist[i]); /* H1 */
+	}
+	model_lost |= top - nh > 0; /* for A1 */
+	if (m->cap)
+		m->first += top - nh;
+	m->nh = (int)nh;
+	/* the screen: the rows taken back, then its own rows cut (R4), new ones
+	 * blank (V5); I3 */
+	struct mrow *np = xmalloc((size_t)R * sizeof *np);
+	for (int y = 0; y < R; y++) {
+		int g = y - pull + push;
+		if (y < pull) {
+			np[y] = rows[top + y];
+		} else if (g < m->rows) {
+			np[y] = row_copy(m->pri[g].c, m->pri[g].n, m->pri[g].join);
+			model_lost |= content(&np[y]) > W;
+		} else {
+			np[y] = row_copy(NULL, 0, 0);
+		}
+		cut(&np[y], W, true);
+	}
+	np[R - 1].join = 0;
+	for (int64_t i = 0; i < h; i++)
+		if (i < top - nh)
+			free(rows[i].c);
+	free(rows);
+	for (int y = 0; y < m->rows; y++)
+		free(m->pri[y].c);
+	free(m->pri);
+	m->pri = np;
+
+	/* the alternate screen: R3, X1 */
+	struct vt_cursor *ac = m->alt_shown ? &m->c : &m->saved_alt;
+	int ashift = ac->y > R - 1 ? ac->y - (R - 1) : 0;
+	struct mrow *na = xmalloc((size_t)R * sizeof *na);
+	for (int y = 0; y < R; y++) {
+		if (y + ashift < m->rows)
+			na[y] = row_copy(m->alt[y + ashift].c, m->cols, m->alt[y + ashift].join);
+		else
+			na[y] = row_copy(NULL, 0, 0);
+		cut(&na[y], W, true);
+	}
+	na[R - 1].join = 0;
+	for (int y = 0; y < m->rows; y++)
+		free(m->alt[y].c);
+	free(m->alt);
+	m->alt = na;
+
+	/* the cursors with their rows: C1, C2, X1, X2 */
+	if (m->alt_shown) {
+		cursor_to(&m->c, m->c.y - ashift, W, R, false);
+		m->pri_y = (int)(m->pri_y - t);
+	} else {
+		cursor_to(&m->c, (int)(m->c.y - t), W, R, false);
+	}
+	cursor_to(&m->saved_alt, m->saved_alt.y - ashift, W, R, false);
+	cursor_to(&m->saved_pri, m->pri_saved ? (int)(m->saved_pri.y - t) : m->saved_pri.y, W, R,
+		  false);
+	m->cols = W;
+	m->rows = R;
+}
+
 static void model_resize(struct model *m, int W, int R)
 {
-	bool same = W == m->cols;
+	if (W != m->cols) {
+		model_reflow(m, W, R);
+		return;
+	}
+	bool same = true;
 	/* 2.6: e, the last row with content or the cursor's, before the resize */
 	int c = m->alt_shown ? m->pri_y : m->c.y, e = c;
 	for (int y = m->rows - 1; y > c; y--)
@@ -173,7 +362,7 @@ static void model_resize(struct model *m, int W, int R)
 			e = y;
 			break;
 		}
-	/* R1, H2 */
+	/* H2: at the same width the rows stay as they are */
 	for (int i = 0; i < m->nh; i++)
 		cut(&m->hist[i], W, false);
 	for (int y = 0; y < m->rows; y++) {
@@ -291,7 +480,7 @@ static const char *differs(const struct model *m, const struct vt *vt)
 	static char why[128];
 	if (m->cols != vt->cols || m->rows != vt->rows)
 		return "the size";
-	if (m->nh != vt->hist_count || (m->cap && m->first != vt_abs_first(vt))) {
+	if (m->nh != vt->hist_count || m->first != vt_abs_first(vt)) {
 		snprintf(why, sizeof why, "the history: %d rows from %lld, vt.c %d from %lld", m->nh,
 			 (long long)m->first, vt->hist_count, (long long)vt_abs_first(vt));
 		return why;
@@ -381,6 +570,7 @@ static const char *const frags[] = {
 	"\033[2;4r", "\033[1;2r", "\033[r", "\033[3J",
 	"\033[?1049h", "\033[?1049l", "\033[?47h", "\033[?47l", "\033[?1047h", "\033[?1047l",
 	X20 "\033[2K\033[A", X20 "\033[A\033[2K\033[H", X20 "\r\n", "xxxxxxxxx\r\n",
+	"\r\033[2K\033[99G\xe6\xbc\xa2\033[2K\033[A", /* a row that goes on over blanks (J2) */
 };
 
 static void w(struct vt *vt, const char *s)
@@ -468,19 +658,74 @@ static void cells_kinds(void)
 	vt_free(vt);
 }
 
-/* A1: through wider windows at the same height and back, nothing written: the
- * same state, but the pending wraps C1 drops */
-static const char *wider_and_back(struct vt *vt)
+/* The lines of the history and the main screen with their cells (1.1), up to
+ * the last that has any: n of them, each its cells in a row of its own */
+static struct mrow *lines_of(const struct vt *vt, int *n)
 {
-	struct model before;
-	model_read(&before, vt);
+	int64_t first = vt_abs_first(vt), end = first + vt->hist_count + vt->rows;
+	struct mrow *ls = xmalloc((size_t)(end - first) * sizeof *ls);
+	int nl = 0, last = 0;
+	for (int64_t a = first; a < end;) {
+		struct cell *c = xmalloc((size_t)(end - a) * (size_t)vt->cols * sizeof *c);
+		int k = 0;
+		for (bool more = true; more && a < end; a++) {
+			/* the main screen's rows, also behind the alternate one */
+			int len, y = (int)(a - first - vt->hist_count);
+			const struct cell *l = y >= 0 ? vt->pri[y]->c : vt_abs_line(vt, a, &len);
+			if (y >= 0)
+				len = vt->cols;
+			struct mrow r = { (struct cell *)l, len, y >= 0 ? vt->pri[y]->wrap :
+								     vt_abs_wraps(vt, a) };
+			int rn = row_cells(&r);
+			memcpy(c + k, l, (size_t)rn * sizeof *c);
+			k += rn;
+			more = r.join > 0;
+		}
+		ls[nl++] = (struct mrow){ c, k, 0 };
+		if (k)
+			last = nl;
+	}
+	for (int i = last; i < nl; i++)
+		free(ls[i].c);
+	*n = last;
+	return ls;
+}
+
+/* A1: through other widths of two columns at least, at the same height and
+ * nothing written, back at the start: the same lines with the same cells,
+ * where the model says no row went off the history or below the screen on
+ * the way, and no row of the main screen lost cells to a cut (R4). NULL, or what
+ * differs; *tried whether it was checked. */
+static const char *width_and_back(struct vt *vt, bool *tried)
+{
+	int n0, n1;
+	struct mrow *before = lines_of(vt, &n0);
 	int W = vt->cols, R = vt->rows;
-	for (int k = 1 + (int)(rnd() % 3); k > 0; k--)
-		vt_resize(vt, W + 1 + (int)(rnd() % 8), R);
-	vt_resize(vt, W, R);
-	before.c.wrapnext = before.saved_pri.wrapnext = before.saved_alt.wrapnext = false;
-	const char *why = differs(&before, vt);
-	model_free(&before);
+	bool lost = false;
+	for (int k = 1 + (int)(rnd() % 3); k >= 0; k--) {
+		int w = k ? 2 + (int)(rnd() % 16) : W;
+		struct model m;
+		model_read(&m, vt);
+		model_lost = false;
+		model_resize(&m, w, R);
+		lost |= model_lost;
+		model_free(&m);
+		vt_resize(vt, w, R);
+	}
+	struct mrow *after = lines_of(vt, &n1);
+	const char *why = NULL;
+	*tried = !lost;
+	if (*tried && n0 != n1)
+		why = "the number of lines";
+	for (int i = 0; *tried && !why && i < n0; i++)
+		if (before[i].n != after[i].n || !same_cells(before[i].c, after[i].c, before[i].n))
+			why = "the cells of a line";
+	for (int i = 0; i < n0; i++)
+		free(before[i].c);
+	for (int i = 0; i < n1; i++)
+		free(after[i].c);
+	free(before);
+	free(after);
 	return why;
 }
 
@@ -496,7 +741,7 @@ int main(void)
 		vt_free(vt);
 	}
 	const char *env = getenv("MODEL_SEEDS");
-	long rounds = env ? atol(env) : 20000, bad = 0, bad_a1 = 0;
+	long rounds = env ? atol(env) : 20000, bad = 0, bad_a1 = 0, a1_tried = 0;
 	for (long round = 0; round < rounds; round++) {
 		rnd_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL;
 		struct vt *vt = random_state();
@@ -528,14 +773,18 @@ int main(void)
 				break;
 			}
 		}
-		const char *why = wider_and_back(vt);
+		bool tried;
+		const char *why = width_and_back(vt, &tried);
+		a1_tried += tried;
 		if (why && bad_a1++ < 5)
 			fprintf(stderr, "test_resize: round %ld, A1: %s\n", round, why);
 		vt_free(vt);
 	}
 	CHECK(bad == 0);
 	CHECK(bad_a1 == 0);
+	CHECK(a1_tried > rounds / 4); /* A1 held for more than a few */
 	cells_kinds();
-	printf("test_resize: %ld rounds; %d/%d checks passed\n", rounds, checks - failures, checks);
+	printf("test_resize: %ld rounds, A1 on %ld; %d/%d checks passed\n", rounds, a1_tried,
+	       checks - failures, checks);
 	return failures ? 1 : 0;
 }

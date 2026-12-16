@@ -248,46 +248,45 @@ static void test_covers(void)
 	CHECK(sel_covers(7, 0, 8, INT_MAX, 8, 1000, 1));
 }
 
-/* Another width cuts the rows on the right or pads them there (RESIZE.md R1):
- * a wider window keeps the joins, and a line is copied as one still; a
- * narrower one cuts the text and the joins behind the cut, and its rows are
- * lines of their own, in the history too. The alternate screen the same. A
- * cleared screen no longer goes on from the history. SEL7, SEL17. */
+/* Another width lays the lines of the history out anew (RESIZE.md R1): a
+ * line is copied as one in any width. Both screens are cut and padded (R3,
+ * R4): a wider window keeps their joins, and a line is copied as one still.
+ * A cleared screen no longer goes on from the history. SEL7, SEL17. */
 static void test_text_wider(void)
 {
-	struct vt *vt = mk(10, 4, 10);
-	w(vt, "0123456789abcdefghijklmno");
-	CHECK(vt_resize(vt, 20, 4));
-	int64_t l0 = line(vt, 0);
-	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0, 0), "0123456789");
-	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 2, 0), "0123456789abcdefghijklmno");
-	TEXT(vt, sel_of(SEL_CHAR, l0, 5, l0 + 1, 2), "56789abc");
-	CHECK(vt_resize(vt, 7, 4));
-	l0 = line(vt, 0);
-	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 2, 0), "0123456\nabcdefg\nklmno");
-	w(vt, "\r\n\r\n\r\n\r\n");
+	struct vt *vt = mk(10, 6, 10);
+	w(vt, "0123456789abcdefghijklmno\r\n\r\n\r\n\r\n\r\n\r\n");
 	int64_t h = vt_abs_first(vt);
-	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 2, 0), "0123456\nabcdefg\nklmno");
-	CHECK(vt_resize(vt, 30, 4));
-	h = vt_abs_first(vt);
-	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 2, 0), "0123456\nabcdefg\nklmno");
+	CHECK(vt->hist_count == 3);
+	CHECK(vt_resize(vt, 20, 6) && vt->hist_count == 2 && vt_abs_first(vt) == h);
+	TEXT(vt, sel_of(SEL_LINE, h, 0, h, 0), "0123456789abcdefghij");
+	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 1, 0), "0123456789abcdefghijklmno");
+	TEXT(vt, sel_of(SEL_CHAR, h, 5, h + 1, 2), "56789abcdefghijklm");
+	CHECK(vt_resize(vt, 7, 6) && vt->hist_count == 4);
+	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 3, 0), "0123456789abcdefghijklmno");
+	CHECK(vt_resize(vt, 30, 6) && vt->hist_count == 1);
+	TEXT(vt, sel_of(SEL_LINE, h, 0, h, 0), "0123456789abcdefghijklmno");
 	vt_free(vt);
 
-	vt = mk(10, 4, 10);
-	w(vt, "\033[?47h0123456789abcdefghijklmno");
-	CHECK(vt_resize(vt, 20, 4));
-	l0 = line(vt, 0);
-	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 2, 0), "0123456789abcdefghijklmno");
-	TEXT(vt, sel_of(SEL_CHAR, l0, 5, l0 + 1, 15), "56789abcdefghij");
-	vt_free(vt);
+	for (int alt = 0; alt < 2; alt++) {
+		vt = mk(10, 4, 10);
+		w(vt, alt ? "\033[?47h" : "");
+		w(vt, "0123456789abcdefghijklmno");
+		CHECK(vt_resize(vt, 20, 4));
+		int64_t l0 = line(vt, 0);
+		TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 2, 0), "0123456789abcdefghijklmno");
+		TEXT(vt, sel_of(SEL_CHAR, l0, 5, l0 + 1, 15), "56789abcdefghij");
+		vt_free(vt);
+	}
 
 	/* text with wide glyphs that did not fit at the end of their rows comes
-	 * out as it went in, without the cells left over, in any wider window;
-	 * a narrower one cuts the glyph it halves */
+	 * out of the history as it went in, without the cells left over, in any
+	 * width (R2) */
 	vt = mk(9, 4, 10);
 	w(vt, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e"
-	      "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e");
-	static const int widths[] = { 9, 30, 12 };
+	      "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\r\n\r\n\r\n\r\n");
+	CHECK(vt->hist_count == 3);
+	static const int widths[] = { 9, 30, 12, 7, 2 };
 	for (size_t i = 0; i < sizeof widths / sizeof *widths; i++) {
 		struct sel all = { 0 };
 		CHECK(vt_resize(vt, widths[i], 4) && sel_all(vt, &all));
@@ -295,17 +294,13 @@ static void test_text_wider(void)
 		     "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e"
 		     "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e");
 	}
-	struct sel all = { 0 };
-	CHECK(vt_resize(vt, 7, 4) && sel_all(vt, &all));
-	TEXT(vt, all, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\n\xe6\x9c\xac\xe8\xaa\x9e\xe6\x97\xa5"
-		      "\n\xe8\xaa\x9e");
 	vt_free(vt);
 
 	/* a wrap no longer at the end only after a wider window: DCH empties the
 	 * last column, as bash does for Delete in a line that filled the row;
 	 * erased to the end, a wrap in the middle goes too; text written after
-	 * it ends the line. Here on the alternate screen; a wider window leaves
-	 * the wrap in the middle on either (RESIZE.md R1). */
+	 * it ends the line. Here on the alternate screen, where a wider window
+	 * leaves the wrap in the middle (RESIZE.md R3). */
 	static const char *const ends[] = {
 		"\033[1;3H\033[P",                     /* 10 columns, DCH */
 		"\033[1;3H\033[3P",
@@ -313,6 +308,7 @@ static void test_text_wider(void)
 		"*\033[1;12H\033[3X\033[1;18H\033[X\033[1;20H\033[X", /* ECH to the end */
 		"*\033[1;13Hx",                        /* text behind the join */
 	};
+	int64_t l0;
 	for (size_t i = 0; i < sizeof ends / sizeof *ends; i++) {
 		vt = mk(10, 4, 10);
 		w(vt, "\033[?47h0123456789abcdefghij");

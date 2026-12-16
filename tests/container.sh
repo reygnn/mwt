@@ -41,7 +41,7 @@ echo "##### alone: timing"
 in_box_copy timing
 fail=$?
 # Mutants take the CPU, the sway cases wait: three jobs leave room for them.
-SHARDS=("check mutants replay" "test test_san evil_san=0/2" "evil_san=1/2 evil_mwc" "headless width redraw esctest")
+SHARDS=("check mutants replay" "test test_san evil_san=0/2" "evil_san=1/2 evil_mwc msan" "headless width redraw esctest")
 pids=()
 for i in "${!SHARDS[@]}"; do
 	ENVS=(-e MUTANTS_JOBS=3 "${PASS[@]}") # a MUTANTS_JOBS set here comes later and wins

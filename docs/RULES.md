@@ -365,11 +365,12 @@ The mouse:
   It does not end: it is what lies between its anchor and its end when it is
   let go, and rows that come in between them are part of it, as they are
   drawn.
-- **SEL20.** A resize ends any selection, also one being dragged: a narrower
-  window cuts the text of its rows, and another height moves rows between
-  the screen and the history (RESIZE.md). The primary
-  selection keeps the text it took. The press before goes with it: the next
-  press counts one, also on the same cell.
+- **SEL20.** A resize ends any selection, also one being dragged: another
+  width lays the lines of the history out anew and cuts or pads the rows of
+  both screens, and another height moves rows between the screen and the
+  history (RESIZE.md). The primary selection keeps the text it
+  took. The press before goes with it: the next press counts one, also on the
+  same cell.
 
 ### 2.7 shell: the pty and the child
 

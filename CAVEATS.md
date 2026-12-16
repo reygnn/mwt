@@ -69,9 +69,10 @@ from the compositor alone.
 While the pointer resizes the window (the configure says `resizing`), the grid and the
 shell follow only once the size has rested 100 ms (`resize_delay_ms` in `config.h`) or
 the resize ends, as foot's `resize-delay-ms`. The shell draws once and not for every
-step, and the sizes in between cut nothing. Meanwhile the window shows the grid it has,
-cut at its edge or with background beside it. sway sends `resizing` for every resize with
-the pointer; mwc only with `moveOpaque`, without it there is one size at the release.
+step, and the sizes in between change nothing. Meanwhile the window shows the grid it
+has, cut at its edge or with background beside it. sway sends `resizing` for every
+resize with the pointer; mwc only with `moveOpaque`, without it there is one size at
+the release.
 
 The window's minimum size is one cell and the padding around it. A window hidden by the
 compositor gets no frame callbacks; a configure it acked is drawn and committed all the
@@ -79,34 +80,54 @@ same, as some compositors wait for that commit. Without the memory for a new siz
 grid and the picture stay at the old one, and the rest of the window is empty until a
 later size works.
 
-A window of another width cuts the rows of both screens and of the history on the
-right, or pads them with blanks in the default background, as xterm does: no line is
-wrapped anew. What a narrower window cut is gone, also in a wider one again. A wide
-character cut in half is erased. A line that went on past the new last column ends
-there; one that went on before a window grew wider still goes on where it did, so a copy
-keeps it one line. A row erased in a color (`CSI K` after `CSI 44 m`) is padded in the
-default background all the same, as in xterm. A pending wrap stays only at the same
-width: in another one the cursor stays in its column, or the last one.
+A window of another width lays the lines of the history out anew: rows that autowrap
+joined are one line, wrapped where the new width ends. Rows a program broke itself (`ls`
+in columns, a table) stay rows and are wrapped each on its own. A wide character that
+does not fit at the end of a row goes to the next, as when written; in a window one
+column wide it is gone. Blanks a program wrote at the end of a line are text like any
+character: `top` writes lines of 79 characters and a blank, which take two rows at 79
+columns. So are blanks an erase left in a color: a row erased in blue to its end is a
+line of that width. A line that went on into a row that is empty now keeps that empty
+row.
 
-Text that reached the last row of the screen still does afterwards: a shorter window
+The rows of the screen are not laid out anew: they are cut on the right or padded
+there, as in a terminal without reflow. The cursor keeps its column, or the last one, and
+a pending wrap stays only at the same width. Programs draw the screen again after a
+resize by the rows they have there: a shell's line editor goes up the rows it counted
+for its prompt and its line (bash 5.3, fish 4.9), and `less -X` (less 710) draws over
+its rows with `ED 2`. Laid out anew, those rows would be others: the prompt would show
+twice, the editor would draw over the output above it, or rows taken back from the
+history would be erased. So the rows of the screen keep their old wraps; once in the
+history, the next width lays them out anew. What a narrower window cuts off is not there
+again in a wider one. A line of the history that goes on onto the screen is cut the same
+way in the history: a command line taller than the window begins there, and the shell
+counts those rows too. Output without a line feed at its end is cut so as well when the
+prompt follows in its last row, or when fish's mark of a missing line feed wraps into it:
+mwt cannot tell it from a command line.
+
+Another width alone moves no row between the screen and the history. A shorter window
 moves rows into the history from the top, as far as the cursor's row stays, and only
-what is below the screen then is cut off. Text that ended further up stays where it is.
+what is below the screen then is cut off; text that ended further up stays where it is.
 A taller window takes the newest rows of the history back onto the screen, as xterm
-does, also above a screen that was erased while its history stayed; shorter and taller
-again, it is the screen it was, as long as nothing was cut below. Behind the alternate
-screen the main one gives and takes rows the same way; xterm leaves it as it is there.
-A shorter window there lost the first lines in xterm 390, not the last: six lines,
-1049h, three rows, 1049l with the cursor in the last row shows the last three (one case,
-not xterm 407).
+does, also above a screen that was erased while its history stayed. Narrower and back
+gives the lines of the history that were, unless its limit cut some on the way. The
+limit counts rows: a full history of lines as wide as the window holds about half of
+them at half the width, and the oldest do not come back. Behind the alternate screen
+the main one is cut the same way and gives and takes rows as if it were shown, the row
+the cursor left there standing for the cursor; xterm leaves it as it is there. A
+shorter window there lost the first lines in xterm 390, not the last: six lines, 1049h,
+three rows, 1049l with the cursor in the last row shows the last three (one case, not
+xterm 407).
 
-A cursor a program saved (DECSC, `CSI s`, `?1048`, `?1049`) moves with its row, to the
-first or the last row of the screen where that row left it. Without one, DECRC goes to
-the first row and column, as in any window of that size.
+A cursor a program saved (DECSC, `CSI s`, `?1048`, `?1049`) moves with its row and keeps
+its column; one whose row is no longer on the screen goes to its first or its last row.
+Without one, DECRC goes to the first row and column, as in any window of that size.
 
-The alternate screen is cut and padded the same way: its program draws it again. A
-shorter one loses rows at the top only as far as its cursor needs. A resize
-leaves the tab stops alone, as xterm does: they are kept for 4096 columns, so a
-narrower window and back loses none, and a wider one gets no new ones. foot and kitty
+The alternate screen is cut the same way, and its program draws it again. A shorter one
+loses rows at the top only as far as its cursor needs.
+
+A resize leaves the tab stops alone, as xterm does: they are kept for 4096 columns, so
+a narrower window and back loses none, and a wider one gets no new ones. foot and kitty
 set them back to every eighth column, Alacritty keeps those that still fit.
 
 

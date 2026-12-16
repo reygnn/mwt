@@ -2102,9 +2102,10 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	t.width = w;
 	t.height = h;
 	/* While the pointer resizes the window, the grid, the shell's redraws
-	 * and the cuts of RESIZE.md R1 wait until the size rests or the resize
-	 * ends: the window shows the grid it has meanwhile, cut or with a strip
-	 * beside it, as update_grid() keeps one without the memory for another. */
+	 * and the reflow and cuts of RESIZE.md 2.4 wait until the size rests or
+	 * the resize ends: the window shows the grid it has meanwhile, cut or
+	 * with a strip beside it, as update_grid() keeps one without the memory
+	 * for another. */
 	if (t.cfg_resizing && t.configured && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		struct itimerspec its = { 0 };
 		its.it_value = (struct timespec){ resize_delay_ms / 1000,

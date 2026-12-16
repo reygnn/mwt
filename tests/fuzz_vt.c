@@ -158,7 +158,7 @@ static void check(const struct vt *vt)
 		int slot = (vt->hist_head - 1 - i + vt->hist_cap) % vt->hist_cap;
 		if (vt->hist_wrap[slot] < 0 || vt->hist_wrap[slot] > vt->hist_len[slot])
 			die("history line wraps past its end", vt);
-		/* cut to the screen's width, as the main screen is (I7) */
+		/* no longer than the screen is wide, at each width (I7) */
 		if (vt->hist_len[slot] > vt->cols)
 			die("history line longer than the screen is wide", vt);
 		for (int x = 0; x < vt->hist_len[slot]; x++)

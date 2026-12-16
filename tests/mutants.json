@@ -115,7 +115,7 @@
   "new": "\t\t\tvt->view = 0;\n\t\t\tvt_mark_all(vt);"
  },
  {
-  "name": "R1 a row keeps a join behind the cut",
+  "name": "R3 a row keeps a join behind the cut",
   "old": "\t\ts[r]->wrap = o->wrap <= cols ? o->wrap : 0;",
   "new": "\t\ts[r]->wrap = MIN(o->wrap, cols);"
  },
@@ -145,7 +145,7 @@
   "new": "int len = hist_cells(row), slot = vt->hist_head; if (len && (row->c[len - 1].attr & ATTR_WDUMMY) && row->wrap < len) len--;"
  },
  {
-  "name": "R1 a wide glyph cut in half stays on a screen",
+  "name": "R3 a wide glyph cut in half stays on a screen",
   "old": "\t\tif (cols < vt->cols && (s[r]->c[cols - 1].attr & ATTR_WIDE))\n\t\t\ts[r]->c[cols - 1] = b;",
   "new": ""
  },
@@ -4317,7 +4317,7 @@
  {
   "file": "vt.c",
   "name": "VT38 a resize keeps what changed",
-  "old": "\tvt_changed_start(vt); /* the rows cut: counted from here (VT38) */",
+  "old": "\tvt_changed_start(vt); /* the rows new: counted from here (VT38) */",
   "new": "\t/* none */"
  },
  {
@@ -5085,29 +5085,9 @@
   "new": "\tif (x1 == vt->cols - 1)\n\t\tvt->line[y]->wrap = 0;\n\tif (x0 == 0 && y > 0)\n\t\tvt->line[y - 1]->wrap = 0;\n\tmark_row(vt, y);"
  },
  {
-  "name": "R1 a wider row's join moves to the new last column",
+  "name": "R3 a wider row's join moves to the new last column",
   "old": "\t\ts[r]->wrap = o->wrap <= cols ? o->wrap : 0;",
   "new": "\t\ts[r]->wrap = o->wrap <= cols ? (o->wrap == vt->cols ? cols : o->wrap) : 0;"
- },
- {
-  "name": "R1/H2 the history keeps the cells beyond the new width",
-  "old": "\tif (cols < vt->cols)\n\t\tcut_hist(vt, cols);",
-  "new": "\t(void)cut_hist;"
- },
- {
-  "name": "R1 a history row keeps a join behind the cut",
-  "old": "\t\tif (vt->hist_wrap[slot] > cols)\n\t\t\tvt->hist_wrap[slot] = 0;",
-  "new": "\t\tif (vt->hist_wrap[slot] > cols)\n\t\t\tvt->hist_wrap[slot] = cols;"
- },
- {
-  "name": "R1 a wide glyph cut in half stays in the history",
-  "old": "\t\tif (l[cols - 1].attr & ATTR_WIDE)\n\t\t\tl[cols - 1] = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };",
-  "new": "\t\t(void)l;"
- },
- {
-  "name": "H2 a row of the history cut keeps the blanks at its end",
-  "old": "\t\tvt->hist_len[slot] = MAX(content_len(l, cols), vt->hist_wrap[slot]);",
-  "new": "\t\tvt->hist_len[slot] = cols;"
  },
  {
   "name": "H1 a row goes into the history without its join",
@@ -5146,13 +5126,13 @@
  },
  {
   "name": "V3 the end of the text need not be on the screen",
-  "old": "\tt = MAX(MAX(t, end - (rows - 1)), -vt->hist_count);",
-  "new": "\tt = MAX(t, -vt->hist_count);"
+  "old": "\tt = MAX(MAX(t, screen_end(vt, py) - (rows - 1)), -h);",
+  "new": "\tt = MAX(t, -h);"
  },
  {
   "name": "V4 the end wins over the cursor",
-  "old": "\tt = MIN(t, *py);\n",
-  "new": "\n"
+  "old": "\treturn MIN(t, py);",
+  "new": "\treturn t;"
  },
  {
   "name": "C1 a cursor whose row was clamped keeps its pending wrap",
@@ -5161,8 +5141,8 @@
  },
  {
   "name": "X1 the alternate screen's saved cursor stops at its first row and keeps its wrap",
-  "old": "\t\tvt->saved_alt.y -= ashift;",
-  "new": "\t\tvt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);"
+  "old": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\tvt->saved_alt.y -= ashift;",
+  "new": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\tvt->saved_alt.y -= MIN(ashift, vt->saved_alt.y);"
  },
  {
   "name": "C1 a pending wrap stays at another width",
@@ -5186,8 +5166,8 @@
  },
  {
   "name": "X1 the alternate screen's saved cursor stays in its row",
-  "old": "\t\tvt->saved_alt.y -= ashift;",
-  "new": "\t\t;"
+  "old": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\tvt->saved_alt.y -= ashift;",
+  "new": "\tif (vt->mode & MODE_ALTSCREEN)\n\t\t;"
  },
  {
   "name": "X2 the alternate screen's cursor counts for the main screen",
@@ -5436,5 +5416,175 @@
   "name": "INPUT35 input_key xkb's Ctrl fallback by the code point, not the keysym",
   "old": "\telse if (ctrl && n == 1 && sym > 0x7f) {",
   "new": "\telse if (ctrl && n == 1 && cp > 0x7f) {"
+ },
+ {
+  "name": "R1 a row a line goes on from gets no join",
+  "old": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, rf->x);",
+  "new": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, 0);"
+ },
+ {
+  "name": "R1 every row is a line of its own at another width",
+  "old": "\t*more = wrap > 0; /* the last row of the screen has none (I3) */",
+  "new": "\t*more = false;"
+ },
+ {
+  "name": "R1 the default blanks before a join are not the line's",
+  "old": "\t*n = wrap ? wrap : content_len(l, len);",
+  "new": "\t*n = content_len(l, wrap ? wrap : len);"
+ },
+ {
+  "name": "R1 a line that went on into an empty row ends without it",
+  "old": "\t\tif (joined && !n && rf->x)\n\t\t\trow_done(rf, rf->x);",
+  "new": ""
+ },
+ {
+  "name": "R1 a line that went on into an empty row ends in it with no join before it",
+  "old": "\t\tif (joined && !n && rf->x)\n\t\t\trow_done(rf, rf->x);",
+  "new": "\t\tif (joined && !n && rf->x)\n\t\t\trow_done(rf, 0);"
+ },
+ {
+  "name": "R1 a line whose cells R2 drops all takes an empty row more",
+  "old": "\t\tif (joined && !n && rf->x)\n",
+  "new": "\t\tif (joined && !n)\n"
+ },
+ {
+  "name": "R2 a wide glyph that does not fit is split at the row's end",
+  "old": "\t\t\tint w = l[i].attr & ATTR_WIDE ? 2 : 1;",
+  "new": "\t\t\tint w = 1;"
+ },
+ {
+  "name": "H1 a history row laid out keeps the blanks at its end",
+  "old": "len = MAX(content_len(rf->buf, rf->x), wrap);",
+  "new": "len = rf->x;"
+ },
+ {
+  "name": "H2 a resize at the same width ends the oldest line of the history",
+  "old": "\tfor (int i = 0; i < pshift; i++)\n\t\tpush_hist(vt, vt->pri[i]);\n",
+  "new": "\tfor (int i = 0; i < pshift; i++)\n\t\tpush_hist(vt, vt->pri[i]);\n\tif (vt->hist_count)\n\t\tvt->hist_wrap[hist_slot(vt, vt->hist_count - 1)] = 0;\n"
+ },
+ {
+  "name": "R4 the main screen's rows keep their joins behind the cut at another width",
+  "old": "\trf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);",
+  "new": "\trf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);\n\tfor (int r = 0; rf.scr && r < rows - 1; r++)\n\t\tif (r + push - pull >= 0 && r + push - pull < vt->rows && vt->pri[r + push - pull]->wrap)\n\t\t\trf.scr[r]->wrap = cols;"
+ },
+ {
+  "name": "R1 the rows moved into the history are not laid out",
+  "old": "\tstruct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count + push };",
+  "new": "\tstruct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count };"
+ },
+ {
+  "name": "H3 the history laid out holds a row fewer than its limit",
+  "old": "\tint nh = (int)MIN(top, vt->hist_cap); /* the oldest beyond the limit go (H3) */",
+  "new": "\tint nh = (int)MIN(top, vt->hist_cap) - (top > vt->hist_cap); /* H3 */"
+ },
+ {
+  "name": "H5 the rows laid out count from the oldest kept",
+  "old": "\t\tvt->scrolled = (uint64_t)(first + top);",
+  "new": "\t\tvt->scrolled = (uint64_t)(first + nh);"
+ },
+ {
+  "name": "V3 rows taken back at another width the history does not have",
+  "old": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, h);",
+  "new": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, INT64_MAX / 2);"
+ },
+ {
+  "name": "V3 the rows taken back at another width counted as the history had them",
+  "old": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, h);",
+  "new": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, vt->hist_count);"
+ },
+ {
+  "name": "V2 the rows taken back at another width are the screen's own",
+  "old": "\tint pull = (int)MAX(-t, 0);\n\tint64_t top = h - pull;",
+  "new": "\tint pull = 0;\n\tint64_t top = h;"
+ },
+ {
+  "name": "X2 the alternate screen's cursor counts for the main screen at another width",
+  "old": "\tif (!reflow(vt, cols, rows, py, ac, ashift))",
+  "new": "\tif (!reflow(vt, cols, rows, &vt->c.y, ac, ashift))"
+ },
+ {
+  "name": "A6 a failed history row at another width is taken for the resize",
+  "old": "\t\t\t} else {\n\t\t\t\trf->nomem = true;\n\t\t\t}",
+  "new": "\t\t\t} else {\n\t\t\t\trf->hist_len[k] = rf->hist_room[k] = rf->hist_wrap[k] = 0;\n\t\t\t}"
+ },
+ {
+  "name": "H5 without a history the rows count on at another width",
+  "old": "\t\tvt->scrolled = (uint64_t)(first + top);\n\t}",
+  "new": "\t\tvt->scrolled = (uint64_t)(first + top);\n\t} else {\n\t\tvt->scrolled += (uint64_t)top;\n\t}"
+ },
+ {
+  "name": "V3 a row that goes on without content is not the end",
+  "old": "\twhile (e > cy && !vt->pri[e]->wrap && !content_len(vt->pri[e]->c, vt->pri[e]->used))",
+  "new": "\twhile (e > cy && !content_len(vt->pri[e]->c, vt->pri[e]->used))"
+ },
+ {
+  "name": "X2 S6 does not move with the rows at another width",
+  "old": "\tmove_cursors(vt, py, t, ac, ashift);\n\treturn true;",
+  "new": "\tint keep = *py;\n\tmove_cursors(vt, alt ? &keep : py, t, ac, ashift);\n\treturn true;"
+ },
+ {
+  "name": "R2 a wide glyph dropped in one column ends a row",
+  "old": "\t\t\tif (w > cols) { /* R2: no room in one column */\n\t\t\t\ti += w - 1;\n\t\t\t\tcontinue;",
+  "new": "\t\t\tif (w > cols) { /* R2: no room in one column */\n\t\t\t\ti += w - 1;\n\t\t\t\tif (rf->x)\n\t\t\t\t\trow_done(rf, rf->x);\n\t\t\t\tcontinue;"
+ },
+ {
+  "name": "H1 a history row laid out keeps the default blanks at its end",
+  "old": "len = MAX(content_len(rf->buf, rf->x), wrap);",
+  "new": "len = MAX(rf->x, wrap);"
+ },
+ {
+  "name": "R1 the cells of a row with a join are its content",
+  "old": "\t*n = wrap ? wrap : content_len(l, len);",
+  "new": "\t*n = content_len(l, len);"
+ },
+ {
+  "name": "R5 the line that goes on into the screen is laid out",
+  "old": "\tint cut0 = rf->n;\n\tif (cut0 && (old_row(vt, cut0 - 1, &n, &more), more)) {",
+  "new": "\tint cut0 = rf->n;\n\tif (0) {"
+ },
+ {
+  "name": "R5 only the last row of the line that goes on into the screen is cut",
+  "old": "\t\twhile (cut0 > 0 && (old_row(vt, cut0 - 1, &n, &more), more))\n\t\t\tcut0--;\n",
+  "new": ""
+ },
+ {
+  "name": "R5 a row cut keeps its join behind the cut",
+  "old": "\t\trow_done(rf, wrap <= cols ? wrap : 0);",
+  "new": "\t\trow_done(rf, MIN(wrap, cols));"
+ },
+ {
+  "name": "R5 a wide glyph cut in half stays in the history",
+  "old": "\t\t\tif (len > cols && (rf->buf[cols - 1].attr & ATTR_WIDE))\n\t\t\t\trf->buf[cols - 1] = b;",
+  "new": "\t\t\t;"
+ },
+ {
+  "name": "R5 a row cut keeps no join",
+  "old": "\t\trow_done(rf, wrap <= cols ? wrap : 0);",
+  "new": "\t\trow_done(rf, 0);"
+ },
+ {
+  "name": "W1 a print leaves the row's bound below it",
+  "old": "\tif (l->used < end)\n\t\tl->used = end;",
+  "new": "\t(void)end;"
+ },
+ {
+  "name": "H1 an erase in the middle leaves what is behind it out of the history",
+  "old": "\tif (to >= l->used && from < l->used)\n\t\tl->used = from;",
+  "new": "\tif (from < l->used)\n\t\tl->used = from;"
+ },
+ {
+  "name": "R4 a row cut keeps none of its cells",
+  "old": "\t\ts[r]->used = MIN(o->used, cols);",
+  "new": "\t\ts[r]->used = 0;"
+ },
+ {
+  "name": "V2 a row laid out and taken back has no cells",
+  "old": "\t\t\tl->used = rf->x;",
+  "new": "\t\t\tl->used = 0;"
+ },
+ {
+  "name": "H6 a row taken back has no cells",
+  "old": "\t\tl->used = vt->hist_len[slot];",
+  "new": "\t\tl->used = 0;"
  }
 ]

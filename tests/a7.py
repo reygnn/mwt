@@ -7,7 +7,8 @@ are not rules by A7.
 RULES.md CHECK1: each rule of its section 2 is named in a comment of its
 module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
 and in test_vt.c or test_resize.c. A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
-have. Lists what is missing and fails for it.
+have. Lists what is missing and fails for it. vt.c, vt.h, sel.c, mwt.c and
+their tests name no rule of RESIZE.md that it does not have.
 
 RULES.md CHECK8: the code of mwt.c and sel.c, their comments apart, names no
 mark of the VT core by its field (vt.dirty, vt.shift_*): they go through the
@@ -154,6 +155,19 @@ def main():
                 if n not in known and n not in TERMINALS:
                     print('a7: %s names %s, which docs/RULES.md does not have' % (f, n))
                     bad += 1
+    # and no name of a rule that RESIZE.md does not have, a typo or a stale one
+    doc = read('docs/RESIZE.md')
+    have = set(re.findall(r'\*\*([A-Z]\d+)\.\*\*', doc)) | set(rules())
+    have |= set(re.findall(r'^\| (S\d+) \|', doc, re.M))
+    fam = ''.join(sorted(set(r[0] for r in have)))
+    for f in ('vt.c', 'vt.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'mwt.c'):
+        # in comments; the C0 and C1 sets and bytes in hex (E0 80 9B) are no rules
+        text = re.sub(r'\bC[01] control', '', comments(read(f)))
+        text = re.sub(r'\b[0-9A-F]{2}(?: [0-9A-F]{2})*(?: [0-9]{2})(?: [0-9A-F]{2})*\b', '', text)
+        for n in sorted(set(re.findall(r'\b([%s]\d+[a-z]?)\b' % fam, text))):
+            if n not in have:
+                print('a7: %s names %s, which docs/RESIZE.md does not have' % (f, n))
+                bad += 1
     for text, want in CHECK8_CASES:
         got = marks_in(text)
         if got != want:

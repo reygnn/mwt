@@ -56,13 +56,14 @@ struct row {
 	/* the cells from the left that may differ from a default blank: every
 	 * cell from there on is one. An upper bound, and never below wrap. */
 	int used;
-	/* The line goes on in the next row after this many cells; 0 when it ends
-	 * in this one. vt.cols when autowrap set it, one fewer where a wide glyph
-	 * did not fit in the last cell, which is not the line's then. Fewer once
-	 * the window grew wider: a resize lays nothing out anew, the line still
-	 * ends where it did. The cells behind it are blanks an erase left,
-	 * always: whatever writes there ends the line in this row (RESIZE.md I2,
-	 * J3b). */
+	/* The line goes on in the next row after this many cells; 0 when it
+	 * ends in this one. vt.cols when autowrap set it, one fewer where a
+	 * wide glyph did not fit in the last cell, which is not the line's
+	 * then. Fewer where a resize laid out a line of the history that went
+	 * on into a row that is empty now (RESIZE.md R1), and on both screens
+	 * and in the line R5 cuts once the window grew wider (R3, R4, R5). The
+	 * cells behind it are blanks an erase left, always: whatever writes
+	 * there ends the line in this row (RESIZE.md I2, J3b). */
 	int wrap;
 	/* Output changed its cells since vt_changed_start() (VT38): a byte in the
 	 * padding before c, set where text goes, as cheap as that */
@@ -161,8 +162,8 @@ struct vt {
 
 	/* scrollback (main screen only) */
 	struct cell **hist;
-	int *hist_len;             /* never above cols: cut with the screen */
-	int *hist_room;            /* cells each slot holds; it only grows */
+	int *hist_len;             /* never above cols: laid out at each width */
+	int *hist_room;            /* cells a slot holds; grows at one width */
 	int *hist_wrap;            /* as row.wrap, never above hist_len */
 	int hist_cap, hist_count, hist_head; /* head: index of next slot */
 	int view;                 /* lines scrolled back, 0 = live */
@@ -234,10 +235,10 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 /* takes no NULL */
 void vt_free(struct vt *vt);
 void vt_write(struct vt *vt, const char *buf, size_t len);
-/* Another width cuts the rows of both screens and of the history on the
- * right or pads them there; nothing is laid out anew. Another height moves
- * rows into the history and back. False when out of memory, and then nothing
- * has changed. */
+/* Another width lays the lines of the history out anew; the rows of both
+ * screens are cut on the right or padded there (docs/RESIZE.md 2.4). Another
+ * height moves rows into the history and back. False when out of memory, and
+ * then nothing has changed. */
 bool vt_resize(struct vt *vt, int cols, int rows);
 void vt_reset(struct vt *vt);
 

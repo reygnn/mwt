@@ -49,6 +49,27 @@ section() {
 		make check 2>&1 | grep -E 'checks passed|inputs passed|FAIL|fuzz_vt:|ERROR|^a7:'
 		st "${PIPESTATUS[0]}"
 		built=check ;;
+	msan)
+		# The unit tests and the kept fuzz findings under clang's
+		# MemorySanitizer: a value read that was never set. Not test_input:
+		# xkbcommon is not built with it, and what it sets counts as unset.
+		# Its objects are cleaned away after, so no other section links them.
+		echo "=== unit tests, MemorySanitizer ==="
+		make clean >/dev/null
+		local t=(test_vt test_look test_paste test_sel test_shell test_util test_box test_resize)
+		make -j"$(nproc)" CC=clang SAN="-fsanitize=memory -fsanitize-memory-track-origins \
+			-fno-sanitize-recover=all" "${t[@]}" fuzz_regress fuzz_sel_regress 2>&1 |
+			grep -E 'error'
+		for b in "${t[@]}"; do
+			"./$b" 2>&1 | grep -E 'checks passed|rounds|FAIL|MemorySanitizer|^    #|SUMMARY'
+			st "${PIPESTATUS[0]}"
+		done
+		./fuzz_regress tests/fuzz-regress/* 2>&1 | grep -E 'inputs passed|MemorySanitizer|^    #'
+		st "${PIPESTATUS[0]}"
+		./fuzz_sel_regress tests/fuzz-sel-regress/* 2>&1 | grep -E 'inputs passed|MemorySanitizer|^    #'
+		st "${PIPESTATUS[0]}"
+		make clean >/dev/null
+		built=none ;;
 	mutants)
 		# those of the modules changed since the branch left main, all with ALL=1
 		echo "=== mutants${ALL:+, all} ==="
@@ -149,7 +170,7 @@ section() {
 }
 
 # width before redraw: it takes the sanitizer build the sections before have
-[ $# = 0 ] && set -- check mutants replay test timing test_san evil_san evil_mwc headless width redraw esctest
+[ $# = 0 ] && set -- check mutants replay test timing test_san evil_san evil_mwc msan headless width redraw esctest
 for s in "$@"; do
 	t=$SECONDS
 	section "$s"

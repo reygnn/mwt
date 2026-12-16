@@ -114,8 +114,9 @@ set, and text in the color of its background stays hidden. Blocks and shades
   configured in `config.h`
 * DECRQCRA only with `allow_checksum` in `config.h`, off by default as in xterm
 * Wide characters, and emoji as outlines if a fallback font has them
-* Resize as in xterm: a window of another width cuts or pads the rows, and a
-  taller one takes lines back from the scrollback
+* Resize: a window of another width wraps the lines of the scrollback anew and cuts
+  or pads the rows of the screen and a line that goes on onto it; a taller one takes
+  lines back from the scrollback
 * Box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to
   U+23BD) drawn to fill the cell, so lines join between rows whatever the font
 

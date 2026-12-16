@@ -257,10 +257,10 @@ T 'echo sichtbar'
 expect "the line shows after a row of marks" '.*~\$ echo sichtbar'
 TP
 
-# Back at 80 columns the row of zeros is cut (RESIZE.md R1) and the cursor
-# behind them goes to the last column (C1): ESC[1K clears the whole row, and
-# the bar goes into its last cell. mwt sets the pty's size after the resize:
-# the shell waits for it.
+# Back at 80 columns the row of zeros is cut (RESIZE.md R4) and the cursor
+# behind them goes to the last column (C1): ESC[1K clears the whole row, and the
+# bar goes into its last cell. mwt sets the pty's size after the resize: the
+# shell waits for it.
 size="$W $H"
 window_size 1000 460
 poll size_other "24 80" || fail "the pty stayed at 24 80 in a window of 1000x460"

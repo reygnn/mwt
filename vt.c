@@ -924,10 +924,11 @@ void vt_free(struct vt *vt)
 
 /* A new screen holding what fits of old, which is left as it is: its row
  * shift as the first one, or with -shift rows left blank above it for the
- * caller. Each row is cut to cols or padded with default blanks (RESIZE.md
- * R1): a wide glyph cut in half is erased, a join behind the cut ends its
- * line, and a wider row keeps its join where it was. The cells padded are
- * blanks an erase left, so I2 holds behind the join. */
+ * caller. Each row is cut to cols or padded with default blanks, as the
+ * rows of both screens are at another width (RESIZE.md R3, R4): a wide glyph
+ * cut in half is erased, a join behind the cut ends its line, and a wider
+ * row keeps its join where it was. The cells padded are blanks an erase
+ * left, so I2 holds behind the join. At the same width: as it is. */
 static struct row **copy_screen(const struct vt *vt, struct row **old, int shift,
 				int cols, int rows)
 {
@@ -956,24 +957,6 @@ static int hist_slot(const struct vt *vt, int back)
 	return (vt->hist_head - 1 - back + vt->hist_cap) % vt->hist_cap;
 }
 
-/* The rows of the history cut to cols, as copy_screen() cuts a screen's
- * (RESIZE.md R1, H2). In place: a narrower row only holds fewer, and a
- * wider one is padded where it is shown. */
-static void cut_hist(struct vt *vt, int cols)
-{
-	for (int i = 0; i < vt->hist_count; i++) {
-		int slot = hist_slot(vt, i);
-		if (vt->hist_len[slot] <= cols)
-			continue;
-		struct cell *l = vt->hist[slot];
-		if (vt->hist_wrap[slot] > cols)
-			vt->hist_wrap[slot] = 0;
-		if (l[cols - 1].attr & ATTR_WIDE)
-			l[cols - 1] = (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
-		vt->hist_len[slot] = MAX(content_len(l, cols), vt->hist_wrap[slot]);
-	}
-}
-
 /* The last row of the main screen that has content or goes on, the cursor's
  * row cy if none comes after it (RESIZE.md 2.6, e) */
 static int screen_end(const struct vt *vt, int cy)
@@ -994,39 +977,284 @@ static void clamp_cursor(struct vt_cursor *c, int cols, int rows, bool same)
 	c->y = y;
 }
 
-bool vt_resize(struct vt *vt, int cols, int rows)
+/* The row the main screen starts with now, counted from its first
+ * (RESIZE.md 2.6): where it started (V1), a taller window taking as many
+ * rows back from the history as it grew (V2); then the end of the text on
+ * the screen, a shorter window moving rows into the history from the top,
+ * and no row taken back the history's h rows do not have (V3); the cursor's
+ * row py too, which wins (V4). What is below the screen then is lost (V5). */
+static int64_t screen_start(const struct vt *vt, int rows, int py, int64_t h)
 {
-	cols = CLAMP(cols, 1, VT_MAX_COLS);
-	rows = CLAMP(rows, 1, VT_MAX_ROWS);
-	if (cols == vt->cols && rows == vt->rows)
-		return true;
-	bool alt = vt->mode & MODE_ALTSCREEN;
-	/* The main screen's cursor row: behind the alternate screen, where it was
-	 * when that one took over (S6, X2). Not saved_pri: 47 and 1047 save no
-	 * cursor, and it holds what DECSC last left, the top row if nothing. */
-	int *py = alt ? &vt->pri_y : &vt->c.y;
-	/* The alternate screen loses rows at the top only as far as its cursor
-	 * needs, the saved one while the main screen is shown (X1) */
-	struct vt_cursor *ac = alt ? &vt->c : &vt->saved_alt;
-	int ashift = MAX(0, ac->y - (rows - 1));
-
-	/* The row the main screen starts with now, counted from its first
-	 * (RESIZE.md 2.6): where it started (V1), a taller window taking as many
-	 * rows back from the history as it grew (V2); then the end of the text
-	 * on the screen, a shorter window moving rows into the history from the
-	 * top (V3), and the cursor's row too, which wins (V4). What is below the
-	 * screen then is lost (V5). The history is as wide as the screen: the
-	 * rows fit. */
-	int end = screen_end(vt, *py);
 	int64_t t = -MAX(0, rows - vt->rows);
-	t = MAX(MAX(t, end - (rows - 1)), -vt->hist_count);
-	t = MIN(t, *py);
+	t = MAX(MAX(t, screen_end(vt, py) - (rows - 1)), -h);
+	return MIN(t, py);
+}
+
+/* The cursors after the main screen moved t rows up and the alternate one
+ * ashift: the main screen's cursor py and its saved one with their rows,
+ * none saved since a reset staying home (C2); ac, the alternate screen's
+ * cursor or behind the main screen its saved one, and while it is shown the
+ * saved one too (X1). vt_resize() clamps them (C1). */
+static void move_cursors(struct vt *vt, int *py, int64_t t, struct vt_cursor *ac, int ashift)
+{
+	*py -= (int)t;
+	if (vt->pri_saved)
+		vt->saved_pri.y -= (int)t;
+	ac->y -= ashift;
+	if (vt->mode & MODE_ALTSCREEN)
+		vt->saved_alt.y -= ashift;
+}
+
+/* ---- reflow ----------------------------------------------------------- */
+
+/* The lines of the history, and the rows of the main screen a shorter window
+ * moves into it, laid out for another width (RESIZE.md R1, R2), but the line
+ * that goes on into the screen, cut (R5): walked once to count the rows, and
+ * again to fill them in from lo on, those before top into the history's new
+ * slots, the rest into the screen's first rows, which a taller window takes
+ * back (V2). */
+struct reflow {
+	const struct vt *vt;
+	int cols;
+	int n;       /* the old rows walked, counted from the oldest */
+	int64_t row; /* the row being filled */
+	int x;       /* its cells */
+	bool out;    /* the second walk */
+	int64_t lo, top;
+	struct cell *buf;
+	struct row **scr;
+	struct cell **hist;
+	int *hist_len, *hist_room, *hist_wrap;
+	bool nomem;
+};
+
+/* Old row g, counted from the oldest row of the history: its cells, len of
+ * them kept, and its join */
+static const struct cell *old_cells(const struct vt *vt, int g, int *len, int *wrap)
+{
+	if (g < vt->hist_count) {
+		int slot = hist_slot(vt, vt->hist_count - 1 - g);
+		*len = vt->hist_len[slot];
+		*wrap = vt->hist_wrap[slot];
+		return vt->hist[slot];
+	}
+	const struct row *r = vt->pri[g - vt->hist_count];
+	*len = r->used;
+	*wrap = r->wrap;
+	return r->c;
+}
+
+/* Old row g: its cells, in *n those of its line (RESIZE.md 1.1), in *more
+ * whether the line goes on in the next row */
+static const struct cell *old_row(const struct vt *vt, int g, int *n, bool *more)
+{
+	int len, wrap;
+	const struct cell *l = old_cells(vt, g, &len, &wrap);
+	*more = wrap > 0; /* the last row of the screen has none (I3) */
+	*n = wrap ? wrap : content_len(l, len);
+	return l;
+}
+
+/* The row being filled is done: its line goes on after wrap cells, or ends
+ * with 0. Out of memory it sets rf->nomem, which ends the walk. */
+static void row_done(struct reflow *rf, int wrap)
+{
+	if (rf->out && rf->row >= rf->lo && !rf->nomem) {
+		size_t size = (size_t)rf->x * sizeof *rf->buf;
+		if (rf->row < rf->top) {
+			/* the history keeps a row's content, as push_hist() (H1) */
+			int k = (int)(rf->row - rf->lo), len = MAX(content_len(rf->buf, rf->x), wrap);
+			size = (size_t)len * sizeof *rf->buf;
+			rf->hist[k] = malloc(size ? size : sizeof *rf->buf);
+			if (rf->hist[k]) {
+				memcpy(rf->hist[k], rf->buf, size);
+				rf->hist_len[k] = len;
+				rf->hist_room[k] = MAX(len, 1);
+				rf->hist_wrap[k] = wrap;
+			} else {
+				rf->nomem = true;
+			}
+		} else {
+			struct row *l = rf->scr[rf->row - rf->top];
+			memcpy(l->c, rf->buf, size);
+			l->used = rf->x;
+			l->wrap = wrap;
+		}
+	}
+	rf->row++;
+	rf->x = 0;
+}
+
+/* The first rf->n old rows laid out at rf->cols (RESIZE.md R1, R2), but the
+ * line that goes on past them into a row of the screen, whose rows are cut
+ * (R5) */
+static void reflow_walk(struct reflow *rf)
+{
+	const struct vt *vt = rf->vt;
+	int cols = rf->cols;
+	bool joined = false; /* the row before goes on in this one */
+	int n;
+	bool more;
+	/* R5: a line editor counts the rows of a command line taller than the
+	 * window in the history too */
+	int cut0 = rf->n;
+	if (cut0 && (old_row(vt, cut0 - 1, &n, &more), more)) {
+		cut0--;
+		while (cut0 > 0 && (old_row(vt, cut0 - 1, &n, &more), more))
+			cut0--;
+	}
+	rf->row = 0;
+	rf->x = 0;
+	for (int g = 0; g < cut0 && !rf->nomem; g++) {
+		const struct cell *l = old_row(vt, g, &n, &more);
+		/* R1: the line went on into a row that is empty now: it ends in
+		 * an empty row still, the row before joined where its cells end;
+		 * with none of them left (R2) it is one row. A row without cells
+		 * has no join (old_row()): it ends the line. */
+		if (joined && !n && rf->x)
+			row_done(rf, rf->x);
+		joined = more;
+		for (int i = 0; i < n; i++) {
+			/* its right half next to it (I5), before the join (J2, J4) */
+			int w = l[i].attr & ATTR_WIDE ? 2 : 1;
+			if (w > cols) { /* R2: no room in one column */
+				i += w - 1;
+				continue;
+			}
+			/* R2: a wide glyph that does not fit goes on in the next row,
+			 * the last cell a default blank */
+			if (rf->x + w > cols)
+				row_done(rf, rf->x);
+			if (rf->out) {
+				rf->buf[rf->x] = l[i];
+				if (w == 2)
+					rf->buf[rf->x + 1] = l[i + 1];
+			}
+			rf->x += w;
+			i += w - 1;
+		}
+		if (!more)
+			row_done(rf, 0);
+	}
+	/* R5: cut as copy_screen() cuts a row (R3); the line before has ended,
+	 * and the row filled is empty */
+	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
+	for (int g = cut0; g < rf->n && !rf->nomem; g++) {
+		int len, wrap;
+		const struct cell *l = old_cells(vt, g, &len, &wrap);
+		rf->x = MIN(len, cols);
+		if (rf->out) {
+			memcpy(rf->buf, l, (size_t)rf->x * sizeof *l);
+			if (len > cols && (rf->buf[cols - 1].attr & ATTR_WIDE))
+				rf->buf[cols - 1] = b;
+		}
+		row_done(rf, wrap <= cols ? wrap : 0);
+	}
+}
+
+/* Another width (RESIZE.md 2.4, 2.6): the history laid out anew, the rows of
+ * both screens cut (R3, R4); py the main screen's cursor row, ac the alternate
+ * screen's cursor and ashift the rows it loses at the top. false out of memory,
+ * with nothing changed. */
+static bool reflow(struct vt *vt, int cols, int rows, int *py, struct vt_cursor *ac,
+		   int ashift)
+{
+	bool alt = vt->mode & MODE_ALTSCREEN;
+	/* V1 to V4 as at the same width: the screen's rows stay rows (R4).
+	 * V3's h counts the rows the history has laid out, and binds only where
+	 * the window takes rows back: the rows moved into the history, walked
+	 * with it (R1), are known without it. */
+	int push = (int)MAX(screen_start(vt, rows, *py, 0), 0);
+	struct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count + push };
+	reflow_walk(&rf);
+	int64_t h = rf.row, t = screen_start(vt, rows, *py, h);
+	int pull = (int)MAX(-t, 0);
+	int64_t top = h - pull;
+	int nh = (int)MIN(top, vt->hist_cap); /* the oldest beyond the limit go (H3) */
+
+	/* everything new first, so a failure leaves the terminal as it was (A6) */
+	rf.out = true;
+	rf.lo = top - nh;
+	rf.top = top;
+	rf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);
+	rf.buf = malloc((size_t)cols * sizeof *rf.buf);
+	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows);
+	bool *ndirty = calloc(rows, sizeof *ndirty);
+	uint8_t *nchg = NULL;
+	if (vt->hist_cap) {
+		rf.hist = calloc(vt->hist_cap, sizeof *rf.hist);
+		rf.hist_len = calloc(vt->hist_cap, sizeof *rf.hist_len);
+		rf.hist_room = calloc(vt->hist_cap, sizeof *rf.hist_room);
+		rf.hist_wrap = calloc(vt->hist_cap, sizeof *rf.hist_wrap);
+		nchg = calloc(vt->hist_cap, sizeof *nchg);
+	}
+	rf.nomem = !rf.scr || !rf.buf || !nalt || !ndirty ||
+		   (vt->hist_cap && (!rf.hist || !rf.hist_len || !rf.hist_room || !rf.hist_wrap ||
+				     !nchg));
+	if (!rf.nomem)
+		reflow_walk(&rf);
+	free(rf.buf);
+	if (rf.nomem) {
+		free_screen(rf.scr, rows);
+		free_screen(nalt, rows);
+		free(ndirty);
+		for (int i = 0; rf.hist && i < vt->hist_cap; i++)
+			free(rf.hist[i]);
+		free(rf.hist);
+		free(rf.hist_len);
+		free(rf.hist_room);
+		free(rf.hist_wrap);
+		free(nchg);
+		return false;
+	}
+
+	/* the new history in the old one's place, changed by R1, R5 and H3
+	 * alone (H2): its oldest row keeps its number, the rest count on from
+	 * it (H5) */
+	if (vt->hist_cap) {
+		int64_t first = vt_abs_first(vt);
+		for (int i = 0; i < vt->hist_cap; i++)
+			free(vt->hist[i]);
+		free(vt->hist);
+		free(vt->hist_len);
+		free(vt->hist_room);
+		free(vt->hist_wrap);
+		free(vt->hist_chg);
+		vt->hist = rf.hist;
+		vt->hist_len = rf.hist_len;
+		vt->hist_room = rf.hist_room;
+		vt->hist_wrap = rf.hist_wrap;
+		vt->hist_chg = nchg;
+		vt->hist_count = nh;
+		vt->hist_head = nh % vt->hist_cap;
+		vt->scrolled = (uint64_t)(first + top);
+	}
+	free_screen(vt->pri, vt->rows);
+	free_screen(vt->alt, vt->rows);
+	vt->pri = rf.scr;
+	vt->alt = nalt;
+	vt->line = alt ? vt->alt : vt->pri;
+	free(vt->dirty);
+	vt->dirty = ndirty;
+
+	move_cursors(vt, py, t, ac, ashift);
+	return true;
+}
+
+/* Another height alone (RESIZE.md 2.6): the rows stay as they are; false out
+ * of memory, with nothing changed */
+static bool new_height(struct vt *vt, int rows, int *py, struct vt_cursor *ac, int ashift)
+{
+	bool alt = vt->mode & MODE_ALTSCREEN;
+	/* The history is as wide as the screen: the rows fit. */
+	int64_t t = screen_start(vt, rows, *py, vt->hist_count);
 	int pshift = (int)MAX(t, 0), pull = (int)MAX(-t, 0);
 
 	/* everything new first, so a failure leaves the terminal as it was (A6):
 	 * the rows that go into the history get their cells now, and push_hist()
 	 * below cannot fail. A slot taken twice, by a history shorter than the
 	 * rows that go, holds the larger. */
+	int cols = vt->cols;
 	struct row **npri = copy_screen(vt, vt->pri, pshift - pull, cols, rows);
 	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows);
 	bool *ndirty = calloc(rows, sizeof *ndirty);
@@ -1042,8 +1270,6 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	}
 	for (int i = 0; i < pshift; i++)
 		push_hist(vt, vt->pri[i]);
-	if (cols < vt->cols)
-		cut_hist(vt, cols);
 	/* the rows taken back, the oldest in the top row: wrap and all, and with
 	 * no memory needed; then out of the history, onto the screen again (H6) */
 	for (int i = 0; i < pull; i++) {
@@ -1059,26 +1285,40 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 		vt->hist_count -= pull;
 		vt->scrolled -= pull; /* the rows count from the same place still (H5) */
 	}
-	*py -= (int)t;
-	/* A saved cursor moves with its screen, to its first row or its last at
-	 * most; none saved since a reset stays home (C2) */
-	if (vt->pri_saved)
-		vt->saved_pri.y -= (int)t;
 	free_screen(vt->pri, vt->rows);
 	free_screen(vt->alt, vt->rows);
 	vt->pri = npri;
 	vt->alt = nalt;
 	vt->line = alt ? vt->alt : vt->pri;
-	ac->y -= ashift;
-	/* behind the main screen ac is the alternate one's saved cursor and has
-	 * moved; while it is shown the saved one moves with the rows too, and one
-	 * whose row was cut off is clamped below, its wrap dropped (X1, C1) */
-	if (alt)
-		vt->saved_alt.y -= ashift;
+	move_cursors(vt, py, t, ac, ashift);
 
 	free(vt->dirty);
 	vt->dirty = ndirty;
+	return true;
+}
+
+bool vt_resize(struct vt *vt, int cols, int rows)
+{
+	cols = CLAMP(cols, 1, VT_MAX_COLS);
+	rows = CLAMP(rows, 1, VT_MAX_ROWS);
+	if (cols == vt->cols && rows == vt->rows)
+		return true;
+	bool alt = vt->mode & MODE_ALTSCREEN;
+	/* The main screen's cursor row: behind the alternate screen, where it was
+	 * when that one took over (S6, X2). Not saved_pri: 47 and 1047 save no
+	 * cursor, and it holds what DECSC last left, the top row if nothing. */
+	int *py = alt ? &vt->pri_y : &vt->c.y;
+	/* The alternate screen loses rows at the top only as far as its cursor
+	 * needs, the saved one while the main screen is shown (X1) */
+	struct vt_cursor *ac = alt ? &vt->c : &vt->saved_alt;
+	int ashift = MAX(0, ac->y - (rows - 1));
 	bool same = cols == vt->cols;
+	if (!same) {
+		if (!reflow(vt, cols, rows, py, ac, ashift))
+			return false;
+	} else if (!new_height(vt, rows, py, ac, ashift)) {
+		return false;
+	}
 	vt->cols = cols;
 	vt->rows = rows;
 	vt->top = 0;
@@ -1088,7 +1328,7 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 	clamp_cursor(&vt->saved_alt, cols, rows, same);
 	vt->view = 0;
 	vt_mark_all(vt);
-	vt_changed_start(vt); /* the rows cut: counted from here (VT38) */
+	vt_changed_start(vt); /* the rows new: counted from here (VT38) */
 	return true;
 }
 
@@ -1380,8 +1620,9 @@ static bool ul_grow(struct vt *vt)
 
 /* VT40: each cell that holds a colour, of both screens, the history's lines
  * and the cursor's templates: with mark, the colours they hold are marked;
- * with to, each takes the colour's new number, also cells of the history's
- * slots past their line, which nothing reads */
+ * with to, each takes the colour's new number. Not a history slot's cells
+ * past its line: nothing reads them, a line put there is copied over them,
+ * and an empty line's one cell was never set. */
 static void ul_walk(struct vt *vt, uint8_t *mark, const uint16_t *to)
 {
 	struct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };
@@ -1398,7 +1639,7 @@ static void ul_walk(struct vt *vt, uint8_t *mark, const uint16_t *to)
 			/* the lines kept: count of them before head */
 			bool kept = (slot - vt->hist_head + 2 * vt->hist_cap) % vt->hist_cap >=
 				    vt->hist_cap - vt->hist_count;
-			n = !c ? 0 : to ? vt->hist_room[slot] : kept ? vt->hist_len[slot] : 0;
+			n = c && kept ? vt->hist_len[slot] : 0;
 		} else {
 			c = tm[i - 2 * vt->rows - vt->hist_cap];
 			n = 1;
