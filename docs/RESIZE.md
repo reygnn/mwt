@@ -345,6 +345,20 @@ be redrawn.
   times with output between them now and then, and compares the main
   screen's rows and joins, the history and its row numbers, the alternate
   screen, the cursors and the saved cursors with `vt_resize()`'s.
+- **A12. The programs.** A0 to A11 hold the code against the rules; this holds
+  the rules against what programs do with the rows they have on the screen,
+  which three sets of rules for another width did not survive. `make programs`
+  (`tests/programs.py`) runs bash, fish with a prompt of one row and of two,
+  zsh and `less -X` on a pty behind the VT core: output that fills the history
+  and the screen, a command line of two rows typed and one taller than the
+  window, output without a line feed at its end; then every way a window
+  changes, narrower, wider, taller, shorter, two at once, and back. After it
+  no prompt stands that did not before, every row is a prompt's or a piece of
+  one line printed, the lines that were in the history are there with every
+  character, and the next command runs. Not counted: the prompts of a command
+  line taller than the window, whose beginning its editor leaves in the
+  history at a resize, with rows that are only cut too. A rule for another
+  width is tried here before it is written down.
 
 
 ## 4. Open questions

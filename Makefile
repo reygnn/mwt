@@ -253,6 +253,15 @@ vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
 terminfo: vtdump
 	tests/terminfo.py
 
+# What bash, fish, zsh and less -X draw after a resize, on a pty behind the VT core:
+# no window and no compositor. Needs python3, ncurses (tic) and the programs; one
+# that is missing is left out. Four minutes.
+vtpty: tests/vtpty.c vt.c vt.h $(VERSION_H)
+	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtpty.c vt.c
+
+programs: vtpty
+	tests/programs.py
+
 # What mwt sends for keys and the mouse, and what it draws, under a headless sway.
 keys: mwt
 	tests/headless.sh tests/keys.py
@@ -359,9 +368,9 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize vtdump test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
+.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean

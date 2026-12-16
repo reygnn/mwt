@@ -8,8 +8,8 @@
 # clang: the same build and make check with clang, the second compiler.
 #
 # sway: what only a compositor shows, in the image of make evil
-# (tests/Containerfile, Arch) with docker for podman: terminfo, keys, bell,
-# wayland, pixel, mouse, keyboard, emacs, vim and leaks under sanitizers
+# (tests/Containerfile, Arch) with docker for podman: terminfo, programs, keys,
+# bell, wayland, pixel, mouse, keyboard, emacs, vim and leaks under sanitizers
 # (headless), then pixel and the random scenes with each frame against a full
 # redraw (redraw). mwc's sources come along for its vinput.
 #

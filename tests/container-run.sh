@@ -122,8 +122,10 @@ section() {
 		st $? ;;
 	headless)
 		want "$SAN"
-		echo "=== terminfo, keys, bell, wayland, pixel, mouse, keyboard, emacs, vim, leaks, sanitizers ==="
+		echo "=== terminfo, programs, keys, bell, wayland, pixel, mouse, keyboard, emacs, vim, leaks, sanitizers ==="
 		make terminfo 2>&1 | grep -E '^(FAIL|PASS|=== )'
+		st "${PIPESTATUS[0]}"
+		make programs 2>&1 | grep -E '^(FAIL|PASS|info|=== )'
 		st "${PIPESTATUS[0]}"
 		headless ;;
 	width)

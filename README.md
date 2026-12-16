@@ -151,6 +151,8 @@ checks:
 * `make evil` runs all of it in a container, with sanitizers, leak checks and
   adversarial cases such as floods, stalled pipes and running out of memory.
 * `make terminfo` checks that `mwt.info` promises only what mwt does.
+* `make programs` runs bash, fish, zsh and `less -X` on a pty behind the VT core and
+  checks what they leave on the screen and in the scrollback after a resize.
 * Every fix comes with a test that fails without it, checked by taking the fix out.
 * What is left open is written down rather than hidden: see CAVEATS.md, BUGS.md and
   TODO.

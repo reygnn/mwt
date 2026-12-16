@@ -4,6 +4,7 @@
 /tests/esctest/
 /test_vt
 /vtdump
+/vtpty
 /test_replay
 /tests/vt100/
 /fuzz_vt
