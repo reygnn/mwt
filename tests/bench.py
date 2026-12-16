@@ -35,13 +35,32 @@ def slower(by, limit):
     return by <= -limit
 
 
+def judge(name, got):
+    """One load from its runs, by build and offset: the line printed, and
+    whether it is slower by LIMIT % or more"""
+    mean = {label: statistics.mean(statistics.median(got[(label, o)]) for o in OFFSETS)
+            for label in (BASE, 'tree')}
+    each = ' '.join('%.0f' % statistics.median(got[('tree', o)]) for o in OFFSETS)
+    by = change(mean['tree'], mean[BASE])
+    return (f'{name:7} {BASE} {mean[BASE]:7.1f}  tree {mean["tree"]:7.1f}  '
+            f'{by:+5.1f} %   (tree by offset: {each})', slower(by, LIMIT))
+
+
 def selftest():
-    """-t: the threshold on the value printed, at LIMIT 3"""
+    """-t: the threshold on the value printed, at LIMIT 3, and a load judged
+    from its runs as main() judges it"""
     cases = [((97.04, 100), True), ((96.96, 100), True), ((97.06, 100), False),
              ((100, 100), False), ((103.5, 100), False)]
     bad = [(a, want) for a, want in cases if slower(change(*a), 3) != want]
     for (t, b), want in bad:
         print(f'bench: {t} against {b} ({change(t, b):+.1f} %) slower: {not want}, not {want}')
+    for tree_mbs, want in ((96.0, LIMIT <= 4), (99.0, LIMIT <= 1)):
+        got = {(label, o): [100.0 if label == BASE else tree_mbs] for label in (BASE, 'tree')
+               for o in OFFSETS}
+        line, slow = judge('load', got)
+        if slow != want:
+            bad.append(line)
+            print(f'bench: judged {line}: slower {slow}, not {want}')
     if bad:
         sys.exit(1)
     print('bench: a load slower by 3 % or more as printed fails, less passes')
@@ -121,7 +140,7 @@ def main():
             build(b)
         print(f'bench: MB/s, {ROUNDS} rounds, offsets {OFFSETS}; {BASE} against the working tree',
               flush=True)
-        slower = []
+        slow = []
         for name in names:
             got = {}
             for _ in range(ROUNDS):
@@ -131,16 +150,12 @@ def main():
                                               os.path.join(d, name + '.in')],
                                              capture_output=True, text=True, check=True).stdout
                         got.setdefault((label, o), []).append(float(out))
-            mean = {label: statistics.mean(statistics.median(got[(label, o)]) for o in OFFSETS)
-                    for label in builds}
-            each = ' '.join('%.0f' % statistics.median(got[('tree', o)]) for o in OFFSETS)
-            by = change(mean['tree'], mean[BASE])
-            if slower(by, LIMIT):
-                slower.append(name)
-            print(f'{name:7} {BASE} {mean[BASE]:7.1f}  tree {mean["tree"]:7.1f}  '
-                  f'{by:+5.1f} %   (tree by offset: {each})', flush=True)
-        if slower:
-            sys.exit(f'bench: slower than {BASE} by {LIMIT:g} % or more: {" ".join(slower)}')
+            line, bad = judge(name, got)
+            if bad:
+                slow.append(name)
+            print(line, flush=True)
+        if slow:
+            sys.exit(f'bench: slower than {BASE} by {LIMIT:g} % or more: {" ".join(slow)}')
     finally:
         shutil.rmtree(d)
 
