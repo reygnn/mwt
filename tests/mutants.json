@@ -5464,13 +5464,13 @@
  },
  {
   "name": "R4 the main screen's rows keep their joins behind the cut at another width",
-  "old": "\trf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);",
-  "new": "\trf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);\n\tfor (int r = 0; rf.scr && r < rows - 1; r++)\n\t\tif (r + push - pull >= 0 && r + push - pull < vt->rows && vt->pri[r + push - pull]->wrap)\n\t\t\trf.scr[r]->wrap = cols;"
+  "old": "\trf.scr = copy_screen(vt, vt->pri, m - pull, cols, rows, pull);",
+  "new": "\trf.scr = copy_screen(vt, vt->pri, m - pull, cols, rows, pull);\n\tfor (int r = pull; rf.scr && r < rows - 1; r++)\n\t\tif (r + m - pull < vt->rows && vt->pri[r + m - pull]->wrap)\n\t\t\trf.scr[r]->wrap = cols;"
  },
  {
   "name": "R1 the rows moved into the history are not laid out",
-  "old": "\tstruct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count + push };",
-  "new": "\tstruct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count };"
+  "old": "\tint m = MAX((int)MAX(t0, 0), prompt_row(vt, *py));",
+  "new": "\tint m = prompt_row(vt, *py);"
  },
  {
   "name": "H3 the history laid out holds a row fewer than its limit",
@@ -5484,18 +5484,148 @@
  },
  {
   "name": "V3 rows taken back at another width the history does not have",
-  "old": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, h);",
-  "new": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, INT64_MAX / 2);"
+  "old": "\tint pull = (int)MIN(m - t0, h);",
+  "new": "\tint pull = (int)(m - t0);"
  },
  {
   "name": "V3 the rows taken back at another width counted as the history had them",
-  "old": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, h);",
-  "new": "\tint64_t h = rf.row, t = screen_start(vt, rows, *py, vt->hist_count);"
+  "old": "\tint pull = (int)MIN(m - t0, h);",
+  "new": "\tint pull = (int)MIN(m - t0, vt->hist_count + m);"
  },
  {
   "name": "V2 the rows taken back at another width are the screen's own",
-  "old": "\tint pull = (int)MAX(-t, 0);\n\tint64_t top = h - pull;",
-  "new": "\tint pull = 0;\n\tint64_t top = h;"
+  "old": "\tint pull = (int)MIN(m - t0, h);",
+  "new": "\tint pull = 0;"
+ },
+ {
+  "name": "P1 OSC 133 ; A marks no row",
+  "old": "\tvt->pri[vt->c.y]->prompt = true;",
+  "new": "\t;"
+ },
+ {
+  "name": "P1 the mark goes to the first row",
+  "old": "\tvt->pri[vt->c.y]->prompt = true;",
+  "new": "\tvt->pri[0]->prompt = true;"
+ },
+ {
+  "name": "P1 every word of OSC 133 marks the row",
+  "old": "\tif (strcmp(f, \"A\") || (vt->mode & MODE_ALTSCREEN))",
+  "new": "\tif (vt->mode & MODE_ALTSCREEN)"
+ },
+ {
+  "name": "P1 on the alternate screen the main screen's row is marked",
+  "old": "\tif (strcmp(f, \"A\") || (vt->mode & MODE_ALTSCREEN))",
+  "new": "\tif (strcmp(f, \"A\"))"
+ },
+ {
+  "name": "P1 k=s marks the row as well",
+  "old": "\t\tif (!strcmp(f, \"k=s\"))\n\t\t\treturn;",
+  "new": "\t\tif (0)\n\t\t\treturn;"
+ },
+ {
+  "name": "P2 a row a scroll up makes new keeps the mark",
+  "old": "\t\tvt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */\n\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\t/* Scrolled back",
+  "new": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\t/* Scrolled back"
+ },
+ {
+  "name": "P2 a row a scroll down makes new keeps the mark",
+  "old": "\t\tvt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */\n\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tdirty_range",
+  "new": "\t\tvt->line[r]->changed = false; /* a new line: nothing held it */\n\t}\n\tdirty_range"
+ },
+ {
+  "name": "P2 ED 0 leaves the marks below the cursor",
+  "old": "\t\t\tunmark(vt, c->y + 1, vt->rows);",
+  "new": "\t\t\t;"
+ },
+ {
+  "name": "P2 ED 0 takes the mark of the cursor's row",
+  "old": "\t\t\tunmark(vt, c->y + 1, vt->rows);",
+  "new": "\t\t\tunmark(vt, c->y, vt->rows);"
+ },
+ {
+  "name": "P2 ED 1 leaves the marks above the cursor",
+  "old": "\t\t\tunmark(vt, 0, c->y);",
+  "new": "\t\t\t;"
+ },
+ {
+  "name": "P2 ED 1 takes the mark of the cursor's row",
+  "old": "\t\t\tunmark(vt, 0, c->y);",
+  "new": "\t\t\tunmark(vt, 0, c->y + 1);"
+ },
+ {
+  "name": "P2 ED 2 leaves the marks",
+  "old": "\t\t\tunmark(vt, 0, vt->rows);",
+  "new": "\t\t\t;"
+ },
+ {
+  "name": "P2 RIS leaves the marks",
+  "old": "\t\tvt->pri[r]->prompt = false; /* no prompt begins there (P2) */",
+  "new": "\t\t;"
+ },
+ {
+  "name": "P2 a row a resize keeps on the screen loses its mark",
+  "old": "\t\ts[r]->prompt = o->prompt;",
+  "new": "\t\ts[r]->prompt = false;"
+ },
+ {
+  "name": "P2 the rows of a new screen have marks",
+  "old": "\t\ts[r]->prompt = false;\n\t\tfill(s[r]->c, 0, cols, b);",
+  "new": "\t\ts[r]->prompt = true;\n\t\tfill(s[r]->c, 0, cols, b);"
+ },
+ {
+  "name": "P2 a row laid out above the prompt keeps what the row there had",
+  "old": "\tfor (int r = MAX(skip, -shift); r < rows && r + shift < vt->rows; r++) {",
+  "new": "\tfor (int r = MAX(0, -shift); r < rows && r + shift < vt->rows; r++) {"
+ },
+ {
+  "name": "P3 the rows above the prompt are not laid out",
+  "old": "\tint m = MAX((int)MAX(t0, 0), prompt_row(vt, *py));",
+  "new": "\tint m = (int)MAX(t0, 0);"
+ },
+ {
+  "name": "P3 a mark below the cursor counts",
+  "old": "\tfor (int r = MIN(py, vt->rows - 1); r > 0; r--)",
+  "new": "\tfor (int r = vt->rows - 1 + 0 * py; r > 0; r--)"
+ },
+ {
+  "name": "P3 the highest mark counts, not the lowest",
+  "old": "\tfor (int r = MIN(py, vt->rows - 1); r > 0; r--)",
+  "new": "\tfor (int r = 1; r <= MIN(py, vt->rows - 1); r++)"
+ },
+ {
+  "name": "P3 the mark in the first row counts as one further down",
+  "old": "\t\t\treturn r;\n\treturn 0;",
+  "new": "\t\t\treturn r;\n\treturn vt->pri[0]->prompt && py > 0;"
+ },
+ {
+  "name": "P3 the row the prompt begins in is laid out too",
+  "old": "\t\t\treturn r;\n\treturn 0;",
+  "new": "\t\t\treturn MIN(r + 1, vt->rows - 1);\n\treturn 0;"
+ },
+ {
+  "name": "P1 an OSC 133 ; A that VT9 cut marks the row",
+  "old": "\telse if (vt->osc_full)\n\t\treturn;",
+  "new": "\telse if (vt->osc_full && num != 133)\n\t\treturn;"
+ },
+ {
+  "name": "P3 a prompt's row a shorter window moves into the history still counts",
+  "old": "\tint m = MAX((int)MAX(t0, 0), prompt_row(vt, *py));",
+  "new": "\tint m = prompt_row(vt, *py) ? prompt_row(vt, *py) : (int)MAX(t0, 0);"
+ },
+ {
+  "name": "P4 no row laid out is shown above the prompt",
+  "old": "\tint pull = (int)MIN(m - t0, h);",
+  "new": "\tint pull = (int)MIN(MAX(-t0, 0), h);"
+ },
+ {
+  "name": "P4 one row more than was above the prompt is shown there",
+  "old": "\tint pull = (int)MIN(m - t0, h);",
+  "new": "\tint pull = (int)MIN(m - t0 + (m > 0), h);"
+ },
+ {
+  "name": "P4 the cursors do not move up with the prompt's rows",
+  "old": "\tint64_t t = m - pull, top = h - pull;",
+  "new": "\tint64_t t = MIN(m - pull, t0), top = h - pull;"
  },
  {
   "name": "X2 the alternate screen's cursor counts for the main screen at another width",

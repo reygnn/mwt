@@ -111,12 +111,13 @@ set, and text in the color of its background stays hidden. Blocks and shades
   1006), focus events, DECSCUSR
 * Replies to DA, DA2, DSR, CPR, DECRQM, XTVERSION and CSI 18 t
 * OSC 0 and 2 (title); OSC 4, 10, 11 and 12 queries, answered with the colors as
-  configured in `config.h`
+  configured in `config.h`; OSC 133 ; A, with which a shell marks its prompt
 * DECRQCRA only with `allow_checksum` in `config.h`, off by default as in xterm
 * Wide characters, and emoji as outlines if a fallback font has them
 * Resize: a window of another width wraps the lines of the scrollback anew and cuts
-  or pads the rows of the screen and a line that goes on onto it; a taller one takes
-  lines back from the scrollback
+  or pads the rows of the screen and a line that goes on onto it; above a prompt its
+  shell marked (OSC 133: fish does, bash and zsh told to, see CAVEATS.md) the rows of
+  the screen are wrapped anew too; a taller one takes lines back from the scrollback
 * Box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to
   U+23BD) drawn to fill the cell, so lines join between rows whatever the font
 
@@ -151,8 +152,9 @@ checks:
 * `make evil` runs all of it in a container, with sanitizers, leak checks and
   adversarial cases such as floods, stalled pipes and running out of memory.
 * `make terminfo` checks that `mwt.info` promises only what mwt does.
-* `make programs` runs bash, fish, zsh and `less -X` on a pty behind the VT core and
-  checks what they leave on the screen and in the scrollback after a resize.
+* `make programs` runs bash, fish, zsh and `less -X` on a pty behind the VT core, the
+  shells with and without a marked prompt, and checks what they leave on the screen
+  and in the scrollback after a resize.
 * Every fix comes with a test that fails without it, checked by taking the fix out.
 * What is left open is written down rather than hidden: see CAVEATS.md, BUGS.md and
   TODO.

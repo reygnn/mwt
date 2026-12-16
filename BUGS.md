@@ -43,6 +43,13 @@ bash 5.3.20 on a pty, without mwt, and in `tiny` of `tests/evil.sh`, which sends
 that move back to readline at that size since. Not found reported upstream as of
 2026-12-06.
 
+bash draws its command line again once for each SIGWINCH that came while it waited, and
+each time goes up a row further and erases it. A window dragged wider sends several
+sizes at once: the rows above the prompt that bash erases are output, a whole line of it
+when the prompt has its mark (RESIZE.md P3), a piece of one without. Seen with bash
+5.3.20 on the VT core (`tests/vtpty.c`), with a command line typed and four sizes from
+65x10 to 90x12 sent before bash read any; fish 4.9 draws once. Not looked for upstream.
+
 Emacs in a terminal ignores a size below its minimum and then, back at the size it had,
 draws nothing: it never took the small one, so to Emacs nothing changed. A smaller
 window cut the alternate screen (RESIZE.md X1), and the rows cut stay empty until

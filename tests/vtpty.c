@@ -11,7 +11,8 @@
  *                milliseconds, ten seconds at most ("no rest"); "ok gone" when
  *                the program has ended
  *   dump         the rows of the history, oldest first, and of the screen shown,
- *                a line each: "h" or "s", the row's join (vt_abs_wraps), and its
+ *                a line each: "h", "s" or "p" for a row of the screen a prompt
+ *                begins in (RESIZE.md S9), the row's join (vt_abs_wraps), and its
  *                cells as text without the default blanks at its end; then
  *                "cursor X Y ALT", ALT 1 on the alternate screen
  * What the VT core answers (DSR, DA) goes to the program, as in mwt. */
@@ -105,7 +106,8 @@ static void dump(const struct vt *vt)
 		while (len > 0 && c[len - 1].cp == ' ' && c[len - 1].fg == COL_DEFAULT_FG &&
 		       c[len - 1].bg == COL_DEFAULT_BG && !c[len - 1].attr)
 			len--;
-		printf("%c %d ", a < scr ? 'h' : 's', vt_abs_wraps(vt, a));
+		bool mark = a >= scr && !vt->view && vt->pri[a - scr]->prompt;
+		printf("%c %d ", a < scr ? 'h' : mark ? 'p' : 's', vt_abs_wraps(vt, a));
 		for (int x = 0; x < len; x++)
 			if (!(c[x].attr & ATTR_WDUMMY))
 				put_utf8(c[x].cp);

@@ -14,7 +14,10 @@ screen.
   kept     the lines that were in the history before the resize are there
            after it, every character; a window that grew by n rows may have
            taken the last n of them back onto the screen, where they are the
-           screen's rows to cut and the program's to draw on
+           screen's rows to cut and the program's to draw on. With the prompt
+           marked (OSC 133 ; A: fish does, bash and zsh told to) the lines of
+           the screen above it are kept as well, and none is the screen's to cut
+  marked   the row the prompt begins in has the mark, where the shell sends it
   works    the next command typed runs, and its output is there
 
 A program that is not installed is left out with a line "info:". Words on the
@@ -125,6 +128,12 @@ class Term:
         out, _ = self.cmd("dump")
         return [Row(l) for l in out[:-1]]
 
+    def state(self):
+        """The rows and the cursor's row, counted from the oldest of them."""
+        out, _ = self.cmd("dump")
+        rows = [Row(l) for l in out[:-1]]
+        return rows, sum(r.kind == "h" for r in rows) + int(out[-1].split()[2])
+
     def lines(self, rows=None):
         """The text of the lines: rows that a join holds together are one."""
         lines, cur = [], None
@@ -193,10 +202,18 @@ SHELLS = {
                                    "function fish_greeting; end; set -g fish_autosuggestion_enabled 0"],
     # no rc but its own (-d: none of /etc), the prompt from it
     "zsh": ["zsh", "-d", "-i"],
+    # bash and zsh send no mark of their own: the prompt begins with it
+    "bash, the prompt marked": ["bash", "--noprofile", "--rcfile", "mark.bashrc", "-i"],
+    "zsh, the prompt marked": ["zsh", "-d", "-i"],
 }
 # Files a shell reads at its start, in its HOME. zsh's mark of a missing line
 # feed is fish's here: the same one cell, blanks to the row's end behind it.
-RC = {"zsh": {".zshrc": "PS1='P> '\nPROMPT_EOL_MARK='\u23ce'\nunsetopt beep\n"}}
+ZSHRC = "PROMPT_EOL_MARK='\u23ce'\nunsetopt beep\n"
+RC = {"zsh": {".zshrc": "PS1='P> '\n" + ZSHRC},
+      "bash, the prompt marked": {"mark.bashrc": r"PS1='\[\e]133;A\a\]P> '" + "\n"},
+      "zsh, the prompt marked": {".zshrc": r"PS1=$'%{\e]133;A\a%}P> '" + "\n" + ZSHRC}}
+# The shells whose prompt has the mark: fish from 4.0 on
+MARKED = ("fish", "fish, a prompt of two rows", "bash, the prompt marked", "zsh, the prompt marked")
 CLEAR = r"printf '\033[H\033[2J\033[3J'"
 MARK = "⏎"  # fish's mark of a missing line feed, blanks to the row's end behind it
 
@@ -220,12 +237,16 @@ def start(shell, files=None, rows=ROWS):
     return t
 
 
-def history_lines(t):
-    """The lines that are in the history as a whole."""
-    rows = [r for r in t.dump() if r.kind == "h"]
-    while rows and rows[-1].wrap:  # the line that goes on into the screen
+def kept_lines(t):
+    """The lines a resize keeps: those that are in the history as a whole, and
+    with a prompt marked at or above the cursor those of the screen above it
+    (RESIZE.md P3). And whether there is such a mark."""
+    rows, cy = t.state()
+    marks = [i for i, r in enumerate(rows) if r.kind == "p" and i <= cy]
+    rows = rows[:marks[-1]] if marks else [r for r in rows if r.kind == "h"]
+    while rows and rows[-1].wrap:  # the line that goes on into the rows that are cut
         rows.pop()
-    return t.lines(rows)
+    return t.lines(rows), bool(marks)
 
 
 class Before:
@@ -240,7 +261,7 @@ class Before:
         self.prompts = sum(x.count("P> ") for x in texts)
         self.tops = sum(x.count("T> top") for x in texts)
         self.heads = [h for h in OUT if any(x.startswith(h[:4]) for x in texts)]
-        self.kept = history_lines(t)
+        self.kept, self.marked = kept_lines(t)
 
 
 def settled(t, look):
@@ -279,10 +300,11 @@ def judge(t, what, b, expect=(), later=0, once=True):
         gone = [h[:4] for h in b.heads if not any(x.startswith(h[:4]) for x in texts)]
         found.append((not gone, f"{what}: whole: every line that began a row begins one", f"{gone[:6]} do not"))
         grew = max(0, t.rows - b.rows)
-        kept = b.kept[:len(b.kept) - grew] if grew else b.kept
+        kept = b.kept[:len(b.kept) - grew] if grew and not b.marked else b.kept
         it = iter(t.lines(rows))
         lost = [k for k in kept if not any(k == l for l in it)]
-        found.append((not lost, f"{what}: kept: the lines of the history are there, every character",
+        found.append((not lost, f"{what}: kept: the lines of the history"
+                      + (" and above the prompt" if b.marked else "") + " are there, every character",
                       f"{len(lost)} of {len(kept)} are not, first {[x[:40] for x in lost[:1]]}"))
         return found
     settled(t, look)
@@ -305,6 +327,8 @@ def at_the_prompt(shell):
             continue
         t.run("cat out.txt")
         b = Before(t)
+        if shell in MARKED:
+            check(b.marked, f"{what}: marked: the prompt's row has the mark")
         for c, r in sizes(name):
             t.resize(c, r)
         expect = ["P> cat out.txt"]

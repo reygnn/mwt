@@ -105,6 +105,20 @@ counts those rows too. Output without a line feed at its end is cut so as well w
 prompt follows in its last row, or when fish's mark of a missing line feed wraps into it:
 mwt cannot tell it from a command line.
 
+Above a prompt its shell marked, the rows of the screen are laid out anew with the
+history: `OSC 133 ; A` says in which row the prompt begins, and what is above it the shell
+does not draw again. fish sends the mark from 4.0 on. bash and zsh send it with the mark
+at the start of their prompt: `PS1='\[\e]133;A\a\]'"$PS1"` at the end of `.bashrc`,
+`PS1=$'%{\e]133;A\a%}'"$PS1"` at the end of `.zshrc`. The rows from the prompt on are cut
+as without the mark, a command that runs and what it has printed among them: nothing says
+what draws there until the next prompt. So is a line that goes on into the prompt's row.
+The prompt stays in its row. Narrower, the rows above it that have no room go into the
+history, also where the screen has empty rows below the prompt; wider, rows of the
+history come back above it, and where it has none the prompt moves up. A program that
+moves the cursor above the prompt it was started from and draws there by rows, without
+erasing the screen first, has the rows above the next mark up laid out all the same,
+until it draws them again.
+
 Another width alone moves no row between the screen and the history. A shorter window
 moves rows into the history from the top, as far as the cursor's row stays, and only
 what is below the screen then is cut off; text that ended further up stays where it is.

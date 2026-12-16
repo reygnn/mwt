@@ -657,7 +657,8 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
 }
 
 /* What "the same state" compares after a resize (RESIZE.md, section 3): every
- * row of the main screen with its cells and where its line goes on; every row
+ * row of the main screen with its cells, where its line goes on and whether a
+ * prompt begins in it (S9); every row
  * of the history as the row interface gives it; the cursor, the saved cursor
  * and the row behind the alternate screen; the rows in the history and the
  * number of the first one. Not the alternate screen and its cursors, nor the
@@ -720,6 +721,10 @@ static const char *same_state(const struct vt *a, const struct vt *b)
 		}
 		if ((w = same_cells(ra->c, rb->c, a->cols))) {
 			snprintf(why, sizeof why, "row %d, %s", r, w);
+			return why;
+		}
+		if (ra->prompt != rb->prompt) {
+			snprintf(why, sizeof why, "row %d: the prompt's mark", r);
 			return why;
 		}
 	}
@@ -2362,6 +2367,249 @@ static void test_reflow(void)
 	vt_free(vt);
 }
 
+#define MARK "\033]133;A\007"
+
+/* A prompt its shell marked (RESIZE.md 2.10): the mark is the row's the cursor
+ * is in (P1) and stays with it until the row is new or erased from another
+ * (P2); another width lays the rows above it out with the history (P3), and
+ * the rows from it on stay where they were, the last rows laid out above them
+ * (P4). */
+static void test_prompt(void)
+{
+	/* P1: the cursor's row of the main screen; options behind the A are
+	 * passed over, ST ends it as BEL does */
+	struct vt *vt = mk(6, 4, 10);
+	w(vt, "a\r\n" MARK "$ ");
+	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
+	w(vt, "\r\n\033]133;A;click_events=1\033\\$ ");
+	CHECK(vt->pri[2]->prompt);
+	/* P1: not the row a command line goes on in (k=s), not B, C or D, not
+	 * another word, and nothing on the alternate screen */
+	w(vt, "\r\n\033]133;A;k=s\007\033]133;A;x=1;k=s\007\033]133;B\007\033]133;C\007"
+	      "\033]133;D;0\007\033]133;AA\007\033]133\007\033]133;\007");
+	CHECK(!vt->pri[3]->prompt);
+	w(vt, "\033[?1049h\033[4;1H" MARK);
+	CHECK(!vt->alt[3]->prompt && !vt->pri[3]->prompt);
+	w(vt, "\033[?1049l");
+	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt && vt->pri[2]->prompt && !vt->pri[3]->prompt);
+	vt_free(vt);
+
+	/* P1: one that VT9 cut marks nothing; one that just fits marks */
+	{
+		static char seq[VT_OSC_MAX + 16];
+		for (int cut = 0; cut < 2; cut++) {
+			vt = mk(6, 4, 10);
+			int n = VT_OSC_MAX - 1 - 6 + cut; /* "133;A;" and n bytes */
+			memcpy(seq, "\033]133;A;", 8);
+			memset(seq + 8, 'x', (size_t)n);
+			memcpy(seq + 8 + n, "\007$ ", 4);
+			w(vt, "a\r\n");
+			w(vt, seq);
+			CHECK(vt->pri[1]->prompt == !cut);
+			vt_free(vt);
+		}
+	}
+
+	/* P2: the mark goes up with its row, and not into the history: a taller
+	 * window takes the row back without it */
+	vt = mk(6, 3, 10);
+	w(vt, "a\r\n" MARK "$ \r\nb\r\n");
+	CHECK(vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt);
+	w(vt, "\r\n");
+	CHECK(vt->hist_count == 2);
+	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt);
+	CHECK(vt_resize(vt, 6, 5) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 1), "$");
+	CHECK(!vt->pri[1]->prompt);
+	vt_free(vt);
+	/* P2: at another height it stays with its row */
+	vt = mk(6, 3, 10);
+	w(vt, "a\r\nb\r\n" MARK "$ ");
+	CHECK(vt_resize(vt, 6, 2) && vt->hist_count == 1 && vt->pri[1]->prompt && !vt->pri[0]->prompt);
+	CHECK(vt_resize(vt, 6, 4) && vt->hist_count == 0 && vt->pri[2]->prompt && !vt->pri[1]->prompt);
+	vt_free(vt);
+	/* P2: IL moves it down with its row, and the row put in has none; DL
+	 * takes the row and its mark, and the row that comes in is new */
+	vt = mk(6, 4, 0);
+	w(vt, MARK "$ \033[L");
+	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
+	w(vt, "\033[2;1H\033[M");
+	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt && !vt->pri[3]->prompt);
+	/* and RI at the top: the new first row has none */
+	w(vt, "\033[H" MARK "\033M");
+	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
+	/* and the last row, which IL takes, comes in above as a new one */
+	w(vt, "\033[2J\033[4;1H" MARK "\033[H\033[L");
+	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt && !vt->pri[3]->prompt);
+	vt_free(vt);
+	/* P2: EL, a print over it and ED 0 in its own row leave it, as a line
+	 * editor draws its prompt again; ED that erases the row from another
+	 * one, ED 2 and RIS take it */
+	vt = mk(6, 4, 0);
+	w(vt, "a\r\n" MARK "$ x\r\033[K$ \033[2K\r\033[J$ ");
+	CHECK(vt->pri[1]->prompt);
+	w(vt, "\r\n" MARK "> ");
+	CHECK(vt->pri[2]->prompt);
+	w(vt, "\033[2;1H\033[J");
+	CHECK(vt->pri[1]->prompt && !vt->pri[2]->prompt);
+	w(vt, "\033[3;1H\033[1J");
+	CHECK(!vt->pri[1]->prompt);
+	w(vt, MARK);
+	CHECK(vt->pri[2]->prompt);
+	w(vt, "\033[1J");
+	CHECK(vt->pri[2]->prompt);
+	w(vt, "\033[2J");
+	CHECK(!vt->pri[2]->prompt);
+	w(vt, MARK "\033c");
+	CHECK(!vt->pri[2]->prompt && !vt->pri[0]->prompt);
+	vt_free(vt);
+
+	/* P3: narrower, the rows above the prompt are laid out with the history,
+	 * a line that began in it too; the prompt's rows are cut (R4). P4: they
+	 * stay in their rows, the last rows laid out above them and the others
+	 * in the history. Without the mark all four rows are cut, and the line
+	 * of the history with them (R5). */
+	for (int marked = 0; marked < 2; marked++) {
+		vt = mk(8, 4, 10);
+		w(vt, "abcdefghij\r\nkl\r\n");
+		w(vt, marked ? MARK "$ 12345678" : "$ 12345678");
+		int64_t first = vt_abs_first(vt);
+		CHECK(vt->hist_count == 1 && vt->c.x == 2 && vt->c.y == 3);
+		CHECK(vt->pri[2]->prompt == marked);
+		CHECK(vt_resize(vt, 4, 4) && vt_abs_first(vt) == first);
+		CHECK(vt->hist_count == (marked ? 2 : 1));
+		CHECK_STR(hist_line(vt, vt->hist_count), "abcd");
+		CHECK(vt_abs_wraps(vt, first) == (marked ? 4 : 0));
+		if (marked) {
+			CHECK_STR(hist_line(vt, 1), "efgh");
+			CHECK(vt_abs_wraps(vt, first + 1) == 4);
+		}
+		CHECK_STR(row(vt, 0), "ij");
+		CHECK_STR(row(vt, 1), "kl");
+		CHECK_STR(row(vt, 2), "$ 12");
+		CHECK_STR(row(vt, 3), "78");
+		CHECK(!vt->pri[2]->wrap && vt->pri[2]->prompt == marked && !vt->pri[0]->prompt);
+		CHECK(vt->c.x == 2 && vt->c.y == 3);
+		/* wider again: the line above is whole, the prompt's rows are as
+		 * the narrower window cut them */
+		CHECK(vt_resize(vt, 8, 4) && vt->hist_count == 1 && vt_abs_first(vt) == first);
+		CHECK_STR(hist_line(vt, 1), marked ? "abcdefgh" : "abcd");
+		CHECK(vt_abs_wraps(vt, first) == (marked ? 8 : 0));
+		CHECK_STR(row(vt, 0), "ij");
+		CHECK_STR(row(vt, 1), "kl");
+		CHECK_STR(row(vt, 2), "$ 12");
+		CHECK_STR(row(vt, 3), "78");
+		CHECK(vt->pri[2]->prompt == marked && vt->c.y == 3);
+		vt_free(vt);
+	}
+
+	/* P4: wider, the rows above take fewer rows and the history has none to
+	 * show: the prompt's rows move up, the cursor with them. Narrower again,
+	 * they stay there, and the row that has no room goes into the history. */
+	vt = mk(4, 4, 10);
+	w(vt, "abcdef\r\n" MARK "$ x");
+	CHECK(vt->c.x == 3 && vt->c.y == 2 && vt->pri[2]->prompt);
+	CHECK(vt_resize(vt, 8, 4) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "abcdef");
+	CHECK_STR(row(vt, 1), "$ x");
+	CHECK_STR(row(vt, 2), "");
+	CHECK(!vt->pri[0]->wrap && !vt->pri[0]->prompt && vt->pri[1]->prompt && !vt->pri[2]->prompt);
+	CHECK(vt->c.x == 3 && vt->c.y == 1);
+	CHECK(vt_resize(vt, 4, 4) && vt->hist_count == 1);
+	CHECK_STR(hist_line(vt, 1), "abcd");
+	CHECK_STR(row(vt, 0), "ef");
+	CHECK_STR(row(vt, 1), "$ x");
+	CHECK(vt->pri[1]->prompt && vt->c.x == 3 && vt->c.y == 1);
+	vt_free(vt);
+
+	/* P4, V2: taller and wider, the rows above the prompt are the last laid
+	 * out, as many as there are; V3: shorter and narrower, the window moves
+	 * a row into the history, and the rows laid out that have no room go
+	 * with it */
+	vt = mk(4, 3, 10);
+	w(vt, "abcdef\r\ngh\r\n" MARK "$ ");
+	CHECK(vt->hist_count == 1 && vt->c.y == 2);
+	CHECK(vt_resize(vt, 6, 5) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "abcdef");
+	CHECK_STR(row(vt, 1), "gh");
+	CHECK_STR(row(vt, 2), "$");
+	CHECK(vt->pri[2]->prompt && vt->c.x == 2 && vt->c.y == 2);
+	CHECK(vt_resize(vt, 3, 2) && vt->hist_count == 2);
+	CHECK_STR(hist_line(vt, 2), "abc");
+	CHECK_STR(hist_line(vt, 1), "def");
+	CHECK_STR(row(vt, 0), "gh");
+	CHECK_STR(row(vt, 1), "$");
+	CHECK(vt->pri[1]->prompt && vt->c.x == 2 && vt->c.y == 1);
+	vt_free(vt);
+
+	/* P3: the lowest mark at or above the cursor's row counts, and a row
+	 * laid out has none; a mark below the cursor does not count, and with
+	 * the one in the first row no row is above it: all are cut */
+	vt = mk(4, 4, 10);
+	w(vt, MARK "abcdef\r\n" MARK "ghijkl");
+	CHECK(vt->pri[0]->prompt && vt->pri[2]->prompt && vt->c.y == 3);
+	CHECK(vt_resize(vt, 2, 4) && vt->hist_count == 1);
+	CHECK_STR(hist_line(vt, 1), "ab");
+	CHECK_STR(row(vt, 0), "cd");
+	CHECK_STR(row(vt, 1), "ef");
+	CHECK_STR(row(vt, 2), "gh");
+	CHECK_STR(row(vt, 3), "kl");
+	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && vt->pri[2]->prompt);
+	vt_free(vt);
+	vt = mk(4, 4, 10);
+	w(vt, MARK "abcdef\r\n" MARK "ghijkl\033[2;1H");
+	CHECK(vt_resize(vt, 2, 4) && vt->hist_count == 0);
+	CHECK_STR(row(vt, 0), "ab");
+	CHECK_STR(row(vt, 1), "ef");
+	CHECK_STR(row(vt, 2), "gh");
+	CHECK(vt->pri[0]->prompt && vt->pri[2]->prompt && vt->c.y == 1);
+	vt_free(vt);
+
+	/* P3, R5: a line that goes on into the prompt's row is cut with it, the
+	 * line before it laid out */
+	vt = mk(4, 3, 10);
+	w(vt, "abcdef\r\nghijkl" MARK "mn");
+	CHECK(vt->hist_count == 1 && vt->pri[2]->prompt && vt->pri[1]->wrap == 4);
+	CHECK(vt_resize(vt, 2, 3) && vt->hist_count == 2);
+	CHECK_STR(hist_line(vt, 2), "ab");
+	CHECK_STR(hist_line(vt, 1), "cd");
+	CHECK_STR(row(vt, 0), "ef");
+	CHECK_STR(row(vt, 1), "gh");
+	CHECK(!vt->pri[0]->wrap && !vt->pri[1]->wrap);
+	CHECK_STR(row(vt, 2), "kl");
+	CHECK(vt->pri[2]->prompt && !vt->pri[1]->prompt);
+	vt_free(vt);
+
+	/* P3: shorter and narrower, the screen starts below the prompt's row
+	 * (V3): the row goes into the history with its mark, and the resize does
+	 * what it does without the mark */
+	{
+		struct vt *a = mk(4, 6, 10), *b = mk(4, 6, 10);
+		w(a, "abcdef" MARK "gh\r\n1\r\n2\r\n3\r\n4");
+		w(b, "abcdefgh\r\n1\r\n2\r\n3\r\n4");
+		CHECK(a->pri[1]->prompt && a->c.y == 5);
+		CHECK(vt_resize(a, 2, 3) && vt_resize(b, 2, 3));
+		const char *why = same_state(a, b);
+		CHECK_STR(why ? why : "", "");
+		CHECK_STR(hist_line(a, 5), "ab");
+		CHECK_STR(hist_line(a, 2), "gh");
+		CHECK(a->hist_count == 5 && vt_abs_wraps(a, vt_abs_first(a) + 2) == 2);
+		vt_free(a);
+		vt_free(b);
+	}
+
+	/* P3, P4 behind the alternate screen: the row the cursor left there
+	 * stands for it (S6), and moves up with the prompt's rows */
+	vt = mk(4, 3, 10);
+	w(vt, "abcdef\r\n" MARK "$ \033[?1049h");
+	CHECK(vt->pri_y == 2 && vt_resize(vt, 6, 3) && vt->pri_y == 1);
+	w(vt, "\033[?1049l");
+	CHECK_STR(row(vt, 0), "abcdef");
+	CHECK_STR(row(vt, 1), "$");
+	CHECK(vt->pri[1]->prompt && vt->c.x == 2 && vt->c.y == 1 && vt->hist_count == 0);
+	vt_free(vt);
+}
+
 /* A taller window takes the newest history lines back onto the main screen, as
  * xterm does, so what a shorter one pushed off returns with it (RESIZE.md
  * H6). */
@@ -3877,6 +4125,8 @@ static void test_alloc_failures(void)
 		{ "0123456789abcdefghijKLM\r\nxy", 10 },
 		{ "0123456789abcdefghijKLM\r\nxy\033[?1049h\033[HALT", 10 },
 		{ "0123456789abcdefghijKLM\r\nxy", 0 },
+		/* a prompt marked: the row above it is laid out too (P3) */
+		{ "0123456789abcdefghijKLM\r\nxyz\r\n\033]133;A\007$ ", 10 },
 	};
 	for (size_t k = 0; k < sizeof wider / sizeof *wider; k++) {
 		fails = 0;
@@ -5870,6 +6120,7 @@ int main(void)
 	test_resize();
 	test_resize_back();
 	test_reflow();
+	test_prompt();
 	test_origin();
 	test_xterm_details();
 	test_ascii_runs();

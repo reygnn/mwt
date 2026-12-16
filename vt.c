@@ -199,6 +199,7 @@ static struct row **alloc_screen(int cols, int rows)
 		}
 		s[r]->used = s[r]->wrap = 0; /* nothing written, and it ends here */
 		s[r]->changed = false;
+		s[r]->prompt = false;
 		fill(s[r]->c, 0, cols, b);
 	}
 	return s;
@@ -358,6 +359,15 @@ static void clear_line(struct vt *vt, int y, int x0, int x1)
 		vt->line[y]->wrap = 0;
 	mark_row(vt, y);
 	vt->line[y]->changed = true;
+}
+
+/* ED erased rows a to b - 1 of the screen shown whole, not the cursor's alone:
+ * no prompt begins in them any more (RESIZE.md P2). The alternate screen has
+ * no marks to lose. */
+static void unmark(struct vt *vt, int a, int b)
+{
+	for (int r = a; r < b; r++)
+		vt->line[r]->prompt = false;
 }
 
 /* ---- scrollback ------------------------------------------------------- */
@@ -636,6 +646,7 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	memcpy(&vt->line[vt->bot - n + 1], tmp, n * sizeof *tmp);
 	for (int r = vt->bot - n + 1; r <= vt->bot; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt));
+		vt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */
 		vt->line[r]->changed = false; /* a new line: nothing held it */
 	}
 	/* Scrolled back, push_hist moved the view: the rows below the region
@@ -668,6 +679,7 @@ HOT static void scroll_down(struct vt *vt, int orig, int n)
 	memcpy(&vt->line[orig], tmp, n * sizeof *tmp);
 	for (int r = orig; r < orig + n; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt));
+		vt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */
 		vt->line[r]->changed = false; /* a new line: nothing held it */
 	}
 	dirty_range(vt, orig, vt->bot);
@@ -859,6 +871,7 @@ void vt_reset(struct vt *vt)
 	for (int r = 0; r < vt->rows; r++) {
 		fill_row(vt->pri[r], 0, vt->cols, blank(vt));
 		fill_row(vt->alt[r], 0, vt->cols, blank(vt));
+		vt->pri[r]->prompt = false; /* no prompt begins there (P2) */
 	}
 	vt->view = 0;
 	vt_mark_all(vt);
@@ -928,16 +941,19 @@ void vt_free(struct vt *vt)
  * rows of both screens are at another width (RESIZE.md R3, R4): a wide glyph
  * cut in half is erased, a join behind the cut ends its line, and a wider
  * row keeps its join where it was. The cells padded are blanks an erase
- * left, so I2 holds behind the join. At the same width: as it is. */
+ * left, so I2 holds behind the join. At the same width: as it is. A row
+ * keeps its prompt's mark (P2). The first skip rows are left blank too: the
+ * caller's, for rows laid out anew (P4). */
 static struct row **copy_screen(const struct vt *vt, struct row **old, int shift,
-				int cols, int rows)
+				int cols, int rows, int skip)
 {
 	struct row **s = alloc_screen(cols, rows);
 	if (!s)
 		return NULL;
 	struct cell b = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
-	for (int r = MAX(0, -shift); r < rows && r + shift < vt->rows; r++) {
+	for (int r = MAX(skip, -shift); r < rows && r + shift < vt->rows; r++) {
 		const struct row *o = old[r + shift];
+		s[r]->prompt = o->prompt;
 		s[r]->used = MIN(o->used, cols);
 		memcpy(s[r]->c, o->c, s[r]->used * sizeof *o->c);
 		s[r]->wrap = o->wrap <= cols ? o->wrap : 0;
@@ -1007,12 +1023,24 @@ static void move_cursors(struct vt *vt, int *py, int64_t t, struct vt_cursor *ac
 
 /* ---- reflow ----------------------------------------------------------- */
 
-/* The lines of the history, and the rows of the main screen a shorter window
- * moves into it, laid out for another width (RESIZE.md R1, R2), but the line
- * that goes on into the screen, cut (R5): walked once to count the rows, and
- * again to fill them in from lo on, those before top into the history's new
- * slots, the rest into the screen's first rows, which a taller window takes
- * back (V2). */
+/* p of RESIZE.md P3: the row of the main screen in which the prompt begins
+ * that a shell has out, the lowest one marked at or above the cursor's row
+ * py; 0 without one, as with the mark in the first row: no row is above it. */
+static int prompt_row(const struct vt *vt, int py)
+{
+	for (int r = MIN(py, vt->rows - 1); r > 0; r--)
+		if (vt->pri[r]->prompt)
+			return r;
+	return 0;
+}
+
+/* The lines of the history, of the rows of the main screen a shorter window
+ * moves into it and of those above a marked prompt (P3), laid out for another
+ * width (RESIZE.md R1, R2), but the line that goes on into the rows the screen
+ * keeps, cut (R5): walked once to count the rows, and again to fill them in
+ * from lo on, those before top into the history's new slots, the rest into
+ * the screen's first rows: those a taller window takes back (V2), and those
+ * that stay above the prompt (P4). */
 struct reflow {
 	const struct vt *vt;
 	int cols;
@@ -1152,33 +1180,39 @@ static void reflow_walk(struct reflow *rf)
 	}
 }
 
-/* Another width (RESIZE.md 2.4, 2.6): the history laid out anew, the rows of
- * both screens cut (R3, R4); py the main screen's cursor row, ac the alternate
- * screen's cursor and ashift the rows it loses at the top. false out of memory,
- * with nothing changed. */
+/* Another width (RESIZE.md 2.4, 2.6, 2.10): the history laid out anew, and
+ * with it the rows of the main screen above a marked prompt (P3); the other
+ * rows of both screens cut (R3, R4); py the main screen's cursor row, ac the
+ * alternate screen's cursor and ashift the rows it loses at the top. false out
+ * of memory, with nothing changed. */
 static bool reflow(struct vt *vt, int cols, int rows, int *py, struct vt_cursor *ac,
 		   int ashift)
 {
 	bool alt = vt->mode & MODE_ALTSCREEN;
-	/* V1 to V4 as at the same width: the screen's rows stay rows (R4).
-	 * V3's h counts the rows the history has laid out, and binds only where
-	 * the window takes rows back: the rows moved into the history, walked
-	 * with it (R1), are known without it. */
-	int push = (int)MAX(screen_start(vt, rows, *py, 0), 0);
-	struct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count + push };
+	/* V1 to V4 as at the same width, for the rows the screen keeps as rows
+	 * (R4), first without V3's h: more rows than a taller window takes back
+	 * (V2), so it does not bind. The rows before m are laid out: those V3
+	 * moves into the history (R1), and those above the prompt (P3); a
+	 * prompt's row V3 moves into the history counts as no mark (P3). */
+	int64_t t0 = screen_start(vt, rows, *py, VT_MAX_ROWS);
+	int m = MAX((int)MAX(t0, 0), prompt_row(vt, *py));
+	struct reflow rf = { .vt = vt, .cols = cols, .n = vt->hist_count + m };
 	reflow_walk(&rf);
-	int64_t h = rf.row, t = screen_start(vt, rows, *py, h);
-	int pull = (int)MAX(-t, 0);
-	int64_t top = h - pull;
+	/* V3's h, the rows laid out: the screen shows the last pull of them above
+	 * row m, as many as were above it and as a taller window adds (P4, V2),
+	 * and no more than there are */
+	int64_t h = rf.row;
+	int pull = (int)MIN(m - t0, h);
+	int64_t t = m - pull, top = h - pull;
 	int nh = (int)MIN(top, vt->hist_cap); /* the oldest beyond the limit go (H3) */
 
 	/* everything new first, so a failure leaves the terminal as it was (A6) */
 	rf.out = true;
 	rf.lo = top - nh;
 	rf.top = top;
-	rf.scr = copy_screen(vt, vt->pri, push - pull, cols, rows);
+	rf.scr = copy_screen(vt, vt->pri, m - pull, cols, rows, pull);
 	rf.buf = malloc((size_t)cols * sizeof *rf.buf);
-	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows);
+	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows, 0);
 	bool *ndirty = calloc(rows, sizeof *ndirty);
 	uint8_t *nchg = NULL;
 	if (vt->hist_cap) {
@@ -1255,8 +1289,8 @@ static bool new_height(struct vt *vt, int rows, int *py, struct vt_cursor *ac, i
 	 * below cannot fail. A slot taken twice, by a history shorter than the
 	 * rows that go, holds the larger. */
 	int cols = vt->cols;
-	struct row **npri = copy_screen(vt, vt->pri, pshift - pull, cols, rows);
-	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows);
+	struct row **npri = copy_screen(vt, vt->pri, pshift - pull, cols, rows, 0);
+	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows, 0);
 	bool *ndirty = calloc(rows, sizeof *ndirty);
 	bool room = true;
 	for (int i = 0; i < pshift && vt->hist_cap && room; i++)
@@ -2076,6 +2110,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			clear_line(vt, c->y, c->x, vt->cols - 1);
 			for (int r = c->y + 1; r < vt->rows; r++)
 				clear_line(vt, r, 0, vt->cols - 1);
+			unmark(vt, c->y + 1, vt->rows);
 			c->wrapnext = false;
 			break;
 		case 1:
@@ -2083,12 +2118,14 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			for (int r = 0; r < c->y; r++)
 				clear_line(vt, r, 0, vt->cols - 1);
 			clear_line(vt, c->y, 0, c->x);
+			unmark(vt, 0, c->y);
 			c->wrapnext = false;
 			break;
 		case 2:
 			hist_unwrap(vt);
 			for (int r = 0; r < vt->rows; r++)
 				clear_line(vt, r, 0, vt->cols - 1);
+			unmark(vt, 0, vt->rows);
 			c->wrapnext = false;
 			break;
 		case 3: /* from either screen (RESIZE.md H4) */
@@ -2287,6 +2324,22 @@ static void osc_colors(struct vt *vt, int num, char *args) /* VT30 */
 	}
 }
 
+/* OSC 133 ; A: a shell's prompt begins in the cursor's row of the main screen
+ * (RESIZE.md P1, S9), whatever options follow, but k=s, and not cut by VT9
+ * (osc_dispatch()), where the k=s may be what was cut: kitty's scripts mark
+ * the rows a command line goes on in with it, which begin no prompt. The
+ * other marks of OSC 133 (B, C, D) say nothing a resize needs. */
+static void osc_prompt(struct vt *vt, char *args)
+{
+	char *f = osc_field(&args);
+	if (strcmp(f, "A") || (vt->mode & MODE_ALTSCREEN))
+		return;
+	while ((f = osc_field(&args)))
+		if (!strcmp(f, "k=s"))
+			return;
+	vt->pri[vt->c.y]->prompt = true;
+}
+
 static void osc_dispatch(struct vt *vt)
 {
 	vt->osc[vt->osc_len] = 0;
@@ -2298,13 +2351,15 @@ static void osc_dispatch(struct vt *vt)
 	if (!osc_number(vt->osc, 999, &num))
 		return;
 	/* a title that did not fit is cut (VT31); a query is not answered in
-	 * part (VT30). A number of at most 999 before the ';' (VT9) */
+	 * part (VT30), and a prompt's mark not taken (P1). A number of at most 999 before the ';' (VT9) */
 	if ((num == 0 || num == 2) && vt->cb.title)
 		vt->cb.title(vt->cb.ud, semi + 1);
 	else if (vt->osc_full)
 		return;
 	else if (num == 4 || (num >= 10 && num <= 12))
 		osc_colors(vt, num, semi + 1);
+	else if (num == 133)
+		osc_prompt(vt, semi + 1);
 }
 
 /* ---- the state machine ------------------------------------------------ */

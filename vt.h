@@ -68,6 +68,10 @@ struct row {
 	/* Output changed its cells since vt_changed_start() (VT38): a byte in the
 	 * padding before c, set where text goes, as cheap as that */
 	bool changed;
+	/* A shell's prompt begins in this row of the main screen: OSC 133 ; A
+	 * came with the cursor in it (RESIZE.md S9, P1). The row's own: it moves
+	 * with it and goes with it (P2). Never set on the alternate screen. */
+	bool prompt;
 	/* 16 bytes into the row, as malloc aligns it: 12 bytes in, every fourth
 	 * cell's 8-byte store went across a cache line, and text that scrolls
 	 * was 3 % slower */

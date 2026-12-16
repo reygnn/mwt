@@ -4,7 +4,9 @@ What `vt_resize()` does to the screens and the history when the window gets
 another size, and what writing does to the joins it keeps: the rules, and what
 the tests check. Rules have identifiers (`J3`, `E1`) that code comments, tests
 and mutants name. Another width lays the lines of the history out anew; the
-rows of both screens are cut on the right or padded there, as xterm does.
+rows of both screens are cut on the right or padded there, as xterm does. The
+rows of the main screen above a prompt its shell marked are laid out with the
+history.
 
 
 ## 1. Model
@@ -29,8 +31,8 @@ rows of both screens are cut on the right or padded there, as xterm does.
   the history and the main screen together. A selection copies it as one
   line.
 - **Cells of a line**: of each row but its last the cells before the join, of
-  its last row its content. Another width lays the history's out anew (R1)
-  but the one R5 cuts.
+  its last row its content. Another width lays the history's out anew (R1),
+  and those of the rows above a marked prompt (P3), but the one R5 cuts.
 
 ### 1.2 State of the main screen
 
@@ -44,6 +46,7 @@ rows of both screens are cut on the right or padded there, as xterm does.
 | S6 | behind the alternate screen: the row of the main one the cursor left | X2 |
 | S7 | the history: rows at most the current width, each with its join | H rules |
 | S8 | the tab stops, for 4096 columns, also beyond the last one; a resize leaves them alone | `HTS`, `TBC`, `RIS` |
+| S9 | per row: whether a shell's prompt begins in it | P1, P2 |
 
 The alternate screen has cells, joins, a cursor and a saved cursor by the
 same rules W, E and J. It has no history (X1).
@@ -146,7 +149,7 @@ They hold after every operation and after every resize.
   where they end, short of the last column too. The cells behind a line's end
   are default blanks, not written. The rows a shorter window moves into the
   history (V3) are laid out with it, as rows of the history, or cut with
-  the line R5 cuts.
+  the line R5 cuts; so are the rows above a marked prompt (P3).
 - **R2.** A wide glyph that does not fit in the last cell of a row goes to
   the next row, as by J2: that cell is a default blank, and the join is
   `cols - 1`. In a window one column wide a wide glyph has no room and is
@@ -157,8 +160,9 @@ They hold after every operation and after every resize.
   join behind the cut is cleared; one that fits stays where it was, also
   short of the last column in a wider window, with the padding behind it
   (I2).
-- **R4.** The rows of the main screen are not laid out anew either, also
-  behind the alternate screen: each is cut or padded as R3 has it. A program
+- **R4.** The rows of the main screen are not laid out anew either, but those
+  above a marked prompt (P3), also behind the alternate screen: each is cut or
+  padded as R3 has it. A program
   draws the screen again after a resize by the rows it has there: a shell's
   line editor moves up by the rows it counted for its command line and its
   prompt (bash 5.3, fish 4.9), and a pager that leaves the alternate screen
@@ -175,7 +179,8 @@ They hold after every operation and after every resize.
   a taller window would take back others than it counted (V2). Output that
   ends without a line feed is such a line too where the prompt follows in its
   row, or where fish's mark of a missing line feed wraps into it: mwt cannot
-  tell it from a command line.
+  tell it from a command line. Nor is a line laid out that goes on into the
+  row a marked prompt begins in (P3): its last rows are kept as rows.
 
 ### 2.5 The cursor
 
@@ -186,19 +191,21 @@ They hold after every operation and after every resize.
   before it.
 - **C2.** The main screen's saved cursor moves with its rows (2.6). One whose
   row is not on the screen then is moved to the nearest row of the screen, in
-  its column, no wrap pending. No saved cursor (S5) stays none: `DECRC` then
-  goes home with no wrap pending, as on a terminal of the new size that was
-  given the same bytes.
+  its column, no wrap pending. One in a row P3 laid out moves by as many rows
+  as those from the prompt on do. No saved cursor (S5) stays none: `DECRC`
+  then goes home with no wrap pending, as on a terminal of the new size that
+  was given the same bytes.
 
 ### 2.6 Which rows the screen shows
 
 The rows of the history and the main screen are numbered from the screen's
-first row, the history's above it negative; at another width the history's
-as R1 and R5 leave them. The screen shows `r1` of them from row `t` on; the rows
-before `t` are the history then. Read from the screen before the resize: its
-height `r0`, and `e`, the last of its rows that has content or goes on, or
-the cursor's row if that is lower. While the alternate screen is shown, S6
-stands for the cursor's row. In this order:
+first row, the history's above it negative; at another width the rows before
+row `p` (P3; 0 without a marked prompt, the history's rows then) as R1 and R5
+leave them, counted back from `p`. The screen shows `r1` of them from row `t`
+on; the rows before `t` are the history then. Read from the screen before the
+resize: its height `r0`, and `e`, the last of its rows that has content or
+goes on, or the cursor's row if that is lower. While the alternate screen is
+shown, S6 stands for the cursor's row. In this order:
 
 - **V1.** `t = 0`: the screen starts where it started.
 - **V2.** `t = t - max(0, r1 - r0)`: a taller window takes that many more
@@ -208,7 +215,9 @@ stands for the cursor's row. In this order:
   of the text is on the screen, and no row is shown the history does not have.
   A shorter window moves rows into the history from the top. At another width
   `h` counts the rows R1 and R5 leave before H3 removes any: a taller window
-  takes back rows the limit would have removed.
+  takes back rows the limit would have removed. With a marked prompt `-h` is
+  `p - h`, `h` the rows before row `p` then: where those are fewer than were
+  above it, the rows from `p` on move up (P4).
 - **V4.** `t = min(t, c)`, `c` the cursor's row: it is on the screen, and that
   wins over the end.
 - **V5.** Rows below the screen are lost. Rows the history and the screen do
@@ -274,8 +283,9 @@ stands for the cursor's row. In this order:
 | `LF` `VT` `FF` `IND` `NEL` | cursor; at the bottom of the region E1, J5, H1 |
 | `RI` | cursor; at the top of the region E1, J5 |
 | `EL 0`, `EL 1`, `EL 2`, `ECH` | E1, E4, J3a, J3c, J6; drop a pending wrap |
-| `ED 0`, `ED 1`, `ED 2` | as `EL`, row by row; J7 |
+| `ED 0`, `ED 1`, `ED 2` | as `EL`, row by row; J7; P2 |
 | `ED 3` | H4 |
+| `OSC 133 ; A` | P1; the rows that move after it take the mark along (P2) |
 | `ICH` | E2, E1, E4, J4, J3a; drops a pending wrap |
 | `DCH` | E3, E1, E4, J3d; drops a pending wrap |
 | `IL` `DL` `SU` `SD` | E1, J5; `SU` and `DL` from the first row H1; `IL` and `DL` the cursor to column 0 |
@@ -283,11 +293,50 @@ stands for the cursor's row. In this order:
 | `DECSC` `DECRC` `SCOSC` `SCORC`, 1048 | S5, cursor; without a saved one, `DECRC` goes home |
 | 47, 1047, 1049 | X1, X2; 1049 entering and 1047 leaving E1 on the alternate screen |
 | `DECAWM` | W2, J1, J2 read it |
-| `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), J7, cursor home, no saved cursors, modes, tab stops, region; not the history |
+| `RIS` | leaves the alternate screen without `DECRC`; all rows of both screens new (E1), no marks (P2), J7, cursor home, no saved cursors, modes, tab stops, region; not the history |
 | `DECSTR` | `IRM`, `DECCKM`, `DECKPAM` and modifyOtherKeys off, `DECAWM` and `DECTCEM` on, the cursor's shape; region; the cursor's attributes, character sets and `DECOM`; the cursor stays where it is, a pending wrap too; the saved cursor of the screen that is shown goes home with no wrap pending, and on the main screen counts as none (S5); xterm keeps the cursor's pending wrap in it (CAVEATS) |
 | `HTS` `TBC` | nothing here; a resize leaves the tab stops alone, as xterm: they are kept for 4096 columns, a narrower window and back loses none, a wider one gets no new ones, and `TBC 3` clears those beyond the screen too |
 | `vt_scroll_view()` | nothing here; a resize resets the view |
-| `vt_resize()` | the size clamped (A4); R1 to R5, C1, C2, V1 to V5, H1 to H3, H5, H6, X1, X2; to the size it has none of them, and nothing is reset (A4) |
+| `vt_resize()` | the size clamped (A4); R1 to R5, P2 to P4, C1, C2, V1 to V5, H1 to H3, H5, H6, X1, X2; to the size it has none of them, and nothing is reset (A4) |
+
+### 2.10 A marked prompt
+
+A shell can say where its prompt begins: fish does from 4.0 on, bash and zsh
+with the mark at the start of their prompt (CAVEATS). What is above that row
+the shell has left behind and does not draw again; from it on it draws by the
+rows it counted (R4).
+
+- **P1.** `OSC 133 ; A` marks the row of the main screen the cursor is in
+  (S9): a prompt begins there. What follows the `A` behind a `;` is passed
+  over, but `k=s`: kitty's scripts for the shells mark the rows a command line
+  goes on in with it, and such a row gets no mark. One that VT9 of RULES.md
+  cut marks nothing: the part cut may hold the `k=s`. On the alternate screen
+  nothing is marked. `B`, `C` and `D` of `OSC 133` do nothing.
+- **P2.** The mark is its row's. It moves with the row (scrolling, `IL`, `DL`,
+  `SU`, `SD`, `RI`, and a resize that keeps the row on the screen), and it goes
+  with it: a row made new (E1) has none, the history keeps none, and a row a
+  taller window takes back from it (V2) has none. `ED 0` takes it from the
+  rows below the cursor's, `ED 1` from those above it, `ED 2` and `RIS` from
+  every row. What else is written or erased in the row leaves it: a line
+  editor erases its prompt's row and writes it again, with the mark or
+  without.
+- **P3.** At another width, with `p` the lowest marked row of the main screen
+  at or above the cursor's row (S6's behind the alternate screen), the rows
+  above row `p` are laid out anew with the history, as rows of it (R1, R2),
+  and R4 keeps the rows from `p` on. A line that goes on into row `p` is cut
+  (R5). Without such a row, or with it the first one, `p` is 0 and R4 keeps
+  every row. A mark below the cursor's row does not count: what moved the
+  cursor above its prompt draws by rows there. Where a shorter window starts
+  the screen below row `p` (V3), the row goes into the history and its mark
+  with it (P2): what holds without the mark holds, and the shell draws no
+  more in the rows it left there.
+- **P4.** The rows from `p` on are where V1 to V4 have them (2.6), as without
+  the mark, and above them the screen shows the last of the rows laid out: as
+  many as were above row `p`, with those a taller window adds (V2) and
+  without those a shorter one moves into the history (V3), or all there are if
+  they are fewer. Then the rows from `p` on move up, the cursors with them, and
+  rows at the bottom are new (V5). The rows laid out that the screen does not
+  show are the history. None of them has a mark (P2).
 
 A pending wrap (S4) is dropped by `CR`, `BS`, `CBT`, `LF`, `VT`, `FF`, `IND`,
 `NEL`, `RI`, every cursor movement (`CUU`, `CUD`, `CUF`, `CUB`, `CNL`, `CPL`,
@@ -307,7 +356,8 @@ wrap back to a row its text does not fill.
 ## 3. What the tests check
 
 **What "the same state" compares** (`same_state()` in `test_vt.c`): every row
-of the main screen with its cells (written or not included) and join; every
+of the main screen with its cells (written or not included), join and mark
+(S9); every
 row of the history as the row interface gives it; the cursor, the saved
 cursor (or that there is none) and S6, each with column, row and pending
 wrap; the number of rows in the history and the number of the first one
@@ -320,10 +370,10 @@ be redrawn.
   recordings of `make replay`.
 - **A1. Another width and back.** For any state and widths `w1 .. wn` of two
   columns at least (R2), at the same height, with nothing written in between,
-  where on the way no row falls off the history (H3) and no row of the main
-  screen or of a line R5 cuts has content beyond the width (R4, R5): back at
-  the start, the same lines, from the oldest to the last with cells, each with
-  the same cells (R1).
+  where on the way no row falls off the history (H3) and no row R4 keeps or
+  of a line R5 cuts has content beyond the width: back at the start, the same
+  lines, from the oldest to the last with cells, each with the same cells (R1,
+  P3).
 - **A4. The same size.** A size is clamped first, to 1 to 4096 columns and 1
   to 2048 rows (`VT_MAX_COLS`, `VT_MAX_ROWS`). A resize to the current size,
   clamped, does nothing: no region or view is reset, and mwt sends no
@@ -343,19 +393,21 @@ be redrawn.
 - **A11. The model.** `test_resize.c` resizes random states by the text of
   1.1 and 2.4 to 2.8, written from the rules and not from `vt.c`, up to four
   times with output between them now and then, and compares the main
-  screen's rows and joins, the history and its row numbers, the alternate
-  screen, the cursors and the saved cursors with `vt_resize()`'s.
+  screen's rows, joins and marks, the history and its row numbers, the
+  alternate screen, the cursors and the saved cursors with `vt_resize()`'s.
 - **A12. The programs.** A0 to A11 hold the code against the rules; this holds
   the rules against what programs do with the rows they have on the screen,
   which three sets of rules for another width did not survive. `make programs`
   (`tests/programs.py`) runs bash, fish with a prompt of one row and of two,
-  zsh and `less -X` on a pty behind the VT core: output that fills the history
+  zsh, bash and zsh with their prompt marked (P1), and `less -X` on a pty
+  behind the VT core: output that fills the history
   and the screen, a command line of two rows typed and one taller than the
   window, output without a line feed at its end; then every way a window
   changes, narrower, wider, taller, shorter, two at once, and back. After it
   no prompt stands that did not before, every row is a prompt's or a piece of
   one line printed, the lines that were in the history are there with every
-  character, and the next command runs. Not counted: the prompts of a command
+  character, with the prompt marked those of the screen above it too (P3),
+  and the next command runs. Not counted: the prompts of a command
   line taller than the window, whose beginning its editor leaves in the
   history at a resize, with rows that are only cut too. A rule for another
   width is tried here before it is written down.

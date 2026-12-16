@@ -4,9 +4,9 @@
  * a time. A random state is made by random output; then up to four resizes,
  * with output between them now and then, and after each the model's main
  * screen, history, row numbers, alternate screen, cursors and saved cursors are
- * compared with what vt_resize() gave. Rules: 1.1, R1 to R5, C1, C2, V1 to V5,
- * I3, H1, H3, H5, X1, X2, A4; and A1 for each state, through other widths and
- * back. After each resize every cell keeps what RULES.md VT1 and VT2 promise
+ * compared with what vt_resize() gave, and the marks of the prompts. Rules:
+ * 1.1, R1 to R5, P2 to P4, C1, C2, V1 to V5, I3, H1, H3, H5, X1, X2, A4; and
+ * A1 for each state, through other widths and back. After each resize every cell keeps what RULES.md VT1 and VT2 promise
  * the modules, and a run over the controls and the code points without width
  * checks them where they can break. The model reads the state through the rows,
  * the history's row interface, the cursors and the row behind the alternate
@@ -59,10 +59,12 @@ static bool is_default_blank(struct cell c)
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && c.bg == COL_DEFAULT_BG && !c.attr;
 }
 
-/* A row as the model holds it: n cells, its join */
+/* A row as the model holds it: n cells, its join, and on the main screen
+ * whether a prompt begins in it (S9) */
 struct mrow {
 	struct cell *c;
 	int n, join;
+	bool mark;
 };
 
 struct model {
@@ -77,7 +79,7 @@ struct model {
 
 static struct mrow row_copy(const struct cell *c, int n, int join)
 {
-	struct mrow r = { xmalloc((size_t)(n ? n : 1) * sizeof *c), n, join };
+	struct mrow r = { xmalloc((size_t)(n ? n : 1) * sizeof *c), n, join, false };
 	if (n)
 		memcpy(r.c, c, (size_t)n * sizeof *c);
 	return r;
@@ -111,6 +113,7 @@ static void model_read(struct model *m, const struct vt *vt)
 	m->alt = xmalloc((size_t)m->rows * sizeof *m->alt);
 	for (int y = 0; y < m->rows; y++) {
 		m->pri[y] = row_copy(vt->pri[y]->c, m->cols, vt->pri[y]->wrap);
+		m->pri[y].mark = vt->pri[y]->prompt;
 		m->alt[y] = row_copy(vt->alt[y]->c, m->cols, vt->alt[y]->wrap);
 	}
 	m->c = vt->c;
@@ -164,7 +167,7 @@ static void cursor_to(struct vt_cursor *c, int y, int W, int R, bool same)
 		c->x = W - 1;
 }
 
-/* ---- another width: R1, R2 and R5 over the history ---------------------- */
+/* ---- another width: R1, R2 and R5 over the rows laid out --------------- */
 
 /* An old row's cells of its line (1.1): before the join, or its content */
 static int row_cells(const struct mrow *r)
@@ -256,26 +259,32 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 
 static void model_reflow(struct model *m, int W, int R)
 {
-	/* 2.6 as at the same width: e, c, V1 to V4; h counts the rows R1 and R5
-	 * leave, those V3 moves into the history among them */
+	/* 2.6 as at the same width: e, c, V1 to V4 */
 	int c = m->alt_shown ? m->pri_y : m->c.y, e = c;
 	for (int y = m->rows - 1; y > c; y--)
 		if (content(&m->pri[y])) {
 			e = y;
 			break;
 		}
+	/* P3: p, the lowest marked row at or above the cursor's; 0 without one */
+	int p = 0;
+	for (int y = c; y > 0 && !p; y--)
+		if (m->pri[y].mark)
+			p = y;
 	int64_t t = 0;                                 /* V1 */
 	t -= R > m->rows ? R - m->rows : 0;            /* V2 */
 	if (t < e - (R - 1))                           /* V3 */
 		t = e - (R - 1);
 	if (t > c)                                     /* V4 */
 		t = c;
-	int push = t > 0 ? (int)t : 0;
+	/* the rows before k are laid out: those above the prompt (P3), and those
+	 * V3 moves into the history (R1); h counts the rows that gives */
+	int k = t > p ? (int)t : p;
 	int64_t h;
-	struct mrow *rows = lay_out(m, W, m->nh + push, &h);
-	if (t < -h)                                    /* V3's -h */
-		t = -h;
-	int pull = t < 0 ? (int)-t : 0;
+	struct mrow *rows = lay_out(m, W, m->nh + k, &h);
+	if (t < k - h)                                 /* V3's p - h; t <= p there */
+		t = k - h;
+	int pull = (int)(k - t);                       /* P4: of them above row k */
 	int64_t top = h - pull, nh = top < m->cap ? top : m->cap;
 
 	/* the history: the rows before the screen, the oldest beyond the limit
@@ -292,15 +301,17 @@ static void model_reflow(struct model *m, int W, int R)
 	if (m->cap)
 		m->first += top - nh;
 	m->nh = (int)nh;
-	/* the screen: the rows taken back, then its own rows cut (R4), new ones
-	 * blank (V5); I3 */
+	/* the screen: the last rows laid out (V2, P4), without a mark (P2); then
+	 * its own rows from k on cut (R4), each with its mark; new ones blank
+	 * (V5); I3 */
 	struct mrow *np = xmalloc((size_t)R * sizeof *np);
 	for (int y = 0; y < R; y++) {
-		int g = y - pull + push;
+		int g = y - pull + k;
 		if (y < pull) {
 			np[y] = rows[top + y];
 		} else if (g < m->rows) {
 			np[y] = row_copy(m->pri[g].c, m->pri[g].n, m->pri[g].join);
+			np[y].mark = m->pri[g].mark;
 			model_lost |= content(&np[y]) > W;
 		} else {
 			np[y] = row_copy(NULL, 0, 0);
@@ -389,6 +400,7 @@ static void model_resize(struct model *m, int W, int R)
 			cut(&np[y], W, true);
 		} else if (g < m->rows) {
 			np[y] = row_copy(m->pri[g].c, W, m->pri[g].join);
+			np[y].mark = m->pri[g].mark; /* P2: its row's */
 		} else {
 			np[y] = row_copy(NULL, 0, 0);
 			cut(&np[y], W, true);
@@ -501,6 +513,11 @@ static const char *differs(const struct model *m, const struct vt *vt)
 			snprintf(why, sizeof why, "main row %d", y);
 			return why;
 		}
+		if (m->pri[y].mark != vt->pri[y]->prompt) {
+			snprintf(why, sizeof why, "the mark of main row %d: %d, vt.c %d", y,
+				 m->pri[y].mark, vt->pri[y]->prompt);
+			return why;
+		}
 		if (m->alt[y].join != vt->alt[y]->wrap || !same_cells(m->alt[y].c, vt->alt[y]->c, m->cols)) {
 			snprintf(why, sizeof why, "alternate row %d", y);
 			return why;
@@ -571,6 +588,9 @@ static const char *const frags[] = {
 	"\033[?1049h", "\033[?1049l", "\033[?47h", "\033[?47l", "\033[?1047h", "\033[?1047l",
 	X20 "\033[2K\033[A", X20 "\033[A\033[2K\033[H", X20 "\r\n", "xxxxxxxxx\r\n",
 	"\r\033[2K\033[99G\xe6\xbc\xa2\033[2K\033[A", /* a row that goes on over blanks (J2) */
+	/* a prompt marked (P1): alone, in a new row, behind text, with options */
+	"\033]133;A\007", "\033]133;A\033\\", "\r\n\033]133;A\007> ", "\r\n\033]133;A\007> ",
+	X20 "\r\n\033]133;A;click_events=1\033\\> abc", "\033]133;A;k=s\007",
 };
 
 static void w(struct vt *vt, const char *s)
@@ -675,13 +695,13 @@ static struct mrow *lines_of(const struct vt *vt, int *n)
 			if (y >= 0)
 				len = vt->cols;
 			struct mrow r = { (struct cell *)l, len, y >= 0 ? vt->pri[y]->wrap :
-								     vt_abs_wraps(vt, a) };
+								     vt_abs_wraps(vt, a), false };
 			int rn = row_cells(&r);
 			memcpy(c + k, l, (size_t)rn * sizeof *c);
 			k += rn;
 			more = r.join > 0;
 		}
-		ls[nl++] = (struct mrow){ c, k, 0 };
+		ls[nl++] = (struct mrow){ c, k, 0, false };
 		if (k)
 			last = nl;
 	}

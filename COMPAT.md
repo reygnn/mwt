@@ -217,6 +217,7 @@ less than a cell tells the program nothing.
 | `OSC 4`, `OSC 10`, `OSC 11`, `OSC 12` | palette, foreground, background, cursor color | 🟡 | queries are answered with the configured colors; setting is ignored |
 | `OSC 104`, `OSC 110` to `119` | reset colors | ❌ | |
 | `OSC 7`, `OSC 8`, `OSC 52` | working directory, hyperlinks, clipboard | ❌ | |
+| `OSC 133 ; A` | a shell's prompt begins | 🟡 | marks the row for a resize: the rows above it are wrapped anew (docs/RESIZE.md P1 to P4); `B`, `C` and `D` do nothing |
 
 ### Encoding
 

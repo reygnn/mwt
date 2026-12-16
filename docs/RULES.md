@@ -733,8 +733,9 @@ Replies, through `vt_callbacks.write`:
   list whose next entry is the next number, up to 12. A colour that is not
   `?` is not set. A string cut by VT9, or no callback, is not answered.
 - **VT31.** `OSC 0` and `OSC 2` give the window title, what follows their
-  first `;` as VT9 kept it, to `vt_callbacks.title`. Every other OSC does
-  nothing.
+  first `;` as VT9 kept it, to `vt_callbacks.title`. `OSC 133 ; A` marks the
+  row a shell's prompt begins in (RESIZE.md P1), but not one cut by VT9.
+  Every other OSC does nothing.
 
 The view and the display:
 
