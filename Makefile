@@ -331,6 +331,12 @@ esctest: mwt-esctest
 bench:
 	python3 tests/bench.py
 
+# The instructions the VT core runs for make bench's loads, BASE (main) against
+# the working tree, under valgrind in the container of `make evil`: whether a
+# loss is more work. Measures only, about a minute.
+irefs:
+	tests/irefs.sh
+
 # Where mwt spends its time, under a headless sway in the container of `make evil`.
 # Measures only, about 3 minutes. PROFILE_WORK picks loads (see tests/profile-run.sh).
 profile:
@@ -373,4 +379,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench profile terms gles install uninstall clean
+.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench irefs profile terms gles install uninstall clean

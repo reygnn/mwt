@@ -18,12 +18,21 @@ Performance:
   der nur wächst, sparte die Seitenfehler.
 * IL und DL im Wechsel sind seit der Arbeit an der Selektion langsamer: jeder
   Wechsel der Richtung meldet die wartende Verschiebung über moved_start()
-  (VT39). Seit cold und noinline daran weg sind (nur noch HOT, 2026-12-14),
-  mit GCC 16 noch einmal 2,5 % (make bench gegen main, zwei Läufe, an allen
-  vier Offsets gleich); seq und SGR gewannen dabei 3 bis 4 %. Zu versuchen:
+  (VT39). Das ist Mehrarbeit: der Commit, der es brachte (9018520 im Backup
+  maroonedwt, 2026-12-04), führt bei ildl 1,2 % mehr Befehle aus, bei CJK
+  1,5 % (gezählt 2026-12-17 mit den Lasten von heute, GCC 16). Zu versuchen:
   die Verschiebung nur führen, wo es den Callback gibt, oder Verschiebungen
-  derselben Zeilen in beide Richtungen zusammenfassen. Akzeptiert am
-  2026-12-14, wie seq -2,5 % für die Zeilen, die aus der History fallen.
+  derselben Zeilen in beide Richtungen zusammenfassen.
+  Seit cold, noinline und __builtin_expect weg sind (776d8b3, nur noch HOT,
+  2026-12-14), mit GCC 16 noch einmal 2,5 % (make bench gegen main, zwei
+  Läufe, an allen vier Offsets gleich); seq und SGR gewannen dabei 3 bis 4 %.
+  Ausgeschlossen sind mehr Befehle (776d8b3 führt bei ildl 1,3 % weniger
+  aus, make irefs) und mehr falsch vorhergesagte Sprünge in cachegrinds
+  Modell (--branch-sim=yes: bei ildl gleich, bei vier anderen Lasten
+  weniger). Nicht gemessen ist, was die echte CPU beim Laden und Dekodieren
+  der Befehle tut: das bräuchte perf, und das ist auf dem Host gesperrt. Die
+  Ursache ist unbekannt. Akzeptiert am 2026-12-14 mit der Entscheidung für
+  HOT allein, wie seq -2,5 % für die Zeilen, die aus der History fallen.
 
 Tests, die noch fehlen, als Kür:
 

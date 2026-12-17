@@ -39,6 +39,7 @@ for `tests/container.sh`, as the CI's docker.
 | `make fonts` | fallback faces, styles, box drawing and a `.ttc` (`font_oom`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute; fails for a load slower by `LIMIT` (3) % or more |
+| `make irefs` | the instructions the VT core runs for `make bench`'s loads, `BASE` (`main`) against the working tree, counted by valgrind's cachegrind in the `make evil` container: the same count or a lower one says a loss is not more work; about a minute; measures only |
 | `make profile` | where mwt spends its time, in the `make evil` container, among others at 60 Hz with the whole screen new (`full`), the same screen again (`same`) and a region scrolled as Emacs does with its mode line (`region`); measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
 | `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, zooms, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), and each way a frame comes to its picture taken by a scene (`way()` in `mwt.c`, `WANT` in `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
@@ -118,8 +119,9 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
   drawing is measured against `main` before its commit: `make bench`, for the
   drawing `make profile`. A load slower by 3 % or more, which `make bench`
   fails for (`LIMIT`, as printed), goes to the user with its numbers first. A
-  smaller loss the same at all four offsets is no placement either: it is named
-  in the report, though `make bench` passes. Neither is a reason for an
+  smaller loss the same at all four offsets is named in the report, though
+  `make bench` passes, with the instructions counted beside it (`make irefs`):
+  the same count or a lower one says the loss is not more work. Neither is a reason for an
   attribute or a hint on the code (`HOT` is the one there is, RESIZE.md M1).
   Tests and mutants do not show it: a change that passed them made a scrolling
   region 10 % slower.
