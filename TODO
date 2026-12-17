@@ -18,11 +18,19 @@ Performance:
   der nur wächst, sparte die Seitenfehler.
 * IL und DL im Wechsel sind seit der Arbeit an der Selektion langsamer: jeder
   Wechsel der Richtung meldet die wartende Verschiebung über moved_start()
-  (VT39). Das ist Mehrarbeit: der Commit, der es brachte (9018520 im Backup
-  maroonedwt, 2026-12-04), führt bei ildl 1,2 % mehr Befehle aus, bei CJK
-  1,5 % (gezählt 2026-12-17 mit den Lasten von heute, GCC 16). Zu versuchen:
-  die Verschiebung nur führen, wo es den Callback gibt, oder Verschiebungen
-  derselben Zeilen in beide Richtungen zusammenfassen.
+  (VT39) und beginnt eine neue; die Last von make bench fügt in Zeile 20 ein
+  und löscht in Zeile 30, fasst also nie zusammen. Das ist Mehrarbeit: der
+  Commit, der es brachte (9018520 im Backup maroonedwt, 2026-12-04), führt
+  bei ildl 1,2 % mehr Befehle aus (gezählt 2026-12-17 mit den Lasten von
+  heute, GCC 16). Das ist nur die Buchführung im Kern: profbench setzt den
+  Callback moved nicht, in mwt kommt der Aufruf von vt_moved() dazu. Die
+  1,5 % bei CJK sind nicht davon, dort gehen die Zeilen in die History, und
+  der Weg ruft moved() nicht; 9018520 hat mehr geändert. Zu versuchen: die
+  Verschiebung nur führen, solange sie jemanden angeht (eine Selektion, eine
+  gezogene, ein Klick, der auf den zweiten wartet), was mwt dem Kern sagt,
+  wie renum_on; am Ende jedes vt_write() wird gemeldet, was wartet, so geht
+  beim Umschalten nichts verloren. Etwa 1 % in einem gebauten Extremfall,
+  um den Preis eines Zustands mehr zwischen mwt.c und dem Kern.
   Seit cold, noinline und __builtin_expect weg sind (776d8b3, nur noch HOT,
   2026-12-14), mit GCC 16 noch einmal 2,5 % (make bench gegen main, zwei
   Läufe, an allen vier Offsets gleich); seq und SGR gewannen dabei 3 bis 4 %.
