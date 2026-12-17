@@ -17,24 +17,46 @@
 #include <wayland-util.h>
 
 extern const struct wl_interface wl_display_interface;
-static const struct wl_interface *known[64] = { &wl_display_interface };
+#define KNOWN 128
+static const struct wl_interface *known[KNOWN] = { &wl_display_interface };
 
 static const struct wl_interface *interface_of(struct wl_proxy *p)
 {
 	const char *name = wl_proxy_get_class(p);
-	for (int i = 0; i < 64 && known[i]; i++)
+	for (int i = 0; i < KNOWN && known[i]; i++)
 		if (!strcmp(known[i]->name, name))
 			return known[i];
 	fprintf(stderr, "failproxy: a request to %s, which no request made\n", name);
 	abort();
 }
 
+/* An interface a request made an object of, and with it those its events and
+ * requests name: an object the compositor makes, as a wl_data_offer, is sent
+ * requests too. */
 static void learn(const struct wl_interface *iface)
 {
 	int i = 0;
-	while (i < 63 && known[i] && known[i] != iface)
+	while (i < KNOWN - 1 && known[i] && known[i] != iface)
 		i++;
+	if (known[i] == iface)
+		return;
+	if (i == KNOWN - 1) {
+		fprintf(stderr, "failproxy: more than %d interfaces\n", KNOWN - 1);
+		abort();
+	}
 	known[i] = iface;
+	for (int m = 0; m < iface->event_count + iface->method_count; m++) {
+		const struct wl_message *msg = m < iface->event_count ? &iface->events[m] :
+			&iface->methods[m - iface->event_count];
+		int arg = 0;
+		for (const char *s = msg->signature; *s; s++) {
+			if (*s == '?' || (*s >= '0' && *s <= '9'))
+				continue;
+			if (msg->types && msg->types[arg])
+				learn(msg->types[arg]);
+			arg++;
+		}
+	}
 }
 
 static int fails(const char *iface)
