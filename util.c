@@ -113,10 +113,13 @@ bool move_whole(int rows, int top, int bot, int n)
 	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot); /* UTIL6 */
 }
 
-/* UTIL16 */
+/* UTIL16. LC_CTYPE alone: with LC_NUMERIC a decimal comma would be
+ * fontconfig's too, which reads the size in a font's pattern with strtod().
+ * "size=14.5" ended at the point and mwt did not start; "pixelsize=19.5"
+ * was 19. */
 bool utf8_locale(void)
 {
-	setlocale(LC_ALL, "");
+	setlocale(LC_CTYPE, "");
 	if (strcmp(nl_langinfo(CODESET), "UTF-8"))
 		setlocale(LC_CTYPE, "C.UTF-8");
 	return !strcmp(nl_langinfo(CODESET), "UTF-8");

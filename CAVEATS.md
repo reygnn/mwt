@@ -319,6 +319,12 @@ key of `\` sends nothing on `dz(ber)` and six variants of `ma(tifinagh)`; 2.49 s
 0x1C. Left so on purpose: mwt is made for German and English, and a fix needs a second
 xkbcommon state for every Ctrl on those keys.
 
+mwt has no input method: it does not bind `zwp_text_input_manager_v3`, so fcitx5 and
+IBus do not reach it, and Chinese, Japanese and Korean can be pasted but not typed.
+Dead keys and Compose are xkbcommon's and work, with the table of the locale. Left out
+on purpose: mwt is made for German and English, and a preedit string is text in the
+grid that is not the program's.
+
 Keys repeat at the compositor's rate and delay, 25 a second after 600 ms until it tells
 them. A delay of 0 repeats at once, a rate of 0 does not repeat. After the event loop was
 held up, a key sends at most 32 of the repeats it owes.

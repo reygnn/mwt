@@ -302,7 +302,7 @@ static void test_move_whole(void)
 }
 
 /* UTIL16: C.UTF-8 where the environment's locale is not UTF-8, and false
- * where that cannot be set */
+ * where that cannot be set; LC_CTYPE alone, the other categories stay C */
 static void test_locale(void)
 {
 	const char *keep = getenv("LC_ALL");
@@ -314,6 +314,9 @@ static void test_locale(void)
 	CHECK(!utf8_locale());
 	setenv("LC_ALL", "C.UTF-8", 1);
 	CHECK(utf8_locale()); /* the environment's own is UTF-8 */
+	CHECK(!strcmp(setlocale(LC_CTYPE, NULL), "C.UTF-8"));
+	CHECK(!strcmp(setlocale(LC_NUMERIC, NULL), "C"));
+	CHECK(!strcmp(setlocale(LC_MESSAGES, NULL), "C"));
 	no_c_utf8 = false;
 	if (was)
 		setenv("LC_ALL", was, 1);
@@ -321,6 +324,43 @@ static void test_locale(void)
 		unsetenv("LC_ALL");
 	free(was);
 	__real_setlocale(LC_ALL, "C");
+}
+
+/* UTIL16: in a locale with a decimal comma the point stays what strtod()
+ * reads, and so fontconfig in "size=14.5". The locale is made here, as
+ * test_dec_graphic_wide() makes its own, from the source i18n alone: its
+ * LC_CTYPE and an LC_NUMERIC with the comma, and the environment names it
+ * for those two. In a child, for LOCPATH. */
+static void test_locale_comma(void)
+{
+	char dir[] = "/tmp/test_util.XXXXXX", cmd[512];
+	CHECK(mkdtemp(dir));
+	snprintf(cmd, sizeof cmd, "cd '%s' && printf 'LC_CTYPE\\ncopy \"i18n\"\\nEND LC_CTYPE\\n"
+		 "LC_NUMERIC\\ndecimal_point \",\"\\nthousands_sep \".\"\\ngrouping 3;3\\nEND LC_NUMERIC\\n' "
+		 ">src && localedef -c -f UTF-8 -i ./src ./comma.UTF-8 >/dev/null 2>&1", dir);
+	(void)!system(cmd);
+	pid_t pid = fork();
+	if (pid == 0) {
+		extern char **environ;
+		static char *none[] = { NULL };
+		char *end;
+		environ = none; /* no LANG or LC_ of the caller's: the rest is C */
+		setenv("LOCPATH", dir, 1);
+		setenv("LC_CTYPE", "comma.UTF-8", 1);
+		setenv("LC_NUMERIC", "comma.UTF-8", 1);
+		failures = 0;
+		/* the locale is what the test takes it for: all of it reads 14 */
+		CHECK(__real_setlocale(LC_ALL, "") && strtod("14.5", &end) == 14 && *end == '.');
+		__real_setlocale(LC_ALL, "C");
+		CHECK(utf8_locale());
+		CHECK(!strcmp(setlocale(LC_CTYPE, NULL), "comma.UTF-8"));
+		CHECK(strtod("14.5", &end) == 14.5 && !*end);
+		_exit(failures != 0);
+	}
+	int st = 0;
+	CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+	snprintf(cmd, sizeof cmd, "rm -r '%s'", dir);
+	(void)!system(cmd);
 }
 
 /* UTIL17 */
@@ -394,6 +434,7 @@ int main(void)
 	test_token();
 	test_shift_span();
 	test_locale();
+	test_locale_comma();
 	test_app_id();
 	test_pointer_size();
 	test_move_whole();

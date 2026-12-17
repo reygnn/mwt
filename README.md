@@ -73,7 +73,9 @@ the `vimrc` gives it the curly underline and its color.
   when it fails itself (CAVEATS.md).
 * mwt needs a UTF-8 locale. Where the environment's is not UTF-8 it takes
   `C.UTF-8` for its character type; where that cannot be set either, it exits with
-  code 125.
+  code 125. Of the locale it takes the character type alone: a font's size is
+  written with a point, `-f monospace:size=14.5`, where the locale has a comma too,
+  and what mwt says on stderr is English.
 
 Colors, font, padding, scrollback, the minimum contrast and the steps and limits of the
 zoom are set in `config.h` and take effect on a rebuild.
@@ -132,8 +134,8 @@ docs/PERFORMANCE.md has throughput and CPU in daily use against other terminals.
 
 Tektronix, VT52, Sixel and ReGIS, DCS queries, OSC 8 hyperlinks, ligatures, bidi,
 combining characters, color emoji bitmaps, subpixel antialiasing, fractional scaling,
-drag and drop, OSC 52, and most VT420 and xterm extensions that esctest checks. The
-list and other limits are in CAVEATS.md.
+input methods (`text-input-v3`), drag and drop, OSC 52, and most VT420 and xterm
+extensions that esctest checks. The list and other limits are in CAVEATS.md.
 
 
 ## How this is built

@@ -4673,6 +4673,16 @@ static void test_vt15_tabs(void)
 	CHECK(vt->c.x == 0);
 	w(vt, "\033c\t");
 	CHECK(vt->c.x == 8);
+	/* from the second column, and from the one behind a stop: the column
+	 * before is the first, or the stop */
+	w(vt, "\033[1;2H\033[Z");
+	CHECK(vt->c.x == 0);
+	w(vt, "\033[1;2H\033[2Z");
+	CHECK(vt->c.x == 0);
+	w(vt, "\033[1;10H\033[Z");
+	CHECK(vt->c.x == 8);
+	w(vt, "\033[1;10H\033[2Z");
+	CHECK(vt->c.x == 0);
 	vt_free(vt);
 }
 
@@ -4888,14 +4898,14 @@ static void test_vt40_underline_colors(void)
 			}
 			if (before)
 				w(vt, "\033[58;5;100m"); /* the first kept, not the last */
-			uint32_t was = vt_underline(vt, vt->c.tmpl);
+			uint32_t kept = vt_underline(vt, vt->c.tmpl);
 			injected = false;
 			countdown = n;
 			w(vt, "\033[58;5;8m");
 			countdown = -1;
 			if (injected) {
 				fails++;
-				CHECK(vt_underline(vt, vt->c.tmpl) == was);
+				CHECK(vt_underline(vt, vt->c.tmpl) == kept);
 				w(vt, "\033[58;5;8m");
 			}
 			CHECK(vt_underline(vt, vt->c.tmpl) == 8);

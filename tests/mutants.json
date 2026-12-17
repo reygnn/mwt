@@ -41,13 +41,13 @@
  },
  {
   "name": "J1 no join when a character wraps",
-  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
-  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : 0;"
+  "old": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint join = gap ? vt->cols - 1 : 0;"
  },
  {
   "name": "J2 the join is cols also where the last cell is not content",
-  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;",
-  "new": "\t\t\tint wrap = vt->cols;"
+  "old": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;",
+  "new": "\t\t\tint join = vt->cols;"
  },
  {
   "name": "J3c EL behind a join keeps it",
@@ -2930,8 +2930,14 @@
  {
   "file": "util.c",
   "name": "UTIL16 utf8_locale not the environment's",
-  "old": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
+  "old": "\tsetlocale(LC_CTYPE, \"\");\n\tif (strcmp",
   "new": "\tif (strcmp"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL16 utf8_locale takes the whole locale, a decimal comma with it",
+  "old": "\tsetlocale(LC_CTYPE, \"\");\n\tif (strcmp",
+  "new": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp"
  },
  {
   "name": "VT1 a right half holds the character",
@@ -3147,6 +3153,11 @@
   "name": "VT15 CBT stops one short of the stop",
   "old": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x])\n\t\t\t\t;",
   "new": "\t\twhile (n++ && x > 0)\n\t\t\twhile (--x > 0 && !vt->tabs[x - 1])\n\t\t\t\t;"
+ },
+ {
+  "name": "VT15 CBT from the second column stays there",
+  "old": "\t\twhile (n++ && x > 0)\n",
+  "new": "\t\twhile (n++ && x > 1)\n"
  },
  {
   "name": "VT16 a region of one row is set",
@@ -4539,14 +4550,14 @@
  {
   "file": "vt.c",
   "name": "VT38 a row a character leaves that does not fit has not changed",
-  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
-  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;"
+  "old": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != join; /* without a branch, as end_line() */",
+  "new": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;"
  },
  {
   "file": "vt.c",
   "name": "VT38 a row that went on already has changed when it is left again",
-  "old": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != wrap; /* without a branch, as end_line() */",
-  "new": "\t\t\tint wrap = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed = true;"
+  "old": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed |= l->wrap != join; /* without a branch, as end_line() */",
+  "new": "\t\t\tint join = gap ? vt->cols - 1 : vt->cols;\n\t\t\tl->changed = true;"
  },
  {
   "file": "vt.c",

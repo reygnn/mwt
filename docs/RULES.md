@@ -472,8 +472,11 @@ The child:
   environment before the shell starts: a token mwt was started with is for
   its window, which does not use it, and the shell would hand it on, stale,
   to what it starts.
-- **UTIL16.** The locale is the environment's, with its LC_CTYPE `C.UTF-8`
-  where that is not UTF-8. Where it is not UTF-8 still, mwt does not start:
+- **UTIL16.** Of the environment's locale mwt takes LC_CTYPE alone, `C.UTF-8`
+  where that is not UTF-8; every other category stays C. So a decimal comma
+  (de_DE, fr_FR) is not fontconfig's: it reads the size in a font's pattern
+  with `strtod()`, and `size=14.5` would end at the point. Where LC_CTYPE is
+  not UTF-8 still, mwt does not start:
   in the C locale `wcwidth()` knows no width beyond ASCII, and 258 440 of
   1 022 137 cells measured held a character without one (VT2).
 - **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does

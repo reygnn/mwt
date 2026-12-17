@@ -6,12 +6,12 @@ SCANNER != pkg-config --variable=wayland_scanner wayland-scanner
 
 # override: make CFLAGS=... sets the optimization and the like, and keeps these
 CFLAGS ?= -O2 -g
-override CFLAGS += -std=c11 -Wall -Wextra $(shell pkg-config --cflags $(PKGS)) -I.
+override CFLAGS += -std=c11 -Wall -Wextra -Wshadow $(shell pkg-config --cflags $(PKGS)) -I.
 override LDLIBS += $(shell pkg-config --libs $(PKGS)) -lutil -lm
 
 # The tests, under sanitizers that stop at the first report.
 SAN = -fsanitize=address,undefined -fno-sanitize-recover=all
-TEST_CFLAGS = -std=c11 -Wall -Wextra -g $(SAN)
+TEST_CFLAGS = -std=c11 -Wall -Wextra -Wshadow -g $(SAN)
 FONT_CFLAGS = $(TEST_CFLAGS) -O1 -I. $(shell pkg-config --cflags fontconfig freetype2)
 FONT_LIBS = $(shell pkg-config --libs fontconfig freetype2) -lm
 
@@ -219,11 +219,11 @@ replay: test_replay
 FUZZ_TIME ?= 600
 FUZZ ?= vt
 fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
-	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
+	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
 fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
-	clang -std=c11 -Wall -Wextra -g -O1 -I. -fsanitize=fuzzer,address,undefined \
+	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
 fuzz:

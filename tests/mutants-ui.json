@@ -45,6 +45,15 @@
   ]
  },
  {
+  "file": "util.c",
+  "name": "wayland all of the locale: a font's size ends at a decimal comma's point",
+  "old": "\tsetlocale(LC_CTYPE, \"\");\n\tif (strcmp",
+  "new": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
   "file": "mwt.c",
   "name": "pixel no underline",
   "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",

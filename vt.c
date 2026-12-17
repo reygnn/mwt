@@ -1411,9 +1411,9 @@ static bool put(struct vt *vt, uint32_t cp)
 		if (c->y == vt->bot || c->y < vt->rows - 1) {
 			/* a row that ended its line goes on now: it is copied with
 			 * its blanks from here on (SEL8), so it changed (VT38) */
-			int wrap = gap ? vt->cols - 1 : vt->cols;
-			l->changed |= l->wrap != wrap; /* without a branch, as end_line() */
-			l->wrap = wrap;
+			int join = gap ? vt->cols - 1 : vt->cols;
+			l->changed |= l->wrap != join; /* without a branch, as end_line() */
+			l->wrap = join;
 			touch(l, l->wrap);
 		}
 		c->x = 0;

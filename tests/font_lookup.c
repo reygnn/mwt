@@ -113,20 +113,20 @@ int main(int argc, char **argv)
 	} else {
 		fail_sort = true;
 		bool blank = !font_glyph(f, other, STYLE_REGULAR, false)->w;
-		bool drawn = font_glyph(f, other, STYLE_REGULAR, false)->w > 0;
-		if (!blank || !drawn) {
+		bool again = font_glyph(f, other, STYLE_REGULAR, false)->w > 0;
+		if (!blank || !again) {
 			printf("FAIL: U+%04X with FcFontSort failing once: %s the first time, %s the second\n",
-			       (unsigned)other, blank ? "blank" : "drawn", drawn ? "drawn" : "blank");
+			       (unsigned)other, blank ? "blank" : "drawn", again ? "drawn" : "blank");
 			fails++;
 		}
 	}
 	if (f) {
 		fail_malloc = true;
 		bool blank = !font_glyph(f, 'A', STYLE_BOLD, false)->w;
-		bool drawn = font_glyph(f, 'A', STYLE_BOLD, false)->w > 0;
-		if (!blank || !drawn) {
+		bool again = font_glyph(f, 'A', STYLE_BOLD, false)->w > 0;
+		if (!blank || !again) {
 			printf("FAIL: A with its bitmap failing once: %s the first time, %s the second\n",
-			       blank ? "blank" : "drawn", drawn ? "drawn" : "blank");
+			       blank ? "blank" : "drawn", again ? "drawn" : "blank");
 			fails++;
 		}
 		font_close(f);
