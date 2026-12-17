@@ -3,9 +3,10 @@
 sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; the protocol versions
-mwt needs; a font's size in a locale with a decimal comma. The first size within
-the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run
-with `make wayland`, which goes through tests/headless.sh."""
+mwt needs; libwayland without memory for an object; a font's size in a locale with
+a decimal comma. The first size within the bounds a compositor sends is test_util's
+(fit_bounds): sway sends none. Run with `make wayland`, which goes through
+tests/headless.sh."""
 import os
 import re
 import signal
@@ -257,6 +258,52 @@ def test_min_versions():
               f"{old}: the data device manager bound at {ddm or 'no version'}",
               str(binds(log, "wl_data_device_manager")))
         win.close()
+
+
+def test_no_memory(mouse):
+    """libwayland without memory for an object gives NULL (tests/failproxy.c).
+    Without one it needs at the start mwt ends with 125 and says why; without
+    one of the others it runs and says on stderr what is not there. Without a
+    token for a BEL mwt asks for nothing, and the next BEL asks."""
+    so = preload("failproxy")
+    if not so:
+        return
+    for iface in ("wl_registry", "wl_compositor", "wl_shm", "xdg_wm_base", "wl_surface", "xdg_surface",
+                  "xdg_toplevel"):
+        p = subprocess.run([mwtlib.MWT, "-a", "mwt-oom", "-e", "true"], capture_output=True,
+                           text=True, timeout=20, env={**os.environ, **preload_env(so, FAIL_PROXY=iface)})
+        check(p.returncode == 125 and "mwt: out of memory" in p.stderr,
+              f"no memory for {iface}: mwt ends with 125", f"exit {p.returncode}, {p.stderr.strip()[-200:]}")
+    for iface, what in (("wl_seat", "seat"), ("wl_keyboard", "keyboard"), ("wl_pointer", "pointer"),
+                        ("wl_data_device", "clipboard"),
+                        ("zwp_primary_selection_device_v1", "primary selection"),
+                        ("zxdg_toplevel_decoration_v1", "decoration")):
+        err = os.path.join(mwtlib.DIR, f"oom-{iface}.err")
+        win = Window(env=preload_env(so, FAIL_PROXY=iface), stderr=err)
+        win.feed(b"\033]2;" + iface.encode() + b"\a")
+        runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == iface)
+        with open(err, errors="replace") as f:
+            said = f.read()
+        check(runs and f"mwt: no {what}: out of memory" in said,
+              f"no memory for {iface}: mwt runs and says so", f"runs: {bool(runs)}, {said.strip()[-200:]}")
+        win.close()
+    flag = os.path.join(mwtlib.DIR, "no-token")
+    win = Window(env=preload_env(so, FAIL_PROXY="xdg_activation_token_v1", FAIL_PROXY_WHILE=flag))
+    # another window with the focus, which has had a key as a user's would (tests/bell.py)
+    other = Window("sleep", "100", app_id="other", geometry="10x2")
+    time.sleep(0.3)
+    mouse.send("key", "x")
+    with open(flag, "w"):
+        pass
+    win.feed(b"\a\033]2;rang\a")
+    read = mwtlib.until(lambda: (node("mwt") or {}).get("name") == "rang")
+    check(read and mwtlib.urgent() is False, "a BEL with no memory for its token: mwt runs and asks for nothing",
+          f"read: {bool(read)}, urgent {mwtlib.urgent()!r}")
+    os.unlink(flag)
+    win.feed(b"\a")
+    check(mwtlib.until(lambda: mwtlib.urgent() is True, 3), "and the next BEL asks", repr(mwtlib.urgent()))
+    other.close()
+    win.close()
 
 
 def test_signal():
@@ -557,6 +604,7 @@ def main():
     test_start_token()
     test_signal()
     test_min_versions()
+    test_no_memory(mouse)
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
     test_locale()

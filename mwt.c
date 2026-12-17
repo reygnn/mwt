@@ -223,6 +223,24 @@ static void die_errno(const char *msg)
 	exit(EXIT_MWT);
 }
 
+/* An object libwayland makes for a request, NULL when it has no memory for
+ * it: at the start, where there is nothing to go on with. */
+static void *made(void *proxy)
+{
+	if (!proxy)
+		die("out of memory");
+	return proxy;
+}
+
+/* The same for one mwt runs without: what hangs on it is not there, and
+ * stderr says what. tests/failproxy.c makes them fail. */
+static void *lacking(void *proxy, const char *what)
+{
+	if (!proxy)
+		fprintf(stderr, "mwt: no %s: out of memory\n", what);
+	return proxy;
+}
+
 #ifdef MWT_CHECK_REDRAW
 /* For tests/redraw.py: each way a frame comes to its picture, said on stderr
  * the first time this window takes it. The check of each frame against a full
@@ -355,8 +373,10 @@ static void vt_bell(void *ud)
 	(void)ud;
 	if (t.focused || t.bell_asked || !t.activation || !t.last)
 		return;
-	t.bell_asked = true;
 	struct xdg_activation_token_v1 *tok = xdg_activation_v1_get_activation_token(t.activation);
+	if (!tok) /* out of memory: the next BEL asks */
+		return;
+	t.bell_asked = true;
 	xdg_activation_token_v1_add_listener(tok, &bell_token_listener, NULL);
 	xdg_activation_token_v1_set_surface(tok, t.surface);
 	xdg_activation_token_v1_commit(tok);
@@ -2069,12 +2089,15 @@ static const struct wl_pointer_listener ptr_listener = {
 
 /* ---- seat, shell, registry -------------------------------------------- */
 
+/* Out of memory for a keyboard or a pointer there is none, until the seat
+ * tells its capabilities again: as good as never, so stderr says it. */
 static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 {
 	(void)d;
 	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !t.keyboard) {
-		t.keyboard = wl_seat_get_keyboard(s);
-		wl_keyboard_add_listener(t.keyboard, &kb_listener, NULL);
+		t.keyboard = lacking(wl_seat_get_keyboard(s), "keyboard");
+		if (t.keyboard)
+			wl_keyboard_add_listener(t.keyboard, &kb_listener, NULL);
 	} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && t.keyboard) {
 		/* no leave comes for a keyboard that is gone: the focus goes with it */
 		kb_leave(NULL, t.keyboard, t.serial, NULL);
@@ -2082,8 +2105,9 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 		t.keyboard = NULL;
 	}
 	if ((caps & WL_SEAT_CAPABILITY_POINTER) && !t.pointer) {
-		t.pointer = wl_seat_get_pointer(s);
-		wl_pointer_add_listener(t.pointer, &ptr_listener, NULL);
+		t.pointer = lacking(wl_seat_get_pointer(s), "pointer");
+		if (t.pointer)
+			wl_pointer_add_listener(t.pointer, &ptr_listener, NULL);
 	} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && t.pointer) {
 		/* no release comes for buttons it held */
 		ptr_let_go(t.pointer, t.serial);
@@ -2093,16 +2117,20 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 	}
 }
 
-/* The clipboard and primary selection devices, once there are a seat and managers. */
+/* The clipboard and primary selection devices, once there are a seat and managers.
+ * Out of memory for one there is none, and the next global asks again. */
 static void seat_devices(void)
 {
 	if (t.seat && t.ddm && !t.ddev) {
-		t.ddev = wl_data_device_manager_get_data_device(t.ddm, t.seat);
-		wl_data_device_add_listener(t.ddev, &dd_listener, NULL);
+		t.ddev = lacking(wl_data_device_manager_get_data_device(t.ddm, t.seat), "clipboard");
+		if (t.ddev)
+			wl_data_device_add_listener(t.ddev, &dd_listener, NULL);
 	}
 	if (t.seat && t.psm && !t.pdev) {
-		t.pdev = zwp_primary_selection_device_manager_v1_get_device(t.psm, t.seat);
-		zwp_primary_selection_device_v1_add_listener(t.pdev, &pd_listener, NULL);
+		t.pdev = lacking(zwp_primary_selection_device_manager_v1_get_device(t.psm, t.seat),
+				 "primary selection");
+		if (t.pdev)
+			zwp_primary_selection_device_v1_add_listener(t.pdev, &pd_listener, NULL);
 	}
 }
 
@@ -2230,18 +2258,20 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 	if (!strcmp(iface, wl_compositor_interface.name)) {
 		if (ver < 4)
 			die("wl_compositor version 4 required");
-		t.compositor = wl_registry_bind(r, name, &wl_compositor_interface, 4);
+		t.compositor = made(wl_registry_bind(r, name, &wl_compositor_interface, 4));
 	} else if (!strcmp(iface, wl_shm_interface.name)) {
-		t.shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+		t.shm = made(wl_registry_bind(r, name, &wl_shm_interface, 1));
 	} else if (!strcmp(iface, xdg_wm_base_interface.name)) {
-		t.wm_base = wl_registry_bind(r, name, &xdg_wm_base_interface, MIN(ver, 5));
+		t.wm_base = made(wl_registry_bind(r, name, &xdg_wm_base_interface, MIN(ver, 5)));
 		xdg_wm_base_add_listener(t.wm_base, &wm_listener, NULL);
 	} else if (!strcmp(iface, wl_seat_interface.name) && !t.seat) {
 		if (ver < 5)
 			die("wl_seat version 5 required");
-		t.seat = wl_registry_bind(r, name, &wl_seat_interface, 5);
-		t.seat_name = name;
-		wl_seat_add_listener(t.seat, &seat_listener, NULL);
+		t.seat = lacking(wl_registry_bind(r, name, &wl_seat_interface, 5), "seat");
+		if (t.seat) { /* out of memory: as before one came */
+			t.seat_name = name;
+			wl_seat_add_listener(t.seat, &seat_listener, NULL);
+		}
 	} else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
 		t.deco_mgr = wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1);
 	} else if (!strcmp(iface, wl_data_device_manager_interface.name) && ver >= 3) {
@@ -2493,7 +2523,7 @@ done:;
 	t.display = wl_display_connect(NULL);
 	if (!t.display)
 		die_errno("cannot connect to Wayland display");
-	t.registry = wl_display_get_registry(t.display);
+	t.registry = made(wl_display_get_registry(t.display));
 	wl_registry_add_listener(t.registry, &reg_listener, NULL);
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
@@ -2501,10 +2531,10 @@ done:;
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
 	load_cursor_theme();
 
-	t.surface = wl_compositor_create_surface(t.compositor);
-	t.xsurface = xdg_wm_base_get_xdg_surface(t.wm_base, t.surface);
+	t.surface = made(wl_compositor_create_surface(t.compositor));
+	t.xsurface = made(xdg_wm_base_get_xdg_surface(t.wm_base, t.surface));
 	xdg_surface_add_listener(t.xsurface, &xs_listener, NULL);
-	t.toplevel = xdg_surface_get_toplevel(t.xsurface);
+	t.toplevel = made(xdg_surface_get_toplevel(t.xsurface));
 	xdg_toplevel_add_listener(t.toplevel, &tl_listener, NULL);
 	xdg_toplevel_set_app_id(t.toplevel, app_id);
 	xdg_toplevel_set_title(t.toplevel, title);
@@ -2519,9 +2549,11 @@ done:;
 		t.grid = mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel);
 	send_cells();
 	if (t.deco_mgr) {
-		t.deco = zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel);
-		zxdg_toplevel_decoration_v1_set_mode(t.deco,
-			ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+		t.deco = lacking(zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel),
+				 "decoration");
+		if (t.deco) /* as without the manager */
+			zxdg_toplevel_decoration_v1_set_mode(t.deco,
+				ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
 	}
 	/* before the roundtrip: a close in it would be lost */
 	t.running = true;

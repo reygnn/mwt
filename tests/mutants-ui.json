@@ -2,8 +2,8 @@
  {
   "file": "mwt.c",
   "name": "bell rings more than once without the focus",
-  "old": "\tt.bell_asked = true;\n\tstruct xdg_activation_token_v1 *tok",
-  "new": "\tstruct xdg_activation_token_v1 *tok",
+  "old": "\tt.bell_asked = true;\n\txdg_activation_token_v1_add_listener",
+  "new": "\txdg_activation_token_v1_add_listener",
   "run": [
    "tests/headless.sh tests/bell.py"
   ]
@@ -49,6 +49,96 @@
   "name": "wayland all of the locale: a font's size ends at a decimal comma's point",
   "old": "\tsetlocale(LC_CTYPE, \"\");\n\tif (strcmp",
   "new": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory at the start: mwt goes on without the object",
+  "old": "\tif (!proxy)\n\t\tdie(\"out of memory\");\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for an object mwt runs without: nothing said",
+  "old": "\tif (!proxy)\n\t\tfprintf(stderr, \"mwt: no %s: out of memory\\n\", what);\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the seat: a listener on no object",
+  "old": "\t\tif (t.seat) { /* out of memory: as before one came */\n",
+  "new": "\t\t{\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the keyboard: a listener on no object",
+  "old": "\t\tif (t.keyboard)\n\t\t\twl_keyboard_add_listener",
+  "new": "\t\twl_keyboard_add_listener",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the pointer: a listener on no object",
+  "old": "\t\tif (t.pointer)\n\t\t\twl_pointer_add_listener",
+  "new": "\t\twl_pointer_add_listener",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the clipboard's device: a listener on no object",
+  "old": "\t\tif (t.ddev)\n\t\t\twl_data_device_add_listener",
+  "new": "\t\twl_data_device_add_listener",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the primary selection's device: a listener on no object",
+  "old": "\t\tif (t.pdev)\n\t\t\tzwp_primary_selection_device_v1_add_listener",
+  "new": "\t\tzwp_primary_selection_device_v1_add_listener",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the decoration: its mode set on no object",
+  "old": "\t\tif (t.deco) /* as without the manager */\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a BEL's token: a listener on no object",
+  "old": "\tif (!tok) /* out of memory: the next BEL asks */\n\t\treturn;\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a BEL's token: the next BEL does not ask",
+  "old": "\tif (!tok) /* out of memory: the next BEL asks */\n\t\treturn;\n\tt.bell_asked = true;\n",
+  "new": "\tt.bell_asked = true;\n\tif (!tok) /* out of memory: the next BEL asks */\n\t\treturn;\n",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]

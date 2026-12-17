@@ -1,0 +1,89 @@
+/* tests/failproxy.c - LD_PRELOAD for tests/wayland.py: libwayland has no
+ * memory for an object. A request that makes an object of an interface named
+ * in FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as libwayland
+ * does when its calloc fails; with FAIL_PROXY_WHILE only while that file is
+ * there. Every other request goes on to libwayland with its arguments, read
+ * by the request's signature as libwayland reads them: the interface of the
+ * object it is sent to is one a request before it made an object of. */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <wayland-client-core.h>
+#include <wayland-util.h>
+
+extern const struct wl_interface wl_display_interface;
+static const struct wl_interface *known[64] = { &wl_display_interface };
+
+static const struct wl_interface *interface_of(struct wl_proxy *p)
+{
+	const char *name = wl_proxy_get_class(p);
+	for (int i = 0; i < 64 && known[i]; i++)
+		if (!strcmp(known[i]->name, name))
+			return known[i];
+	fprintf(stderr, "failproxy: a request to %s, which no request made\n", name);
+	abort();
+}
+
+static void learn(const struct wl_interface *iface)
+{
+	int i = 0;
+	while (i < 63 && known[i] && known[i] != iface)
+		i++;
+	known[i] = iface;
+}
+
+static int fails(const char *iface)
+{
+	const char *s = getenv("FAIL_PROXY"), *file = getenv("FAIL_PROXY_WHILE");
+	size_t n = strlen(iface);
+	if (file && access(file, F_OK))
+		return 0;
+	while (s && *s) {
+		if (!strncmp(s, iface, n) && (!s[n] || s[n] == ','))
+			return 1;
+		s = strchr(s, ',');
+		s = s ? s + 1 : NULL;
+	}
+	return 0;
+}
+
+struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode,
+					const struct wl_interface *interface, uint32_t version,
+					uint32_t flags, ...)
+{
+	union wl_argument args[20]; /* libwayland's most (WL_CLOSURE_MAX_ARGS) */
+	int n = 0;
+	va_list ap;
+	if (interface) {
+		if (fails(interface->name)) {
+			errno = ENOMEM;
+			return NULL;
+		}
+		learn(interface);
+	}
+	va_start(ap, flags);
+	for (const char *s = interface_of(proxy)->methods[opcode].signature; *s; s++) {
+		switch (*s) {
+		case 'i': args[n++].i = va_arg(ap, int32_t); break;
+		case 'u': args[n++].u = va_arg(ap, uint32_t); break;
+		case 'f': args[n++].f = va_arg(ap, wl_fixed_t); break;
+		case 'h': args[n++].h = va_arg(ap, int32_t); break;
+		case 's': args[n++].s = va_arg(ap, const char *); break;
+		case 'a': args[n++].a = va_arg(ap, struct wl_array *); break;
+		case 'o': case 'n': args[n++].o = va_arg(ap, struct wl_object *); break;
+		default: break; /* a version, or ?: no argument */
+		}
+	}
+	va_end(ap);
+	return wl_proxy_marshal_array_flags(proxy, opcode, interface, version, flags, args);
+}
+
+__attribute__((constructor)) static void install(void)
+{
+	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+}

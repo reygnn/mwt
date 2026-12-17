@@ -26,7 +26,7 @@ for `tests/container.sh`, as the CI's docker.
 | `make programs` | what bash, fish, zsh and `less -X` draw after a resize, bash and zsh with their prompt marked (OSC 133) too, on a pty behind the VT core (`tests/vtpty.c`, `tests/programs.py`), for every way a window changes: no prompt more, no row drawn over, the history's lines kept and with a marked prompt those above it, the next command runs (RESIZE.md A12); a program not installed is left out; six minutes; in `make evil` with `headless` |
 | `make keys` | what mwt sends for keys and the mouse, against `mwt.info`, under headless sway |
 | `make bell` | BEL marks the window urgent without the focus, once, under headless sway |
-| `make wayland` | a hidden window's configure, the min size, long `-T` and `-a`, from mwt's Wayland log; the start token kept from the shell; a signal with a handler while mwt waits (`tests/sighandler.c`); the protocol versions mwt needs, offered lower by `tests/oldglobals.c`; a font's size in a locale with a decimal comma, under headless sway |
+| `make wayland` | a hidden window's configure, the min size, long `-T` and `-a`, from mwt's Wayland log; the start token kept from the shell; a signal with a handler while mwt waits (`tests/sighandler.c`); the protocol versions mwt needs, offered lower by `tests/oldglobals.c`; libwayland without memory for an object (`tests/failproxy.c`); a font's size in a locale with a decimal comma, under headless sway |
 | `make pixel` | what mwt draws, by screenshot, under headless sway |
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
