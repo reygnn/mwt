@@ -20,6 +20,10 @@ static const int resize_delay_ms = 100;     /* while the window is resized with 
                                              * size rests this long; 0: at once */
 static const int double_click_ms = 400;     /* a second click on the cell sooner is a
                                              * double click; a third, a triple */
+static const double zoom_step_pt = 1;       /* Ctrl+Shift+PgUp and PgDn: the font this
+                                             * many points larger or smaller, */
+static const double zoom_min_pt = 4, zoom_max_pt = 96; /* no further than these;
+                                             * Ctrl+Shift+Home: the font as started */
 
 /* DECRQCRA lets programs read the screen, as xterm's GetChecksum, so it is off.
  * esctest checks with it: make esctest builds mwt-esctest with it on. */

@@ -514,8 +514,8 @@
  {
   "file": "mwt.c",
   "name": "mwc not told the cells",
-  "old": "\tif (t.grid_mgr)\n\t\tmwc_size_grid_v1_set_grid(",
-  "new": "\tif (t.grid_mgr && 0)\n\t\tmwc_size_grid_v1_set_grid(",
+  "old": "\tif (t.grid)\n\t\tmwc_size_grid_v1_set_grid(",
+  "new": "\tif (t.grid && 0)\n\t\tmwc_size_grid_v1_set_grid(",
   "run": [
    "ONLY=resize_cells tests/evil-mwc.sh"
   ]
@@ -536,6 +536,114 @@
   "new": "",
   "run": [
    "ONLY=maximized_restore tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: a grid that stays is not drawn in the new cells",
+  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
+  "new": "\tt.cells_new = true;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: the rows drawn anew, the old cells' picture left beside them",
+  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
+  "new": "\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: the rows as shown taken for the new cells'",
+  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
+  "new": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tt.cells_new = true;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: the program not told the cells' pixels where the grid stays",
+  "old": "\t} else if (t.cells_new) {\n\t\ttell_size(); /* a zoom that keeps the grid: the cells' pixels */\n\t}",
+  "new": "\t}",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: a step past zoom_max_pt",
+  "old": "\tif ((delta > 0 && pt > zoom_max_pt) || (delta < 0 && pt < zoom_min_pt) || pt == t.font_pt)",
+  "new": "\tif ((delta < 0 && pt < zoom_min_pt) || pt == t.font_pt)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: a step below zoom_min_pt",
+  "old": "\tif ((delta > 0 && pt > zoom_max_pt) || (delta < 0 && pt < zoom_min_pt) || pt == t.font_pt)",
+  "new": "\tif ((delta > 0 && pt > zoom_max_pt) || pt == t.font_pt)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: Home at the size the font has",
+  "old": "\tdouble pt = delta ? t.font_pt + delta * zoom_step_pt : t.font_pt0;",
+  "new": "\tdouble pt = delta ? t.font_pt + delta * zoom_step_pt : t.font_pt;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: the size of the font not kept for the next step",
+  "old": "\tt.font = f;\n\tt.font_pt = pt;",
+  "new": "\tt.font = f;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: PgUp makes the font smaller",
+  "old": "\tcase DO_ZOOM_IN: zoom(1, repeat); break;",
+  "new": "\tcase DO_ZOOM_IN: zoom(-1, repeat); break;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: the grid stays the old cells'",
+  "old": "\t\treturn;\n\t}\n\tupdate_grid();\n}",
+  "new": "\t\treturn;\n\t}\n}",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: a key held sends the program a size for each repeat",
+  "old": "\tif (later && resize_delay_ms > 0 && t.resize_fd >= 0) {",
+  "new": "\tif (false && later && resize_delay_ms > 0 && t.resize_fd >= 0) {",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "zoom: mwc not told the new cells",
+  "old": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);\n\tsend_cells();",
+  "new": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);",
+  "run": [
+   "ONLY=zoom_cells tests/evil-mwc.sh"
   ]
  }
 ]

@@ -84,7 +84,7 @@ struct font {
 	int *order, nmono;
 	bool *dead;
 	unsigned long tick;
-	double size_px;
+	double size_pt, size_px;
 	int slant; /* regular's, for the fallback faces */
 	int cw, ch, ascent;
 	int box_thin; /* box.c's light stroke */
@@ -146,6 +146,11 @@ static FcPattern *match_pattern(FcPattern *p)
 
 struct font *font_open(const char *spec)
 {
+	return font_open_at(spec, 0);
+}
+
+struct font *font_open_at(const char *spec, double size_pt)
+{
 	struct font *f = calloc(1, sizeof *f);
 	if (!f || !FcInit() || FT_Init_FreeType(&f->lib)) {
 		free(f);
@@ -160,6 +165,9 @@ struct font *font_open(const char *spec)
 		px = 0;
 	if (px > 0)
 		pt = px * 72.0 / 96.0;
+	if (size_pt > 0) /* a zoom: the caller's size, not the pattern's */
+		pt = size_pt;
+	f->size_pt = pt;
 	f->size_px = pt * 96.0 / 72.0;
 	FcPatternDel(f->base, FC_SIZE);
 	FcPatternDel(f->base, FC_PIXEL_SIZE);
@@ -315,6 +323,11 @@ void font_metrics(const struct font *f, int *cw, int *ch, int *ascent)
 	*cw = f->cw;
 	*ch = f->ch;
 	*ascent = f->ascent;
+}
+
+double font_size_pt(const struct font *f)
+{
+	return f->size_pt;
 }
 
 /* One FcFontSort for all missing glyphs instead of an FcFontMatch for each:

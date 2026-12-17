@@ -316,6 +316,116 @@ def test_pixels(log):
     win.close()
 
 
+SIZES = ("import fcntl, signal, struct, sys, termios\n"
+         "def size(*_):\n"
+         "    r, c, x, y = struct.unpack('HHHH', fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))\n"
+         "    open(sys.argv[1], 'a').write(f'{c} {r} {x} {y}\\n')\n"
+         "signal.signal(signal.SIGWINCH, size)\n"
+         "size()\n"
+         "while True:\n"
+         "    signal.pause()\n")
+ZOOM_MIN = mwtlib._config(r"zoom_min_pt = (\d+)")
+ZOOM_MAX = mwtlib._config(r"zoom_max_pt = (\d+)")
+
+
+def test_zoom(log):
+    """Ctrl+Shift+PgUp, PgDn and Home (INPUT37): the font a step larger or
+    smaller or as mwt started with. The window keeps its size and the grid is
+    what fits it with the new cells; the program hears of each, in columns,
+    rows and the grid's pixels, and the minimum size is a cell of the new ones.
+    No step past zoom_min_pt and zoom_max_pt (config.h); where the grid stays
+    with other cells, the program still hears of their pixels."""
+    def session(name, **kw):
+        out = os.path.join(mwtlib.DIR, name)
+        win = Window("python3", "-c", SIZES, out, **kw)
+
+        def told():
+            try:
+                with open(out) as f:
+                    return [tuple(map(int, line.split())) for line in f]
+            except FileNotFoundError:
+                return []
+
+        def step(key):
+            n = len(told())
+            mwtlib.combo(key, "ctrl", "shift")
+            return mwtlib.until(lambda: len(told()) > n, 3)
+        mwtlib.until(told, 3)
+        return win, told, step
+
+    def cells(size):
+        c, r, x, y = size
+        return x // c, y // r
+
+    win, told, step = session("zoom", geometry="60x12", env={"WAYLAND_DEBUG": "client"}, stderr=log)
+    start = told()[-1]
+    box = rect()
+    w, h = box[2:]
+    check(step("Prior"), "Ctrl+Shift+PgUp: the program hears of a size")
+    one_up = told()[-1]
+    cw, ch = cells(told()[-1])
+    check(cw > cells(start)[0] and ch > cells(start)[1], "its cells are larger",
+          f"{cells(start)} to {(cw, ch)}")
+    check(rect() == box, "the window keeps its size", f"{box} to {rect()}")
+    check(told()[-1][:2] == ((w - 2 * mwtlib.PAD) // cw, (h - 2 * mwtlib.PAD) // ch),
+          "and the grid is what fits it with the new cells", f"{told()[-1]} in {w}x{h}")
+    # the pty hears of the grid a moment before the min size goes out
+    def least():
+        with open(log, errors="replace") as f:
+            return tuple(map(int, re.findall(r"\.set_min_size\((\d+), (\d+)\)", f.read())[-1]))
+    want = (cw + 2 * mwtlib.PAD, ch + 2 * mwtlib.PAD)
+    check(mwtlib.until(lambda: least() == want, 3), "the minimum size is a cell of the new ones",
+          f"{least()}, cells of {cw}x{ch}")
+    check(step("Next") and told()[-1] == start, "Ctrl+Shift+PgDn takes the step back", repr(told()[-1]))
+    check(step("Next") and told()[-1][0] > start[0] and cells(told()[-1])[0] < cells(start)[0],
+          "and one more makes the cells smaller than they were", f"{start} to {told()[-1]}")
+    check(step("Prior") and step("Prior") and step("Prior") and told()[-1][0] < start[0],
+          "three steps up from there", repr(told()[-1]))
+    check(step("Home") and told()[-1] == start, "Ctrl+Shift+Home: the font mwt started with", repr(told()[-1]))
+    check(not step("Home"), "and nothing more at that size", repr(told()[-1]))
+    check(rect() == box, "the window as it was throughout", f"{box} to {rect()}")
+    win.close()
+
+    # held: sway repeats after 600 ms at 25 a second, faster than resize_delay_ms
+    win, told, step = session("zoom-held", geometry="60x12")
+    w, h = rect()[2:]
+    held = subprocess.Popen(["wtype", "-k", "Shift_L", "-M", "ctrl", "-M", "shift", "-P", "Prior",
+                             "-s", "1500", "-p", "Prior", "-m", "shift", "-m", "ctrl"])
+    # one step's size: the press's own, not the repeats'
+    if not check(mwtlib.until(lambda: len(told()) > 1, 3) and told()[1] == one_up,
+                 "a press held: first the size of one step", f"{told()}, one step {one_up}"):
+        held.wait()
+        win.close()
+        return
+    first = told()[1]
+    held.wait()
+    mwtlib.until(lambda: len(told()) > 2, 2)
+    sizes = told()[1:]
+    check(len(sizes) == 2 and cells(sizes[1])[1] > cells(first)[1] + 2,
+          "the repeats grow the font and the program gets one size for them, once they rest",
+          f"{len(sizes)} sizes: {sizes}")
+    cw, ch = cells(sizes[-1])
+    check(sizes[-1][:2] == ((w - 2 * mwtlib.PAD) // cw, (h - 2 * mwtlib.PAD) // ch),
+          "and the grid is what fits the window with the last cells", f"{sizes[-1]} in {w}x{h}")
+    win.close()
+
+    # 4x2 cells of the largest font: a point less leaves the grid, not the cells
+    win, told, step = session("zoom-max", geometry="4x2", font=f"monospace:size={ZOOM_MAX}")
+    start = told()[-1]
+    check(not step("Prior"), f"at {ZOOM_MAX} pt no step up", repr(told()[-1]))
+    check(step("Next") and told()[-1][:2] == start[:2] and told()[-1][2:] != start[2:],
+          "a step down that keeps the grid tells the program the cells' pixels", f"{start} to {told()[-1]}")
+    check(step("Prior") and told()[-1] == start and not step("Prior"), f"up again to {ZOOM_MAX} pt and no further",
+          repr(told()[-1]))
+    win.close()
+    win, told, step = session("zoom-min", geometry="80x24", font=f"monospace:size={ZOOM_MIN}")
+    start = told()[-1]
+    check(not step("Next"), f"at {ZOOM_MIN} pt no step down", repr(told()[-1]))
+    check(step("Prior") and step("Next") and told()[-1] == start and not step("Next"),
+          f"up and down again to {ZOOM_MIN} pt and no further", repr(told()[-1]))
+    win.close()
+
+
 def resize_drag(mouse, log, x0, y0, legs):
     """The window resized with Super and the right button from x0, y0, which
     sway takes from the edges nearest it, well inside the window: each
@@ -406,6 +516,7 @@ def main():
     test_signal()
     test_min_versions()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
+    test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
     test_resize_delay(mouse)
     mouse.close()
     return finish()

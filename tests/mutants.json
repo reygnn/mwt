@@ -5318,6 +5318,78 @@
  },
  {
   "file": "input.c",
+  "name": "INPUT37 input_key Ctrl+Shift+PgUp is no zoom",
+  "old": "\tcase XKB_KEY_Prior: case XKB_KEY_KP_Prior: return DO_ZOOM_IN;",
+  "new": "\tcase XKB_KEY_KP_Prior: return DO_ZOOM_IN;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the keypad's PgUp is no zoom",
+  "old": "\tcase XKB_KEY_Prior: case XKB_KEY_KP_Prior: return DO_ZOOM_IN;",
+  "new": "\tcase XKB_KEY_Prior: return DO_ZOOM_IN;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key Ctrl+Shift+PgDn zooms in",
+  "old": "\tcase XKB_KEY_Next: case XKB_KEY_KP_Next: return DO_ZOOM_OUT;",
+  "new": "\tcase XKB_KEY_Next: case XKB_KEY_KP_Next: return DO_ZOOM_IN;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the keypad's PgDn is no zoom",
+  "old": "\tcase XKB_KEY_Next: case XKB_KEY_KP_Next: return DO_ZOOM_OUT;",
+  "new": "\tcase XKB_KEY_Next: return DO_ZOOM_OUT;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key Ctrl+Shift+Home zooms out",
+  "old": "\tcase XKB_KEY_Home: case XKB_KEY_KP_Home: return DO_ZOOM_RESET;",
+  "new": "\tcase XKB_KEY_Home: case XKB_KEY_KP_Home: return DO_ZOOM_OUT;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the keypad's Home is no zoom",
+  "old": "\tcase XKB_KEY_Home: case XKB_KEY_KP_Home: return DO_ZOOM_RESET;",
+  "new": "\tcase XKB_KEY_Home: return DO_ZOOM_RESET;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key Ctrl+Shift+End sets the zoom back too",
+  "old": "\tcase XKB_KEY_Home: case XKB_KEY_KP_Home: return DO_ZOOM_RESET;",
+  "new": "\tcase XKB_KEY_Home: case XKB_KEY_KP_Home: case XKB_KEY_End: return DO_ZOOM_RESET;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the zoom's keys also with Alt",
+  "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
+  "new": "\tif (ctrl && shift && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the zoom's keys also without Shift",
+  "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
+  "new": "\tif (ctrl && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the zoom's keys also without Ctrl",
+  "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
+  "new": "\tif (shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key the zoom through NumLock's Shift",
+  "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
+  "new": "\tif (ctrl && shift && !alt) {\n\t\tout->act = zoom_key(sym);"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT37 input_key no zoom in the alternate screen",
+  "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
+  "new": "\tif (ctrl && shift && !alt && !(vt->mode & MODE_ALTSCREEN) && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
+ },
+ {
+  "file": "input.c",
   "name": "INPUT34 input_key xkb's Ctrl fallback not the character",
   "old": "\tif (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)\n\t\tcp = (uint32_t)*buf, kept = true;\n",
   "new": "\tif (0)\n\t\t;\n"

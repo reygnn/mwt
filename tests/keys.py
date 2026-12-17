@@ -49,6 +49,9 @@ for cap, key in (("kDC", "Delete"), ("kDN", "Down"), ("kEND", "End"), ("kHOM", "
                  ("kRIT", "Right"), ("kUP", "Up")):
     for m in range(3, 8):
         CAP_KEYS[f"{cap}{m}"] = (key, *MODS[m])
+# no kHOM6, kNXT6 or kPRV6: Ctrl+Shift+Home, PgDn and PgUp zoom
+for cap in ("kHOM6", "kNXT6", "kPRV6"):
+    del CAP_KEYS[cap]
 # kf13 on: twelve each with Shift, Ctrl, Ctrl+Shift, Alt, and three with Alt+Shift
 for i, m in enumerate((1, 2, 5, 6, 3, 4)):
     for n in range(1, 13):
@@ -58,6 +61,8 @@ for i, m in enumerate((1, 2, 5, 6, 3, 4)):
 # mwt keeps these on the normal screen (paste, scrollback): no program sees them.
 MWT_KEEPS = [("Insert", "shift"), ("Prior", "shift"), ("Next", "shift"),
              ("Home", "shift"), ("End", "shift")]
+# And the zoom's, on either screen: a step up, one down, and the font as it was.
+MWT_KEEPS += [("Prior", "shift", "ctrl"), ("Next", "shift", "ctrl"), ("Home", "shift", "ctrl")]
 # Checked below by events, not by a key.
 BY_EVENT = {"kmous", "kxIN", "kxOUT"}
 

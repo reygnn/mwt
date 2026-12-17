@@ -75,8 +75,8 @@ the `vimrc` gives it the curly underline and its color.
   `C.UTF-8` for its character type; where that cannot be set either, it exits with
   code 125.
 
-Colors, font, padding, scrollback and the minimum contrast are set in `config.h` and
-take effect on a rebuild.
+Colors, font, padding, scrollback, the minimum contrast and the steps and limits of the
+zoom are set in `config.h` and take effect on a rebuild.
 
 Text whose contrast to its background is below `min_contrast` (3) is drawn in the
 foreground or the background, whichever stands out more. That keeps htop's header
@@ -98,6 +98,7 @@ set, and text in the color of its background stays hidden. Blocks and shades
 | Shift+PgUp, Shift+PgDn | scrollback; in the alternate screen they go to the program |
 | Wheel, Shift+wheel | scrollback by lines or by pages; in the alternate screen three arrow keys a notch, unless a program has the mouse |
 | Shift+Home, Shift+End | start or end of the scrollback, unless a program has the alternate screen or the mouse |
+| Ctrl+Shift+PgUp, Ctrl+Shift+PgDn, Ctrl+Shift+Home | font larger, smaller, as at the start; the window keeps its size and the grid changes, as in a resize |
 | Shift with the mouse | selection while a program has the mouse |
 
 

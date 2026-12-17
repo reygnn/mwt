@@ -1,6 +1,8 @@
 # terminfo for mwt: declares only what mwt does. Not blink: mwt does not have
 # it, so it is neither a capability nor in sgr. No kIC:
-# Shift+Insert pastes the primary selection.
+# Shift+Insert pastes the primary selection. No kPRV6, kNXT6 or kHOM6:
+# Ctrl+Shift+PgUp, PgDn and Home are the zoom (the keypad's under NumLock
+# still send them, as Shift+KP0 its kIC).
 # install with: tic -x mwt.info
 mwt|mwt minimal wayland terminal,
 	am, bce, hs, mir, msgr, npc, xenl,
@@ -48,12 +50,12 @@ mwt|mwt minimal wayland terminal,
 	kDC6=\E[3;6~, kDC7=\E[3;7~, kDN3=\E[1;3B, kDN4=\E[1;4B, kDN5=\E[1;5B,
 	kDN6=\E[1;6B, kDN7=\E[1;7B, kEND3=\E[1;3F, kEND4=\E[1;4F,
 	kEND5=\E[1;5F, kEND6=\E[1;6F, kEND7=\E[1;7F, kHOM3=\E[1;3H,
-	kHOM4=\E[1;4H, kHOM5=\E[1;5H, kHOM6=\E[1;6H, kHOM7=\E[1;7H,
+	kHOM4=\E[1;4H, kHOM5=\E[1;5H, kHOM7=\E[1;7H,
 	kIC3=\E[2;3~, kIC4=\E[2;4~, kIC5=\E[2;5~, kIC6=\E[2;6~, kIC7=\E[2;7~,
 	kLFT3=\E[1;3D, kLFT4=\E[1;4D, kLFT5=\E[1;5D, kLFT6=\E[1;6D,
 	kLFT7=\E[1;7D, kNXT3=\E[6;3~, kNXT4=\E[6;4~, kNXT5=\E[6;5~,
-	kNXT6=\E[6;6~, kNXT7=\E[6;7~, kPRV3=\E[5;3~, kPRV4=\E[5;4~,
-	kPRV5=\E[5;5~, kPRV6=\E[5;6~, kPRV7=\E[5;7~, kRIT3=\E[1;3C,
+	kNXT7=\E[6;7~, kPRV3=\E[5;3~, kPRV4=\E[5;4~,
+	kPRV5=\E[5;5~, kPRV7=\E[5;7~, kRIT3=\E[1;3C,
 	kRIT4=\E[1;4C, kRIT5=\E[1;5C, kRIT6=\E[1;6C, kRIT7=\E[1;7C,
 	kUP3=\E[1;3A, kUP4=\E[1;4A, kUP5=\E[1;5A, kUP6=\E[1;6A, kUP7=\E[1;7A,
 	kf25=\E[1;5P, kf26=\E[1;5Q, kf27=\E[1;5R, kf28=\E[1;5S, kf29=\E[15;5~,

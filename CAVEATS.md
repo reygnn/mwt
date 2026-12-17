@@ -74,6 +74,24 @@ has, cut at its edge or with background beside it. sway sends `resizing` for eve
 resize with the pointer; mwc only with `moveOpaque`, without it there is one size at
 the release.
 
+Ctrl+Shift+PgUp and Ctrl+Shift+PgDn make the font a point larger or smaller, down to 4
+and up to 96, and Ctrl+Shift+Home gives back the one mwt started with (st's keys;
+`zoom_step_pt`, `zoom_min_pt` and `zoom_max_pt` in `config.h`). The window keeps its size,
+as every size is the compositor's, so it is the grid that changes: to the program and to
+the text a zoom is a window of another size, with all that follows (docs/RESIZE.md). The
+scrollback is wrapped anew, the rows of the screen are cut unless the shell marks its
+prompt, and what a larger font cut does not come back with the smaller one. A scrollback
+that is full loses its oldest rows where fewer columns need more of them. A press is a
+size of its own to the program at once; a key held changes the font with each repeat and
+the grid as a resize with the pointer does, once the steps rest `resize_delay_ms`, so the
+program gets one size and not one for each repeat (BUGS.md has what bash makes of sizes
+that come faster than it reads them). A key repeat slower than `resize_delay_ms` still
+sends one size for each. mwc is told the new cells and picks its next sizes of them;
+the window it has stays as it is until then, with a strip of background beside the
+cells. With Ctrl+Shift the three keys are mwt's in every mode, so `kPRV6`, `kNXT6` and
+`kHOM6` are not in `mwt.info`; with Alt as well they go to the program, and so do the
+keypad's under NumLock (INPUT9), as Shift+KP0 does without a `kIC`.
+
 The window's minimum size is one cell and the padding around it. A window hidden by the
 compositor gets no frame callbacks; a configure it acked is drawn and committed all the
 same, as some compositors wait for that commit. Without the memory for a new size, the

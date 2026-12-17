@@ -257,6 +257,18 @@ static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 	return DO_NONE;
 }
 
+/* Ctrl+Shift: the font's size, with st's keys. They are no character's, so
+ * no layout moves them. (INPUT37) */
+static enum key_do zoom_key(xkb_keysym_t sym)
+{
+	switch (sym) {
+	case XKB_KEY_Prior: case XKB_KEY_KP_Prior: return DO_ZOOM_IN;
+	case XKB_KEY_Next: case XKB_KEY_KP_Next: return DO_ZOOM_OUT;
+	case XKB_KEY_Home: case XKB_KEY_KP_Home: return DO_ZOOM_RESET;
+	}
+	return DO_NONE;
+}
+
 /* With NumLock a keypad key is a digit, and Shift turns it back into its cursor
  * key. That Shift does not paste or scroll, as xterm, whose Shift+Insert and
  * Shift+PgUp are the keys of their own; the key still goes out with Shift. xkb
@@ -347,8 +359,8 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	unsigned kmods = mods;
 
 	/* by the key's base letter, but not for a cursor or editing key: Neo's
-	 * layer 4 has Down on the a key and Delete on the c key (INPUT7). These
-	 * and Shift's keys come before modifyOtherKeys (INPUT36). */
+	 * layer 4 has Down on the a key and Delete on the c key (INPUT7). These,
+	 * Shift's keys and the zoom's come before modifyOtherKeys (INPUT36). */
 	if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {
 		out->act = shortcut(input_ctrl_latin(xkb_state_get_keymap(st), code,
 						     base_sym(st, code), false));
@@ -357,6 +369,13 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	}
 	if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {
 		out->act = shift_key(sym, vt->mode);
+		if (out->act != DO_NONE)
+			return false;
+	}
+	/* the zoom, in the alternate screen too; with Alt the key is the
+	 * program's (INPUT37) */
+	if (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {
+		out->act = zoom_key(sym);
 		if (out->act != DO_NONE)
 			return false;
 	}

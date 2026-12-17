@@ -95,6 +95,7 @@ static struct {
 	struct wl_pointer *pointer;
 	struct zxdg_decoration_manager_v1 *deco_mgr;
 	struct mwc_size_grid_manager_v1 *grid_mgr; /* mwc's own, NULL elsewhere */
+	struct mwc_size_grid_v1 *grid;             /* the window's cells, told to it */
 	struct wl_data_device_manager *ddm;
 	struct wl_data_device *ddev;
 	struct zwp_primary_selection_device_manager_v1 *psm;
@@ -117,6 +118,7 @@ static struct {
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
+	bool cells_new;    /* a zoom's cells, not yet told to the program */
 	bool configured, focused, running, need_redraw;
 	bool grid_new;     /* a new grid not yet drawn whole */
 	bool shell_ended; /* the loop ended for the shell, not for the window */
@@ -130,6 +132,8 @@ static struct {
 
 	/* font and grid, in buffer pixels */
 	struct font *font;
+	const char *font_spec;   /* its pattern, for a zoom */
+	double font_pt, font_pt0; /* its size, and the one mwt started with */
 	int cw, ch, ascent, pad;
 	uint32_t palette[256]; /* 0 to 15 from col, the rest fixed */
 	struct look_colors col; /* config.h */
@@ -154,7 +158,7 @@ static struct {
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
-	int resize_fd; /* timerfd: the grid follows a window resized with the pointer */
+	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
 	struct pcursor text;
@@ -1552,6 +1556,25 @@ static void send_min_size(void)
 	}
 }
 
+/* The pty's size: the grid, and in pixels the grid's, as VTE: a program that
+ * divides them by the columns and rows gets the cell's size, also where the
+ * window leaves a strip beside the cells. */
+static void tell_size(void)
+{
+	struct winsize ws = { t.vt->rows, t.vt->cols,
+			      MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };
+	if (t.pty >= 0)
+		ioctl(t.pty, TIOCSWINSZ, &ws);
+}
+
+/* The cells, where the compositor asks for them (mwc): for the sizes it picks
+ * from now on, the one the window has stays (mwc_size_grid_v1.set_grid). */
+static void send_cells(void)
+{
+	if (t.grid)
+		mwc_size_grid_v1_set_grid(t.grid, 2 * t.pad, 2 * t.pad, t.cw, t.ch);
+}
+
 static void update_grid(void)
 {
 	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
@@ -1565,14 +1588,11 @@ static void update_grid(void)
 		/* marks the old grid's rows should the resize have failed */
 		sel_mark(t.vt, &t.sel);
 		sel_resized(&t.sel, &t.clicks);
-		/* in pixels the grid's, as VTE: a program that divides them by
-		 * the columns and rows gets the cell's size, also where the
-		 * window leaves a strip beside the cells */
-		struct winsize ws = { t.vt->rows, t.vt->cols,
-				      MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };
-		if (t.pty >= 0)
-			ioctl(t.pty, TIOCSWINSZ, &ws);
+		tell_size();
+	} else if (t.cells_new) {
+		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
 	}
+	t.cells_new = false;
 	send_min_size();
 	/* a smaller grid clamps the cell under a pointer that did not move */
 	if (t.ptr_surface && t.ptr_surface == t.surface)
@@ -1581,6 +1601,49 @@ static void update_grid(void)
 	 * (grid_new), a new window size draws whole (a new buffer). sway
 	 * configures at each focus change, and that redrew every row. */
 	t.need_redraw = true;
+}
+
+/* The font delta steps larger or smaller, or as mwt started with for 0, within
+ * zoom_min_pt and zoom_max_pt; a font started beyond them steps towards them.
+ * The window keeps its size, as every size is the compositor's: the cells are
+ * new, so the grid is, with all a window of another size brings (update_grid,
+ * RESIZE.md), and each step is such a size. Where the grid stays, as in a
+ * window of few large cells, the picture is drawn anew all the same and the
+ * program hears of the cells' pixels. A key's repeat (later) changes the font
+ * at once and the grid as a resize with the pointer does, once the steps rest
+ * resize_delay_ms: a key held does not send the program a size for each. The
+ * first press takes its grid at once, or it showed the old grid in the new
+ * cells for that long. Without the memory for the font: as it was. */
+static void zoom(int delta, bool later)
+{
+	double pt = delta ? t.font_pt + delta * zoom_step_pt : t.font_pt0;
+	if ((delta > 0 && pt > zoom_max_pt) || (delta < 0 && pt < zoom_min_pt) || pt == t.font_pt)
+		return;
+	struct font *f = font_open_at(t.font_spec, pt);
+	if (!f)
+		return;
+	font_close(t.font);
+	t.font = f;
+	t.font_pt = pt;
+	font_metrics(f, &t.cw, &t.ch, &t.ascent);
+	send_cells();
+	/* The old cells' picture is in both buffers, and the rows as shown
+	 * (row_shown) are that picture's: all drawn anew, a grid that stays too. */
+	t.grid_new = true;
+	vt_mark_all(t.vt);
+	shown_reset();
+	t.cells_new = true;
+	t.need_redraw = true;
+	if (!t.configured)
+		return; /* the first configure takes the grid */
+	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
+		struct itimerspec its = { 0 };
+		its.it_value = (struct timespec){ resize_delay_ms / 1000,
+						  resize_delay_ms % 1000 * 1000000L };
+		timerfd_settime(t.resize_fd, 0, &its, NULL);
+		return;
+	}
+	update_grid();
 }
 
 /* The first image of the first of names the theme has, or NULL. */
@@ -1640,7 +1703,7 @@ static void view(int delta)
 }
 
 /* Does what input_key asks. A key that raises a signal is one byte. */
-static void handle_key(xkb_keycode_t code)
+static void handle_key(xkb_keycode_t code, bool repeat)
 {
 	if (!t.xkb_state) {
 		if (t.compose)
@@ -1665,6 +1728,9 @@ static void handle_key(xkb_keycode_t code)
 	case DO_VIEW_PAGE_DOWN: view(-(t.vt->rows - 1)); break;
 	case DO_VIEW_TOP: view(t.vt->hist_count); break;
 	case DO_VIEW_BOTTOM: view(-t.vt->view); break;
+	case DO_ZOOM_IN: zoom(1, repeat); break;
+	case DO_ZOOM_OUT: zoom(-1, repeat); break;
+	case DO_ZOOM_RESET: zoom(0, repeat); break;
 	}
 }
 
@@ -1736,7 +1802,7 @@ static void kb_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t ti
 	if (state != WL_KEYBOARD_KEY_STATE_PRESSED && code == t.repeat_key)
 		stop_repeat();
 	if (state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-		handle_key(code);
+		handle_key(code, false);
 		if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {
 			t.repeat_key = code;
 			long iv = 1000000000L / t.repeat_rate;
@@ -2385,6 +2451,8 @@ done:;
 	t.font = font_open(font);
 	if (!t.font)
 		die("cannot load font");
+	t.font_spec = font;
+	t.font_pt = t.font_pt0 = font_size_pt(t.font);
 	font_metrics(t.font, &t.cw, &t.ch, &t.ascent);
 	t.pad = padding;
 	int init_w, init_h;
@@ -2448,9 +2516,8 @@ done:;
 	 * whole cells in a resize, and mwt goes on taking each size as it comes. Before
 	 * the first commit, for the sizes from the first one on. */
 	if (t.grid_mgr)
-		mwc_size_grid_v1_set_grid(
-			mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel),
-			2 * t.pad, 2 * t.pad, t.cw, t.ch);
+		t.grid = mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel);
+	send_cells();
 	if (t.deco_mgr) {
 		t.deco = zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel);
 		zxdg_toplevel_decoration_v1_set_mode(t.deco,
@@ -2547,7 +2614,7 @@ done:;
 			uint64_t n = 0;
 			if (read(t.repeat_fd, &n, sizeof n) == sizeof n && t.repeat_key)
 				for (uint64_t i = 0; i < MIN(n, REPEAT_BURST_MAX); i++)
-					handle_key(t.repeat_key);
+					handle_key(t.repeat_key, true);
 		}
 		if (t.paste_fd >= 0 && (fds[3].revents & (POLLIN | POLLHUP | POLLERR)))
 			read_paste();

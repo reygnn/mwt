@@ -143,6 +143,12 @@ Keys:
 - **INPUT9.** A Shift that turns a keypad key back into its cursor key under
   NumLock does not paste or move the view. That holds for the keypad's keys
   only.
+- **INPUT37.** With Ctrl and Shift and without Alt, PgUp, PgDn and Home are
+  the zoom's: the font a step larger, a step smaller, and the one mwt started
+  with. Also in the alternate screen and where the mouse is the program's;
+  the keypad's keys as INPUT8 has them, and not through the Shift of INPUT9.
+  With Alt as well they go to the program. They are st's keys, and no
+  character's, so no layout moves them.
 - **INPUT10.** With Ctrl, a key that stands for a Latin letter or one of
   ``@ [ \ ] ^ _ ` { | } ~`` (INPUT5) sends its control character; `/` sends
   0x1F, Space and `2` send NUL, as xkbcommon gives them. Alt still applies.
@@ -186,8 +192,8 @@ Keys:
   xterm's 8 for Backspace is its `^H`. Shift+Tab with Shift alone stays `CSI
   Z`, Backspace with Ctrl alone sends what it sends without, as xterm: vim
   inserts `^_` for its form. A text compose made goes out as it is.
-- **INPUT36.** The shortcuts (INPUT7) and Shift's keys (INPUT8) stay mwt's at
-  every level, and the special keys of INPUT3 but Enter, Tab, Backspace and
+- **INPUT36.** The shortcuts (INPUT7), Shift's keys (INPUT8) and the zoom's
+  (INPUT37) stay mwt's at every level, and the special keys of INPUT3 but Enter, Tab, Backspace and
   Escape keep their forms; so do the keypad's keysyms (`KP_`), Enter among
   them, on whichever key, as xterm's.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """LeakSanitizer over all that takes and gives back memory: scrollback, resizes,
-the clipboard. mwt then ends the normal way, with its
+zoom, the clipboard. mwt then ends the normal way, with its
 program. Needs an ASan build; `make evil` has one and turned leak detection off
 for everything else, because a test there kills mwt rather than ending it. Run
 through tests/headless.sh."""
@@ -42,6 +42,11 @@ def exercise(win, mouse):
     time.sleep(0.5)
     for w, h in ((500, 300), (900, 600), (120, 80), (700, 500)):
         mwtlib.resize("mwt", w, h)
+        time.sleep(0.2)
+    # each step opens the font anew and closes the one before, with its glyphs
+    # and the fallback face the CJK came from
+    for key in ("Prior", "Prior", "Next", "Home"):
+        combo(key, "ctrl", "shift")
         time.sleep(0.2)
     for i in range(4):
         combo("a", "ctrl", "shift")
@@ -88,7 +93,7 @@ def main():
         print(log[max(0, m.start() - 20):m.start() + 6000])
         check(False, "no leaks", summary.group(0) if summary else "")
     else:
-        check(True, "no leaks after scrollback, resizes and clipboard")
+        check(True, "no leaks after scrollback, resizes, zoom and clipboard")
     check(rc == 0, "mwt ends with its program", str(rc))
     return finish()
 

@@ -2,12 +2,12 @@
 """Random scenes against a build with -DMWT_CHECK_REDRAW, which compares each frame
 with the whole grid drawn from scratch and reports a difference on stderr. A scene
 mixes output (regions, scrolling, the alternate screen, wide characters),
-resizes with a selection made and ended and the view scrolled back,
+resizes and zooms with a selection made and ended and the view scrolled back,
 with pauses so that frames fall between them. After each step
 the scene's stderr is read; a report fails with the seed, the step and the steps
 before it. REDRAW_SECONDS bounds the run (120), REDRAW_SEED starts the seeds (a random one
 without it, so that each run sees other scenes; it is printed),
-REDRAW_ONLY=marked runs that step alone. The comparison is of the
+REDRAW_ONLY=marked or held runs that step alone. The comparison is of the
 buffer in memory before its commit: the damage and the offset in the pool that
 the compositor shows are not in it, tests/pixel.py's partial redraws see those.
 The check says nothing of a way to a picture that no scene took: the build says
@@ -34,14 +34,18 @@ WAYS = set()
 # the buffer it shows, as sway's pixman renderer does. Not among them:
 # too-tall, a block in a grid taller than its buffer, which only a window
 # made smaller with the pointer has, when a frame falls into its wait
-# (drag_smaller); same, the buffer shown last drawn in again, which only a
+# (drag_smaller), and Ctrl+Shift+PgUp held while output comes (zoom_held); same, the buffer shown last drawn in again, which only a
 # compositor that lets go of it at once gives (make gles).
 WANT = ["full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole", "anew",
         "shown", "none", "sel-ends"]
 # long words with punctuation
 WORDS = [b"example.org/a", b"localhost:8080/x?y=1", b"de.wikipedia.org/wiki/Terminal"]
 SIZES = [(80, 24), (40, 12), (100, 30), (20, 6)]
-ONLY = os.environ.get("REDRAW_ONLY")  # "marked": that step alone, to look into one case
+ZOOM_MIN = mwtlib._config(r"zoom_min_pt = (\d+)")
+ZOOM_MAX = mwtlib._config(r"zoom_max_pt = (\d+)")
+FONT_PT = mwtlib._config(r"font_spec = \"[^\"]*size=(\d+)")
+ZOOM_STEP = mwtlib._config(r"zoom_step_pt = (\d+)")
+ONLY = os.environ.get("REDRAW_ONLY")  # "marked" or "held": that step alone, to look into one case
 
 
 def piece(r):
@@ -75,6 +79,8 @@ class Scene:
         settle()
         _, _, w, h = rect()
         self.cw, self.ch = (w - 2 * PAD) / self.cols, (h - 2 * PAD) / self.rows
+        self.cells = self.cw, self.ch  # of the font mwt started with, zoom steps from it
+        self.zoom = 0
         self.done = []
 
     def point(self, col=None, row=None):
@@ -90,9 +96,18 @@ class Scene:
         _, _, w, h = rect()
         self.cols, self.rows = max(1, int((w - 2 * PAD) // self.cw)), max(1, int((h - 2 * PAD) // self.ch))
 
+    def zoomed(self, key):
+        """After a zoom the window stays, the cells change and the grid with
+        them. The cells by the font's size, font_spec's at the start (config.h):
+        near enough for a point to aim at and a row to write to."""
+        self.zoom = {"Prior": min(self.zoom + ZOOM_STEP, ZOOM_MAX - FONT_PT),
+                     "Next": max(self.zoom - ZOOM_STEP, ZOOM_MIN - FONT_PT), "Home": 0}[key]
+        self.cw, self.ch = (c * (FONT_PT + self.zoom) / FONT_PT for c in self.cells)
+        self.grid_from_rect()
+
     def step(self):
         r = self.r
-        k = r.randrange(115) if not ONLY else {"marked": 100}[ONLY]
+        k = r.randrange(128) if not ONLY else {"marked": 108, "held": 123}[ONLY]
         if k < 45:
             out = b"".join(piece(r) for _ in range(r.randrange(1, 25)))
             self.win.feed(out)
@@ -130,10 +145,35 @@ class Scene:
         elif k < 100:
             self.win.feed(b"\033[?1049h" if r.random() < 0.5 else b"\033[?1049l\033[r")
             what = "the alternate screen in or out"
+        elif k < 108:
+            key = r.choice(["Prior", "Prior", "Next", "Next", "Home"])
+            combo(key, "ctrl", "shift")
+            time.sleep(0.15)
+            self.zoomed(key)
+            what = f"Ctrl+Shift+{key}, about {self.cols}x{self.rows}"
+        elif k >= 123:
+            what = self.zoom_held()
         else:
             what = self.marked_scroll()
         self.done.append(what)
         time.sleep(r.choice([0, 0, 0.01, 0.03, 0.1]))
+
+    def zoom_held(self):
+        """A zoom key held while output comes: each repeat a new font, the old
+        grid in its cells until the repeats rest (too-tall for PgUp), then
+        Home, which also takes the grid before the timer does. Home brings
+        back the cells mwt started with, which a held key leaves unknown."""
+        r = self.r
+        key, ms = r.choice(["Prior", "Next"]), r.choice([800, 1200])
+        held = subprocess.Popen(["wtype", "-k", "Shift_L", "-M", "ctrl", "-M", "shift", "-P", key,
+                                 "-s", str(ms), "-p", key, "-m", "shift", "-m", "ctrl"])
+        while held.poll() is None:
+            self.win.feed(b"".join(piece(r) for _ in range(r.randrange(1, 6))))
+            time.sleep(0.03)
+        combo("Home", "ctrl", "shift")
+        time.sleep(0.15)
+        self.zoomed("Home")
+        return f"Ctrl+Shift+{key} held {ms} ms with output, then Home"
 
     def marked_scroll(self):
         """Rows that move without going into the history (the alternate screen, a

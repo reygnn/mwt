@@ -304,6 +304,36 @@ resize_keys() {
 	else gap "a resize by 4 and 2 arrows ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 84"; then ok "and the pty has them: 26 84"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 84 expected"; fi
 }
+# A zoom (Ctrl+Shift+PgUp) leaves the window's size to mwc and tells it the new
+# cells: the window stays as it is, off their grid, and the next size mwc picks
+# is one of whole new cells. The cells from the pty's pixels, the grid's.
+winsize() { python3 -c 'import fcntl, struct, sys, termios
+print(*struct.unpack("HHHH", fcntl.ioctl(open(sys.argv[1]), termios.TIOCGWINSZ, bytes(8))))' "$TTY"; }
+zoom_cells() {
+	start_mwt
+	to_top
+	local w h r c x y cw ch w2 h2
+	w=$(get w); h=$(get h)
+	v key ctrl+shift+Prior
+	if poll size_other "24 80"; then ok "a zoom gives the pty another grid: $(stty -F "$TTY" size)"
+	else gap "Ctrl+Shift+PgUp left the pty at 24 80"; return; fi
+	read -r r c x y < <(winsize)
+	cw=$((x / c)); ch=$((y / r))
+	if view_size "${w}x$h"; then ok "and the window keeps its size: ${w}x$h, cells of ${cw}x$ch now"
+	else gap "the window went from ${w}x$h to $(get w)x$(get h) with the zoom"; fi
+	v key alt+F8
+	# a configure mwc sent for set_grid has come by now
+	if ! view_size "${w}x$h"; then gap "the window went from ${w}x$h to $(get w)x$(get h) after the zoom"; return; fi
+	v key Right; v key Down
+	v key Return
+	poll size_other "$r $c" || { gap "a resize with the keys after the zoom changed nothing"; return; }
+	w2=$(get w); h2=$(get h)
+	if [ $(((w2 - 2 * PAD) % cw)) = 0 ] && [ $(((h2 - 2 * PAD) % ch)) = 0 ] && [ "$w2" -gt "$w" ] && [ "$h2" -gt "$h" ]; then
+		ok "the next size mwc picks is of whole new cells: ${w2}x$h2"
+	else gap "after the zoom a resize with the keys ended at ${w2}x$h2 from ${w}x$h, cells of ${cw}x$ch"; fi
+	if poll size_is "$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"; then ok "and the pty has them: $(stty -F "$TTY" size)"
+	else gap "the pty has $(stty -F "$TTY" size) in ${w2}x$h2 with cells of ${cw}x$ch"; fi
+}
 # mwt -m comes up maximized, so mwc has no size saved to go back to: its restore
 # (Alt+F5) gives mwt a configure of 0, and mwt takes the cells its maximized size
 # holds, as mwc_size_grid_v1 asks of a size the client picks. The cell is measured
@@ -342,6 +372,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys maximized_restore tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys zoom_cells maximized_restore tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]

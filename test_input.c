@@ -361,12 +361,16 @@ static void test_shortcuts(void)
 	CHECK_SEND(key(&k, KEY_R, C | S | NUM), "\033[3;6~");
 	CHECK_SEND(key(&k, KEY_C, C | S | NUM), "\033[2;6~");
 	CHECK_SEND(key(&k, KEY_W, C | S | NUM), "\b");
+	/* the zoom goes by the keysym, so layer 4's PgUp, PgDn and Home zoom
+	 * (INPUT37) */
+	CHECK(key(&k, KEY_Q, C | S | NUM).act == DO_ZOOM_IN);
 	/* the letters themselves still are */
 	CHECK(key(&k, KEY_D, C | S).act == DO_SELECT_ALL);
 	kb_free(&k);
 	k = kb_new("us", NULL);
-	/* with Ctrl or Alt they go to the program */
-	CHECK_SEND(key(&k, KEY_PAGEUP, S | C), "\033[5;6~");
+	/* with Ctrl or Alt they go to the program; Ctrl+Shift+PgUp is the
+	 * zoom's (INPUT37) */
+	CHECK_SEND(key(&k, KEY_PAGEUP, C), "\033[5;5~");
 	CHECK_SEND(key(&k, KEY_PAGEUP, S | A), "\033[5;4~");
 	CHECK_SEND(key(&k, KEY_INSERT, S | C), "\033[2;6~");
 	/* a program that takes the mouse keeps Shift+Home and End, not PgUp */
@@ -391,6 +395,49 @@ static void test_shortcuts(void)
 	/* z and y swap places on de, the shortcut goes by the letter */
 	CHECK(key(&k, KEY_A, C | S).act == DO_SELECT_ALL);
 	CHECK_SEND(key(&k, KEY_Y, C), "\x1a");
+	kb_free(&k);
+}
+
+/* INPUT37: Ctrl+Shift with PgUp, PgDn and Home is the zoom */
+static void test_zoom_keys(void)
+{
+	struct kb k = kb_new("us", NULL);
+	CHECK(key(&k, KEY_PAGEUP, C | S).act == DO_ZOOM_IN);
+	CHECK(key(&k, KEY_PAGEDOWN, C | S).act == DO_ZOOM_OUT);
+	CHECK(key(&k, KEY_HOME, C | S).act == DO_ZOOM_RESET);
+	/* End is none of them */
+	CHECK_SEND(key(&k, KEY_END, C | S), "\033[1;6F");
+	/* with Alt as well, the three are the program's */
+	CHECK_SEND(key(&k, KEY_PAGEUP, C | S | A), "\033[5;8~");
+	CHECK_SEND(key(&k, KEY_PAGEDOWN, C | S | A), "\033[6;8~");
+	CHECK_SEND(key(&k, KEY_HOME, C | S | A), "\033[1;8H");
+	/* and with Ctrl alone; Shift alone is the view's (INPUT8) */
+	CHECK_SEND(key(&k, KEY_PAGEUP, C), "\033[5;5~");
+	CHECK_SEND(key(&k, KEY_PAGEDOWN, C), "\033[6;5~");
+	CHECK_SEND(key(&k, KEY_HOME, C), "\033[1;5H");
+	CHECK(key(&k, KEY_PAGEDOWN, S).act == DO_VIEW_PAGE_DOWN);
+	CHECK(key(&k, KEY_HOME, S).act == DO_VIEW_TOP);
+	/* the keypad's keys without NumLock; with it Shift only makes the key
+	 * a cursor key again, and that one goes out (INPUT9) */
+	CHECK(key(&k, KEY_KP9, C | S).act == DO_ZOOM_IN);
+	CHECK(key(&k, KEY_KP3, C | S).act == DO_ZOOM_OUT);
+	CHECK(key(&k, KEY_KP7, C | S).act == DO_ZOOM_RESET);
+	CHECK_SEND(key(&k, KEY_KP9, C | S | NUM), "\033[5;6~");
+	CHECK_SEND(key(&k, KEY_KP3, C | S | NUM), "\033[6;6~");
+	CHECK_SEND(key(&k, KEY_KP7, C | S | NUM), "\033[1;6H");
+	/* where Shift's keys go to the program, in the alternate screen and
+	 * with the mouse the program's, the zoom is still mwt's */
+	mode("\033[?1049h\033[?1000h");
+	CHECK_SEND(key(&k, KEY_PAGEUP, S), "\033[5;2~");
+	CHECK(key(&k, KEY_PAGEUP, C | S).act == DO_ZOOM_IN);
+	CHECK(key(&k, KEY_PAGEDOWN, C | S).act == DO_ZOOM_OUT);
+	CHECK(key(&k, KEY_HOME, C | S).act == DO_ZOOM_RESET);
+	mode("\033[?1049l\033[?1000l");
+	kb_free(&k);
+	/* no layout moves them: they are no character's key */
+	k = kb_new("de", NULL);
+	CHECK(key(&k, KEY_PAGEUP, C | S).act == DO_ZOOM_IN);
+	CHECK(key(&k, KEY_HOME, C | S).act == DO_ZOOM_RESET);
 	kb_free(&k);
 }
 
@@ -1237,10 +1284,13 @@ static void test_mok(void)
 	CHECK_SEND(key(&k, KEY_KPPLUS, S), "+");
 	CHECK_SEND(key(&k, KEY_KP1, C | NUM), "1");
 	CHECK_SEND(key(&k, KEY_KPENTER, C), "\r");
-	/* INPUT36: the shortcuts and Shift's keys stay mwt's */
+	/* INPUT36: the shortcuts, Shift's keys and the zoom's stay mwt's */
 	CHECK(key(&k, KEY_C, C | S).act == DO_COPY);
 	CHECK(key(&k, KEY_INSERT, S).act == DO_PASTE_PRIMARY);
 	CHECK(key(&k, KEY_PAGEUP, S).act == DO_VIEW_PAGE_UP);
+	CHECK(key(&k, KEY_PAGEUP, C | S).act == DO_ZOOM_IN);
+	CHECK(key(&k, KEY_PAGEDOWN, C | S).act == DO_ZOOM_OUT);
+	CHECK(key(&k, KEY_HOME, C | S).act == DO_ZOOM_RESET);
 	kb_free(&k);
 	/* by the Latin letter Ctrl stands for (INPUT5, INPUT6), in the key's
 	 * case, as us: Ctrl+Shift+B and with Caps Lock 66 */
@@ -1382,6 +1432,7 @@ int main(void)
 	test_text();
 	test_special_keys();
 	test_shortcuts();
+	test_zoom_keys();
 	test_non_latin();
 	test_compose();
 	test_mok();

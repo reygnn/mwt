@@ -15,6 +15,7 @@ from mwtlib import Mouse, Window, check, combo, finish, rect, settle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESET = b"\033c\033[?25l"
+ZOOM_MAX = mwtlib._config(r"zoom_max_pt = (\d+)")
 
 
 def config():
@@ -1070,6 +1071,57 @@ def test_tiled():
         check(sizes == {(1000, 700)}, "tiled, mwt draws the tile's size", repr(sizes))
 
 
+def red(img):
+    """How many of its pixels are palette color 1."""
+    return sum(img.px(x, y) == COLORS16[1] for y in range(img.h) for x in range(img.w))
+
+
+def test_zoom():
+    """A zoom (Ctrl+Shift+PgUp, PgDn, Home) draws the picture anew in the new
+    cells: the rows higher or lower, nothing of the old cells beside the new
+    ones, whichever way the two sizes divide the window, and the font mwt
+    started with gives back the picture there was, where no row was longer
+    than the narrowest grid on the way (RESIZE.md R4 cuts it). Also where the
+    grid stays and only the cells are other ones."""
+    with Window(geometry="30x8") as win:
+        def red_rows(img):
+            return sum(img.px(img.w // 2, y) == COLORS16[1] for y in range(img.h))
+        win.feed(RESET + b"\033[41m" + b" " * 20 + b"\033[0m\r\nsecond row")
+        before = settle()
+        rows = red_rows(before)
+        combo("Prior", "ctrl", "shift")
+        check(red_rows(settle()) > rows, "Ctrl+Shift+PgUp makes the rows higher", f"from {rows}")
+        combo("Home", "ctrl", "shift")
+        check(settle() == before, "Ctrl+Shift+Home gives back the same picture")
+        combo("Next", "ctrl", "shift")
+        check(0 < red_rows(settle()) < rows, "Ctrl+Shift+PgDn makes them lower", f"from {rows}")
+        combo("Home", "ctrl", "shift")
+        check(settle() == before, "and Ctrl+Shift+Home again")
+        left, same = [], []
+        steps = ["Next"] * 3 + ["Home"] + ["Prior"] * 5
+        for key in steps:
+            win.feed(RESET + b"\033[41m\033[2J")
+            was = settle()
+            combo(key, "ctrl", "shift")
+            if settle() == was:
+                same.append(key)
+            win.feed(b"\033[0m\033[2J")
+            n = red(settle())
+            if n:
+                left.append(f"{key}: {n}")
+        check(not same, "each step draws the red screen in other cells", f"the same after {same}")
+        check(not left, "and leaves nothing of the old cells once the screen is erased",
+              "red pixels after " + ", ".join(left))
+    with Window(geometry="4x2", font=f"monospace:size={ZOOM_MAX}") as win:
+        win.feed(RESET + b"\033[41m\033[2J")
+        was = settle()
+        combo("Next", "ctrl", "shift")
+        check(settle() != was, "a zoom that keeps the grid draws the picture in the new cells")
+        win.feed(b"\033[0m\033[2J")
+        n = red(settle())
+        check(not n, "and leaves nothing of the old ones", f"{n} red pixels")
+
+
 def xcursor(path, sizes):
     """An Xcursor file with one square image per size, hotspot just past a quarter."""
     import struct
@@ -1257,6 +1309,7 @@ def main():
     test_selection_across_region(mouse)
     test_selection_ends_while_scrolling(mouse)
     test_tiled()
+    test_zoom()
     test_cursor_size()
     test_cursor_retry()
     test_contrast()

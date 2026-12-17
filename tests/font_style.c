@@ -322,6 +322,42 @@ static void cell_width(const char *spec)
 	}
 }
 
+/* font_open_at(), a zoom's: the font at the caller's size whatever size or
+ * pixelsize the pattern has, at the pattern's for 0; font_size_pt() says which.
+ * Twice the size has larger cells. */
+static void at_size(const char *spec)
+{
+	struct font *a = font_open(spec), *b = font_open_at(spec, 0);
+	if (!a || !b) {
+		FAIL("no font for '%s'\n", spec);
+		return;
+	}
+	double pt = font_size_pt(a);
+	if (pt <= 0 || font_size_pt(b) != pt || a->cw != b->cw || a->ch != b->ch)
+		FAIL("'%s' at 0: %g pt and %dx%d, font_open has %g pt and %dx%d\n", spec,
+		     font_size_pt(b), b->cw, b->ch, pt, a->cw, a->ch);
+	struct font *big = font_open_at(spec, 2 * pt);
+	char px[512];
+	snprintf(px, sizeof px, "%s:pixelsize=7", spec);
+	struct font *over = font_open_at(px, 2 * pt);
+	if (!big || !over) {
+		FAIL("no font for '%s' at %g pt\n", spec, 2 * pt);
+	} else {
+		if (font_size_pt(big) != 2 * pt || big->cw <= a->cw || big->ch <= a->ch)
+			FAIL("'%s' at %g pt: %g pt and %dx%d, %dx%d at %g\n", spec, 2 * pt,
+			     font_size_pt(big), big->cw, big->ch, a->cw, a->ch, pt);
+		if (font_size_pt(over) != 2 * pt || over->cw != big->cw || over->ch != big->ch)
+			FAIL("'%s' at %g pt: %g pt and %dx%d, not the %dx%d of that size\n", px,
+			     2 * pt, font_size_pt(over), over->cw, over->ch, big->cw, big->ch);
+	}
+	if (big)
+		font_close(big);
+	if (over)
+		font_close(over);
+	font_close(a);
+	font_close(b);
+}
+
 int main(int argc, char **argv)
 {
 	const char *spec = argc > 1 ? argv[1] : "monospace:size=11";
@@ -349,6 +385,7 @@ int main(int argc, char **argv)
 	}
 	cell_width(spec);
 	box_cells(spec);
+	at_size(spec);
 	if (!gaps)
 		FAIL("no style face of '%s' lacks a character of regular, nothing was tested\n", spec);
 	if (!only)

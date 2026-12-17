@@ -22,6 +22,8 @@ enum key_do {
 	DO_PASTE_PRIMARY, /* Shift+Insert */
 	DO_VIEW_PAGE_UP, DO_VIEW_PAGE_DOWN, /* Shift+PgUp, Shift+PgDn */
 	DO_VIEW_TOP, DO_VIEW_BOTTOM,        /* Shift+Home, Shift+End */
+	DO_ZOOM_IN, DO_ZOOM_OUT,            /* Ctrl+Shift+PgUp, Ctrl+Shift+PgDn */
+	DO_ZOOM_RESET,                      /* Ctrl+Shift+Home */
 };
 
 struct key_out {
