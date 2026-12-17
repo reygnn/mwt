@@ -414,7 +414,9 @@ loading the fallback face failed, only once the glyph cache empties.
 ## Installation
 
 `make install` puts the terminfo entry in `/usr/share/terminfo` whatever `PREFIX` is,
-since ncurses does not look under `/usr/local`.
+since ncurses does not look under `/usr/local`. `TERMINFODIR` names another directory,
+one ncurses searches: `~/.terminfo`, or one of `infocmp -D`. The entry is installed
+first: where its directory cannot be written, `mwt` is not installed either.
 
 Without the entry mwt falls back to `TERM=xterm-256color`, which promises more than mwt
 does: changing colors (`ccc`, `initc`, `oc`, `Cs`, `Cr`), a visual bell (`flash`,

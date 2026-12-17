@@ -520,6 +520,27 @@ else
 fi
 make -s uninstall DESTDIR="$DIR/dest" >>"$LOG" 2>&1
 if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: make uninstall leaves no files"; else fail "make uninstall leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
+# TERMINFODIR: the entry goes where it says and nowhere else, as for an install
+# without root (PREFIX=~/.local TERMINFODIR=~/.terminfo), and ncurses finds it there
+if make -s -o mwt install DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/t >>"$LOG" 2>&1 &&
+	[ -x "$DIR/dest/p/bin/mwt" ] && [ -z "$(find "$DIR/dest/usr" -type f 2>/dev/null)" ] &&
+	HOME=$DIR/noinfo TERMINFO_DIRS=$DIR/dest/t infocmp -x mwt >/dev/null 2>&1; then
+	echo "ok: make install puts the terminfo in TERMINFODIR"
+else
+	fail "make install TERMINFODIR=/t: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"
+fi
+make -s uninstall DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/t >>"$LOG" 2>&1
+if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: and make uninstall takes it from there"; else fail "make uninstall TERMINFODIR=/t leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
+# the entry first: where its directory cannot be made, here under a file, mwt
+# is not installed alone
+mkdir -p "$DIR/dest" && : >"$DIR/dest/nodir"
+if make -s -o mwt install DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/nodir/t >>"$LOG" 2>&1 ||
+	[ -n "$(find "$DIR/dest" -type f ! -name nodir 2>/dev/null)" ]; then
+	fail "make install with a TERMINFODIR it cannot write: $(find "$DIR/dest" -type f ! -name nodir | head -3 | tr '\n' ' ')"
+else
+	echo "ok: make install with a TERMINFODIR it cannot write installs nothing"
+fi
+rm -f "$DIR/dest/nodir"
 
 # SHELL20: the child's code; SHELL15: 127 for a program that is not there, and why
 "$MWT" -e sh -c 'exit 7' 2>>"$LOG"

@@ -1,4 +1,8 @@
 PREFIX ?= /usr/local
+# Where make install puts the terminfo entry. Not under PREFIX: ncurses does
+# not search /usr/local/share/terminfo. Not named TERMINFO: that is ncurses'
+# own variable, and make would take it from the environment.
+TERMINFODIR ?= /usr/share/terminfo
 CC ?= cc
 PKGS = wayland-client wayland-cursor xkbcommon fontconfig freetype2
 WP != pkg-config --variable=pkgdatadir wayland-protocols
@@ -361,16 +365,17 @@ redraw:
 terms:
 	tests/terms.sh
 
+# The entry first: where its directory cannot be written, as /usr/share/terminfo
+# without root, nothing is installed, not mwt alone.
 install: mwt
+	install -d $(DESTDIR)$(TERMINFODIR)
+	tic -x -o $(DESTDIR)$(TERMINFODIR) mwt.info
 	install -Dm755 mwt $(DESTDIR)$(PREFIX)/bin/mwt
-	# Not under PREFIX: ncurses does not search /usr/local/share/terminfo.
-	install -d $(DESTDIR)/usr/share/terminfo
-	tic -x -o $(DESTDIR)/usr/share/terminfo mwt.info
 
 # Also removes the entry older versions put under PREFIX. tic picks m/ or 6d/.
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/mwt
-	rm -f $(DESTDIR)/usr/share/terminfo/m/mwt $(DESTDIR)/usr/share/terminfo/6d/mwt
+	rm -f $(DESTDIR)$(TERMINFODIR)/m/mwt $(DESTDIR)$(TERMINFODIR)/6d/mwt
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:

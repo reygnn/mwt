@@ -21,7 +21,9 @@ Tested under sway and mwc.
 `make test` runs black-box tests under a headless sway and needs sway, wtype,
 wl-clipboard, grim and `vinput` from mwc. `make install` puts `mwt` in `/usr/local/bin`
 and the terminfo entry in `/usr/share/terminfo`, where ncurses looks; `make uninstall`
-removes both.
+removes both. `TERMINFODIR` names another directory for the entry, so without root:
+`make install PREFIX=~/.local TERMINFODIR=~/.terminfo`, and the same two for
+`make uninstall`.
 
 Without installing, `tic -x mwt.info` puts the entry in `~/.terminfo`. If the entry is
 missing, mwt sets `TERM=xterm-256color` and prints a warning. On ssh hosts without it,
