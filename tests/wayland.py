@@ -264,10 +264,17 @@ def test_no_memory(mouse):
     """libwayland without memory for an object gives NULL (tests/failproxy.c).
     Without one it needs at the start mwt ends with 125 and says why; without
     one of the others it runs and says on stderr what is not there. Without a
-    token for a BEL mwt asks for nothing, and the next BEL asks."""
+    token for a BEL mwt asks for nothing, and the next BEL asks. With a
+    clipboard and a primary selection that change while mwt runs: it is sent
+    their offers, objects the compositor makes, and lets go of the old ones."""
     so = preload("failproxy")
     if not so:
         return
+
+    def select(text):
+        subprocess.run(["wl-copy", text], check=True)
+        subprocess.run(["wl-copy", "-p", text], check=True)
+    select("before")
     for iface in ("wl_registry", "wl_compositor", "wl_shm", "xdg_wm_base", "wl_surface", "xdg_surface",
                   "xdg_toplevel"):
         p = subprocess.run([mwtlib.MWT, "-a", "mwt-oom", "-e", "true"], capture_output=True,
@@ -280,15 +287,28 @@ def test_no_memory(mouse):
                         ("zxdg_toplevel_decoration_v1", "decoration")):
         err = os.path.join(mwtlib.DIR, f"oom-{iface}.err")
         win = Window(env=preload_env(so, FAIL_PROXY=iface), stderr=err)
-        win.feed(b"\033]2;" + iface.encode() + b"\a")
-        runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == iface)
+        select(iface)
+        try:
+            win.feed(b"\033]2;" + iface.encode() + b"\a")
+            runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == iface)
+        except BrokenPipeError:  # mwt is gone: the check says with what
+            runs = False
+        # the offers may come after the title, and close() does not tell how mwt ended
+        ended = mwtlib.until(lambda: win.proc.poll() is not None, 0.3)
         with open(err, errors="replace") as f:
             said = f.read()
-        check(runs and f"mwt: no {what}: out of memory" in said,
-              f"no memory for {iface}: mwt runs and says so", f"runs: {bool(runs)}, {said.strip()[-200:]}")
+        check(runs and not ended and f"mwt: no {what}: out of memory" in said,
+              f"no memory for {iface}: mwt runs and says so",
+              f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}, "
+              f"stderr: {' | '.join(said.strip().split(chr(10)))[-300:]}")
         win.close()
     flag = os.path.join(mwtlib.DIR, "no-token")
-    win = Window(env=preload_env(so, FAIL_PROXY="xdg_activation_token_v1", FAIL_PROXY_WHILE=flag))
+    err = os.path.join(mwtlib.DIR, "oom-token.err")
+    win = Window(env=preload_env(so, FAIL_PROXY="xdg_activation_token_v1", FAIL_PROXY_WHILE=flag), stderr=err)
+
+    def ended():
+        with open(err, errors="replace") as f:
+            return f"mwt ended with {win.proc.poll()}, stderr: {' | '.join(f.read().strip().split(chr(10)))[-300:]}"
     # another window with the focus, which has had a key as a user's would (tests/bell.py)
     other = Window("sleep", "100", app_id="other", geometry="10x2")
     time.sleep(0.3)
@@ -297,13 +317,17 @@ def test_no_memory(mouse):
         pass
     win.feed(b"\a\033]2;rang\a")
     read = mwtlib.until(lambda: (node("mwt") or {}).get("name") == "rang")
-    check(read and mwtlib.urgent() is False, "a BEL with no memory for its token: mwt runs and asks for nothing",
-          f"read: {bool(read)}, urgent {mwtlib.urgent()!r}")
+    check(read and win.proc.poll() is None and mwtlib.urgent() is False,
+          "a BEL with no memory for its token: mwt runs and asks for nothing",
+          f"title seen: {bool(read)}, urgent {mwtlib.urgent()!r}, {ended()}")
     os.unlink(flag)
     win.feed(b"\a")
-    check(mwtlib.until(lambda: mwtlib.urgent() is True, 3), "and the next BEL asks", repr(mwtlib.urgent()))
+    check(mwtlib.until(lambda: mwtlib.urgent() is True, 3) and win.proc.poll() is None,
+          "and the next BEL asks", f"urgent {mwtlib.urgent()!r}, {ended()}")
     other.close()
     win.close()
+    subprocess.run(["wl-copy", "-c"])
+    subprocess.run(["wl-copy", "-p", "-c"])
 
 
 def test_signal():
