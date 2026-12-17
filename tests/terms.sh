@@ -7,8 +7,7 @@
 # from mwc's vinput: MWC_DIR is mwc's source tree.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-MWC_DIR=$(readlink -f "${MWC_DIR:-../../mwc}")
-[ -f "$MWC_DIR/tests/vinput.c" ] || { echo "no mwc sources in $MWC_DIR (MWC_DIR)"; exit 1; }
+. tests/mwc-src.sh
 podman build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
 podman build -q -t mwt-terms -f tests/Containerfile.terms tests >/dev/null || exit 1
 gpu=()
@@ -16,6 +15,6 @@ gpu=()
 run() {
 	podman run --rm --network=none --tmpfs /tmp/.X11-unix:mode=1777 "${gpu[@]}" \
 		-e TERMS_REF="${TERMS_REF:-main}" -e TERMS="${TERMS:-}" -e LOADS="${LOADS:-}" \
-		-e ROUNDS="${ROUNDS:-}" -v "$PWD:/src/mwt:ro" -v "$MWC_DIR:/src/mwc:ro" mwt-terms bash "/src/mwt/tests/$1"
+		-e ROUNDS="${ROUNDS:-}" -v "$PWD:/src/mwt:ro" -v "$MWC_SRC:/src/mwc:ro" mwt-terms bash "/src/mwt/tests/$1"
 }
 run terms-run.sh && run terms-daily.sh

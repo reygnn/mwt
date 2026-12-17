@@ -10,8 +10,13 @@ The host has no sway, grim, wtype or clang; what needs them runs in Podman. The 
 under sway need the image's sway (Arch); sway 1.9 takes vinput's devices off the seat at
 any `swaymsg seat` command, which they no longer work around. Tests that
 use mwc's `vinput` need `MWC_DIR`, which defaults to `../../mwc`:
-`MWC_DIR=~/data/C-Projects/mwc make evil`. `PODMAN` names another program than podman
-for `tests/container.sh`, as the CI's docker.
+`MWC_DIR=~/data/C-Projects/mwc make evil`. What runs in a container takes mwc's sources
+at the commit `tests/mwc.commit` names, out of that repository, whatever is checked out
+there (`tests/mwc-src.sh`); the CI checks the same commit out. `MWC_COMMIT=worktree`
+takes `MWC_DIR` as it is, for mwt against an mwc in work. A new commit in
+`tests/mwc.commit` wants `make evil`, `make oldwayland` and `make fonts` run with it.
+On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`.
+`PODMAN` names another program than podman for `tests/container.sh`, as the CI's docker.
 
 | Target | |
 |---|---|
@@ -49,7 +54,8 @@ for `tests/container.sh`, as the CI's docker.
 CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make analyze`, `make check`,
 `make terminfo` and `make replay` with GCC, the build and `make check` again with clang,
 and the sections `headless` and `redraw` of `make evil` in its image, with docker
-(`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt.
+(`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt,
+at the commit of `tests/mwc.commit`.
 
 `tests/vt100` and `tests/esctest` are fetched, not kept: the first has no clear license,
 esctest is GPL. The containers have no network, so fetch on the host first with

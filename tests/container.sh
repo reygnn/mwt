@@ -1,6 +1,7 @@
 #!/bin/bash
 # Host side of `make evil`: builds the image and runs tests/container-run.sh in
-# it, with the sources read-only and no network. MWC_DIR is mwc's source tree.
+# it, with the sources read-only and no network. mwc's sources are those of
+# tests/mwc.commit (tests/mwc-src.sh).
 # PODMAN is what builds and runs the containers, podman; the CI has docker.
 #
 # With sections given (tests/container.sh mutants-ui) one container runs them.
@@ -9,8 +10,7 @@
 # of its own. EVIL_JOBS=1 runs everything in one container, in order.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-MWC_DIR=$(readlink -f "${MWC_DIR:-../../mwc}")
-[ -f "$MWC_DIR/tests/vinput.c" ] || { echo "no mwc sources in $MWC_DIR (MWC_DIR)"; exit 1; }
+. tests/mwc-src.sh
 PODMAN=${PODMAN:-podman}
 "$PODMAN" build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
 box() {
@@ -19,7 +19,7 @@ box() {
 # bash reads container-run.sh as it goes: from a copy, so that an edit to the
 # sources meanwhile does not change what a running container does
 LOGS=$(mktemp -d /tmp/mwt-evil.XXXXXX) || exit 1
-trap 'rm -rf "$LOGS"' EXIT
+trap 'rm -rf "$LOGS" "$MWC_TMP"' EXIT # mwc-src.sh's too
 cp tests/container-run.sh "$LOGS/run.sh"
 # What container-run.sh reads goes in where it is set here: ALL=1 for all the
 # mutants, MUTANTS_JOBS, MUTANTS_BASE, REDRAW_SECONDS, REDRAW_SEED.
@@ -29,7 +29,7 @@ for v in ALL MUTANTS_JOBS MUTANTS_BASE REDRAW_SECONDS REDRAW_SEED; do
 done
 ENVS=("${PASS[@]}")
 in_box_copy() {
-	box -v "$PWD:/src/mwt:ro" -v "$MWC_DIR:/src/mwc:ro" -v "$LOGS/run.sh:/run.sh:ro" \
+	box -v "$PWD:/src/mwt:ro" -v "$MWC_SRC:/src/mwc:ro" -v "$LOGS/run.sh:/run.sh:ro" \
 		"${ENVS[@]}" mwt-test bash /run.sh "$@"
 }
 if [ $# -gt 0 ] || [ "${EVIL_JOBS:-4}" = 1 ]; then

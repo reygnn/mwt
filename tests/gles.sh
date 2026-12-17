@@ -7,12 +7,11 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 [ -e /dev/dri/renderD128 ] || { echo "gles: no /dev/dri/renderD128"; exit 1; }
-MWC_DIR=$(readlink -f "${MWC_DIR:-../../mwc}")
-[ -f "$MWC_DIR/tests/vinput.c" ] || { echo "no mwc sources in $MWC_DIR (MWC_DIR)"; exit 1; }
+. tests/mwc-src.sh
 podman build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
-exec podman run --rm --network=none --device /dev/dri/renderD128 --tmpfs /tmp/.X11-unix:mode=1777 \
+podman run --rm --network=none --device /dev/dri/renderD128 --tmpfs /tmp/.X11-unix:mode=1777 \
 	-e REDRAW_SECONDS="${REDRAW_SECONDS:-60}" \
-	-v "$PWD:/src/mwt:ro" -v "$MWC_DIR:/src/mwc:ro" mwt-test bash -c '
+	-v "$PWD:/src/mwt:ro" -v "$MWC_SRC:/src/mwc:ro" mwt-test bash -c '
 mkdir -p ~/w/mwc && cp -r /src/mwt ~/w/mwt && cp -r /src/mwc/. ~/w/mwc/
 cd ~/w/mwc && rm -rf build mwc .git
 grep -q "<stdlib.h>" tests/vinput.c || sed -i "1i #include <stdlib.h>" tests/vinput.c

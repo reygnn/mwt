@@ -69,10 +69,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: mwt
+      # mwc at the commit the tests were run with: tests/mwc-src.sh takes the
+      # same one out of this checkout
+      - name: mwc's commit
+        id: mwc
+        run: echo "commit=$(cat mwt/tests/mwc.commit)" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: reygnn/mwc
           path: mwc
+          ref: ${{ steps.mwc.outputs.commit }}
       # the sections build with ASan too, and the container has the
       # runner's kernel
       - name: Sanitizers and ASLR
