@@ -392,8 +392,8 @@
  {
   "file": "mwt.c",
   "name": "a resize keeps the press before",
-  "old": "\t\tsel_resized(&t.sel, &t.clicks);\n",
-  "new": "\t\tt.sel.active = t.sel.dragging = false;\n",
+  "old": "\tsel_resized(sel, clicks);\n",
+  "new": "\tsel->active = sel->dragging = false;\n",
   "run": [
    "tests/headless.sh tests/mouse.py"
   ]
@@ -608,7 +608,7 @@
  {
   "file": "mwt.c",
   "name": "pixel rows written as they were are drawn again",
-  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec))",
+  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(d, r, t.sel.active, ba, bc, ea, ec))",
   "new": "\t\t\tif (false)",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -617,7 +617,7 @@
  {
   "file": "mwt.c",
   "name": "redraw the rows shown stay where a move left them",
-  "old": "\tshown_shift(top, bot, n);\n",
+  "old": "\tshown_shift(d, top, bot, n);\n",
   "new": "",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
@@ -735,7 +735,7 @@
  {
   "file": "mwt.c",
   "name": "resize with the pointer: a grid new at a drawn size is drawn in its rows only",
-  "old": "\tbool full = t.grid_new;",
+  "old": "\tbool full = d->grid_new;",
   "new": "\tbool full = false;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
@@ -802,8 +802,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: a grid that stays is not drawn in the new cells",
-  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
-  "new": "\tt.cells_new = true;",
+  "old": "\tdraw_cells_new(&t.draw);\n",
+  "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -811,8 +811,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: the rows drawn anew, the old cells' picture left beside them",
-  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
-  "new": "\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
+  "new": "\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -820,8 +820,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: the rows as shown taken for the new cells'",
-  "old": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset();\n\tt.cells_new = true;",
-  "new": "\tt.grid_new = true;\n\tvt_mark_all(t.vt);\n\tt.cells_new = true;",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
+  "new": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n}",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

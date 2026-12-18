@@ -74,6 +74,26 @@ struct buffer {
  * its end. With 2 that is one copy a screen; 3 to 8 measured the same. */
 #define POOL_PICTURES 2
 
+/* What the drawing keeps from frame to frame */
+struct draw {
+	struct buffer bufs[2];
+	uint8_t *differ;   /* per pixel row: may differ between the two buffers */
+	int differ_h;
+	/* the other buffer's pixel rows lag_y0 to lag_y1 (not included) are to move
+	 * up by lag_px before differ holds for them: what a scroll moved in the last */
+	int lag_y0, lag_y1, lag_px;
+	bool grid_new;     /* a new grid not yet drawn whole */
+	int last_cx, last_cy; /* the cursor as drawn last */
+	bool last_shown;
+	/* the rows of the picture shown (row_shown()); next_marks and next_ok
+	 * the marks of rows as they are now, while a frame is drawn */
+	struct pic_row *pic;
+	struct cell *pic_mem;
+	struct row_marks *next_marks;
+	bool *next_ok;
+	int pic_cols, pic_rows;
+};
+
 /* a clipboard transfer to one reader, fed from the event loop */
 struct xfer {
 	int fd;
@@ -110,18 +130,13 @@ static struct {
 	struct xdg_toplevel *toplevel;
 	struct zxdg_toplevel_decoration_v1 *deco;
 	struct wl_callback *frame_cb;
-	struct buffer bufs[2], *last;
-	uint8_t *differ;   /* per pixel row: may differ between the two buffers */
-	int differ_h;
-	/* the other buffer's pixel rows lag_y0 to lag_y1 (not included) are to move
-	 * up by lag_px before differ holds for them: what a scroll moved in the last */
-	int lag_y0, lag_y1, lag_px;
+	struct draw draw;
+	struct buffer *last; /* of draw.bufs: the one shown */
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool cells_new;    /* a zoom's cells, not yet told to the program */
 	bool configured, focused, running, need_redraw;
-	bool grid_new;     /* a new grid not yet drawn whole */
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
 	bool acked;        /* a configure acked and not yet committed */
@@ -144,8 +159,6 @@ static struct {
 	int pty;
 	struct child child; /* a pidfd: the shell can end while jobs keep the pty open */
 	struct out out;     /* what waits for the pty */
-	int last_cx, last_cy;
-	bool last_shown;
 
 	/* keyboard */
 	struct xkb_context *xkb;
@@ -169,13 +182,6 @@ static struct {
 	struct buttons buttons;
 	struct input_axis axis; /* the wheel and touchpad, a wl_pointer.frame at a time */
 	struct clicks clicks;
-	/* the rows of the picture shown (row_shown()); next_marks and next_ok
-	 * the marks of rows as they are now, while a frame is drawn */
-	struct pic_row *pic;
-	struct cell *pic_mem;
-	struct row_marks *next_marks;
-	bool *next_ok;
-	int pic_cols, pic_rows;
 
 	struct sel sel;
 	char *clip_text, *prim_text;
@@ -953,14 +959,14 @@ static const struct cell *row_marks(struct row_marks *m, int r, bool sel, int64_
  * cells and marks is the same in each pixel. A row the buffer cuts is cut
  * the same way while its size stays, and a move takes none (UTIL5). The
  * marks found stay in next_marks for the row once drawn (shown_drawn()). */
-static bool row_shown(int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
+static bool row_shown(struct draw *d, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 {
 	const struct vt *vt = t.vt;
-	if (!t.pic || t.pic_cols != vt->cols || t.pic_rows != vt->rows)
+	if (!d->pic || d->pic_cols != vt->cols || d->pic_rows != vt->rows)
 		return false;
-	struct row_marks *m = &t.next_marks[r];
+	struct row_marks *m = &d->next_marks[r];
 	const struct cell *l = row_marks(m, r, sel, ba, bc, ea, ec);
-	t.next_ok[r] = true;
+	d->next_ok[r] = true;
 	int e = r;
 	struct vt_shift s = vt_shift(vt);
 	if (s.n && r >= s.top && r <= s.bot) {
@@ -968,18 +974,18 @@ static bool row_shown(int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 		if (e > s.bot)
 			return false;
 	}
-	const struct pic_row *p = &t.pic[e];
+	const struct pic_row *p = &d->pic[e];
 	return p->ok && !memcmp(&p->m, m, sizeof *m) &&
 	       !memcmp(p->c, l, (size_t)m->len * sizeof *l);
 }
 
 /* Row r was drawn: its cells and marks, as row_shown() found them if it looked */
-static void shown_drawn(int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
+static void shown_drawn(struct draw *d, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 {
-	struct pic_row *p = &t.pic[r];
+	struct pic_row *p = &d->pic[r];
 	const struct cell *l;
-	if (t.next_ok[r]) {
-		p->m = t.next_marks[r];
+	if (d->next_ok[r]) {
+		p->m = d->next_marks[r];
 		int len;
 		l = vt_view_line(t.vt, r, &len);
 	} else {
@@ -992,55 +998,85 @@ static void shown_drawn(int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 
 /* Room for the rows of a grid, all of them not drawn; without the memory
  * every row is drawn */
-static void shown_reset(void)
+static void shown_reset(struct draw *d)
 {
 	const struct vt *vt = t.vt;
-	if (t.pic_cols != vt->cols || t.pic_rows != vt->rows) {
-		free(t.pic_mem);
-		free(t.pic);
-		free(t.next_marks);
-		free(t.next_ok);
+	if (d->pic_cols != vt->cols || d->pic_rows != vt->rows) {
+		free(d->pic_mem);
+		free(d->pic);
+		free(d->next_marks);
+		free(d->next_ok);
 		size_t rows = (size_t)vt->rows;
-		t.pic_mem = malloc(rows * vt->cols * sizeof *t.pic_mem);
-		t.pic = calloc(rows, sizeof *t.pic);
-		t.next_marks = calloc(rows, sizeof *t.next_marks);
-		t.next_ok = calloc(rows, sizeof *t.next_ok);
-		if (!t.pic_mem || !t.pic || !t.next_marks || !t.next_ok) {
-			free(t.pic_mem);
-			free(t.pic);
-			free(t.next_marks);
-			free(t.next_ok);
-			t.pic_mem = NULL;
-			t.pic = NULL;
-			t.next_marks = NULL;
-			t.next_ok = NULL;
-			t.pic_cols = t.pic_rows = 0;
+		d->pic_mem = malloc(rows * vt->cols * sizeof *d->pic_mem);
+		d->pic = calloc(rows, sizeof *d->pic);
+		d->next_marks = calloc(rows, sizeof *d->next_marks);
+		d->next_ok = calloc(rows, sizeof *d->next_ok);
+		if (!d->pic_mem || !d->pic || !d->next_marks || !d->next_ok) {
+			free(d->pic_mem);
+			free(d->pic);
+			free(d->next_marks);
+			free(d->next_ok);
+			d->pic_mem = NULL;
+			d->pic = NULL;
+			d->next_marks = NULL;
+			d->next_ok = NULL;
+			d->pic_cols = d->pic_rows = 0;
 			return;
 		}
 		for (size_t r = 0; r < rows; r++)
-			t.pic[r].c = t.pic_mem + r * vt->cols;
-		t.pic_cols = vt->cols;
-		t.pic_rows = vt->rows;
+			d->pic[r].c = d->pic_mem + r * vt->cols;
+		d->pic_cols = vt->cols;
+		d->pic_rows = vt->rows;
 	}
 	for (int r = 0; r < vt->rows; r++)
-		t.pic[r].ok = false;
-	memset(t.next_ok, 0, (size_t)vt->rows);
+		d->pic[r].ok = false;
+	memset(d->next_ok, 0, (size_t)vt->rows);
+}
+
+/* The grid is new: the next frame draws it whole. No vt_mark_all(): a new
+ * grid is marked by vt_resize(). */
+static void draw_grid_new(struct draw *d)
+{
+	d->grid_new = true;
+}
+
+/* The cells are new, as a zoom makes them: the old cells' picture is in both
+ * buffers, and the rows as shown (row_shown()) are that picture's: all drawn
+ * anew, a grid that stays too. */
+static void draw_cells_new(struct draw *d)
+{
+	d->grid_new = true;
+	vt_mark_all(t.vt);
+	shown_reset(d);
+}
+
+/* The grid at cols x rows, with what hangs on it: drawn whole, the selection
+ * and the clicks. False without the memory: the old grid stays, the rest of
+ * the window empty. */
+static bool draw_resize(struct draw *d, struct sel *sel, struct clicks *clicks, int cols, int rows)
+{
+	bool ok = vt_resize(t.vt, cols, rows);
+	draw_grid_new(d);
+	/* marks the old grid's rows should the resize have failed */
+	sel_mark(t.vt, sel);
+	sel_resized(sel, clicks);
+	return ok;
 }
 
 /* Rows top to bot of the picture moved up by n: so do the rows shown. The
  * room of those that went takes the rows that came, not drawn. */
-static void shown_shift(int top, int bot, int n)
+static void shown_shift(struct draw *d, int top, int bot, int n)
 {
-	if (!t.pic || t.pic_rows != t.vt->rows)
+	if (!d->pic || d->pic_rows != t.vt->rows)
 		return;
 	int len = bot - top + 1;
 	n = MIN(n, len);
 	struct pic_row gone[VT_MAX_ROWS];
-	memcpy(gone, t.pic + top, (size_t)n * sizeof *gone);
-	memmove(t.pic + top, t.pic + top + n, (size_t)(len - n) * sizeof *t.pic);
-	memcpy(t.pic + bot + 1 - n, gone, (size_t)n * sizeof *gone);
+	memcpy(gone, d->pic + top, (size_t)n * sizeof *gone);
+	memmove(d->pic + top, d->pic + top + n, (size_t)(len - n) * sizeof *d->pic);
+	memcpy(d->pic + bot + 1 - n, gone, (size_t)n * sizeof *gone);
 	for (int r = bot + 1 - n; r <= bot; r++)
-		t.pic[r].ok = false;
+		d->pic[r].ok = false;
 }
 
 static void draw_row(struct buffer *b, int r, bool sel, int64_t ba, int bc,
@@ -1291,19 +1327,19 @@ static bool drawn_anew(const struct vt *vt, int r, bool whole)
  * this frame draws anew, only what lies beside the grid (drawn_anew()): copied whole
  * while a block is to move, a flood copied the picture and then drew most of it
  * over, a tenth of what drawing cost there. Rows a scroll moved in the one shown move
- * here first, as they did there (t.lag_px). Without the memory to keep track, all
+ * here first, as they did there (lag_px). Without the memory to keep track, all
  * of it. */
-static void buffer_catch_up(struct buffer *to, const struct buffer *from)
+static void buffer_catch_up(struct draw *d, struct buffer *to, const struct buffer *from)
 {
-	if (t.differ_h != to->h) {
+	if (d->differ_h != to->h) {
 		memcpy(to->data, from->data, to->size);
-		t.lag_px = 0;
+		d->lag_px = 0;
 		return;
 	}
 	way(WAY_CATCH_UP);
-	if (t.lag_px) {
-		shift_pixels(to, t.lag_y0, t.lag_y1, t.lag_px);
-		t.lag_px = 0;
+	if (d->lag_px) {
+		shift_pixels(to, d->lag_y0, d->lag_y1, d->lag_px);
+		d->lag_px = 0;
 		way(WAY_LAG);
 	}
 	const struct vt *vt = t.vt;
@@ -1312,37 +1348,37 @@ static void buffer_catch_up(struct buffer *to, const struct buffer *from)
 	bool whole = shift_whole(vt, to->h);
 	int gx0 = MIN(t.pad, to->w), gx1 = MIN(t.pad + vt->cols * t.cw, to->w);
 	for (int y = 0; y < to->h; y++) {
-		if (!t.differ[y])
+		if (!d->differ[y])
 			continue;
-		uint32_t *d = to->data + (size_t)y * to->w;
-		const uint32_t *s = from->data + (size_t)y * to->w;
+		uint32_t *dp = to->data + (size_t)y * to->w;
+		const uint32_t *sp = from->data + (size_t)y * to->w;
 		int r = y >= t.pad ? (y - t.pad) / t.ch : -1;
 		if (r >= 0 && r < vt->rows && drawn_anew(vt, r, whole)) {
-			memcpy(d, s, gx0 * sizeof *d);
-			memcpy(d + gx1, s + gx1, (to->w - gx1) * sizeof *d);
+			memcpy(dp, sp, gx0 * sizeof *dp);
+			memcpy(dp + gx1, sp + gx1, (to->w - gx1) * sizeof *dp);
 		} else {
-			memcpy(d, s, to->w * sizeof *d);
+			memcpy(dp, sp, to->w * sizeof *dp);
 		}
 	}
-	memset(t.differ, 0, to->h);
+	memset(d->differ, 0, to->h);
 }
 
-static void buffers_differ_all(int h)
+static void buffers_differ_all(struct draw *d, int h)
 {
-	if (t.differ_h != h) {
-		free(t.differ);
-		t.differ = malloc(h);
-		t.differ_h = t.differ ? h : 0;
+	if (d->differ_h != h) {
+		free(d->differ);
+		d->differ = malloc(h);
+		d->differ_h = d->differ ? h : 0;
 	}
-	if (t.differ)
-		memset(t.differ, 1, h);
+	if (d->differ)
+		memset(d->differ, 1, h);
 }
 
-static void buffers_differ_rows(int y, int n)
+static void buffers_differ_rows(struct draw *d, int y, int n)
 {
-	int end = MIN(y + n, t.differ_h);
+	int end = MIN(y + n, d->differ_h);
 	if (y < end)
-		memset(t.differ + y, 1, end - y);
+		memset(d->differ + y, 1, end - y);
 }
 
 #ifdef MWT_CHECK_REDRAW
@@ -1381,13 +1417,13 @@ static void check_redraw(const struct buffer *b, int64_t ba, int bc, int64_t ea,
  * outside it that keeps many (move_whole()) moves the whole picture, which a pool
  * does without a copy, and those rows are drawn anew where they belong. In
  * a buffer that has just caught up, which no row differs from the other in: the
- * other moves the same rows when it catches up in turn (t.lag_px). The same
+ * other moves the same rows when it catches up in turn (lag_px). The same
  * buffer again, which a compositor that draws with GL lets go of at once, as it
  * has a copy: the other is more than this move behind then, and takes all of
  * the picture. The block is drawn anew instead in a grid taller than the buffer.
  * A selection moves with its text (SEL19), and the rows it marked move with
  * theirs; one that ends with the move marks where its rows went (vt_moved()). */
-static void draw_shift(struct buffer *b)
+static void draw_shift(struct draw *d, struct buffer *b)
 {
 	struct vt *vt = t.vt;
 	struct vt_shift s = vt_shift(vt);
@@ -1414,38 +1450,39 @@ static void draw_shift(struct buffer *b)
 		return;
 	}
 	shift_pixels(b, y0, y1, px);
-	shown_shift(top, bot, n);
+	shown_shift(d, top, bot, n);
 	wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);
 	if (b == t.last) {
-		buffers_differ_all(b->h);
+		buffers_differ_all(d, b->h);
 		way(WAY_SAME);
 	}
-	t.lag_y0 = y0;
-	t.lag_y1 = y1;
-	t.lag_px = px;
+	d->lag_y0 = y0;
+	d->lag_y1 = y1;
+	d->lag_px = px;
 }
 
 static void draw(void)
 {
+	struct draw *d = &t.draw;
 	struct vt *vt = t.vt;
 	int W = t.width, H = t.height;
 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(t.vt);
 	struct vt_shift s = vt_shift(vt);
-	if (shown != t.last_shown || vt->c.x != t.last_cx || vt->c.y != t.last_cy || s.n) {
+	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n) {
 		/* the cursor drawn last moved with its row, if that moved */
-		int y = t.last_cy;
+		int y = d->last_cy;
 		bool moved = s.n && y >= s.top && y <= s.bot;
 		y -= moved ? s.n : 0;
-		if (t.last_shown && y < vt->rows && (!moved || y >= s.top))
+		if (d->last_shown && y < vt->rows && (!moved || y >= s.top))
 			vt_mark(vt, y);
 		if (shown)
 			vt_mark(vt, vt->c.y);
 	}
-	t.last_shown = shown;
-	t.last_cx = vt->c.x;
-	t.last_cy = vt->c.y;
+	d->last_shown = shown;
+	d->last_cx = vt->c.x;
+	d->last_cy = vt->c.y;
 
 	int64_t ba = 0, ea = 0;
 	int bc = 0, ec = 0;
@@ -1454,11 +1491,11 @@ static void draw(void)
 	/* A row written again as it was, or marked for a mark that is where it
 	 * was, is in the picture already. A frame that draws it all anew draws
 	 * every row. */
-	if (t.next_ok && t.pic_rows == vt->rows)
-		memset(t.next_ok, 0, (size_t)vt->rows);
+	if (d->next_ok && d->pic_rows == vt->rows)
+		memset(d->next_ok, 0, (size_t)vt->rows);
 	if (t.last && t.last->w == W && t.last->h == H)
 		for (int r = 0; r < vt->rows; r++)
-			if (vt_marked(vt, r) && row_shown(r, t.sel.active, ba, bc, ea, ec)) {
+			if (vt_marked(vt, r) && row_shown(d, r, t.sel.active, ba, bc, ea, ec)) {
 				vt_drawn(vt, r);
 				way(WAY_SHOWN);
 			}
@@ -1472,18 +1509,18 @@ static void draw(void)
 	}
 
 	/* UTIL19: with both held for a configure, one made anew */
-	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
-	bool sized[2] = { t.bufs[0].w == W && t.bufs[0].h == H,
-			  t.bufs[1].w == W && t.bufs[1].h == H };
-	int bi = frame_buffer(t.last ? (int)(t.last - t.bufs) : -1, busy, sized, t.acked);
+	bool busy[2] = { d->bufs[0].busy, d->bufs[1].busy };
+	bool sized[2] = { d->bufs[0].w == W && d->bufs[0].h == H,
+			  d->bufs[1].w == W && d->bufs[1].h == H };
+	int bi = frame_buffer(t.last ? (int)(t.last - d->bufs) : -1, busy, sized, t.acked);
 	if (bi < 0)
 		return; /* both held by the compositor; retry on release */
-	struct buffer *b = &t.bufs[bi];
+	struct buffer *b = &d->bufs[bi];
 
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of
 	 * that size. */
-	bool full = t.grid_new;
+	bool full = d->grid_new;
 	if (b->w != W || b->h != H) {
 		if (!buffer_init(b, W, H, POOL_PICTURES)) {
 			/* nothing shown yet: the window would never appear, the
@@ -1496,22 +1533,22 @@ static void draw(void)
 	}
 	if (b != t.last) {
 		if (t.last && t.last->w == W && t.last->h == H && !full)
-			buffer_catch_up(b, t.last);
+			buffer_catch_up(d, b, t.last);
 		else
 			full = true;
 	}
 	if (full) {
 		fill_rect(b, 0, 0, W, H, t.col.bg);
 		vt_mark_all(vt);
-		shown_reset();
-		buffers_differ_all(H);
-		t.lag_px = 0;
+		shown_reset(d);
+		buffers_differ_all(d, H);
+		d->lag_px = 0;
 		way(WAY_FULL);
 	}
 	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
-		draw_shift(b);
+		draw_shift(d, b);
 
-	bool keep = t.pic_cols == vt->cols && t.pic_rows == vt->rows;
+	bool keep = d->pic_cols == vt->cols && d->pic_rows == vt->rows;
 	for (int r = 0; r < vt->rows; r++) {
 		if (!vt_marked(vt, r))
 			continue;
@@ -1522,9 +1559,9 @@ static void draw(void)
 			draw_row(b, i, t.sel.active, ba, bc, ea, ec);
 			vt_drawn(vt, i);
 			if (keep)
-				shown_drawn(i, t.sel.active, ba, bc, ea, ec);
+				shown_drawn(d, i, t.sel.active, ba, bc, ea, ec);
 		}
-		buffers_differ_rows(t.pad + r * t.ch, (r1 - r + 1) * t.ch);
+		buffers_differ_rows(d, t.pad + r * t.ch, (r1 - r + 1) * t.ch);
 		if (!full)
 			wl_surface_damage_buffer(t.surface, 0, t.pad + r * t.ch, W,
 						 (r1 - r + 1) * t.ch);
@@ -1547,7 +1584,7 @@ static void draw(void)
 	t.last = b;
 	t.need_redraw = false;
 	t.acked = false;
-	t.grid_new = false;
+	d->grid_new = false;
 }
 
 static void stop_repeat(void)
@@ -1601,14 +1638,9 @@ static void update_grid(void)
 	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
 	int rows = MIN(MAX(1, (t.height - 2 * t.pad) / t.ch), VT_MAX_ROWS);
 	if (cols != t.vt->cols || rows != t.vt->rows) {
-		/* out of memory: keep the old grid, the rest of the window stays empty */
-		if (!vt_resize(t.vt, cols, rows))
+		if (!draw_resize(&t.draw, &t.sel, &t.clicks, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
 				cols, rows, t.vt->cols, t.vt->rows);
-		t.grid_new = true;
-		/* marks the old grid's rows should the resize have failed */
-		sel_mark(t.vt, &t.sel);
-		sel_resized(&t.sel, &t.clicks);
 		tell_size();
 	} else if (t.cells_new) {
 		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
@@ -1648,11 +1680,7 @@ static void zoom(int delta, bool later)
 	t.font_pt = pt;
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
 	send_cells();
-	/* The old cells' picture is in both buffers, and the rows as shown
-	 * (row_shown) are that picture's: all drawn anew, a grid that stays too. */
-	t.grid_new = true;
-	vt_mark_all(t.vt);
-	shown_reset();
+	draw_cells_new(&t.draw);
 	t.cells_new = true;
 	t.need_redraw = true;
 	if (!t.configured)
