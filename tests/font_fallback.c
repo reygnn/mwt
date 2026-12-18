@@ -70,7 +70,8 @@ struct raw {
 static bool raw(struct face *fc, uint32_t cp, bool emb, struct raw *r)
 {
 	FT_UInt gi = FT_Get_Char_Index(fc->ft, cp);
-	FT_GlyphSlot s = gi ? load(fc, gi, emb) : NULL;
+	bool oom;
+	FT_GlyphSlot s = gi ? load(fc, gi, emb, &oom) : NULL;
 	if (!s)
 		return false;
 	*r = (struct raw){ (int)s->bitmap.width, (int)s->bitmap.rows, s->bitmap_left,

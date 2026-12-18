@@ -530,16 +530,18 @@ static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embol
 	return fc;
 }
 
-static FT_GlyphSlot load(struct face *fc, FT_UInt gi, bool embolden)
+/* The glyph rendered in the slot, NULL for none. *oom says FreeType ran out of
+ * memory, which the next time may not; any other error is the glyph's own. */
+static FT_GlyphSlot load(struct face *fc, FT_UInt gi, bool embolden, bool *oom)
 {
-	if (FT_Load_Glyph(fc->ft, gi, LOAD_FLAGS))
-		return NULL;
 	FT_GlyphSlot s = fc->ft->glyph;
-	if (embolden)
+	FT_Error err = FT_Load_Glyph(fc->ft, gi, LOAD_FLAGS);
+	if (!err && embolden)
 		FT_GlyphSlot_Embolden(s);
-	if (FT_Render_Glyph(s, FT_RENDER_MODE_NORMAL))
-		return NULL;
-	return s;
+	if (!err)
+		err = FT_Render_Glyph(s, FT_RENDER_MODE_NORMAL);
+	*oom = err == FT_Err_Out_Of_Memory;
+	return err ? NULL : s;
 }
 
 static void set_size(struct face *fc, double px)
@@ -553,10 +555,11 @@ static void set_size(struct face *fc, double px)
  * down only where it was too tall: a letter a little too wide keeps its
  * baseline, in line with the others of its word. One that fits is centred by
  * its advance, as a monospaced font would place it. Either is moved into the
- * cells where it sticks out. NULL for none. */
+ * cells where it sticks out. NULL for none, with *oom as load() says it. */
 static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embolden, int w,
-			FT_GlyphSlot s, int *left, int *top)
+			FT_GlyphSlot s, int *left, int *top, bool *oom)
 {
+	*oom = false;
 	int bw = (int)s->bitmap.width, bh = (int)s->bitmap.rows;
 	if (bw > w || bh > f->ch) {
 		bool tall = bh > f->ch;
@@ -565,7 +568,7 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 		for (int i = 0; i < 4 && s && (bw > w || bh > f->ch); i++) {
 			px *= fmin((double)w / bw, (double)f->ch / bh) * (i ? 0.97 : 1);
 			set_size(fc, px);
-			s = load(fc, gi, embolden);
+			s = load(fc, gi, embolden, oom);
 			if (s) {
 				bw = (int)s->bitmap.width;
 				bh = (int)s->bitmap.rows;
@@ -593,7 +596,8 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 }
 
 /* False when g is empty for lack of memory, and may not be the next time: the
- * bitmap, or the list of the system's fonts to find a face in. */
+ * bitmap, FreeType's in loading or fitting it, or the list of the system's
+ * fonts to find a face in. */
 static bool render(struct font *f, uint32_t cp, int style, bool wide, struct glyph *g)
 {
 	memset(g, 0, sizeof *g);
@@ -613,14 +617,15 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 	FT_UInt gi = fc ? FT_Get_Char_Index(fc->ft, cp) : 0;
 	if (!gi)
 		return !f->sorted_tried || (f->sorted && f->cover && f->order && f->dead);
-	FT_GlyphSlot s = load(fc, gi, embolden);
+	bool oom;
+	FT_GlyphSlot s = load(fc, gi, embolden, &oom);
 	if (!s || !s->bitmap.width || !s->bitmap.rows)
-		return true;
+		return !oom;
 	int left = s->bitmap_left, top = s->bitmap_top;
 	if (fc >= f->fallback && fc < f->fallback + MAX_FALLBACK) {
-		s = fit(f, fc, gi, embolden, (wide ? 2 : 1) * f->cw, s, &left, &top);
+		s = fit(f, fc, gi, embolden, (wide ? 2 : 1) * f->cw, s, &left, &top, &oom);
 		if (!s || !s->bitmap.width || !s->bitmap.rows)
-			return true;
+			return !oom;
 	}
 	FT_Bitmap *b = &s->bitmap;
 	g->w = b->width;

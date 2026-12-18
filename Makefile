@@ -185,6 +185,13 @@ font_oom: tests/font_oom.c font.c font.h box.c box.h
 	$(CC) $(FONT_CFLAGS) -Wl,--wrap=strdup -Wl,--wrap=FcPatternDuplicate -o $@ tests/font_oom.c font.c \
 		box.c $(FONT_LIBS)
 
+# Each allocation for a glyph failing once in turn, FreeType's through an
+# FT_Memory and font.c's: the glyph drawn the next time; under sanitizers, with
+# the fallback fonts of make fonts (tests/fonts-run.sh).
+font_ftmem: tests/font_ftmem.c font.c font.h box.c box.h
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_Init_FreeType -Wl,--wrap=malloc -o $@ tests/font_ftmem.c \
+		font.c box.c $(FONT_LIBS)
+
 # The glyph cache emptied at small limits, font.c built into the test; under
 # sanitizers, with a font that has Latin glyphs. make fonts runs it.
 font_cache: tests/font_cache.c font.c font.h box.c box.h
@@ -408,7 +415,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
