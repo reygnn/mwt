@@ -34,9 +34,6 @@
 #define GLYPH_CACHE_BYTES (64u << 20)
 #endif
 
-/* A failed FcFontSort, out of memory, is tried again after this long, not at
- * every missing glyph: each one can take milliseconds. tests/font_lookup.c
- * sets 0. */
 /* How glyphs are loaded, and M for the cell width: the same, as FT_LOAD_DEFAULT
  * hints the advance another way (17 pixels for DejaVu's 18 at 22 pt). */
 #define LOAD_FLAGS FT_LOAD_TARGET_LIGHT
@@ -332,9 +329,6 @@ double font_size_pt(const struct font *f)
 	return f->size_pt;
 }
 
-/* One FcFontSort for all missing glyphs instead of an FcFontMatch for each:
- * with hundreds of fonts a match took 0.2 ms, and a screen of characters no font
- * has, each new, held up the event loop for seconds. */
 /* tests/font_lookup.c, tests/font_fallback.c and tests/font_ftmem.c set the
  * clock with NOW_MS */
 #ifndef NOW_MS
@@ -354,6 +348,9 @@ static bool is_mono(FcPattern *p)
 	return spacing >= FC_DUAL;
 }
 
+/* One FcFontSort for all missing glyphs instead of an FcFontMatch for each:
+ * with hundreds of fonts a match took 0.2 ms, and a screen of characters no font
+ * has, each new, held up the event loop for seconds. */
 static bool sorted_fonts(struct font *f)
 {
 	if (f->sorted_tried && (f->sorted && f->cover && f->order && f->dead))

@@ -1538,9 +1538,6 @@ static void test_moved(void)
 	moved_drag = false;
 }
 
-/* SEL3, SEL19: a word selection whose last rows a scroll cut ends with the
- * row that stayed; extended past its anchor that end is its begin, past the
- * row, and grows over nothing (it counted down from INT_MAX, seconds a frame) */
 /* CHECK7: the same output, written whole and a byte at a time, as mwt
  * reads it (read_pty(): the callbacks, then SEL18, then counted anew): the
  * selection, done or dragged, and the press before end the same */
@@ -1767,6 +1764,9 @@ static void test_resized(void)
 	CHECK(c.count == 1); /* the same cell, but its text may have moved */
 }
 
+/* SEL3, SEL19: a word selection whose last rows a scroll cut ends with the
+ * row that stayed; extended past its anchor that end is its begin, past the
+ * row, and grows over nothing (it counted down from INT_MAX, seconds a frame) */
 static void test_cut_word_begin(void)
 {
 	struct vt *vt = vt_new(20, 10, 100, NULL);

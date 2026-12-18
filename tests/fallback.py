@@ -2,9 +2,9 @@
 """Glyphs from fallback faces, which only the image of `make fonts` has: the image
 of `make evil` has DejaVu alone, and there find_fallback in font.c never finds a
 face. Screenshots as in tests/pixel.py. The timings describe rather than judge and
-print info: what a glyph no face has costs, the data behind having no negative
-cache (CAVEATS.md, Fonts). FALLBACK_NO_TIMING=1 leaves
-them out, for a sanitizer build. Run with `make fonts`, through tests/headless.sh."""
+print info: what a glyph no face has costs the first time, and drawn again from
+the glyph cache (CAVEATS.md, Fonts). FALLBACK_NO_TIMING=1 leaves them out, for a
+sanitizer build. Run with `make fonts`, through tests/headless.sh."""
 import os
 import sys
 import time
@@ -102,7 +102,7 @@ def until_marker(win, text, limit=60.0):
 
 
 def test_missing_cost():
-    """A glyph no face has costs a FcFontMatch the first time, in each style. A
+    """A glyph no face has costs a look at the sorted fonts the first time, in each style. A
     window of its own, with no fallback face open yet. Code points of a private
     use plane, which no font here has."""
     n = 80 * 24 - 1

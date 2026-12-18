@@ -515,15 +515,6 @@ void vt_scroll_view(struct vt *vt, int delta)
 
 /* ---- scrolling -------------------------------------------------------- */
 
-/* Rows orig to vt.bot move up by n; the first n go, into the history from
- * the top of the main screen, and n new ones come in below. orig is in the
- * region: the top, or the cursor's row there (VT18).
- *
- * A row goes on only in the row that followed it before (RESIZE.md J5). The
- * last that moves is followed by a new row: its line ends there, unless
- * put() has just wrapped it and writes on in that row (goes_on). The row
- * above those that move is followed by another than before; not the
- * history's newest, which the rows that go there follow as they did. */
 /* The line of row l ends there: what followed it went or is another now. A
  * row that went on is copied otherwise from now on (SEL8), so it changed
  * (VT38). */
@@ -576,9 +567,6 @@ static inline void renumber_below(struct vt *vt, int n)
 	}
 }
 
-/* Rows orig to vt.bot scrolled in place by n, up for n > 0: their text took
- * what held its lines along (VT39). A move that goes on the same way in the
- * same rows is one with the last, n1 then n2 being n1 + n2. */
 /* A changed row at screen row r goes in the waiting move: its line as the
  * move counts it, before mv_n took this scroll (before). One that came in
  * during the move falls outside the move's lines: it goes only after all
@@ -590,7 +578,11 @@ static void went_changed(struct vt *vt, int r, int64_t before)
 	vt->went_hi = MAX(vt->went_hi, l);
 }
 
-/* Called before the rows turn: the rows that go are still where they were,
+/* Rows orig to vt.bot scrolled in place by n, up for n > 0: their text took
+ * what held its lines along (VT39). A move that goes on the same way in the
+ * same rows is one with the last, n1 then n2 being n1 + n2.
+ *
+ * Called before the rows turn: the rows that go are still where they were,
  * and one that output changed is noted, so that what a selection there
  * learns does not depend on how the output falls into writes (VT39). */
 static inline void moved(struct vt *vt, int orig, int n)
@@ -615,6 +607,15 @@ bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi)
 	return vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;
 }
 
+/* Rows orig to vt.bot move up by n; the first n go, into the history from
+ * the top of the main screen, and n new ones come in below. orig is in the
+ * region: the top, or the cursor's row there (VT18).
+ *
+ * A row goes on only in the row that followed it before (RESIZE.md J5). The
+ * last that moves is followed by a new row: its line ends there, unless
+ * put() has just wrapped it and writes on in that row (goes_on). The row
+ * above those that move is followed by another than before; not the
+ * history's newest, which the rows that go there follow as they did. */
 HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
@@ -1601,7 +1602,6 @@ static uint32_t sgr_color(const struct vt *vt, int *ip, bool *ok)
 	return col;
 }
 
-/* VT19 */
 /* VT19: an underline of this form, or none for a form below 0 */
 static void sgr_underline(struct cell *t, int form)
 {

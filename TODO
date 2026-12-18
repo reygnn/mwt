@@ -68,9 +68,8 @@ Tests, die noch fehlen, als Kür:
 * leaks.py überspringt ohne ASan-Build mit "info" und Exit 0; nur
   container-run.sh sorgt für einen. Ein eigener Exit-Code fürs Überspringen,
   den die Aufrufer prüfen.
-* Die CI unter sway (headless, redraw) nimmt mwc vom Stand seines main, nicht
-  von einem festen Commit, und lässt make test, die Fälle mit Zeitmessung
-  und die Mutanten aus.
+* Die CI unter sway (headless, redraw) lässt make test, die Fälle mit
+  Zeitmessung und die Mutanten aus.
 * Was laut gcov kein Test erreicht: die headless Module sind seit
   test/gcov-gaps ganz erreicht, bis auf die Seite des Kindes in shell.c,
   die gcov nach fork und exec nicht zählt, den Fall, den SHELL6 nennt, und

@@ -391,9 +391,9 @@ at its row, not at its cell.
 
 At most 16 fallback faces are open; a new one takes the place of the one used longest
 ago, and its glyphs drawn stay. The glyph cache is emptied at 65536 glyphs or 64 MiB of
-bitmaps. A character no font has is looked up again each time it is drawn: that costs
-about 0.18 ms, and a cache of misses would grow with output. The cache's hash takes a
-random seed, so output cannot choose characters that collide.
+bitmaps. A character no font has is in it as one that is blank, so it is looked up once
+and again after the cache was emptied, not each time it is drawn. The cache's hash takes
+a random seed, so output cannot choose characters that collide.
 
 A glyph from another font is drawn smaller where it does not fit its one or two cells,
 and not at all where it would be less than a pixel high then: U+FDFD from Noto Sans
