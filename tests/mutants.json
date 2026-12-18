@@ -6012,6 +6012,18 @@
  },
  {
   "file": "draw.c",
+  "name": "DRAW8 the table of mixes kept for another background",
+  "old": "if (!have || lut_fg != fg || lut_bg != bg) {",
+  "new": "if (!have || lut_fg != fg) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the table of mixes kept for another colour",
+  "old": "if (!have || lut_fg != fg || lut_bg != bg) {",
+  "new": "if (!have || lut_bg != bg) {"
+ },
+ {
+  "file": "draw.c",
   "name": "DRAW8 no underline",
   "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
   "new": "\t\t\tif (0) {\n"
