@@ -1663,6 +1663,64 @@ static void test_split(void)
 		fprintf(stderr, "CHECK7: %ld ended, %ld dragged of 4000\n", ends, drags);
 }
 
+/* SEL21: the rows marked, exactly, after lines 10 to 20 of thirty rows moved
+ * by n with the selection aa to ea; what it says, and whether lines of one
+ * that ended went along */
+static void rows_moved_case(bool active, bool dragging, int64_t aa, int64_t ea, int64_t n,
+			    enum sel_moved want, bool want_went, int m0, int m1, int line_no)
+{
+	struct vt *vt = mk(10, 30, 0);
+	int64_t l0 = line(vt, 0);
+	struct sel s = { .active = active, .dragging = dragging, .mode = SEL_LINE,
+			 .aa = l0 + aa, .ea = l0 + ea };
+	struct clicks c = { .count = 1, .abs = l0 + 15, .col = 3 };
+	memset(vt->dirty, 0, 30);
+	bool went = !want_went;
+	enum sel_moved got = sel_rows_moved(vt, &s, &c, l0 + 10, l0 + 20, n, &went);
+	bool ok = got == want && went == want_went;
+	for (int r = 0; r < 30; r++)
+		ok = ok && vt->dirty[r] == (r >= m0 && r <= m1);
+	/* the press before went with its text (SEL11) */
+	ok = ok && c.abs == l0 + 15 - n && c.count == 1;
+	if (!ok) {
+		fprintf(stderr, "FAIL test_sel.c:%d: SEL21: %d, went %d, rows", line_no, got, went);
+		for (int r = 0; r < 30; r++)
+			if (vt->dirty[r])
+				fprintf(stderr, " %d", r);
+		fprintf(stderr, ", press %lld\n", (long long)(c.abs - l0));
+		failures++;
+	}
+	checks++;
+	vt_free(vt);
+}
+
+static void test_rows_moved(void)
+{
+	/* done, in the rows that stayed: where it was and where it is */
+	rows_moved_case(true, false, 14, 16, 2, SEL_STAYS, false, 12, 16, __LINE__);
+	rows_moved_case(true, false, 16, 14, -2, SEL_STAYS, false, 14, 18, __LINE__);
+	/* its first line went: cut, the rows as before and after */
+	rows_moved_case(true, false, 10, 13, 2, SEL_CUT, false, 10, 13, __LINE__);
+	/* being dragged: it goes on, marked the same */
+	rows_moved_case(true, true, 14, 16, 2, SEL_STAYS, false, 12, 16, __LINE__);
+	rows_moved_case(false, true, 14, 16, 2, SEL_STAYS, false, -1, -1, __LINE__);
+	/* outside the rows: as it was */
+	rows_moved_case(true, false, 3, 5, 2, SEL_STAYS, false, 3, 5, __LINE__);
+	/* across the last row, up: it ends; lines 15 to 20 stayed and are in
+	 * rows 13 to 18 */
+	rows_moved_case(true, false, 15, 25, 2, SEL_ENDS, true, 13, 25, __LINE__);
+	/* across the first row, down: lines 10 to 15 stayed, in rows 12 to 17 */
+	rows_moved_case(true, false, 5, 15, -2, SEL_ENDS, true, 5, 17, __LINE__);
+	rows_moved_case(true, false, 15, 5, -2, SEL_ENDS, true, 5, 17, __LINE__);
+	/* across the first row, up: the rows they went to are among its own */
+	rows_moved_case(true, false, 8, 14, 2, SEL_ENDS, true, 8, 14, __LINE__);
+	/* all of it went: no line of it to go along */
+	rows_moved_case(true, false, 10, 11, 2, SEL_ENDS, false, 10, 11, __LINE__);
+	rows_moved_case(true, false, 19, 20, -2, SEL_ENDS, false, 19, 20, __LINE__);
+	/* none: nothing marked */
+	rows_moved_case(false, false, 14, 16, 2, SEL_STAYS, false, -1, -1, __LINE__);
+}
+
 /* SEL11: the press before goes with its text when rows scroll in place */
 static void test_clicks_moved(void)
 {
@@ -1752,6 +1810,7 @@ int main(void)
 	test_moved();
 	test_cut_word_begin();
 	test_clicks_moved();
+	test_rows_moved();
 	test_resized();
 	test_split();
 	test_renumber_chain();

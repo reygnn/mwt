@@ -383,6 +383,14 @@ The mouse:
   history (RESIZE.md). The primary selection keeps the text it
   took. The press before goes with it: the next press counts one, also on the
   same cell.
+- **SEL21.** When rows `lo` to `hi` scrolled in place (SEL19), the rows a
+  selection is drawn on are marked as SEL10 says, before the move for where
+  it was and after it for where it is, and no other: the VT core tells the
+  move once the rows have turned, and their marks with them (VT39). Of one
+  that ends with the move, the rows its lines that stayed went to are marked
+  too: their pixels go there with the block, drawn as selected. One none of
+  whose lines stayed has no such rows. The press before moves with its text
+  (SEL11) in the same step.
 
 ### 2.7 shell: the pty and the child
 

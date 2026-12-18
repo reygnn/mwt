@@ -288,6 +288,31 @@ enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t
 	return r;
 }
 
+/* SEL21. The VT core tells the move once the rows have turned and their marks
+ * with them, so one that ends marks its lines where they were, and where
+ * those that stayed went: what draws moves their pixels there. sel_moved()
+ * says SEL_ENDS only of one that is active. */
+enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, struct clicks *c, int64_t lo,
+			      int64_t hi, int64_t n, bool *went)
+{
+	sel_clicks_moved(c, lo, hi, n); /* a double click is on the same text (SEL11) */
+	sel_mark(vt, s);
+	int64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);
+	enum sel_moved m = sel_moved(s, vt, lo, hi, n);
+	*went = false;
+	if (m == SEL_ENDS) {
+		int64_t from, to;
+		stayed(lo, hi, n, &from, &to);
+		if (MAX(a, from) <= MIN(b, to)) {
+			sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);
+			*went = true;
+		}
+	} else {
+		sel_mark(vt, s);
+	}
+	return m;
+}
+
 /* SEL18 */
 bool sel_overwritten(const struct sel *s, const struct vt *vt)
 {

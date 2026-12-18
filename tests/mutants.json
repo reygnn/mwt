@@ -5056,6 +5056,66 @@
  },
  {
   "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the rows it was on not marked",
+  "old": "\tsel_mark(vt, s);\n\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);",
+  "new": "\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the rows it is on after not marked",
+  "old": "\t} else {\n\t\tsel_mark(vt, s);\n\t}\n\treturn m;",
+  "new": "\t}\n\treturn m;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the rows the lines of one that ended went to not marked",
+  "old": "\t\t\tsel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the first line that stayed marked where it was",
+  "old": "sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);",
+  "new": "sel_mark_lines(vt, MAX(a, from), MIN(b, to) - n);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the last line that stayed marked where it was",
+  "old": "sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);",
+  "new": "sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to));"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved rows for one none of whose lines stayed",
+  "old": "\t\tif (MAX(a, from) <= MIN(b, to)) {",
+  "new": "\t\tif (true) {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved lines that went along not said",
+  "old": "\t\t\t*went = true;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved lines said to go along of one that goes on",
+  "old": "\t*went = false;\n\tif (m == SEL_ENDS) {",
+  "new": "\t*went = true;\n\tif (m == SEL_ENDS) {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved the press before left where it was",
+  "old": "\tsel_clicks_moved(c, lo, hi, n); /* a double click is on the same text (SEL11) */\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL21 sel_rows_moved one that ends goes on",
+  "old": "\tenum sel_moved m = sel_moved(s, vt, lo, hi, n);\n\t*went = false;",
+  "new": "\tenum sel_moved m = sel_moved(s, vt, lo, hi, n);\n\tm = m == SEL_ENDS ? SEL_STAYS : m;\n\t*went = false;"
+ },
+ {
+  "file": "sel.c",
   "name": "SEL6 sel_text a line without its newline out of memory",
   "old": "\t\t\tif (a != ea && !put_utf8(&buf, &len, &cap, '\\n'))\n\t\t\t\tgoto nomem;",
   "new": "\t\t\tif (a != ea)\n\t\t\t\tput_utf8(&buf, &len, &cap, '\\n');"

@@ -763,10 +763,10 @@
   ]
  },
  {
-  "file": "mwt.c",
+  "file": "sel.c",
   "name": "redraw a selection a move ends leaves its pixels where its rows went",
-  "old": "\t\tif (was && MAX(a, from) <= MIN(b, to))",
-  "new": "\t\tif (false)",
+  "old": "\t\tif (MAX(a, from) <= MIN(b, to)) {",
+  "new": "\t\tif (false) {",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
    "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"

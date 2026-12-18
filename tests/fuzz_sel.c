@@ -56,8 +56,8 @@ static struct run *cur; /* the run the callbacks are for */
 static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	sel_clicks_moved(&cur->clicks, lo, hi, n);
-	enum sel_moved m = sel_moved(&cur->sel, cur->vt, lo, hi, n);
+	bool went; /* as mwt's vt_moved() */
+	enum sel_moved m = sel_rows_moved(cur->vt, &cur->sel, &cur->clicks, lo, hi, n, &went);
 	if (m == SEL_ENDS)
 		cur->sel.active = cur->sel.dragging = false;
 	cur->cut |= m == SEL_CUT;

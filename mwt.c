@@ -348,26 +348,15 @@ static void vt_renumber(void *ud, int64_t from, int64_t n)
 
 /* Rows scrolled in place: a selection there goes with its text and loses the
  * lines that went; it ends where it lies across the rows' first or last
- * (SEL19). The VT core tells the move once the rows have turned and their
- * marks with them (shift_rows()), so one that ends marks its lines where they
- * were, and where those that stayed went: draw_shift() moves their pixels
- * there. */
+ * (SEL19), with the rows marked that it is drawn otherwise on (SEL21). */
 static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	sel_clicks_moved(&t.clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
-	sel_mark(t.vt, &t.sel);
-	int64_t a = MIN(t.sel.aa, t.sel.ea), b = MAX(t.sel.aa, t.sel.ea);
-	bool was = t.sel.active;
-	if (sel_moved(&t.sel, t.vt, lo, hi, n) == SEL_ENDS) {
-		int64_t from = n > 0 ? lo + n : lo, to = n > 0 ? hi : hi + n;
-		if (was && MAX(a, from) <= MIN(b, to)) {
-			sel_mark_lines(t.vt, MAX(a, from) - n, MIN(b, to) - n);
+	bool went;
+	if (sel_rows_moved(t.vt, &t.sel, &t.clicks, lo, hi, n, &went) == SEL_ENDS) {
+		if (went)
 			way(&t.draw, WAY_SEL_ENDS);
-		}
 		sel_clear();
-	} else {
-		sel_mark(t.vt, &t.sel);
 	}
 }
 

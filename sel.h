@@ -88,6 +88,15 @@ enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t
  * line went no press is on its cell, so the next counts one (SEL11). */
 void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n);
 
+/* vt_callbacks.moved for a selection that is drawn and the press before it:
+ * sel_clicks_moved() and sel_moved() for lines lo to hi scrolled in place by
+ * n, and the rows marked that the selection was on and those it is on after.
+ * Returns what sel_moved() says: with SEL_ENDS the caller ends s, and the rows
+ * its lines that stayed went to are marked too, where their pixels go with
+ * the block; *went says whether it had such lines (SEL21). */
+enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, struct clicks *c, int64_t lo,
+			      int64_t hi, int64_t n, bool *went);
+
 /* The terminal was resized: s ends, also one being dragged, and the next
  * press counts one (SEL20). */
 void sel_resized(struct sel *s, struct clicks *c);
