@@ -679,6 +679,9 @@ static void cache_empty(struct font *f)
 	f->cache_used = f->cache_bytes = 0;
 }
 
+/* What font_glyph() gives for a glyph it could not make and does not keep */
+static const struct glyph lost_glyph = { .lost = true };
+
 const struct glyph *font_glyph(struct font *f, uint32_t cp, int style, bool wide)
 {
 	if (box_covers(cp)) /* italic draws the same: one entry, not two */
@@ -705,15 +708,13 @@ const struct glyph *font_glyph(struct font *f, uint32_t cp, int style, bool wide
 		} else if (f->cache_used + 1 >= f->cache_cap) {
 			/* no memory to grow, and a full table would leave slot()
 			 * without a free place: draw nothing for this one */
-			static const struct glyph none;
-			return &none;
+			return &lost_glyph;
 		}
 	}
 	if (!render(f, cp, style & 3, wide, &e->g)) {
 		/* not kept: the next time may have the memory. The slot was free
 		 * and is the end of its run, so leaving it free breaks no run. */
-		static const struct glyph none;
-		return &none;
+		return &lost_glyph;
 	}
 	e->used = true;
 	e->key = key;

@@ -178,10 +178,16 @@ static bool row_shown(struct draw *d, const struct draw_in *in, int r, bool sel,
 	       !memcmp(p->c, l, (size_t)m->len * sizeof *l);
 }
 
-/* Row r was drawn: its cells and marks, as row_shown() found them if it looked */
-static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
+/* Row r was drawn: its cells and marks, as row_shown() found them if it looked.
+ * One drawn with a glyph the font lost is not taken as shown (DRAW3). */
+static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool kept, bool sel, int64_t ba,
+			int bc, int64_t ea, int ec)
 {
 	struct pic_row *p = &d->pic[r];
+	if (!kept) {
+		p->ok = false;
+		return;
+	}
 	const struct cell *l;
 	if (d->next_ok[r]) {
 		p->m = d->next_marks[r];
@@ -272,8 +278,9 @@ static void shown_shift(struct draw *d, const struct vt *vt, int top, int bot, i
 		d->pic[r].ok = false;
 }
 
-/* A row's pixels: DRAW8 */
-static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool sel, int64_t ba, int bc,
+/* A row's pixels: DRAW8. False where the font lost a glyph it drew: the row
+ * may look otherwise when drawn again from the same cells (DRAW3). */
+static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool sel, int64_t ba, int bc,
 		     int64_t ea, int ec)
 {
 	struct vt *vt = in->vt;
@@ -288,6 +295,7 @@ static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 	 * top. Each of those stays inside its own cell, so the order does not show. */
 	int run_x = 0, run_w = 0, glyph_x1 = 0; /* glyph_x1: the glyphs so far end there */
 	uint32_t run_bg = 0;
+	bool lost = false;
 	for (int pass = 0; pass < 2; pass++) {
 		for (int col = 0; col < vt->cols; col++) {
 			struct cell c = l && col < len ? l[col] : blankc;
@@ -321,6 +329,7 @@ static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 			}
 			if (lk.glyph) {
 				const struct glyph *g = font_glyph(in->font, c.cp, lk.style, span == 2);
+				lost |= g->lost;
 				/* A cell beyond its own either way, in the grid: an
 				 * italic or a bold leans into the next, and as rows
 				 * are drawn whole, what it covers there is drawn again
@@ -356,6 +365,7 @@ static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 		if (pass == 0 && run_w)
 			fill_rect(b, run_x, y0, run_w, in->ch, run_bg);
 	}
+	return !lost;
 }
 
 /* The picture moves up by px without a copy: it starts px rows further on in its
@@ -655,10 +665,10 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 		while (vt_marked(vt, r1 + 1))
 			r1++;
 		for (int i = r; i <= r1; i++) {
-			draw_row(in, b, i, in->sel->active, ba, bc, ea, ec);
+			bool kept = draw_row(in, b, i, in->sel->active, ba, bc, ea, ec);
 			vt_drawn(vt, i);
 			if (keep)
-				shown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);
+				shown_drawn(d, in, i, kept, in->sel->active, ba, bc, ea, ec);
 		}
 		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
 		if (!full)

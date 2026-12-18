@@ -37,9 +37,14 @@
 #define SIM_DAMAGE_MAX (VT_MAX_ROWS + 2)
 #define SIM_CELL_MAX 24 /* a cell's width and height at most, for the glyphs */
 
-/* font.h's, which only font.c knows: the cells the glyphs are made for */
+/* font.h's, which only font.c knows: the cells the glyphs are made for, and
+ * a character whose glyph is lost, as font.c's for one it has not kept yet
+ * and lacks the memory for; 0 for none. test_draw sets it, the scenes never
+ * do: a row drawn then may differ from a full redraw until it is drawn again
+ * (DRAW3). */
 struct font {
 	int cw, ch, ascent;
+	uint32_t lost;
 };
 
 struct sim {
@@ -75,6 +80,9 @@ const struct glyph *font_glyph(struct font *f, uint32_t cp, int style, bool wide
 {
 	static struct glyph g;
 	static uint8_t alpha[(4 * 2 * SIM_CELL_MAX + 1) * (3 * SIM_CELL_MAX + 1)];
+	static const struct glyph lost = { .lost = true }; /* as font.c's */
+	if (cp == f->lost)
+		return &lost;
 	int cw = f->cw * (wide ? 2 : 1), ch = f->ch;
 	g = (struct glyph){ .w = cw, .h = ch, .left = 0, .top = f->ascent, .alpha = alpha };
 	switch (cp % 8) {
@@ -205,7 +213,7 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 		0x666666, 0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xffffff,
 	};
 	*s = (struct sim){ .w = w, .h = h, .acked = true, .last = -1, .pictures = 2,
-			   .font = { cw, ch, ascent } };
+			   .font = { .cw = cw, .ch = ch, .ascent = ascent } };
 	s->col = (struct look_colors){ .fg = 0xd8d8d8, .bg = 0x1c1c2c, .cursor = 0xffaa00,
 				       .sel_fg = 0x101010, .sel_bg = 0x99bbee, .min_contrast = 1 };
 	memcpy(s->col.palette, sixteen, sizeof sixteen);
@@ -262,7 +270,7 @@ static void sim_configure(struct sim *s, int w, int h)
 /* a zoom: other cells, as mwt.c's zoom() */
 static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 {
-	s->font = (struct font){ cw, ch, ascent };
+	s->font = (struct font){ .cw = cw, .ch = ch, .ascent = ascent };
 	s->in.cw = cw;
 	s->in.ch = ch;
 	s->in.ascent = ascent;

@@ -5832,6 +5832,18 @@
  },
  {
   "file": "draw.c",
+  "name": "DRAW3 a row drawn with a glyph the font lost is taken as in the picture",
+  "old": "\tif (!kept) {\n\t\tp->ok = false;\n\t\treturn;\n\t}\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a glyph the font lost is not heeded",
+  "old": "\t\t\t\tlost |= g->lost;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
   "name": "DRAW3 the focus come or gone does not show on the cursor",
   "old": " || in->focused != d->last_focused) {",
   "new": ") {"
@@ -5839,7 +5851,7 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the rows drawn are not kept as shown",
-  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);\n",
+  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, i, kept, in->sel->active, ba, bc, ea, ec);\n",
   "new": ""
  },
  {

@@ -955,7 +955,11 @@ one of the frame before.
   the picture shown has as it is now is not drawn: the same cells, the cursor
   on the same column in the same shape and with the same focus, the same
   columns selected, and the numbers of its underlines' colours standing for
-  the same colours (VT42). With no row left and no configure that waits for
+  the same colours (VT42). A row drawn with a glyph the font lost, which it
+  could not make for want of memory or of the fallback fonts' order and did
+  not keep, is not taken as in the picture: marked again, it is drawn, though
+  its cells and marks are the same. Until it is marked again it stays as it
+  was drawn. With no row left and no configure that waits for
   its commit there is no frame: false, and the picture shown is the window as
   DRAW1 says. A frame begun and not drawn, for want of a picture, is begun
   anew: the cursor drawn last is the one of the last frame drawn, however

@@ -652,6 +652,27 @@ static void test_selection(void)
 	end();
 }
 
+/* DRAW3: a row drawn with a glyph the font lost, as font.c without the memory
+ * for it, is drawn again when its cells are written again as they were */
+static void test_lost(void)
+{
+	start(20, 4, 0);
+	say("ab\r\ncd");
+	both();
+	s.font.lost = 'y';
+	say("\033[1;1Hxy\033[2;3H");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	s.font.lost = 0;
+	/* as top writes its screen again, the cursor where it was */
+	say("\033[1;1Hxy\033[2;3H");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(took(WAY_SHOWN) == 0);
+	/* drawn whole now: the same again is in the picture */
+	say("\033[1;1Hxy\033[2;3H");
+	CHECK(frame() == SIM_NOTHING);
+	end();
+}
+
 /* DRAW1: what a cell looks like goes through the frames as through a full
  * redraw: wide characters, underlines and their colours, strike, reverse, dim,
  * glyphs that lean out of their cells; the view scrolled back and forth */
@@ -1061,6 +1082,7 @@ int main(void)
 	test_grid();
 	test_selection();
 	test_cells();
+	test_lost();
 	test_row();
 	test_nomem();
 	test_ways(); /* before the random scenes: by the scenes meant for each */
