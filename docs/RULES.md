@@ -984,7 +984,8 @@ one of the frame before.
   grid, a picture smaller than a cell or than the padding.
 - **DRAW8.** A row's pixels are its cells', each `cw` wide, a wide character
   two, and `ch` high, from the padding on: the cell's background (LOOK2,
-  LOOK3), cells after the line's last blank in the default colours. On it
+  LOOK3), cells past a line's end, as a line of the history can have,
+  blank in the default colours. On it
   the glyph the font gives for the character and the style, its baseline
   `ascent` below the cell's top, each pixel the text's colour and the
   background mixed by the glyph's coverage: 255 the colour, 0 the
