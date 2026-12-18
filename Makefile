@@ -189,7 +189,8 @@ font_oom: tests/font_oom.c font.c font.h box.c box.h
 # FT_Memory and font.c's: the glyph drawn the next time; under sanitizers, with
 # the fallback fonts of make fonts (tests/fonts-run.sh).
 font_ftmem: tests/font_ftmem.c font.c font.h box.c box.h
-	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_Init_FreeType -Wl,--wrap=malloc -o $@ tests/font_ftmem.c \
+	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_Init_FreeType -Wl,--wrap=FT_New_Face \
+		-Wl,--wrap=FcFontRenderPrepare -Wl,--wrap=malloc -o $@ tests/font_ftmem.c \
 		font.c box.c $(FONT_LIBS)
 
 # The glyph cache emptied at small limits, font.c built into the test; under

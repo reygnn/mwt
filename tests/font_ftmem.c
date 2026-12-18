@@ -6,10 +6,15 @@
  * and so is another glyph of its face. FreeType out of memory in FT_Load_Glyph
  * or FT_Render_Glyph once cached the glyph empty for good. The face and what
  * the autohinter measures of it once are loaded first, with the glyph at the
- * other width: what fails there is not the glyph's. Needs fallback faces, one
- * too large for its cells among them; make fonts runs it. */
+ * other width: FreeType does not say when memory failed there (CAVEATS.md,
+ * Fonts). Then the same for the fallback face that has the glyph, each
+ * allocation of its FT_New_Face and its FcFontRenderPrepare failed once (both
+ * taken by --wrap): that once gave the glyph of the next font that has it, and
+ * kept it. Needs fallback faces, one too large for its cells among them; make
+ * fonts runs it. */
 #include "font.h"
 
+#include <fontconfig/fontconfig.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_MODULE_H
@@ -18,15 +23,17 @@
 #include <string.h>
 
 void *__real_malloc(size_t n);
-FT_Error __real_FT_Init_FreeType(FT_Library *lib);
+FT_Error __real_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face);
+FcPattern *__real_FcFontRenderPrepare(FcConfig *c, FcPattern *pat, FcPattern *font);
 
-/* allocations counted while armed; the one numbered fail_at fails */
-static bool armed;
+/* allocations counted while armed, with faces only those that load a face;
+ * the one numbered fail_at fails */
+static bool armed, faces, in_face;
 static int calls, fail_at = -1;
 
 static bool fail(void)
 {
-	return armed && calls++ == fail_at;
+	return armed && (!faces || in_face) && calls++ == fail_at;
 }
 
 void *__wrap_malloc(size_t n)
@@ -70,6 +77,23 @@ FT_Error __wrap_FT_Init_FreeType(FT_Library *lib)
 	return 0;
 }
 
+FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face)
+{
+	in_face = true;
+	FT_Error e = __real_FT_New_Face(lib, path, index, face);
+	in_face = false;
+	return e;
+}
+
+/* fontconfig's own allocations are not ours to fail: the call as one */
+FcPattern *__wrap_FcFontRenderPrepare(FcConfig *c, FcPattern *pat, FcPattern *font)
+{
+	in_face = true;
+	bool no = fail();
+	in_face = false;
+	return no ? NULL : __real_FcFontRenderPrepare(c, pat, font);
+}
+
 struct copy {
 	int w, h, left, top;
 	uint8_t *alpha;
@@ -95,92 +119,112 @@ static bool same(const struct glyph *g, const struct copy *c)
 static const struct {
 	uint32_t cp, next;
 	int style;
-	bool wide;
+	bool wide, fallback;
 	const char *what;
 } cases[] = {
-	{ 'A', 'B', STYLE_REGULAR, false, "regular" },
-	{ 'A', 'B', STYLE_BOLD, false, "bold" },
-	{ 'A', 'B', STYLE_ITALIC, false, "italic" },
-	{ 'A', 'B', STYLE_BOLD_ITALIC, false, "bold italic" },
-	{ 0x2500, 0x2502, STYLE_REGULAR, false, "box drawing" },
-	{ 0x6f22, 0x5b57, STYLE_REGULAR, true, "CJK, a fallback face" },
-	{ 0x2460, 0x2461, STYLE_REGULAR, false, "circled digits, made smaller" },
+	{ 'A', 'B', STYLE_REGULAR, false, false, "regular" },
+	{ 'A', 'B', STYLE_BOLD, false, false, "bold" },
+	{ 'A', 'B', STYLE_ITALIC, false, false, "italic" },
+	{ 'A', 'B', STYLE_BOLD_ITALIC, false, false, "bold italic" },
+	{ 0x2500, 0x2502, STYLE_REGULAR, false, false, "box drawing" },
+	{ 0x6f22, 0x5b57, STYLE_REGULAR, true, true, "CJK, a fallback face" },
+	{ 0x2460, 0x2461, STYLE_REGULAR, false, true, "circled digits, made smaller" },
 };
+
+/* the glyphs a window draws first: the regular face's, and with with_face the
+ * face of the case and the autohinter's measures of it */
+static void before(struct font *f, size_t i, bool with_face)
+{
+	font_glyph(f, ' ', cases[i].style, false);
+	if (with_face)
+		font_glyph(f, cases[i].cp, cases[i].style, !cases[i].wide);
+}
+
+/* the failures that went wrong; *total and *lost counted */
+static int check(const char *spec, size_t i, bool face_too, int *total, int *lost)
+{
+	struct font *f = font_open(spec);
+	if (!f) {
+		fprintf(stderr, "font_ftmem: no font for '%s'\n", spec);
+		return 1;
+	}
+	before(f, i, !face_too);
+	struct copy ref = keep(font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide));
+	struct copy ref2 = keep(font_glyph(f, cases[i].next, cases[i].style, cases[i].wide));
+	font_close(f);
+	int bad = 0, n = 0;
+	if (!ref.w || !ref2.w) {
+		fprintf(stderr, "font_ftmem: %s: U+%04X or U+%04X has no glyph here\n",
+			cases[i].what, cases[i].cp, cases[i].next);
+		bad++;
+		goto out;
+	}
+	const char *what = face_too ? ", its face" : "";
+	for (int k = 0;; k++) {
+		f = font_open(spec);
+		if (!f) {
+			fprintf(stderr, "font_ftmem: font_open failed with memory\n");
+			bad++;
+			break;
+		}
+		before(f, i, !face_too);
+		calls = 0;
+		fail_at = k;
+		faces = face_too;
+		armed = true;
+		const struct glyph *g = font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide);
+		armed = false;
+		n = calls;
+		if (k >= n) { /* nothing failed: all of them were tried */
+			font_close(f);
+			break;
+		}
+		bool ok = same(g, &ref) || (g->lost && !g->w && !g->h);
+		*lost += g->lost;
+		if (!ok)
+			fprintf(stderr, "FAIL: %s%s: allocation %d of %d failed: U+%04X %dx%d, "
+				"not lost\n", cases[i].what, what, k + 1, n, cases[i].cp, g->w, g->h);
+		g = font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide);
+		if (!same(g, &ref)) {
+			fprintf(stderr, "FAIL: %s%s: allocation %d of %d failed: U+%04X asked "
+				"again is %dx%d, not %dx%d\n", cases[i].what, what, k + 1, n,
+				cases[i].cp, g->w, g->h, ref.w, ref.h);
+			ok = false;
+		}
+		g = font_glyph(f, cases[i].next, cases[i].style, cases[i].wide);
+		if (!same(g, &ref2)) {
+			fprintf(stderr, "FAIL: %s%s: allocation %d of %d failed: U+%04X after "
+				"it is %dx%d, not %dx%d\n", cases[i].what, what, k + 1, n,
+				cases[i].next, g->w, g->h, ref2.w, ref2.h);
+			ok = false;
+		}
+		bad += !ok;
+		font_close(f);
+	}
+	*total += n;
+	if (!n) {
+		fprintf(stderr, "font_ftmem: %s%s: no allocation counted\n", cases[i].what, what);
+		bad++;
+	}
+out:
+	free(ref.alpha);
+	free(ref2.alpha);
+	return bad;
+}
 
 int main(int argc, char **argv)
 {
 	const char *spec = argc > 1 ? argv[1] : "monospace:size=11";
-	int bad = 0, total = 0, lost = 0;
+	int bad = 0, total = 0, lost = 0, ftotal = 0, flost = 0;
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-		struct font *f = font_open(spec);
-		if (!f) {
-			fprintf(stderr, "font_ftmem: no font for '%s'\n", spec);
-			return 1;
-		}
-		/* the face and the autohinter's measures, as in a window that
-		 * already drew the others */
-		font_glyph(f, ' ', cases[i].style, false);
-		font_glyph(f, cases[i].cp, cases[i].style, !cases[i].wide);
-		struct copy ref = keep(font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide));
-		struct copy ref2 = keep(font_glyph(f, cases[i].next, cases[i].style, cases[i].wide));
-		font_close(f);
-		if (!ref.w || !ref2.w) {
-			fprintf(stderr, "font_ftmem: %s: U+%04X or U+%04X has no glyph here\n",
-				cases[i].what, cases[i].cp, cases[i].next);
-			return 1;
-		}
-		int n = 0;
-		for (int k = 0;; k++) {
-			f = font_open(spec);
-			if (!f) {
-				fprintf(stderr, "font_ftmem: font_open failed with memory\n");
-				return 1;
-			}
-			font_glyph(f, ' ', cases[i].style, false);
-			font_glyph(f, cases[i].cp, cases[i].style, !cases[i].wide);
-			calls = 0;
-			fail_at = k;
-			armed = true;
-			const struct glyph *g = font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide);
-			armed = false;
-			n = calls;
-			if (k >= n) { /* nothing failed: all of them were tried */
-				font_close(f);
-				break;
-			}
-			bool ok = same(g, &ref) || (g->lost && !g->w && !g->h);
-			lost += g->lost;
-			if (!ok)
-				fprintf(stderr, "FAIL: %s: allocation %d of %d failed: U+%04X %dx%d, "
-					"not lost\n", cases[i].what, k + 1, n, cases[i].cp, g->w, g->h);
-			g = font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide);
-			if (!same(g, &ref)) {
-				fprintf(stderr, "FAIL: %s: allocation %d of %d failed: U+%04X asked "
-					"again is %dx%d, not %dx%d\n", cases[i].what, k + 1, n,
-					cases[i].cp, g->w, g->h, ref.w, ref.h);
-				ok = false;
-			}
-			g = font_glyph(f, cases[i].next, cases[i].style, cases[i].wide);
-			if (!same(g, &ref2)) {
-				fprintf(stderr, "FAIL: %s: allocation %d of %d failed: U+%04X after "
-					"it is %dx%d, not %dx%d\n", cases[i].what, k + 1, n,
-					cases[i].next, g->w, g->h, ref2.w, ref2.h);
-				ok = false;
-			}
-			bad += !ok;
-			font_close(f);
-		}
-		total += n;
-		if (!n) {
-			fprintf(stderr, "font_ftmem: %s: no allocation counted\n", cases[i].what);
-			bad++;
-		}
-		free(ref.alpha);
-		free(ref2.alpha);
+		bad += check(spec, i, false, &total, &lost);
+		if (cases[i].fallback)
+			bad += check(spec, i, true, &ftotal, &flost);
 	}
 	if (bad)
 		return 1;
-	printf("font_ftmem: each of %d allocations for a glyph failed once, %d glyphs lost, "
-	       "each drawn the next time\n", total, lost);
+	printf("font_ftmem: each of %d allocations for a glyph failed once, %d glyphs lost; "
+	       "each of %d for its fallback face, %d lost; each drawn the next time\n", total,
+	       lost, ftotal, flost);
 	return 0;
 }

@@ -9,6 +9,9 @@
  * runs it. */
 #include "../font.c"
 
+/* what face_for says of memory; these tests do not fail it */
+static bool face_oom;
+
 #include <stdio.h>
 
 static const char *name[4] = { "regular", "bold", "italic", "bold italic" };
@@ -114,7 +117,7 @@ static void fallback_weight(const char *spec, struct font *f)
 		if (style)
 			continue;
 		bool emb;
-		struct face *fc = face_for(f, cp, STYLE_REGULAR, &emb);
+		struct face *fc = face_for(f, cp, STYLE_REGULAR, &emb, &face_oom);
 		if (!fc)
 			continue;
 		n++;
@@ -126,7 +129,7 @@ static void fallback_weight(const char *spec, struct font *f)
 			FAIL("'%s': U+%04X bold from %s, a regular font has it\n", spec,
 			     (unsigned)cp, fc->path);
 		check_bold(cp, STYLE_REGULAR, fc, emb);
-		check_bold(cp, STYLE_BOLD, face_for(f, cp, STYLE_BOLD, &emb), emb);
+		check_bold(cp, STYLE_BOLD, face_for(f, cp, STYLE_BOLD, &emb, &face_oom), emb);
 	}
 	if (!n)
 		FAIL("'%s': no character from a fallback face, nothing was tested\n", spec);
@@ -155,7 +158,7 @@ static int from_regular(struct font *f)
 			continue; /* blank in regular too */
 		for (int s = 1; s < 4; s++) {
 			bool emb = false;
-			check_bold(cp, s, face_for(f, cp, s, &emb), emb);
+			check_bold(cp, s, face_for(f, cp, s, &emb, &face_oom), emb);
 			if (FT_Get_Char_Index(f->style[s].ft, cp))
 				continue;
 			gaps++;
@@ -190,11 +193,11 @@ static int style_only(const char *spec, struct font *f)
 				return tested;
 			}
 			bool emb = false, embb = false;
-			struct face *fc = face_for(a, cp, s, &emb);
+			struct face *fc = face_for(a, cp, s, &emb, &face_oom);
 			for (int o = 0; o < 4; o++)
 				if (o != s)
-					face_for(b, cp, o, &embb);
-			struct face *fb = face_for(b, cp, s, &embb);
+					face_for(b, cp, o, &embb, &face_oom);
+			struct face *fb = face_for(b, cp, s, &embb, &face_oom);
 			int i = style_index(a, fc);
 			bool fits = false;
 			for (int j = 0; j < 4; j++)

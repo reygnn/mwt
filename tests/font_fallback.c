@@ -8,6 +8,9 @@
  * Sans Fallback proportional, D2Coding monospaced, Symbola for emoji. */
 #include "../font.c"
 
+/* what face_for says of memory; these tests do not fail it */
+static bool face_oom;
+
 #include <stdio.h>
 
 FT_Error __real_FT_New_Face(FT_Library, const char *, FT_Long, FT_Face *);
@@ -102,7 +105,7 @@ static void fit_at(double pt)
 		for (uint32_t cp = ranges[r].from; cp <= ranges[r].to; cp++)
 			for (int st = 0; st < 4; st++) {
 				bool emb;
-				struct face *fc = face_for(f, cp, st, &emb);
+				struct face *fc = face_for(f, cp, st, &emb, &face_oom);
 				struct raw rr;
 				if (!fc || !is_fallback(f, fc) || !raw(fc, cp, emb, &rr))
 					continue;
@@ -252,7 +255,7 @@ static void mono_order(const char *name, const uint32_t (*walk)[2], int n)
 			bool prop = false;
 			for (int i = 0; i < f->nfallback; i++)
 				prop |= !f->fallback[i].mono && FT_Get_Char_Index(f->fallback[i].ft, (uint32_t)cp);
-			struct face *fc = face_for(f, (uint32_t)cp, STYLE_REGULAR, &emb);
+			struct face *fc = face_for(f, (uint32_t)cp, STYLE_REGULAR, &emb, &face_oom);
 			if (!fc || !want)
 				continue;
 			expect++;
@@ -271,8 +274,10 @@ static void mono_order(const char *name, const uint32_t (*walk)[2], int n)
 	font_close(f);
 }
 
-/* A face that did not load for want of memory is tried again, unlike one that
- * cannot load: D2Coding, regular and bold refused for 한, draws 핝 after it. */
+/* A face that did not load for want of memory gives no face, and says so,
+ * rather than the next font's: 한 is not kept. It is tried again, unlike one
+ * that cannot load: D2Coding, regular and bold refused for 한, draws 핝 after
+ * it. */
 static void mono_oom(void)
 {
 	struct font *f = font_open("monospace:size=11");
@@ -282,13 +287,18 @@ static void mono_oom(void)
 	}
 	bool emb;
 	refuse = "/D2Coding";
-	struct face *a = face_for(f, 0xd55c, STYLE_REGULAR, &emb);
+	face_oom = false;
+	struct face *a = face_for(f, 0xd55c, STYLE_REGULAR, &emb, &face_oom);
 	if (!refused)
 		FAIL("oom: D2Coding not loaded for U+D55C\n");
+	if (a || !face_oom)
+		FAIL("oom: U+D55C from %s with D2Coding refused, %s\n", a ? a->path : "nothing",
+		     face_oom ? "out of memory" : "not out of memory");
 	refuse = NULL;
-	struct face *b = face_for(f, 0xd55d, STYLE_REGULAR, &emb);
-	if (!a || strstr(a->path, "/D2Coding"))
-		FAIL("oom: U+D55C from %s with D2Coding refused\n", a ? a->path : "nothing");
+	face_oom = false;
+	struct face *b = face_for(f, 0xd55d, STYLE_REGULAR, &emb, &face_oom);
+	if (face_oom)
+		FAIL("oom: U+D55D out of memory with memory\n");
 	if (!b || !strstr(b->path, "/D2Coding"))
 		FAIL("oom: U+D55D from %s after D2Coding was refused\n", b ? b->path : "nothing");
 	font_close(f);
@@ -355,7 +365,7 @@ static void mono_covered(const char *sub)
 		if (!FcCharSetHasChar(cs, cp))
 			continue;
 		bool emb;
-		struct face *fc = face_for(f, cp, STYLE_REGULAR, &emb);
+		struct face *fc = face_for(f, cp, STYLE_REGULAR, &emb, &face_oom);
 		n++;
 		if (!fc || strcmp(fc->path, sub))
 			FAIL("covered: U+%04X from %s, not %s\n", (unsigned)cp,

@@ -6,6 +6,9 @@
  * fails to load cannot be made real. */
 #include "../font.c"
 
+/* what face_for says of memory; these tests do not fail it */
+static bool face_oom;
+
 #include <stdio.h>
 
 FT_Error __real_FT_New_Face(FT_Library, const char *, FT_Long, FT_Face *);
@@ -48,7 +51,7 @@ static void check(const char *family, uint32_t own, int other, int fail)
 		     f->style[STYLE_BOLD].index, f->style[STYLE_REGULAR].index);
 	for (int s = 0; s < 4; s++) {
 		bool emb;
-		struct face *fc = face_for(f, own, s, &emb);
+		struct face *fc = face_for(f, own, s, &emb, &face_oom);
 		if (!fc || strcmp(fc->path, path) || fc->index != other)
 			FAIL("'%s'%s: U+%04X in style %d from %s:%d, not index %d of the same file\n",
 			     spec, fail ? " with bold not loaded" : "", (unsigned)own, s,

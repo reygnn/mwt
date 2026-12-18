@@ -420,12 +420,14 @@ static struct face *found(struct font *f, struct face *fc)
 	return fc;
 }
 
-/* find or load a face that has cp; NULL if none on the system. Monospaced faces
+/* find or load a face that has cp; NULL if none on the system, or with *oom
+ * set if one could not be loaded for want of memory: a face further on would
+ * be kept for cp, though the next call may load the right one. Monospaced faces
  * first, open or not, by fontconfig's FC_SPACING: their glyphs are drawn for a
  * grid and need less fitting (CAVEATS.md, Fonts). The style faces
  * that fit were tried before; one that does not comes last, from the font's
  * own file: U+27BF, only in DejaVu's bold file, would be bold in regular. */
-static struct face *find_fallback(struct font *f, uint32_t cp, int style)
+static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *oom)
 {
 	struct face *other = NULL, *prop = NULL;
 	for (int i = 0; i < f->nfallback; i++)
@@ -448,11 +450,14 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style)
 		    !FcCharSetHasChar(cs, cp))
 			continue;
 		FcPattern *m = FcFontRenderPrepare(NULL, f->sort_pat, f->sorted->fonts[k]);
+		if (!m) { /* fontconfig fails it only for memory */
+			*oom = true;
+			return NULL;
+		}
 		FcChar8 *file;
 		int index = 0;
-		if (!m || FcPatternGetString(m, FC_FILE, 0, &file) != FcResultMatch) {
-			if (m)
-				FcPatternDestroy(m);
+		if (FcPatternGetString(m, FC_FILE, 0, &file) != FcResultMatch) {
+			FcPatternDestroy(m);
 			continue;
 		}
 		FcPatternGetInteger(m, FC_INDEX, 0, &index);
@@ -476,8 +481,12 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style)
 		struct face nf = { 0 };
 		int ok = load_face(f, m, &nf);
 		FcPatternDestroy(m);
-		if (ok <= 0) { /* the next may do */
-			f->dead[k] = ok < 0;
+		if (!ok) {
+			*oom = true;
+			return NULL;
+		}
+		if (ok < 0) { /* the next may do */
+			f->dead[k] = true;
 			continue;
 		}
 		if (!FT_Get_Char_Index(nf.ft, cp)) {
@@ -502,8 +511,8 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style)
 }
 
 /* The face cp is drawn from in style, NULL if none has it; *embolden says
- * whether to make it bold. */
-static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embolden)
+ * whether to make it bold, *oom as find_fallback() says it. */
+static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embolden, bool *oom)
 {
 	/* Bold and italic faces often cover less than regular (DejaVu Sans Mono
 	 * Oblique lacks hundreds): the font's own faces that fit, before the
@@ -521,7 +530,7 @@ static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embol
 		if (FT_Get_Char_Index(f->style[order[style][k]].ft, cp))
 			fc = &f->style[order[style][k]];
 	if (!fc)
-		fc = find_fallback(f, cp, style);
+		fc = find_fallback(f, cp, style, oom);
 	if (!fc)
 		return NULL;
 	/* bold synthesized for a face that is not bold itself */
@@ -596,8 +605,8 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 }
 
 /* False when g is empty for lack of memory, and may not be the next time: the
- * bitmap, FreeType's in loading or fitting it, or the list of the system's
- * fonts to find a face in. */
+ * bitmap, FreeType's in loading or fitting it, the list of the system's fonts
+ * to find a face in, or the face that has it. */
 static bool render(struct font *f, uint32_t cp, int style, bool wide, struct glyph *g)
 {
 	memset(g, 0, sizeof *g);
@@ -612,12 +621,13 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 		g->top = f->ascent;
 		return true;
 	}
-	bool embolden;
-	struct face *fc = face_for(f, cp, style, &embolden);
+	bool embolden, oom = false;
+	struct face *fc = face_for(f, cp, style, &embolden, &oom);
+	if (oom)
+		return false;
 	FT_UInt gi = fc ? FT_Get_Char_Index(fc->ft, cp) : 0;
 	if (!gi)
 		return !f->sorted_tried || (f->sorted && f->cover && f->order && f->dead);
-	bool oom;
 	FT_GlyphSlot s = load(fc, gi, embolden, &oom);
 	if (!s || !s->bitmap.width || !s->bitmap.rows)
 		return !oom;
