@@ -30,7 +30,14 @@
  * The first scenes there play what test_draw.c and tests/redraw.py do, at
  * this harness's sizes, and take every way between them. They depend on how
  * sim_scene() reads its bytes: change the header or a command, and they may
- * no longer mean what they meant. */
+ * no longer mean what they meant.
+ *
+ * The scenes named planted-… are what this harness found, from no corpus and
+ * each in under a minute, with one bug put into draw.c: buffers_differ_rows()
+ * not called, shown_shift() not called, the move of the frame before
+ * (lag_px) not caught up, the condition in drawn_anew() turned around, a
+ * damage rectangle a pixel row too small. A harness that does not find
+ * these lacks a command or has its sizes wrong. */
 #define _XOPEN_SOURCE 700
 #include <locale.h>
 #include <stdint.h>
