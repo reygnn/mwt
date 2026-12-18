@@ -162,6 +162,10 @@ section() {
 		# on the host first.
 		echo "=== esctest (report only) ==="
 		if [ -d tests/esctest ]; then
+			# mwt-esctest takes the objects there are, all but mwt.o: draw.o
+			# as the section before built it, with -DMWT_CHECK_REDRAW, called
+			# a way callback this mwt.c does not set
+			want "-O2 -g"
 			make mwt-esctest >/dev/null && tests/esctest.sh
 			st $?
 		else
