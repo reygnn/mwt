@@ -5501,6 +5501,36 @@
   "new": "\telse if (ctrl && n == 1 && cp > 0x7f) {"
  },
  {
+  "file": "input.c",
+  "name": "INPUT38 LC_ALL not read",
+  "old": "{ \"LC_ALL\", \"LC_CTYPE\", \"LANG\" }",
+  "new": "{ \"LC_CTYPE\", \"LANG\" }"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT38 LC_CTYPE not read",
+  "old": "{ \"LC_ALL\", \"LC_CTYPE\", \"LANG\" }",
+  "new": "{ \"LC_ALL\", \"LANG\" }"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT38 LANG before LC_CTYPE",
+  "old": "{ \"LC_ALL\", \"LC_CTYPE\", \"LANG\" }",
+  "new": "{ \"LC_ALL\", \"LANG\", \"LC_CTYPE\" }"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT38 an empty one taken",
+  "old": "\t\tif (v && *v)\n\t\t\treturn v;",
+  "new": "\t\tif (v)\n\t\t\treturn v;"
+ },
+ {
+  "file": "input.c",
+  "name": "INPUT38 none named: not C",
+  "old": "\treturn \"C\";",
+  "new": "\treturn \"\";"
+ },
+ {
   "name": "R1 a row a line goes on from gets no join",
   "old": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, rf->x);",
   "new": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, 0);"

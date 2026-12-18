@@ -3,12 +3,26 @@
 #include <linux/input-event-codes.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "input.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
+
+/* As setlocale(LC_CTYPE, "") reads the environment, not the locale mwt sets:
+ * the tables are libX11's, there where the glibc locale is not (INPUT38). */
+const char *input_compose_locale(void)
+{
+	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
+	for (size_t i = 0; i < LEN(vars); i++) {
+		const char *v = getenv(vars[i]);
+		if (v && *v)
+			return v;
+	}
+	return "C";
+}
 
 /* effective: held, latched and locked alike (INPUT1) */
 static bool mod_active(struct xkb_state *st, const char *name)

@@ -158,6 +158,11 @@ Keys:
   one that is complete sends its text.
 - **INPUT13.** A key that does not go through compose ends what a dead key
   began. One that does leaves it.
+- **INPUT38.** The compose table is the one of the locale the environment
+  names for LC_CTYPE: LC_ALL, else LC_CTYPE, else LANG, the first that is set
+  and not empty, else C. Not the locale mwt sets (UTIL16): the tables come
+  with libX11 and are there where the glibc locale is not installed, and in
+  C.UTF-8, which mwt then sets, a user would get that one's table.
 - **INPUT14.** Alt sends ESC before the key's bytes. What does not fit in the
   answer is not sent in part: a text of 64 bytes or more, composed or the
   key's own, is not sent, and the answer says so (`DO_TOO_LONG`), for the

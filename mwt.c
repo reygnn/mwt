@@ -2504,12 +2504,8 @@ done:;
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */
 		die("cannot create an xkb context");
-	const char *loc = getenv("LC_ALL");
-	if (!loc || !*loc) loc = getenv("LC_CTYPE");
-	if (!loc || !*loc) loc = getenv("LANG");
-	if (!loc || !*loc) loc = "C";
-	struct xkb_compose_table *ct = xkb_compose_table_new_from_locale(t.xkb, loc,
-		XKB_COMPOSE_COMPILE_NO_FLAGS);
+	struct xkb_compose_table *ct = xkb_compose_table_new_from_locale(t.xkb,
+		input_compose_locale(), XKB_COMPOSE_COMPILE_NO_FLAGS);
 	if (ct) {
 		t.compose = xkb_compose_state_new(ct, XKB_COMPOSE_STATE_NO_FLAGS);
 		xkb_compose_table_unref(ct);

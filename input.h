@@ -50,6 +50,10 @@ enum vt_key input_vt_key(xkb_keysym_t sym);
 xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym,
 			      bool shift);
 
+/* The locale whose compose table mwt takes: the one the environment names for
+ * LC_CTYPE, "C" where it names none. (INPUT38) */
+const char *input_compose_locale(void);
+
 /* A press of code in st, through compose when it is not NULL. The modes of vt
  * decide the bytes of special keys and which shortcuts apply. A key that does
  * not go through compose ends what a dead key began. */

@@ -2,6 +2,7 @@
  * from layout names, as a compositor would send them; make check */
 #define _GNU_SOURCE
 #include <linux/input-event-codes.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1417,6 +1418,44 @@ static void test_mok_compose(void)
 	xkb_compose_table_unref(table);
 }
 
+/* INPUT38: each of the three in its place, an empty one as none, and the
+ * environment's name, not the locale the process runs in. */
+static void test_compose_locale(void)
+{
+	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
+	char *old[3];
+	for (int i = 0; i < 3; i++) {
+		const char *v = getenv(vars[i]);
+		old[i] = v ? strdup(v) : NULL;
+		unsetenv(vars[i]);
+	}
+	CHECK(!strcmp(input_compose_locale(), "C"));
+	setenv("LANG", "de_CH.UTF-8", 1);
+	CHECK(!strcmp(input_compose_locale(), "de_CH.UTF-8"));
+	setenv("LC_CTYPE", "", 1);
+	CHECK(!strcmp(input_compose_locale(), "de_CH.UTF-8"));
+	setenv("LC_CTYPE", "fr_FR.UTF-8", 1);
+	CHECK(!strcmp(input_compose_locale(), "fr_FR.UTF-8"));
+	setenv("LC_ALL", "", 1);
+	CHECK(!strcmp(input_compose_locale(), "fr_FR.UTF-8"));
+	setenv("LC_ALL", "el_GR.UTF-8", 1);
+	CHECK(!strcmp(input_compose_locale(), "el_GR.UTF-8"));
+	/* where the environment's locale is not installed mwt runs in C.UTF-8 */
+	unsetenv("LC_ALL");
+	unsetenv("LC_CTYPE");
+	setenv("LANG", "xx_YY.ISO-8859-1", 1);
+	setlocale(LC_CTYPE, "C.UTF-8");
+	CHECK(!strcmp(input_compose_locale(), "xx_YY.ISO-8859-1"));
+	setlocale(LC_CTYPE, "C");
+	for (int i = 0; i < 3; i++) {
+		if (old[i])
+			setenv(vars[i], old[i], 1);
+		else
+			unsetenv(vars[i]);
+		free(old[i]);
+	}
+}
+
 int main(void)
 {
 	struct vt_callbacks cb = { .write = nop_write, .title = nop_title };
@@ -1437,6 +1476,7 @@ int main(void)
 	test_compose();
 	test_mok();
 	test_mok_compose();
+	test_compose_locale();
 	test_text_long();
 	test_mods();
 	test_mouse();
