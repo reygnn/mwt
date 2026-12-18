@@ -608,8 +608,8 @@
  {
   "file": "mwt.c",
   "name": "pixel rows written as they were are drawn again",
-  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(d, in, r, in->sel->active, ba, bc, ea, ec))",
-  "new": "\t\t\tif (false)",
+  "old": "\t\t\tif (vt_marked(vt, r) &&\n\t\t\t    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {",
+  "new": "\t\t\tif (false) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -735,8 +735,8 @@
  {
   "file": "mwt.c",
   "name": "resize with the pointer: a grid new at a drawn size is drawn in its rows only",
-  "old": "\tbool full = d->grid_new;",
-  "new": "\tbool full = false;",
+  "old": "\tbool full = d->grid_new || fresh;",
+  "new": "\tbool full = fresh;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
    "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"

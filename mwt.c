@@ -90,6 +90,27 @@ struct draw_in {
 	bool focused;
 };
 
+/* Each way a frame comes to its picture: a build with -DMWT_CHECK_REDRAW says
+ * each as it takes it (draw_callbacks.way). The check of each frame against a
+ * full redraw (draw_check()) says nothing of a way no scene took; with these
+ * a test asks for every one. */
+enum way {
+	WAY_FULL,        /* all of it drawn anew */
+	WAY_CATCH_UP,    /* the rows that differ copied from the buffer shown */
+	WAY_LAG,         /* what a scroll moved in the buffer shown moved here too */
+	WAY_SCROLL,      /* the picture started further on in its pool */
+	WAY_SCROLL_COPY, /* and at the pool's end copied to its start */
+	WAY_REGION,      /* the rows of a region copied */
+	WAY_WHOLE,       /* the whole picture moved for a block with rows outside it */
+	WAY_ANEW,        /* a block that moved, each of its rows marked: drawn anew */
+	WAY_TOO_TALL,    /* a block in a grid taller than the buffer: drawn anew */
+	WAY_SAME,        /* a block moved in the buffer shown last */
+	WAY_SHOWN,       /* a row marked that the picture has as it is */
+	WAY_NONE,        /* nothing new: no commit */
+	WAY_SEL_ENDS,    /* a move ended the selection: the rows it went to marked */
+	WAY_COUNT
+};
+
 struct draw_callbacks {
 	/* w x h pixels of the picture at x,y are new; as a frame is drawn */
 	void (*damage)(void *ud, int x, int y, int w, int h);
@@ -97,7 +118,21 @@ struct draw_callbacks {
 	 * pixel row off of the pool. False where it cannot: b stays where it is,
 	 * and its rows are copied. */
 	bool (*scroll)(void *ud, const struct draw_buf *b, int off);
+	/* a way taken; called only in a build with -DMWT_CHECK_REDRAW */
+	void (*way)(void *ud, enum way w);
 	void *ud;
+};
+
+#ifdef MWT_CHECK_REDRAW
+#define way(d, w) ((d)->cb.way((d)->cb.ud, w))
+#else
+#define way(d, w) ((void)0)
+#endif
+
+/* The selection's lines as a frame draws it, from draw_begin() */
+struct draw_span {
+	int64_t ba, ea;
+	int bc, ec;
 };
 
 /* What the drawing keeps from frame to frame */
@@ -276,43 +311,6 @@ static void *lacking(void *proxy, const char *what)
 	return proxy;
 }
 
-#ifdef MWT_CHECK_REDRAW
-/* For tests/redraw.py: each way a frame comes to its picture, said on stderr
- * the first time this window takes it. The check of each frame against a full
- * redraw (check_redraw()) says nothing of a way no scene took; with these the
- * test asks for every one. */
-enum way {
-	WAY_FULL,        /* all of it drawn anew */
-	WAY_CATCH_UP,    /* the rows that differ copied from the buffer shown */
-	WAY_LAG,         /* what a scroll moved in the buffer shown moved here too */
-	WAY_SCROLL,      /* the picture started further on in its pool */
-	WAY_SCROLL_COPY, /* and at the pool's end copied to its start */
-	WAY_REGION,      /* the rows of a region copied */
-	WAY_WHOLE,       /* the whole picture moved for a block with rows outside it */
-	WAY_ANEW,        /* a block that moved, each of its rows marked: drawn anew */
-	WAY_TOO_TALL,    /* a block in a grid taller than the buffer: drawn anew */
-	WAY_SAME,        /* a block moved in the buffer shown last */
-	WAY_SHOWN,       /* a row marked that the picture has as it is */
-	WAY_NONE,        /* nothing new: no commit */
-	WAY_SEL_ENDS,    /* a move ended the selection: the rows it went to marked */
-	WAY_COUNT
-};
-
-static void way(enum way w)
-{
-	static const char *const name[WAY_COUNT] = {
-		"full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole",
-		"anew", "too-tall", "same", "shown", "none", "sel-ends",
-	};
-	static bool said[WAY_COUNT];
-	if (!said[w])
-		fprintf(stderr, "mwt: redraw way: %s\n", name[w]);
-	said[w] = true;
-}
-#else
-#define way(w) ((void)0)
-#endif
-
 /* ---- pty output ------------------------------------------------------- */
 
 #define REPLY_BACKLOG_MAX (1024 * 1024) /* replies waiting for the pty */
@@ -449,7 +447,7 @@ static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 		int64_t from = n > 0 ? lo + n : lo, to = n > 0 ? hi : hi + n;
 		if (was && MAX(a, from) <= MIN(b, to)) {
 			sel_mark_lines(t.vt, MAX(a, from) - n, MIN(b, to) - n);
-			way(WAY_SEL_ENDS);
+			way(&t.draw, WAY_SEL_ENDS);
 		}
 		sel_clear();
 	} else {
@@ -889,7 +887,7 @@ static void blit(struct draw_buf *b, const struct glyph *g, int x, int y,
 	}
 }
 
-/* check_redraw() draws its picture with blit() alone: the table against the mixing */
+/* draw_check() draws its picture with blit() alone: the table against the mixing */
 static bool mix_only;
 
 /* A glyph on its cell's background where nothing was drawn over that yet: a
@@ -942,7 +940,7 @@ struct row_marks {
 	unsigned cur; /* its shape and the focus */
 };
 
-/* A row of the picture shown, t.last: its cells and marks as drawn */
+/* A row of the picture shown: its cells and marks as drawn */
 struct pic_row {
 	struct cell *c;
 	struct row_marks m;
@@ -1304,7 +1302,7 @@ static bool buffer_scroll(struct draw *d, const struct draw_in *in, struct draw_
 	b->data = to;
 	fill_rect(b, 0, 0, b->w, in->pad, in->col->bg);
 	fill_rect(b, 0, b->h - px, b->w, px, in->col->bg);
-	way(copy ? WAY_SCROLL_COPY : WAY_SCROLL);
+	way(d, copy ? WAY_SCROLL_COPY : WAY_SCROLL);
 	return true;
 }
 
@@ -1316,7 +1314,7 @@ static void shift_pixels(struct draw *d, const struct draw_in *in, struct draw_b
 		return;
 	memmove(b->data + (size_t)y0 * b->w, b->data + (size_t)(y0 + px) * b->w,
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
-	way(WAY_REGION);
+	way(d, WAY_REGION);
 }
 
 /* Whether draw_shift() moves the whole picture for the block the VT core moved
@@ -1363,11 +1361,11 @@ static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct dra
 		d->lag_px = 0;
 		return;
 	}
-	way(WAY_CATCH_UP);
+	way(d, WAY_CATCH_UP);
 	if (d->lag_px) {
 		shift_pixels(d, in, to, d->lag_y0, d->lag_y1, d->lag_px);
 		d->lag_px = 0;
-		way(WAY_LAG);
+		way(d, WAY_LAG);
 	}
 	const struct vt *vt = in->vt;
 	/* the rows outside the block draw_shift() draws anew, which it marks
@@ -1409,11 +1407,13 @@ static void buffers_differ_rows(struct draw *d, int y, int n)
 }
 
 #ifdef MWT_CHECK_REDRAW
-/* For the tests (make evil): each frame against the whole grid drawn from scratch.
- * The incremental path keeps what an earlier frame drew, copies rows between the
- * buffers and skips rows it is about to draw, and relies on draw_row covering each
- * pixel of its row. A difference is reported on stderr, which the tests read. */
-static void check_redraw(const struct draw_in *in, const struct draw_buf *b, int64_t ba, int bc, int64_t ea, int ec)
+/* For the tests: the picture b of a frame against the whole grid drawn from
+ * scratch. The incremental path keeps what an earlier frame drew, copies rows
+ * between the buffers and skips rows it is about to draw, and relies on
+ * draw_row() covering each pixel of its row. False for a difference, x,y the
+ * first pixel that has one. Without the memory for the other picture, true. */
+static bool draw_check(const struct draw_in *in, const struct draw_buf *b,
+		       const struct draw_span *sp, int *x, int *y)
 {
 	static struct draw_buf ref;
 	if (ref.size != b->size) {
@@ -1422,20 +1422,21 @@ static void check_redraw(const struct draw_in *in, const struct draw_buf *b, int
 		ref.size = ref.data ? b->size : 0;
 	}
 	if (!ref.data)
-		return;
+		return true;
 	ref.w = b->w;
 	ref.h = b->h;
 	fill_rect(&ref, 0, 0, b->w, b->h, in->col->bg);
 	mix_only = true;
 	for (int r = 0; r < in->vt->rows; r++)
-		draw_row(in, &ref, r, in->sel->active, ba, bc, ea, ec);
+		draw_row(in, &ref, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec);
 	mix_only = false;
 	for (size_t i = 0; i < b->size / sizeof *b->data; i++)
 		if (ref.data[i] != b->data[i]) {
-			fprintf(stderr, "mwt: redraw check failed at %zu,%zu\n",
-				i % b->w, i / b->w);
-			return;
+			*x = (int)(i % b->w);
+			*y = (int)(i / b->w);
+			return false;
 		}
+	return true;
 }
 #endif
 
@@ -1450,7 +1451,8 @@ static void check_redraw(const struct draw_in *in, const struct draw_buf *b, int
  * the picture. The block is drawn anew instead in a grid taller than the buffer.
  * A selection moves with its text (SEL19), and the rows it marked move with
  * theirs; one that ends with the move marks where its rows went (vt_moved()). */
-static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf *b)
+static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf *b,
+		       const struct draw_buf *last)
 {
 	struct vt *vt = in->vt;
 	struct vt_shift s = vt_shift(vt);
@@ -1460,12 +1462,12 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf
 	/* All of the block is drawn anew: nothing to move. In a flood more than a
 	 * screen scrolls by in a frame, and the VT core's count starts again. */
 	if (vt_marked_rows(vt, top, bot) == bot - top + 1) {
-		way(WAY_ANEW);
+		way(d, WAY_ANEW);
 		return;
 	}
 	if (whole) {
 		if (top > 0 || bot < vt->rows - 1)
-			way(WAY_WHOLE);
+			way(d, WAY_WHOLE);
 		shift_span(in->pad, in->ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px);
 		vt_mark_rows(vt, 0, top - 1);
 		vt_mark_rows(vt, bot + 1, vt->rows - 1);
@@ -1473,19 +1475,131 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf
 		bot = vt->rows - 1;
 	} else if (!shift_span(in->pad, in->ch, top, bot, n, b->h, &y0, &y1, &px)) {
 		vt_mark_rows(vt, top, bot);
-		way(WAY_TOO_TALL);
+		way(d, WAY_TOO_TALL);
 		return;
 	}
 	shift_pixels(d, in, b, y0, y1, px);
 	shown_shift(d, vt, top, bot, n);
 	d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);
-	if (b == t.last) {
+	if (b == last) {
 		buffers_differ_all(d, b->h);
-		way(WAY_SAME);
+		way(d, WAY_SAME);
 	}
 	d->lag_y0 = y0;
 	d->lag_y1 = y1;
 	d->lag_px = px;
+}
+
+/* A frame is drawn in three steps. draw_begin() is the first, before the
+ * frame's buffer is picked: it marks the rows of the cursor, which
+ * buffer_catch_up() must find marked, takes the selection's lines (sp) and
+ * ticks off the rows the picture shown has as they are: last, where it is
+ * w x h pixels, NULL for none. False where that leaves nothing new and no
+ * configure waits for a commit (acked): no frame. Then the caller picks the
+ * buffer; with none to be had, the next try begins anew. Then draw_frame(). */
+static bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf *last,
+		       int w, int h, bool acked, struct draw_span *sp)
+{
+	struct vt *vt = in->vt;
+
+	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
+	bool shown = look_cursor_shown(in->vt);
+	struct vt_shift s = vt_shift(vt);
+	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n) {
+		/* the cursor drawn last moved with its row, if that moved */
+		int y = d->last_cy;
+		bool moved = s.n && y >= s.top && y <= s.bot;
+		y -= moved ? s.n : 0;
+		if (d->last_shown && y < vt->rows && (!moved || y >= s.top))
+			vt_mark(vt, y);
+		if (shown)
+			vt_mark(vt, vt->c.y);
+	}
+	d->last_shown = shown;
+	d->last_cx = vt->c.x;
+	d->last_cy = vt->c.y;
+
+	*sp = (struct draw_span){ 0 };
+	if (in->sel->active)
+		sel_range(vt, in->sel, &sp->ba, &sp->bc, &sp->ea, &sp->ec);
+	/* A row written again as it was, or marked for a mark that is where it
+	 * was, is in the picture already. A frame that draws it all anew draws
+	 * every row. */
+	if (d->next_ok && d->pic_rows == vt->rows)
+		memset(d->next_ok, 0, (size_t)vt->rows);
+	if (last && last->w == w && last->h == h)
+		for (int r = 0; r < vt->rows; r++)
+			if (vt_marked(vt, r) &&
+			    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {
+				vt_drawn(vt, r);
+				way(d, WAY_SHOWN);
+			}
+	/* Nothing new, as for a title alone: no commit. One a configure waits
+	 * for still goes out. */
+	if (last && last->w == w && last->h == h && !acked &&
+	    !vt_marked_rows(vt, 0, vt->rows - 1)) {
+		way(d, WAY_NONE);
+		return false;
+	}
+	return true;
+}
+
+/* The last step: the picture b of the frame draw_begin() began, with sp from
+ * there. It catches up with last, the one shown (b itself where the
+ * compositor let go of it, NULL for none), or is drawn anew whole: for a new
+ * grid, in a b made for this frame (fresh), and where last is none of its
+ * size. Then the block the VT core moved and the rows marked. What is new in
+ * it goes to draw_callbacks.damage as it is drawn. */
+static void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
+		       const struct draw_buf *last, bool fresh, const struct draw_span *sp)
+{
+	struct vt *vt = in->vt;
+	int W = b->w, H = b->h;
+	int64_t ba = sp->ba, ea = sp->ea;
+	int bc = sp->bc, ec = sp->ec;
+
+	/* A grid that changed after its window size, as a resize with the
+	 * pointer has it, leaves the old one's cells beside it in a buffer of
+	 * that size. */
+	bool full = d->grid_new || fresh;
+	if (b != last) {
+		if (last && last->w == W && last->h == H && !full)
+			buffer_catch_up(d, in, b, last);
+		else
+			full = true;
+	}
+	if (full) {
+		fill_rect(b, 0, 0, W, H, in->col->bg);
+		vt_mark_all(vt);
+		shown_reset(d, vt);
+		buffers_differ_all(d, H);
+		d->lag_px = 0;
+		way(d, WAY_FULL);
+	}
+	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
+		draw_shift(d, in, b, last);
+
+	bool keep = d->pic_cols == vt->cols && d->pic_rows == vt->rows;
+	for (int r = 0; r < vt->rows; r++) {
+		if (!vt_marked(vt, r))
+			continue;
+		int r1 = r;
+		while (vt_marked(vt, r1 + 1))
+			r1++;
+		for (int i = r; i <= r1; i++) {
+			draw_row(in, b, i, in->sel->active, ba, bc, ea, ec);
+			vt_drawn(vt, i);
+			if (keep)
+				shown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);
+		}
+		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
+		if (!full)
+			d->cb.damage(d->cb.ud, 0, in->pad + r * in->ch, W, (r1 - r + 1) * in->ch);
+		r = r1;
+	}
+	if (full)
+		d->cb.damage(d->cb.ud, 0, 0, W, H);
+	d->grid_new = false;
 }
 
 /* draw_callbacks.scroll: p's wl_buffer from pixel row off of its pool on. The
@@ -1512,53 +1626,35 @@ static void draw_damage(void *ud, int x, int y, int w, int h)
 	wl_surface_damage_buffer(t.surface, x, y, w, h);
 }
 
+#ifdef MWT_CHECK_REDRAW
+/* draw_callbacks.way, for tests/redraw.py: each way on stderr the first time
+ * this window takes it */
+static void draw_way(void *ud, enum way w)
+{
+	(void)ud;
+	static const char *const name[WAY_COUNT] = {
+		"full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole",
+		"anew", "too-tall", "same", "shown", "none", "sel-ends",
+	};
+	static bool said[WAY_COUNT];
+	if (!said[w])
+		fprintf(stderr, "mwt: redraw way: %s\n", name[w]);
+	said[w] = true;
+}
+#endif
+
+/* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
+ * committed */
 static void draw(void)
 {
 	struct draw *d = &t.draw;
 	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = &t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
 		.col = &t.col, .focused = t.focused };
-	struct vt *vt = in->vt;
 	int W = t.width, H = t.height;
-
-	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
-	bool shown = look_cursor_shown(in->vt);
-	struct vt_shift s = vt_shift(vt);
-	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n) {
-		/* the cursor drawn last moved with its row, if that moved */
-		int y = d->last_cy;
-		bool moved = s.n && y >= s.top && y <= s.bot;
-		y -= moved ? s.n : 0;
-		if (d->last_shown && y < vt->rows && (!moved || y >= s.top))
-			vt_mark(vt, y);
-		if (shown)
-			vt_mark(vt, vt->c.y);
-	}
-	d->last_shown = shown;
-	d->last_cx = vt->c.x;
-	d->last_cy = vt->c.y;
-
-	int64_t ba = 0, ea = 0;
-	int bc = 0, ec = 0;
-	if (in->sel->active)
-		sel_range(vt, in->sel, &ba, &bc, &ea, &ec);
-	/* A row written again as it was, or marked for a mark that is where it
-	 * was, is in the picture already. A frame that draws it all anew draws
-	 * every row. */
-	if (d->next_ok && d->pic_rows == vt->rows)
-		memset(d->next_ok, 0, (size_t)vt->rows);
-	if (t.last && t.last->w == W && t.last->h == H)
-		for (int r = 0; r < vt->rows; r++)
-			if (vt_marked(vt, r) && row_shown(d, in, r, in->sel->active, ba, bc, ea, ec)) {
-				vt_drawn(vt, r);
-				way(WAY_SHOWN);
-			}
-	/* Nothing new, as for a title alone: no commit. One a configure waits
-	 * for still goes out. */
-	if (t.last && t.last->w == W && t.last->h == H && !t.acked &&
-	    !vt_marked_rows(vt, 0, vt->rows - 1)) {
+	struct draw_span sp;
+	if (!draw_begin(d, in, t.last, W, H, t.acked, &sp)) {
 		t.need_redraw = false;
-		way(WAY_NONE);
 		return;
 	}
 
@@ -1570,61 +1666,20 @@ static void draw(void)
 	if (bi < 0)
 		return; /* both held by the compositor; retry on release */
 	struct draw_buf *b = &d->bufs[bi];
-
-	/* A grid that changed after its window size, as a resize with the
-	 * pointer has it, leaves the old one's cells beside it in a buffer of
-	 * that size. */
-	bool full = d->grid_new;
-	if (b->w != W || b->h != H) {
-		if (!buffer_init(bi, W, H, POOL_PICTURES)) {
-			/* nothing shown yet: the window would never appear, the
-			 * shell would run unseen */
-			if (!t.last)
-				die("no buffer for the first frame");
-			return;
-		}
-		full = true;
+	bool fresh = b->w != W || b->h != H;
+	if (fresh && !buffer_init(bi, W, H, POOL_PICTURES)) {
+		/* nothing shown yet: the window would never appear, the
+		 * shell would run unseen */
+		if (!t.last)
+			die("no buffer for the first frame");
+		return;
 	}
-	if (b != t.last) {
-		if (t.last && t.last->w == W && t.last->h == H && !full)
-			buffer_catch_up(d, in, b, t.last);
-		else
-			full = true;
-	}
-	if (full) {
-		fill_rect(b, 0, 0, W, H, in->col->bg);
-		vt_mark_all(vt);
-		shown_reset(d, vt);
-		buffers_differ_all(d, H);
-		d->lag_px = 0;
-		way(WAY_FULL);
-	}
-	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
-		draw_shift(d, in, b);
-
-	bool keep = d->pic_cols == vt->cols && d->pic_rows == vt->rows;
-	for (int r = 0; r < vt->rows; r++) {
-		if (!vt_marked(vt, r))
-			continue;
-		int r1 = r;
-		while (vt_marked(vt, r1 + 1))
-			r1++;
-		for (int i = r; i <= r1; i++) {
-			draw_row(in, b, i, in->sel->active, ba, bc, ea, ec);
-			vt_drawn(vt, i);
-			if (keep)
-				shown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);
-		}
-		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
-		if (!full)
-			d->cb.damage(d->cb.ud, 0, in->pad + r * in->ch, W, (r1 - r + 1) * in->ch);
-		r = r1;
-	}
-	if (full)
-		d->cb.damage(d->cb.ud, 0, 0, W, H);
+	draw_frame(d, in, b, t.last, fresh, &sp);
 
 #ifdef MWT_CHECK_REDRAW
-	check_redraw(in, b, ba, bc, ea, ec);
+	int x, y;
+	if (!draw_check(in, b, &sp, &x, &y))
+		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
 #endif
 	wl_surface_attach(t.surface, t.bufs[bi].wb, 0, 0);
 	if (t.frame_cb) /* drawn for a configure before the last frame was done */
@@ -1637,7 +1692,6 @@ static void draw(void)
 	t.last = b;
 	t.need_redraw = false;
 	t.acked = false;
-	d->grid_new = false;
 }
 
 static void stop_repeat(void)
@@ -2591,6 +2645,9 @@ done:;
 		die("out of memory");
 	t.vt->allow_checksum = allow_checksum;
 	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage, .scroll = draw_scroll };
+#ifdef MWT_CHECK_REDRAW
+	t.draw.cb.way = draw_way;
+#endif
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */
