@@ -28,6 +28,7 @@
 /test_shell
 /test_util
 /test_box
+/test_draw
 /test_resize
 __pycache__/
 /test_look

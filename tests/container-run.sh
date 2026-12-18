@@ -56,7 +56,7 @@ section() {
 		# Its objects are cleaned away after, so no other section links them.
 		echo "=== unit tests, MemorySanitizer ==="
 		make clean >/dev/null
-		local t=(test_vt test_look test_paste test_sel test_shell test_util test_box test_resize)
+		local t=(test_vt test_look test_paste test_sel test_shell test_util test_box test_draw test_resize)
 		make -j"$(nproc)" CC=clang SAN="-fsanitize=memory -fsanitize-memory-track-origins \
 			-fno-sanitize-recover=all" "${t[@]}" fuzz_regress fuzz_sel_regress 2>&1 |
 			grep -E 'error'

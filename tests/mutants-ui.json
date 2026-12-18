@@ -306,24 +306,6 @@
   ]
  },
  {
-  "file": "draw.c",
-  "name": "pixel no underline",
-  "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
-  "new": "\t\t\tif (0) {\n",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the hollow cursor with the focus",
-  "old": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? LOOK_FOCUSED : 0) : 0;",
-  "new": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? 0 : LOOK_FOCUSED) : 0;",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
   "file": "mwt.c",
   "name": "keyboard no key repeat",
   "old": "if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {",
@@ -387,15 +369,6 @@
   "new": "\tvt_changed_start(t.vt);",
   "run": [
    "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "a resize keeps the press before",
-  "old": "\tsel_resized(sel, clicks);\n",
-  "new": "\tsel->active = sel->dragging = false;\n",
-  "run": [
-   "tests/headless.sh tests/mouse.py"
   ]
  },
  {
@@ -468,15 +441,6 @@
   "new": "",
   "run": [
    "tests/args.sh"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the moved rows without damage",
-  "old": "d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);",
-  "new": "d->cb.damage(d->cb.ud, 0, y0, b->w, 1);",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
   ]
  },
  {
@@ -606,70 +570,6 @@
   ]
  },
  {
-  "file": "draw.c",
-  "name": "pixel rows written as they were are drawn again",
-  "old": "\t\t\tif (vt_marked(vt, r) &&\n\t\t\t    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {",
-  "new": "\t\t\tif (false) {",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "redraw the rows shown stay where a move left them",
-  "old": "\tshown_shift(d, vt, top, bot, n);\n",
-  "new": "",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "REDRAW_SEED=1 REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the selection left out of what a row looked like",
-  "old": "\tif (sel)\n\t\tspan_on(ba, bc, ea, ec, abs, &m->sel_lo, &m->sel_hi);\n",
-  "new": "",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the underline colours' numbers taken as they were",
-  "old": "\tm->ul_moved = vt->ul_moved;\n",
-  "new": "",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the cursor's shape left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
-  "new": "(unsigned)in->focused",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the focus left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
-  "new": "(unsigned)vt->cursor_style << 1",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "pixel the cursor's column left out of what a row looked like",
-  "old": "\tm->cur_x = cur_row ? vt->c.x : -1;",
-  "new": "\tm->cur_x = cur_row ? 0 : -1;",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
   "file": "mwt.c",
   "name": "a leave with a button down lets nothing go",
   "old": "\tif (s && s == t.surface)\n\t\tptr_let_go(p, t.serial);\n",
@@ -733,46 +633,6 @@
   ]
  },
  {
-  "file": "draw.c",
-  "name": "resize with the pointer: a grid new at a drawn size is drawn in its rows only",
-  "old": "\tbool full = d->grid_new || fresh;",
-  "new": "\tbool full = fresh;",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "redraw catch-up skips the rows outside any block that moves",
-  "old": "\tbool whole = shift_whole(in, to->h);",
-  "new": "\tbool whole = vt_shift(vt).n;",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "REDRAW_SEED=1 REDRAW_SECONDS=60 tests/headless.sh tests/redraw.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "redraw a block with rows outside it never moves the whole picture",
-  "old": "\t       move_whole(vt->rows, s.top, s.bot, s.n) &&\n",
-  "new": "\t       move_whole(vt->rows, s.top, s.bot, s.n) && s.top == 0 && s.bot == vt->rows - 1 &&\n",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "REDRAW_SEED=1 REDRAW_SECONDS=1 tests/headless.sh tests/redraw.py"
-  ]
- },
- {
-  "file": "sel.c",
-  "name": "redraw a selection a move ends leaves its pixels where its rows went",
-  "old": "\t\tif (MAX(a, from) <= MIN(b, to)) {",
-  "new": "\t\tif (false) {",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "REDRAW_SEED=1 REDRAW_SECONDS=10 tests/headless.sh tests/redraw.py"
-  ]
- },
- {
   "file": "mwt.c",
   "name": "mwc not told the cells",
   "old": "\tif (t.grid)\n\t\tmwc_size_grid_v1_set_grid(",
@@ -804,24 +664,6 @@
   "name": "zoom: a grid that stays is not drawn in the new cells",
   "old": "\tdraw_cells_new(&t.draw, t.vt);\n",
   "new": "",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "zoom: the rows drawn anew, the old cells' picture left beside them",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
-  "new": "\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "draw.c",
-  "name": "zoom: the rows as shown taken for the new cells'",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
-  "new": "\td->grid_new = true;\n\tvt_mark_all(vt);\n}",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

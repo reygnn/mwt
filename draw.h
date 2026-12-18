@@ -1,7 +1,8 @@
 /* draw.h - the pictures of the window in memory, without Wayland: mwt.c picks
  * the buffer of a frame and tells the compositor, draw.c draws the frame from
  * the VT core, the selection and the font. Only the rows that changed are
- * drawn, and of two pictures shown in turn each starts as the other ended. */
+ * drawn, and of two pictures shown in turn each starts as the other ended.
+ * What it promises: docs/RULES.md 2.12, DRAW1 and on. */
 #ifndef DRAW_H
 #define DRAW_H
 
@@ -56,11 +57,12 @@ enum way {
 };
 
 struct draw_callbacks {
-	/* w x h pixels of the picture at x,y are new; as a frame is drawn */
+	/* w x h pixels of the picture at x,y are new; as a frame is drawn. All
+	 * of them together are what the frame changed (DRAW2). */
 	void (*damage)(void *ud, int x, int y, int w, int h);
 	/* Before a scroll moves b on in its pool: what shows it is to start at
 	 * pixel row off of the pool. False where it cannot: b stays where it is,
-	 * and its rows are copied. */
+	 * and its rows are copied (DRAW4). */
 	bool (*scroll)(void *ud, const struct draw_buf *b, int off);
 	/* a way taken; called only in a build with -DMWT_CHECK_REDRAW */
 	void (*way)(void *ud, enum way w);
@@ -102,12 +104,12 @@ struct draw {
 
 /* The cells are new, as a zoom makes them: the old cells' picture is in both
  * buffers, and the rows as shown (row_shown()) are that picture's: all drawn
- * anew, a grid that stays too. */
+ * anew, a grid that stays too (DRAW6). */
 void draw_cells_new(struct draw *d, struct vt *vt);
 
 /* The grid at cols x rows, with what hangs on it: drawn whole, the selection
  * and the clicks. False without the memory: the old grid stays, the rest of
- * the window empty. */
+ * the window empty (DRAW6). */
 bool draw_resize(struct draw *d, struct vt *vt, struct sel *sel, struct clicks *clicks,
 		 int cols, int rows);
 
@@ -127,7 +129,8 @@ bool draw_check(const struct draw_in *in, const struct draw_buf *b,
  * ticks off the rows the picture shown has as they are: last, where it is
  * w x h pixels, NULL for none. False where that leaves nothing new and no
  * configure waits for a commit (acked): no frame. Then the caller picks the
- * buffer; with none to be had, the next try begins anew. Then draw_frame(). */
+ * buffer; with none to be had, the next try begins anew. Then draw_frame().
+ * DRAW3. */
 bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf *last,
 		int w, int h, bool acked, struct draw_span *sp);
 
@@ -136,7 +139,9 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
  * compositor let go of it, NULL for none), or is drawn anew whole: for a new
  * grid, in a b made for this frame (fresh), and where last is none of its
  * size. Then the block the VT core moved and the rows marked. What is new in
- * it goes to draw_callbacks.damage as it is drawn. */
+ * it goes to draw_callbacks.damage as it is drawn. After it b is the window
+ * drawn from nothing (DRAW1), and what was told new is all that changed
+ * (DRAW2). */
 void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 		const struct draw_buf *last, bool fresh, const struct draw_span *sp);
 

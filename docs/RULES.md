@@ -1,8 +1,8 @@
 # Rules
 
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
-`sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, and what a cell looks
-like, `look.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
+`sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, what a cell looks
+like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
 moving rows do to their joins, is in RESIZE.md. A rule has a name
 (`SEL8`, `INPUT22`) that a comment at the code, a test and a mutant name.
 
@@ -923,6 +923,76 @@ get there is `draw.c`'s.
   again at each global that comes later would say it for each and give
   nothing: after the start a global comes as good as never.
 
+### 2.12 draw: the window's pictures
+
+`draw.h`, `draw.c`, `test_draw.c`; `tests/drawsim.h` is the window the test
+draws in: two pictures, what a compositor holds of them and shows.
+
+A **picture** is the window's pixels in memory, in a pool that has room to
+scroll in (UTIL7). A **frame** draws one: `draw_begin()`, then the caller
+picks the picture (UTIL19), then `draw_frame()`. The picture **shown** is the
+one of the frame before.
+
+- **DRAW1.** After its frame a picture is, pixel for pixel, the window drawn
+  from nothing: the theme's background, and on it each row of the view as
+  DRAW8 draws it, with the cursor and the selection as they are then. That
+  holds however the frame came to it: rows kept from a frame before, rows
+  copied from the picture shown, rows moved with a block the VT core moved
+  (VT44), in the picture shown last or in the other, in one never drawn in,
+  in one of another size.
+- **DRAW2.** What `damage` is told, with where `scroll` last started the
+  picture in its pool, is enough for what shows it: a compositor that takes
+  only those pixels of the frame shows the picture of DRAW1. A picture drawn
+  whole is told whole, as one piece. Else a block that moved is told, from
+  its first pixel row to its last, and each run of rows drawn, as one piece
+  across the picture; nothing else, so that a compositor draws no more anew
+  than changed.
+- **DRAW3.** `draw_begin()` marks the cursor's row where it was drawn last,
+  gone with its block if that moved, and where it is, when it moved, came or
+  went. A marked row that the picture shown has as it is now is not drawn:
+  the same cells, the cursor on the same column in the same shape and with
+  the same focus, the same columns selected, and the numbers of its
+  underlines' colours standing for the same colours (VT42). With no row left
+  and no configure that waits for its commit there is no frame: false. A
+  frame begun and not drawn, for want of a picture, is begun anew.
+- **DRAW4.** A block that moved takes the whole picture with it where it is
+  the whole grid, or keeps so many rows that UTIL6 says so: the picture
+  starts further on in its pool (UTIL8), and `scroll` is asked for that
+  start first, in pixel rows from the pool's. Told no, the picture stays
+  where it is and the rows are copied in it. A picture that moved lies at
+  the start it asked for; at the pool's end that is 0, and the picture is
+  there.
+- **DRAW5.** Without the memory to know which rows the picture shown has,
+  every marked row is drawn; without the memory to know which pixel rows the
+  two pictures differ in, the other is copied whole. DRAW1 and DRAW2 hold.
+- **DRAW6.** `draw_resize()` gives the VT core the new grid; the next frame
+  draws the picture whole, also one of the window's size that had the old
+  grid. The selection ends and the press before goes (SEL20), the rows it
+  was on drawn without it. Without the memory the old grid stays, the
+  selection ends all the same, and it answers false. After
+  `draw_cells_new()` the next frame draws its picture whole, though grid and
+  size stay and no output comes: both pictures hold the old cells'.
+- **DRAW7.** A frame writes nothing outside its picture's pool, whatever the
+  grid and the window are: a grid taller or wider than the picture, as while
+  a window is made smaller and where there was no memory for the smaller
+  grid, a picture smaller than a cell or than the padding.
+- **DRAW8.** A row's pixels are its cells', each `cw` wide, a wide character
+  two, and `ch` high, from the padding on: the cell's background (LOOK2,
+  LOOK3), cells after the line's last blank in the default colours. On it
+  the glyph the font gives for the character and the style, its baseline
+  `ascent` below the cell's top, each pixel the text's colour and the
+  background mixed by the glyph's coverage: 255 the colour, 0 the
+  background, between them each channel's
+  `(colour * a + background * (255 - a)) / 255`, cut off. A glyph is drawn
+  in its row only, in the grid's columns only, and no further than a cell
+  beyond its own on either side: an italic leans into the next cell, a glyph
+  far too wide would cover the text beside it. Where one leans into the next
+  cell, that cell's glyph is mixed over its pixels. Then the underline in its
+  form and colour (LOOK11), the crossed-out line in the text's (LOOK10), and
+  the cursor: a block by the cell's colours (LOOK4), another shape as its
+  lines in the cursor's colour (LOOK10, LOOK14), with the focus `draw_in`
+  says. The padding keeps the theme's background.
+
 
 ## 3. What the tests check
 
@@ -978,6 +1048,12 @@ get there is `draw.c`'s.
   names mwt's status; it does not wait for the program, which never comes, so
   a mutant that breaks the start ends in seconds, not at its timeout.
   `tests/mwtlib_start.py` checks it at every `make check`, without sway.
+- **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
+  lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
+  taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
+  says nothing of a way no scene took: `test_draw.c` has a scene for each
+  way, checks there that it was taken, and fails for a way none took;
+  `tests/redraw.py` asks the same of its scenes under sway (`WANT`).
 
 
 ## 4. Open questions

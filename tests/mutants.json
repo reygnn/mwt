@@ -5591,6 +5591,558 @@
   "new": "\treturn \"\";"
  },
  {
+  "file": "draw.c",
+  "name": "DRAW1 the rows shown stay where a move left them",
+  "old": "\tshown_shift(d, vt, top, bot, n);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 catch-up skips the rows outside any block that moves",
+  "old": "\tbool whole = shift_whole(in, to->h);",
+  "new": "\tbool whole = vt_shift(vt).n;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 the rows drawn are not known to differ in the other picture",
+  "old": "\t\tbuffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 the other picture does not move what a scroll moved in the one shown",
+  "old": "\td->lag_px = px;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 catch-up copies the rows drawn anew and not the others",
+  "old": "if (r >= 0 && r < vt->rows && drawn_anew(vt, r, whole)) {",
+  "new": "if (r >= 0 && r < vt->rows && !drawn_anew(vt, r, whole)) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 catch-up leaves what lies right of the grid in a row drawn anew",
+  "old": "\t\t\tmemcpy(dp + gx1, sp + gx1, (to->w - gx1) * sizeof *dp);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a block in a grid taller than the picture is neither moved nor drawn",
+  "old": "\t\tvt_mark_rows(vt, top, bot);\n\t\tway(d, WAY_TOO_TALL);",
+  "new": "\t\tway(d, WAY_TOO_TALL);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 the rows above a block that takes the whole picture are not drawn anew",
+  "old": "\t\tvt_mark_rows(vt, 0, top - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 the rows below a block that takes the whole picture are not drawn anew",
+  "old": "\t\tvt_mark_rows(vt, bot + 1, vt->rows - 1);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a block moved in the picture shown again: the other not all behind",
+  "old": "\tif (b == last) {\n\t\tbuffers_differ_all(d, b->h);",
+  "new": "\tif (b == last) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a picture drawn whole keeps what was beside its rows",
+  "old": "\t\tfill_rect(b, 0, 0, W, H, in->col->bg);\n\t\tvt_mark_all(vt);",
+  "new": "\t\tvt_mark_all(vt);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a picture drawn whole has only the rows marked",
+  "old": "\t\tfill_rect(b, 0, 0, W, H, in->col->bg);\n\t\tvt_mark_all(vt);",
+  "new": "\t\tfill_rect(b, 0, 0, W, H, in->col->bg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a picture that moved on keeps the grid's row in its padding at the top",
+  "old": "\tfill_rect(b, 0, 0, b->w, in->pad, in->col->bg);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a picture that moved on keeps what its pool held below it",
+  "old": "\tfill_rect(b, 0, b->h - px, b->w, px, in->col->bg);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a region's rows are not moved",
+  "old": "\tmemmove(b->data + (size_t)y0 * b->w, b->data + (size_t)(y0 + px) * b->w,\n\t\t(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 a picture of another size than the one shown is caught up with it",
+  "old": "if (last && last->w == W && last->h == H && !full)",
+  "new": "if (last && !full)"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW1 the first picture catches up with none",
+  "old": "if (last && last->w == W && last->h == H && !full)",
+  "new": "if (last->w == W && last->h == H && !full)"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW2 the moved rows without damage",
+  "old": "d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);",
+  "new": "d->cb.damage(d->cb.ud, 0, y0, b->w, 1);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW2 the rows drawn told a row short",
+  "old": "d->cb.damage(d->cb.ud, 0, in->pad + r * in->ch, W, (r1 - r + 1) * in->ch);",
+  "new": "d->cb.damage(d->cb.ud, 0, in->pad + r * in->ch, W, (r1 - r) * in->ch);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW2 a picture drawn whole is not told",
+  "old": "\tif (full)\n\t\td->cb.damage(d->cb.ud, 0, 0, W, H);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW2 a picture drawn whole is told by its rows too",
+  "old": "\t\tif (!full)\n\t\t\td->cb.damage(",
+  "new": "\t\tif (true)\n\t\t\td->cb.damage("
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW2 each row drawn is told by itself",
+  "old": "\t\twhile (vt_marked(vt, r1 + 1))\n\t\t\tr1++;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 rows written as they were are drawn again",
+  "old": "\t\t\tif (vt_marked(vt, r) &&\n\t\t\t    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {",
+  "new": "\t\t\tif (false) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the selection left out of what a row looked like",
+  "old": "\tif (sel)\n\t\tspan_on(ba, bc, ea, ec, abs, &m->sel_lo, &m->sel_hi);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the underline colours' numbers taken as they were",
+  "old": "\tm->ul_moved = vt->ul_moved;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the cursor's shape left out of what a row looked like",
+  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
+  "new": "(unsigned)in->focused"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the focus left out of what a row looked like",
+  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
+  "new": "(unsigned)vt->cursor_style << 1"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the cursor's column left out of what a row looked like",
+  "old": "\tm->cur_x = cur_row ? vt->c.x : -1;",
+  "new": "\tm->cur_x = cur_row ? 0 : -1;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a row's cells left out of what it looked like",
+  "old": "\treturn p->ok && !memcmp(&p->m, m, sizeof *m) &&\n\t       !memcmp(p->c, l, (size_t)m->len * sizeof *l);",
+  "new": "\treturn p->ok && !memcmp(&p->m, m, sizeof *m);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a row not drawn yet counts as shown",
+  "old": "\treturn p->ok && !memcmp(&p->m, m, sizeof *m) &&",
+  "new": "\treturn !memcmp(&p->m, m, sizeof *m) &&"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a row that moved is looked for where it is, not where it was drawn",
+  "old": "\t\te = r + s.n;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a row that came into a block is looked for beyond it",
+  "old": "\t\tif (e > s.bot)\n\t\t\treturn false;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a frame for nothing new",
+  "old": "\t\tway(d, WAY_NONE);\n\t\treturn false;",
+  "new": "\t\tway(d, WAY_NONE);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 no frame for a configure that waits",
+  "old": "if (last && last->w == w && last->h == h && !acked &&",
+  "new": "if (last && last->w == w && last->h == h &&"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the row the cursor left is not drawn",
+  "old": "\t\tif (d->last_shown && y < vt->rows && (!moved || y >= s.top))\n\t\t\tvt_mark(vt, y);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the row the cursor came to is not drawn",
+  "old": "\t\tif (shown)\n\t\t\tvt_mark(vt, vt->c.y);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the row the cursor left is drawn where it was though its block moved",
+  "old": "\t\ty -= moved ? s.n : 0;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the rows drawn are not kept as shown",
+  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 a picture drawn whole keeps the rows shown before",
+  "old": "\t\tvt_mark_all(vt);\n\t\tshown_reset(d, vt);\n\t\tbuffers_differ_all(d, H);",
+  "new": "\t\tvt_mark_all(vt);\n\t\tbuffers_differ_all(d, H);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 the callback's no is not heeded",
+  "old": "\tif (!d->cb.scroll(d->cb.ud, b, off))\n\t\treturn false;",
+  "new": "\td->cb.scroll(d->cb.ud, b, off);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 a block with rows outside it never moves the whole picture",
+  "old": "\t       move_whole(vt->rows, s.top, s.bot, s.n) &&\n",
+  "new": "\t       move_whole(vt->rows, s.top, s.bot, s.n) && s.top == 0 && s.bot == vt->rows - 1 &&\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 the picture stays where it was though its start was asked for",
+  "old": "\tb->data = to;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 at the pool's end the picture is not copied to its start",
+  "old": "\tif (copy)\n\t\tmemmove(to,",
+  "new": "\tif (false)\n\t\tmemmove(to,"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 the whole grid's rows are copied, the callback never asked",
+  "old": "if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))",
+  "new": "if (false)"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 a region asks for the picture to start further on",
+  "old": "if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))",
+  "new": "if (buffer_scroll(d, in, b, px))"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW5 no memory for the rows shown: the room of the grid before taken for it",
+  "old": "\t\t\td->pic_cols = d->pic_rows = 0;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW5 no memory for the rows that differ: taken as known",
+  "old": "d->differ_h = d->differ ? h : 0;",
+  "new": "d->differ_h = h;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW5 without the rows that differ the other picture is not copied",
+  "old": "\t\tmemcpy(to->data, from->data, to->size);\n\t\td->lag_px = 0;",
+  "new": "\t\td->lag_px = 0;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a grid new at a drawn size is drawn in its rows only",
+  "old": "\tbool full = d->grid_new || fresh;",
+  "new": "\tbool full = fresh;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 new cells: the rows drawn anew, the old cells' picture left beside them",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 new cells: the rows as shown taken for the new cells'",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\td->grid_new = true;\n\tvt_mark_all(vt);\n}"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 new cells are drawn only with the next output",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\td->grid_new = true;\n\tshown_reset(d, vt);\n}"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a resize keeps the press before",
+  "old": "\tsel_resized(sel, clicks);\n",
+  "new": "\tsel->active = sel->dragging = false;\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a resize keeps the selection",
+  "old": "\tsel_resized(sel, clicks);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a resize without the memory leaves the selection drawn",
+  "old": "\tsel_mark(vt, sel);\n\tsel_resized(sel, clicks);",
+  "new": "\tsel_resized(sel, clicks);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a resize without the memory answers that it has the grid",
+  "old": "\tsel_resized(sel, clicks);\n\treturn ok;",
+  "new": "\tsel_resized(sel, clicks);\n\treturn true;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a new grid is drawn in its rows only",
+  "old": "\tbool ok = vt_resize(vt, cols, rows);\n\tdraw_grid_new(d);",
+  "new": "\tbool ok = vt_resize(vt, cols, rows);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a rectangle is filled below the picture",
+  "old": "int x1 = MIN(x + w, b->w), y1 = MIN(y + h, b->h);",
+  "new": "int x1 = MIN(x + w, b->w), y1 = y + h;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a rectangle is filled beyond the picture's width",
+  "old": "int x1 = MIN(x + w, b->w), y1 = MIN(y + h, b->h);",
+  "new": "int x1 = x + w, y1 = MIN(y + h, b->h);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a glyph is drawn below the picture",
+  "old": "gy1 = MIN(g->h, MIN(cy1, b->h) - oy);",
+  "new": "gy1 = MIN(g->h, cy1 - oy);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a glyph is drawn beyond the picture's width",
+  "old": "gx1 = MIN(g->w, MIN(cx1, b->w) - ox);",
+  "new": "gx1 = MIN(g->w, cx1 - ox);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a glyph inside its cell is drawn below the picture",
+  "old": "\t\t\t\t    oy + g->h <= MIN(y0 + in->ch, b->h))",
+  "new": "\t\t\t\t    oy + g->h <= y0 + in->ch)"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW7 a glyph inside its cell is drawn beyond the picture's width",
+  "old": "ox + g->w <= MIN(x0 + span * in->cw, b->w) && oy >= y0 &&",
+  "new": "ox + g->w <= x0 + span * in->cw && oy >= y0 &&"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 no underline",
+  "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
+  "new": "\t\t\tif (0) {\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the underline in the text's colour",
+  "old": "ur.w, ur.h, lk.ul);",
+  "new": "ur.w, ur.h, fg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the underline of a wide character under its first cell",
+  "old": "look_underline_rect(lk.ul_form, i, x0 - in->pad, span * in->cw,",
+  "new": "look_underline_rect(lk.ul_form, i, x0 - in->pad, in->cw,"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 dots and dashes counted from the cell's edge",
+  "old": "look_underline_rect(lk.ul_form, i, x0 - in->pad, span * in->cw,",
+  "new": "look_underline_rect(lk.ul_form, i, 0, span * in->cw,"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 no crossed-out line",
+  "old": "\t\t\tif (lk.strike)\n\t\t\t\tfill_rect(b, x0, y0 + look_strike_y(in->ascent), span * in->cw, 1, fg);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the crossed-out line of a wide character through its first cell",
+  "old": "look_strike_y(in->ascent), span * in->cw, 1, fg);",
+  "new": "look_strike_y(in->ascent), in->cw, 1, fg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the hollow cursor with the focus",
+  "old": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? LOOK_FOCUSED : 0) : 0;",
+  "new": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? 0 : LOOK_FOCUSED) : 0;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the cursor on a wide character only from its first half",
+  "old": "bool cur = cur_row && (vt->c.x == col || (span == 2 && vt->c.x == col + 1));",
+  "new": "bool cur = cur_row && vt->c.x == col;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the cursor's lines in the text's colour",
+  "old": "rc[i].w, rc[i].h, lk.cursor_color);",
+  "new": "rc[i].w, rc[i].h, fg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the cursor's lines on a wide character around its first cell",
+  "old": "look_cursor_rects(lk.cursor, span * in->cw, in->ch, rc);",
+  "new": "look_cursor_rects(lk.cursor, in->cw, in->ch, rc);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the cursor on a blank is not drawn",
+  "old": "\t\t\tif (pass == 1 && !lk.ink && !cur) {",
+  "new": "\t\t\tif (pass == 1 && !lk.ink) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the cells after a line's last in the text's colour",
+  "old": "static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };",
+  "new": "static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_FG, 0, 0 };"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a wide character's background in its first cell",
+  "old": "\t\t\t\t\trun_w = span * in->cw;\n",
+  "new": "\t\t\t\t\trun_w = in->cw;\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a wide character's background in its first cell, after cells of its colour",
+  "old": "\t\t\t\t\trun_w += span * in->cw;\n",
+  "new": "\t\t\t\t\trun_w += in->cw;\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 the last cells of a row without their background",
+  "old": "\t\tif (pass == 0 && run_w)\n\t\t\tfill_rect(b, run_x, y0, run_w, in->ch, run_bg);\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 cells of another background drawn in the one before",
+  "old": "if (run_w && run_bg == bg && run_x + run_w == x0) {",
+  "new": "if (run_w && run_x + run_w == x0) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph's coverage mixes the background into the text",
+  "old": "\t\t\tlut[a] = blend(bg, fg, a);",
+  "new": "\t\t\tlut[a] = blend(fg, bg, a);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph's coverage rounded up",
+  "old": "\trb = (rb + 0x10001 + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff;",
+  "new": "\trb = (rb + 0x800080 + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph's baseline at its cell's top",
+  "old": "blit(b, g, x0, y0 + in->ascent, MAX(in->pad, x0 - in->cw),",
+  "new": "blit(b, g, x0, y0, MAX(in->pad, x0 - in->cw),"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph two cells before its own",
+  "old": "blit(b, g, x0, y0 + in->ascent, MAX(in->pad, x0 - in->cw),",
+  "new": "blit(b, g, x0, y0 + in->ascent, MAX(in->pad, x0 - 2 * in->cw),"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph in the padding before the grid",
+  "old": "blit(b, g, x0, y0 + in->ascent, MAX(in->pad, x0 - in->cw),",
+  "new": "blit(b, g, x0, y0 + in->ascent, x0 - in->cw,"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph two cells after its own",
+  "old": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 1) * in->cw),",
+  "new": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 2) * in->cw),"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph in the padding after the grid",
+  "old": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 1) * in->cw),",
+  "new": "x0 + (span + 1) * in->cw,"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph above its row",
+  "old": "\t\t\t\t\t     y0, y0 + in->ch, fg);",
+  "new": "\t\t\t\t\t     0, y0 + in->ch, fg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph below its row",
+  "old": "\t\t\t\t\t     y0, y0 + in->ch, fg);",
+  "new": "\t\t\t\t\t     y0, b->h, fg);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 bold and italic drawn with the regular glyph",
+  "old": "font_glyph(in->font, c.cp, lk.style, span == 2);",
+  "new": "font_glyph(in->font, c.cp, 0, span == 2);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a wide character's glyph asked for as a narrow one",
+  "old": "font_glyph(in->font, c.cp, lk.style, span == 2);",
+  "new": "font_glyph(in->font, c.cp, lk.style, false);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a glyph drawn as on its background where the one before leans into its cell",
+  "old": "if (g->w && !mix_only && ox >= MAX(x0, glyph_x1) &&",
+  "new": "if (g->w && !mix_only && ox >= x0 &&"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW8 a blank with a glyph",
+  "old": "\t\t\tif (lk.glyph) {",
+  "new": "\t\t\tif (true) {"
+ },
+ {
   "name": "R1 a row a line goes on from gets no join",
   "old": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, rf->x);",
   "new": "\t\t\tif (rf->x + w > cols)\n\t\t\t\trow_done(rf, 0);"

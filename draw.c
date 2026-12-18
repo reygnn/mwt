@@ -20,6 +20,7 @@ static inline uint32_t blend(uint32_t bg, uint32_t fg, unsigned a)
 	return 0xff000000 | rb | g;
 }
 
+/* cut to the picture: a grid may be larger than it (DRAW7) */
 static void fill_rect(struct draw_buf *b, int x, int y, int w, int h, uint32_t c)
 {
 	int x1 = MIN(x + w, b->w), y1 = MIN(y + h, b->h);
@@ -39,7 +40,8 @@ static void fill_rect(struct draw_buf *b, int x, int y, int w, int h, uint32_t c
 static void blit(struct draw_buf *b, const struct glyph *g, int x, int y,
 		 int cx0, int cx1, int cy0, int cy1, uint32_t fg)
 {
-	/* the clip once, in glyph coordinates, and not at every pixel */
+	/* the clip once, in glyph coordinates, and not at every pixel; and to
+	 * the picture (DRAW7) */
 	int ox = x + g->left, oy = y - g->top;
 	int gx0 = MAX(0, MAX(cx0, 0) - ox), gx1 = MIN(g->w, MIN(cx1, b->w) - ox);
 	int gy0 = MAX(0, MAX(cy0, 0) - oy), gy1 = MIN(g->h, MIN(cy1, b->h) - oy);
@@ -154,7 +156,8 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
  * vt.shift_n first, as draw_shift() moves them. A row drawn from the same
  * cells and marks is the same in each pixel. A row the buffer cuts is cut
  * the same way while its size stays, and a move takes none (UTIL5). The
- * marks found stay in next_marks for the row once drawn (shown_drawn()). */
+ * marks found stay in next_marks for the row once drawn (shown_drawn()).
+ * DRAW3. */
 static bool row_shown(struct draw *d, const struct draw_in *in, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 {
 	const struct vt *vt = in->vt;
@@ -193,7 +196,7 @@ static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool se
 }
 
 /* Room for the rows of a grid, all of them not drawn; without the memory
- * every row is drawn */
+ * every row is drawn (DRAW5) */
 static void shown_reset(struct draw *d, const struct vt *vt)
 {
 	if (d->pic_cols != vt->cols || d->pic_rows != vt->rows) {
@@ -269,6 +272,7 @@ static void shown_shift(struct draw *d, const struct vt *vt, int top, int bot, i
 		d->pic[r].ok = false;
 }
 
+/* A row's pixels: DRAW8 */
 static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool sel, int64_t ba, int bc,
 		     int64_t ea, int ec)
 {
@@ -358,7 +362,7 @@ static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
  * pool, where what shows it starts then too (draw_callbacks.scroll). At the
  * pool's end the rows that stay are copied to its start, once. What moved in
  * at the bottom was no picture, and the padding at the top was grid: both
- * filled. False where the callback cannot follow, b as it was. */
+ * filled. False where the callback cannot follow, b as it was (DRAW4). */
 static bool buffer_scroll(struct draw *d, const struct draw_in *in, struct draw_buf *b, int px)
 {
 	bool copy;
@@ -422,7 +426,7 @@ static bool drawn_anew(const struct vt *vt, int r, bool whole)
  * while a block is to move, a flood copied the picture and then drew most of it
  * over, a tenth of what drawing cost there. Rows a scroll moved in the one shown move
  * here first, as they did there (lag_px). Without the memory to keep track, all
- * of it. */
+ * of it (DRAW5). */
 static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct draw_buf *to, const struct draw_buf *from)
 {
 	if (d->differ_h != to->h) {

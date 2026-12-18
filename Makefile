@@ -89,6 +89,8 @@ build/t1/%.o: %.c | build/gitversion.h
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
 build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
+# draw.c with draw_check() and the ways told, which the tests of it ask for
+build/t/draw.o build/t/test_draw.o: TEST_DEFS = -DMWT_CHECK_REDRAW
 build/t1/tests/fuzz_sel.o: TEST_DEFS = -DFUZZ_STANDALONE
 -include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
 TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
@@ -130,18 +132,25 @@ test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
 test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 	$(TEST_LINK) -lm
 
+# The pictures of the window without a compositor (tests/drawsim.h): each frame
+# and what a compositor would show of it against a full redraw, a row's pixels,
+# every way a frame comes to its picture; each allocation of draw.c fails
+# through --wrap.
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
+
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_paste, test_sel,
-# test_shell, test_util, test_box, test_resize), mwt's command line without a compositor (tests/args.sh),
+# test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
 # the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (tests/buildflags.sh),
 # each rule of docs/RESIZE.md named at the code and in a test and the VT core's
 # marks taken through their functions (tests/a7.py), the threshold of make bench
 # (tests/bench.py -t), each mutant's place in its file (tests/mutants.py -a), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
 # and in tests/fuzz-sel-regress through those of tests/fuzz_sel.c; no clang needed.
-check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize fuzz_regress fuzz_sel_regress mwt
+check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress mwt
 	./test_vt
 	./test_look
 	./test_input
@@ -150,6 +159,7 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	./test_shell
 	./test_util
 	./test_box
+	./test_draw
 	./test_resize
 	tests/args.sh
 	tests/a7.py
@@ -381,7 +391,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

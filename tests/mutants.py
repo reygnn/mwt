@@ -10,6 +10,7 @@ them, with the tests of that module, which must fail:
     input.c, sel.c,             test_input, test_sel, test_shell,
     shell.c, util.c, box.c,     test_util, test_box, test_look
     look.c, look.h
+    draw.c                      test_draw
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
 of its 2.9, or one of the VT core's in docs/RULES.md 2.9, and its name begins
@@ -69,7 +70,7 @@ TESTS = {
     'box.c': ['test_box'],
     'look.c': ['test_look'],
     'look.h': ['test_look'],  # what draw_row() takes inline (look.h)
-    'draw.c': [],
+    'draw.c': ['test_draw'],
     'mwt.c': [],
 }
 ARGS = {'fuzz_regress': REGRESS}
@@ -123,7 +124,8 @@ def build_base(tests):
     BASE = tempfile.mkdtemp(prefix='mwt-mutant-base-')
     os.makedirs(BASE + '/tests')
     os.makedirs(BASE + '/build')
-    for p in glob.glob(SRC + '/*.[ch]') + [SRC + '/Makefile', SRC + '/tests/fuzz_vt.c']:
+    for p in glob.glob(SRC + '/*.[ch]') + [SRC + '/Makefile', SRC + '/tests/fuzz_vt.c',
+                                           SRC + '/tests/drawsim.h']:
         shutil.copy2(p, BASE + p[len(SRC):])
     r = subprocess.run(['make', '-s'] + sorted(tests), cwd=BASE, capture_output=True, text=True)
     if r.returncode:
