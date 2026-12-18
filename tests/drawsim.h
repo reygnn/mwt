@@ -6,7 +6,8 @@
  * picture, read where the scroll callback last put its start in the pool.
  *
  * After each frame the picture and that screen are compared with a full
- * redraw (draw_check()). The comparison of the picture sees only the memory:
+ * redraw (draw_check()), and so they are where draw.c says there is nothing
+ * new to draw. The comparison of the picture sees only the memory:
  * a right picture with too little damage, or one the compositor reads at the
  * wrong place of its pool, shows in the screen alone. Before the first frame
  * and after each new size the screen holds a colour no picture has, or
@@ -368,8 +369,19 @@ static int sim_frame(struct sim *s)
 	sim_drawing = true;
 	bool begun = draw_begin(d, &s->in, last, s->w, s->h, s->acked, &sp);
 	sim_drawing = false;
-	if (!begun)
+	int x = 0, y = 0;
+	if (!begun) {
+		/* no frame: the picture shown and the screen are right as they are */
+		struct draw_buf scr = { .data = s->screen, .w = s->sw, .h = s->sh,
+					.size = last ? last->size : 0 };
+		if (!last)
+			sim_fail(s, "no frame, and no picture is shown", 0, 0);
+		else if (!draw_check(&s->in, last, &sp, &x, &y))
+			sim_fail(s, "no frame, and the picture shown differs from a full redraw", x, y);
+		else if (!draw_check(&s->in, &scr, &sp, &x, &y))
+			sim_fail(s, "no frame, and what the compositor shows differs from a full redraw", x, y);
 		return SIM_NOTHING;
+	}
 	bool sized[2] = { d->bufs[0].w == s->w && d->bufs[0].h == s->h,
 			  d->bufs[1].w == s->w && d->bufs[1].h == s->h };
 	int bi = frame_buffer(s->last, s->busy, sized, s->acked);
@@ -384,7 +396,6 @@ static int sim_frame(struct sim *s)
 	draw_frame(d, &s->in, b, last, fresh, &sp);
 	sim_drawing = false;
 
-	int x = 0, y = 0;
 	if (!draw_check(&s->in, b, &sp, &x, &y))
 		sim_fail(s, "the picture differs from a full redraw", x, y);
 	/* the commit: what the compositor takes of the picture */
