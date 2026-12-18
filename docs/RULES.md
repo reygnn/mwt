@@ -948,8 +948,9 @@ one of the frame before.
   across the picture; nothing else, so that a compositor draws no more anew
   than changed.
 - **DRAW3.** `draw_begin()` marks the cursor's row where it was drawn last,
-  gone with its block if that moved, and where it is, when it moved, came or
-  went. A marked row that the picture shown has as it is now is not drawn:
+  gone with its block if that moved, and where it is, when it moved, came,
+  went or took another shape: the shape may have been set while the cursor
+  was in another row, and the cursor be back on its cell before the frame. A marked row that the picture shown has as it is now is not drawn:
   the same cells, the cursor on the same column in the same shape and with
   the same focus, the same columns selected, and the numbers of its
   underlines' colours standing for the same colours (VT42). With no row left

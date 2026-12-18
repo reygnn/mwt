@@ -5814,6 +5814,12 @@
  },
  {
   "file": "draw.c",
+  "name": "DRAW3 another shape set in another row does not show where the cursor comes back to",
+  "old": " ||\n\t    vt->cursor_style != d->last_style) {",
+  "new": ") {"
+ },
+ {
+  "file": "draw.c",
   "name": "DRAW3 the rows drawn are not kept as shown",
   "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, i, in->sel->active, ba, bc, ea, ec);\n",
   "new": ""

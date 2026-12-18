@@ -93,6 +93,7 @@ struct draw {
 	bool grid_new;     /* a new grid not yet drawn whole */
 	int last_cx, last_cy; /* the cursor as drawn last */
 	bool last_shown;
+	enum cursor_style last_style;
 	/* the rows of the picture shown (row_shown()); next_marks and next_ok
 	 * the marks of rows as they are now, while a frame is drawn */
 	struct pic_row *pic;
@@ -124,8 +125,8 @@ bool draw_check(const struct draw_in *in, const struct draw_buf *b,
 #endif
 
 /* A frame is drawn in three steps. draw_begin() is the first, before the
- * frame's buffer is picked: it marks the rows of the cursor, which
- * buffer_catch_up() must find marked, takes the selection's lines (sp) and
+ * frame's buffer is picked: it marks the rows of the cursor where that moved
+ * or looks otherwise, which buffer_catch_up() must find marked, takes the selection's lines (sp) and
  * ticks off the rows the picture shown has as they are: last, where it is
  * w x h pixels, NULL for none. False where that leaves nothing new and no
  * configure waits for a commit (acked): no frame. Then the caller picks the

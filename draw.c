@@ -566,7 +566,10 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(in->vt);
 	struct vt_shift s = vt_shift(vt);
-	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n) {
+	/* or has another shape: the VT core marked the row it was in then, and
+	 * it may be back where it was drawn (DRAW3) */
+	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n ||
+	    vt->cursor_style != d->last_style) {
 		/* the cursor drawn last moved with its row, if that moved */
 		int y = d->last_cy;
 		bool moved = s.n && y >= s.top && y <= s.bot;
@@ -579,6 +582,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	d->last_shown = shown;
 	d->last_cx = vt->c.x;
 	d->last_cy = vt->c.y;
+	d->last_style = vt->cursor_style;
 
 	*sp = (struct draw_span){ 0 };
 	if (in->sel->active)

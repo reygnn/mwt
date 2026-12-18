@@ -237,6 +237,13 @@ static void test_cursor(void)
 	CHECK(frame() == SIM_DRAWN);
 	say("\033[2;4H");
 	CHECK(frame() == SIM_DRAWN);
+	/* another shape set in another row, and the cursor back on its cell
+	 * before the frame, as vim's for Esc in the first column */
+	say("\033[6 q\033[3;4H");
+	CHECK(frame() == SIM_DRAWN);
+	say("\033[6;1H\033[2 q\033[3;4H");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
+	CHECK(px(PAD + 3 * CW + CW - 1, PAD + 2 * CH) == (0xff000000 | s.col.cursor));
 	/* the cursor's row scrolled with it and without */
 	say("\033[8;1H\n\n");
 	CHECK(frame() == SIM_DRAWN);

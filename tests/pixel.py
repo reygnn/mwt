@@ -242,6 +242,13 @@ def test_cursor(win):
     g = Grid(settle(), 80, 24)
     cols = g.full_cols(20, 3, CURSOR)
     check(cols == [0, 1], "bar cursor: the first two pixel columns", str(cols))
+    # Another shape set while the cursor is in another row, and the cursor
+    # back on its cell in the same write: it is where it was drawn, and looks
+    # otherwise (RULES.md DRAW3). vim does so for Esc in the first column.
+    win.feed(b"\033[5;1H\033[2 q\033[4;21H")
+    g = Grid(settle(), 80, 24)
+    check(g.colors(20, 3) == {CURSOR}, "a shape set in another row shows on the cell the cursor comes back to",
+          str(g.full_cols(20, 3, CURSOR)))
     win.feed(b"\033[2 q\033[?25l")
     g = Grid(settle(), 80, 24)
     check(g.colors(20, 3) == {BG}, "a hidden cursor does not show")
