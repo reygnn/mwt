@@ -85,8 +85,15 @@ struct draw_in {
 	bool focused;
 };
 
+struct draw_callbacks {
+	/* w x h pixels of the picture at x,y are new; as a frame is drawn */
+	void (*damage)(void *ud, int x, int y, int w, int h);
+	void *ud;
+};
+
 /* What the drawing keeps from frame to frame */
 struct draw {
+	struct draw_callbacks cb;
 	struct buffer bufs[2];
 	uint8_t *differ;   /* per pixel row: may differ between the two buffers */
 	int differ_h;
@@ -1463,7 +1470,7 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct buffer *
 	}
 	shift_pixels(in, b, y0, y1, px);
 	shown_shift(d, vt, top, bot, n);
-	wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);
+	d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);
 	if (b == t.last) {
 		buffers_differ_all(d, b->h);
 		way(WAY_SAME);
@@ -1471,6 +1478,13 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct buffer *
 	d->lag_y0 = y0;
 	d->lag_y1 = y1;
 	d->lag_px = px;
+}
+
+/* draw_callbacks.damage */
+static void draw_damage(void *ud, int x, int y, int w, int h)
+{
+	(void)ud;
+	wl_surface_damage_buffer(t.surface, x, y, w, h);
 }
 
 static void draw(void)
@@ -1578,12 +1592,11 @@ static void draw(void)
 		}
 		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
 		if (!full)
-			wl_surface_damage_buffer(t.surface, 0, in->pad + r * in->ch, W,
-						 (r1 - r + 1) * in->ch);
+			d->cb.damage(d->cb.ud, 0, in->pad + r * in->ch, W, (r1 - r + 1) * in->ch);
 		r = r1;
 	}
 	if (full)
-		wl_surface_damage_buffer(t.surface, 0, 0, W, H);
+		d->cb.damage(d->cb.ud, 0, 0, W, H);
 
 #ifdef MWT_CHECK_REDRAW
 	check_redraw(in, b, ba, bc, ea, ec);
@@ -2552,6 +2565,7 @@ done:;
 	if (!t.vt)
 		die("out of memory");
 	t.vt->allow_checksum = allow_checksum;
+	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage };
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */

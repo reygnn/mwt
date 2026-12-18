@@ -473,8 +473,8 @@
  {
   "file": "mwt.c",
   "name": "pixel the moved rows without damage",
-  "old": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, y1 - y0);",
-  "new": "wl_surface_damage_buffer(t.surface, 0, y0, b->w, 1);",
+  "old": "d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);",
+  "new": "d->cb.damage(d->cb.ud, 0, y0, b->w, 1);",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
