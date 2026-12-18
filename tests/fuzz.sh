@@ -39,9 +39,15 @@ if [ "$FUZZ" = sel ]; then
 fi
 if [ "$FUZZ" = draw ]; then
 	make -s fuzz_draw || exit 1
-	exec ./fuzz_draw -fork="$(nproc)" -max_total_time="${FUZZ_TIME:-600}" -max_len=2048 -timeout=5 \
-		-dict=tests/fuzz_draw.dict -artifact_prefix="$FUZZ_DIR/draw/" \
-		"$FUZZ_DIR/draw" tests/fuzz-draw-regress
+	# A process a core, each for itself over the one corpus and its log in
+	# FUZZ_DIR (fuzz-N.log), said when it ends: -fork's parent crashed here
+	# too, eight minutes into a run without a finding, and the run was over.
+	here=$PWD
+	dir=$(realpath "$FUZZ_DIR")
+	cd "$dir" || exit 1
+	exec "$here/fuzz_draw" -jobs="$(nproc)" -workers="$(nproc)" -max_total_time="${FUZZ_TIME:-600}" \
+		-max_len=2048 -timeout=5 -dict="$here/tests/fuzz_draw.dict" -artifact_prefix="$dir/draw/" \
+		"$dir/draw" "$here/tests/fuzz-draw-regress"
 fi
 make -s fuzz_vt || exit 1
 seeds=(tests/fuzz-regress)
