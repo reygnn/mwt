@@ -415,9 +415,11 @@ def main():
         print('mutants: twice in mutants.json: %s' % n)
         bad += 1
     if not only:
-        # a module is its .c and its .h: a rule is broken in either
-        listed = set(m.get('file', 'vt.c')[:-2] for m in M) if os.environ.get('MUTANTS_JSON') \
-            else set(f[:-2] for f in TESTS)
+        # a module is its .c and its .h: a rule is broken in either. A UI
+        # mutant (one with "run") breaks a rule beside the unit tests' own
+        # (UTIL16 in mutants-ui.json): its module wants no more of them.
+        listed = set(m.get('file', 'vt.c')[:-2] for m in M if 'run' not in m) \
+            if os.environ.get('MUTANTS_JSON') else set(f[:-2] for f in TESTS)
         mods = module_rules()
         for f in sorted(listed):
             broken = set().union(*(rule_of(m['name']) for m in M if m.get('file', 'vt.c')[:-2] == f))
