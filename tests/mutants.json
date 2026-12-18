@@ -5815,7 +5815,13 @@
  {
   "file": "draw.c",
   "name": "DRAW3 another shape set in another row does not show where the cursor comes back to",
-  "old": " ||\n\t    vt->cursor_style != d->last_style) {",
+  "old": "vt->cursor_style != d->last_style || in->focused",
+  "new": "in->focused"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the focus come or gone does not show on the cursor",
+  "old": " || in->focused != d->last_focused) {",
   "new": ") {"
  },
  {

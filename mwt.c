@@ -1162,7 +1162,6 @@ static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
 	t.serial = serial;
 	t.focused = true;
 	t.bell_asked = false;
-	vt_mark(t.vt, t.vt->c.y);
 	t.need_redraw = true;
 	if (t.vt->mode & MODE_FOCUS)
 		pty_puts("\033[I");
@@ -1179,7 +1178,6 @@ static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl
 	if (!t.focused)
 		return;
 	t.focused = false;
-	vt_mark(t.vt, t.vt->c.y);
 	t.need_redraw = true;
 	if (t.vt->mode & MODE_FOCUS)
 		pty_puts("\033[O");

@@ -289,7 +289,6 @@ static void sim_puts(struct sim *s, const char *text)
 static void sim_focus(struct sim *s, bool focused)
 {
 	s->in.focused = focused;
-	vt_mark(s->vt, s->vt->c.y);
 }
 
 /* the left button pressed on a cell of the rows shown, the pointer moved

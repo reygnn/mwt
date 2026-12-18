@@ -3,6 +3,7 @@
 tests read the screen through the selection, which sees text and no colors, and
 none of what partial redraws leave behind. Colors come from config.h, so changing
 them does not break this. Run with `make pixel`, through tests/headless.sh."""
+import json
 import os
 import random
 import re
@@ -1288,6 +1289,45 @@ def test_size_given():
         win.feed(RESET)
 
 
+def test_focus_between_frames(mouse):
+    """The focus gone while the cursor is in another row, and the cursor back
+    on its cell before the next frame: an outline there (RULES.md DRAW3). The
+    seat's last keyboard gone takes the focus without a configure, which would
+    draw a frame; with the output off no frame callback comes. Each step waits
+    for a title, which mwt sets after the output before it."""
+    def title():
+        n = mwtlib.node("mwt")
+        return n and n.get("name")
+
+    def keyboards():
+        out = subprocess.run(["swaymsg", "-t", "get_inputs"], capture_output=True, text=True).stdout
+        return [i["name"] for i in json.loads(out) if i["type"] == "keyboard"]
+
+    with Window() as win:
+        win.feed(b"\033c\033[3;11H")
+        g = Grid(settle(), 80, 24)
+        check(g.colors(10, 2) == {CURSOR}, "with the focus a block")
+        mwtlib.swaymsg("output", "HEADLESS-1", "power", "off")
+        # the frame for this is the last: its callback does not come
+        win.feed(b"a\033]2;drawn\007")
+        mwtlib.until(lambda: title() == "drawn")
+        win.feed(b"\033[6;1H\033]2;away\007")
+        mwtlib.until(lambda: title() == "away")
+        mouse.close()
+        check(mwtlib.until(lambda: not keyboards()), "the seat has no keyboard", repr(keyboards()))
+        win.feed(b"\033[3;12H\033]2;back\007")
+        check(mwtlib.until(lambda: title() == "back"), "the cursor is back before a frame", repr(title()))
+        mwtlib.swaymsg("output", "HEADLESS-1", "power", "on")
+        g = Grid(settle(), 80, 24)
+        x0, y0, x1, y1 = g.box(11, 2)
+        px = g.img.px
+        outline = (px(x0, y0) == CURSOR and px(x1 - 1, y1 - 1) == CURSOR and
+                   px(x0, y1 - 1) == CURSOR and px(x1 - 1, y0) == CURSOR)
+        check(outline and px((x0 + x1) // 2, (y0 + y1) // 2) == BG,
+              "the focus gone with the cursor in another row: an outline where it comes back to",
+              repr(sorted(g.colors(11, 2))))
+
+
 def main():
     # Its virtual keyboard keeps one on the seat. Without one no window has focus,
     # and the cursor is only ever an outline.
@@ -1321,7 +1361,7 @@ def main():
     test_cursor_retry()
     test_contrast()
     test_size_given()
-    mouse.close()
+    test_focus_between_frames(mouse)  # the last: it takes the keyboard off the seat
     return finish()
 
 

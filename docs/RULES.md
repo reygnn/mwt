@@ -949,14 +949,16 @@ one of the frame before.
   than changed.
 - **DRAW3.** `draw_begin()` marks the cursor's row where it was drawn last,
   gone with its block if that moved, and where it is, when it moved, came,
-  went or took another shape: the shape may have been set while the cursor
-  was in another row, and the cursor be back on its cell before the frame. A marked row that the picture shown has as it is now is not drawn:
-  the same cells, the cursor on the same column in the same shape and with
-  the same focus, the same columns selected, and the numbers of its
-  underlines' colours standing for the same colours (VT42). With no row left
-  and no configure that waits for its commit there is no frame: false, and
-  the picture shown is the window as DRAW1 says. A frame begun and not drawn,
-  for want of a picture, is begun anew.
+  went or took another shape, or the window got or lost the focus: the shape
+  may have been set, the focus have changed, while the cursor was in another
+  row, and the cursor be back on its cell before the frame. A marked row that
+  the picture shown has as it is now is not drawn: the same cells, the cursor
+  on the same column in the same shape and with the same focus, the same
+  columns selected, and the numbers of its underlines' colours standing for
+  the same colours (VT42). With no row left and no configure that waits for
+  its commit there is no frame: false, and the picture shown is the window as
+  DRAW1 says. A frame begun and not drawn, for want of a picture, is begun
+  anew.
 - **DRAW4.** A block that moved takes the whole picture with it where it is
   the whole grid, or keeps so many rows that UTIL6 says so: the picture
   starts further on in its pool (UTIL8), and `scroll` is asked for that

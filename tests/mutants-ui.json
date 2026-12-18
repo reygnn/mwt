@@ -344,16 +344,6 @@
  },
  {
   "file": "mwt.c",
-  "name": "redraw the cursor's row not drawn when the focus goes",
-  "old": "\tt.focused = false;\n\tvt_mark(t.vt, t.vt->c.y);",
-  "new": "\tt.focused = false;",
-  "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
-  "run": [
-   "tests/headless.sh tests/pixel.py"
-  ]
- },
- {
-  "file": "mwt.c",
   "name": "title a new title never sent",
   "old": "\tif (sent)\n\t\txdg_toplevel_set_title(t.toplevel, t.title);",
   "new": "",
