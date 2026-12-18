@@ -619,6 +619,39 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 	return s;
 }
 
+/* A blank by what it is: without a font for it there is nothing to show. The
+ * spaces of Unicode (Zs, U+2028 and U+2029), Braille without a dot and Hangul's
+ * fillers. */
+static bool is_blank(uint32_t cp)
+{
+	return cp == 0xa0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp == 0x2028 ||
+	       cp == 0x2029 || cp == 0x202f || cp == 0x205f || cp == 0x2800 || cp == 0x3000 ||
+	       cp == 0x115f || cp == 0x3164 || cp == 0xffa0;
+}
+
+/* What stands for a character no font has: an empty box on the baseline, about
+ * as high as a capital, in its one or two cells and off their edges, so that two
+ * side by side are two. Drawn here and not a font's own .notdef, which may be
+ * blank. In the smallest cells it is filled. False out of memory. */
+static bool missing(const struct font *f, bool wide, struct glyph *g)
+{
+	int cells = (wide ? 2 : 1) * f->cw, gap = (f->cw + 4) / 8;
+	int w = cells - 2 * gap, h = f->ascent * 3 / 4, t = f->box_thin;
+	if (h < 1)
+		h = 1; /* the ascent is a pixel at least (font_open_at()) */
+	g->alpha = malloc((size_t)w * h);
+	if (!g->alpha)
+		return false;
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++)
+			g->alpha[y * w + x] = x < t || x >= w - t || y < t || y >= h - t ? 255 : 0;
+	g->w = w;
+	g->h = h;
+	g->left = gap;
+	g->top = h;
+	return true;
+}
+
 /* False when g is empty for lack of memory, and may not be the next time: the
  * bitmap, FreeType's in loading or fitting it, the list of the system's fonts
  * to find a face in, or the face that has it. */
@@ -641,8 +674,11 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 	if (oom)
 		return false;
 	FT_UInt gi = fc ? FT_Get_Char_Index(fc->ft, cp) : 0;
-	if (!gi)
-		return !f->sorted_tried || (f->sorted && f->cover && f->order && f->dead);
+	if (!gi) {
+		if (f->sorted_tried && !(f->sorted && f->cover && f->order && f->dead))
+			return false; /* whether a font has it is not known */
+		return is_blank(cp) || missing(f, wide, g);
+	}
 	FT_GlyphSlot s = load(fc, gi, embolden, &oom);
 	if (!s || !s->bitmap.width || !s->bitmap.rows)
 		return !oom;

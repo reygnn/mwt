@@ -197,6 +197,17 @@ def test_underline_forms(win):
     check(len(g.full_rows(28, 0, COLORS16[1])) == t, "4 is a line again, the color stays")
 
 
+def test_missing_character(win):
+    """A character no font has is a box in its cell, where it was blank; a space
+    stays blank, and the text after both keeps its place."""
+    win.feed(RESET + "\U0010fffd\u2003x".encode())
+    g = Grid(settle(), 80, 24)
+    x0, y0, x1, y1 = g.box(0, 0)
+    check(g.ink(0, 0), "a character no font has shows")
+    check(g.img.px((x0 + x1) // 2, (y0 + y1) // 2) == BG, "as a box, its middle empty")
+    check(not g.ink(1, 0) and g.ink(2, 0), "a space after it is blank, the x after that where it belongs")
+
+
 def test_box(win):
     """Box drawing and blocks fill their cells, so lines join from row to row and
     cell to cell; box.c draws them, not the font, which left gaps."""
@@ -1359,6 +1370,7 @@ def main():
         test_attributes(win)
         test_underline_forms(win)
         test_box(win)
+        test_missing_character(win)
         test_cursor(win)
         test_selection(win, mouse)
         test_selection_overwritten(win, mouse)

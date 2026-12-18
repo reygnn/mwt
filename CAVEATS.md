@@ -391,9 +391,14 @@ at its row, not at its cell.
 
 At most 16 fallback faces are open; a new one takes the place of the one used longest
 ago, and its glyphs drawn stay. The glyph cache is emptied at 65536 glyphs or 64 MiB of
-bitmaps. A character no font has is in it as one that is blank, so it is looked up once
-and again after the cache was emptied, not each time it is drawn. The cache's hash takes
+bitmaps. A character no font has is in it as any other, so it is looked up once and
+again after the cache was emptied, not each time it is drawn. The cache's hash takes
 a random seed, so output cannot choose characters that collide.
+
+A character no font has, or only one mwt cannot draw, as a color emoji without an
+outline, is an empty box in its one or two cells: it shows that something is there, which
+a copy has. Spaces stay blank whether a font has them or not, and so do Braille without a
+dot and Hangul's fillers. The box is mwt's own, the same in every font and style.
 
 A glyph from another font is drawn smaller where it does not fit its one or two cells,
 and not at all where it would be less than a pixel high then: U+FDFD from Noto Sans

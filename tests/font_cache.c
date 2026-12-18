@@ -2,8 +2,8 @@
  * choose glyphs that pile up in its hash table. font.c is built in
  * here with small ones, so that a few hundred glyphs empty the cache many
  * times; this file can then look at the cache itself. Latin glyphs reach the
- * limit in bytes, empty ones from a private use plane, which no font has, the
- * limit in glyphs. A glyph drawn again after that must come back as it was, and
+ * limit in bytes, empty ones, the spaces from U+2000 on in each style and
+ * width, the limit in glyphs. A glyph drawn again after that must come back as it was, and
  * under sanitizers (make font_cache) nothing may leak. Needs a font with Latin
  * glyphs, as the image of make evil has. */
 #define GLYPH_CACHE_MAX 64
@@ -127,15 +127,20 @@ int main(int argc, char **argv)
 	}
 	size_t most = 0, most_bytes = 0, biggest = 0;
 	int emptied[2] = { 0, 0 }, fails = 0;
-	/* 0: Latin, all four styles, four times over; 1: empty glyphs */
+	/* 0: Latin, all four styles, four times over; 1: empty glyphs, in all four
+	 * styles, narrow and wide */
 	for (int phase = 0; phase < 2; phase++)
 		for (int round = 0; round < (phase ? 1 : 4); round++)
-			for (uint32_t cp = phase ? 0xf0000 : 0x21; cp < (phase ? 0xf0100 : 0x250); cp++) {
+			for (uint32_t cp = phase ? 0x2000 : 0x21; cp < (phase ? 0x200b : 0x250); cp++) {
 				if (cp >= 0x7f && cp < 0xa1)
 					continue;
-				for (int s = 0; s < (phase ? 1 : 4); s++) {
+				for (int s = 0; s < (phase ? 8 : 4); s++) {
 					size_t before = f->cache_used;
-					const struct glyph *g = font_glyph(f, cp, s, false);
+					const struct glyph *g = font_glyph(f, cp, s & 3, s > 3);
+					if (phase && g->w) {
+						printf("FAIL: U+%04X is not empty\n", (unsigned)cp);
+						fails++;
+					}
 					if (f->cache_used < before)
 						emptied[phase]++;
 					biggest = MAX(biggest, (size_t)g->w * g->h);
