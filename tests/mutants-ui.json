@@ -317,8 +317,8 @@
  {
   "file": "mwt.c",
   "name": "pixel the hollow cursor with the focus",
-  "old": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? LOOK_FOCUSED : 0) : 0;",
-  "new": "unsigned flags = cur ? LOOK_CURSOR | (t.focused ? 0 : LOOK_FOCUSED) : 0;",
+  "old": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? LOOK_FOCUSED : 0) : 0;",
+  "new": "unsigned flags = cur ? LOOK_CURSOR | (in->focused ? 0 : LOOK_FOCUSED) : 0;",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -608,7 +608,7 @@
  {
   "file": "mwt.c",
   "name": "pixel rows written as they were are drawn again",
-  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(d, r, t.sel.active, ba, bc, ea, ec))",
+  "old": "\t\t\tif (vt_marked(vt, r) && row_shown(d, in, r, in->sel->active, ba, bc, ea, ec))",
   "new": "\t\t\tif (false)",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -617,7 +617,7 @@
  {
   "file": "mwt.c",
   "name": "redraw the rows shown stay where a move left them",
-  "old": "\tshown_shift(d, top, bot, n);\n",
+  "old": "\tshown_shift(d, vt, top, bot, n);\n",
   "new": "",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
@@ -645,8 +645,8 @@
  {
   "file": "mwt.c",
   "name": "pixel the cursor's shape left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | t.focused",
-  "new": "(unsigned)t.focused",
+  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
+  "new": "(unsigned)in->focused",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -654,7 +654,7 @@
  {
   "file": "mwt.c",
   "name": "pixel the focus left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | t.focused",
+  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
   "new": "(unsigned)vt->cursor_style << 1",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -745,7 +745,7 @@
  {
   "file": "mwt.c",
   "name": "redraw catch-up skips the rows outside any block that moves",
-  "old": "\tbool whole = shift_whole(vt, to->h);",
+  "old": "\tbool whole = shift_whole(in, to->h);",
   "new": "\tbool whole = vt_shift(vt).n;",
   "cflags": "-O2 -g -DMWT_CHECK_REDRAW",
   "run": [
@@ -802,7 +802,7 @@
  {
   "file": "mwt.c",
   "name": "zoom: a grid that stays is not drawn in the new cells",
-  "old": "\tdraw_cells_new(&t.draw);\n",
+  "old": "\tdraw_cells_new(&t.draw, t.vt);\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -811,8 +811,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: the rows drawn anew, the old cells' picture left beside them",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
-  "new": "\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -820,8 +820,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: the rows as shown taken for the new cells'",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n\tshown_reset(d);\n}",
-  "new": "\td->grid_new = true;\n\tvt_mark_all(t.vt);\n}",
+  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\td->grid_new = true;\n\tvt_mark_all(vt);\n}",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
