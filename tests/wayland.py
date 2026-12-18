@@ -9,6 +9,7 @@ a decimal comma. The first size within the bounds a compositor sends is test_uti
 tests/headless.sh."""
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -209,13 +210,17 @@ def test_start_token():
 
 
 def preload(name):
-    """tests/NAME.c built as a shared object, or None without cc."""
+    """tests/NAME.c built as a shared object, or None without cc. One that does
+    not build fails: the checks with it would pass without it."""
     so = os.path.join(mwtlib.DIR, f"{name}.so")
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.c")
-    if subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-o", so, src, "-ldl"]).returncode:
+    if not shutil.which("cc"):
         print(f"wayland: no cc, the checks with {name}.c are skipped")
         return None
-    return so
+    p = subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-o", so, src, "-ldl"],
+                       capture_output=True, text=True)
+    check(p.returncode == 0, f"tests/{name}.c builds", p.stderr.strip()[-300:])
+    return so if p.returncode == 0 else None
 
 
 def preload_env(so, **env):
@@ -348,7 +353,7 @@ def test_no_memory(mouse):
             return f"mwt ended with {win.proc.poll()}, stderr: {' | '.join(f.read().strip().split(chr(10)))[-300:]}"
     # another window with the focus, which has had a key as a user's would (tests/bell.py)
     other = Window("sleep", "100", app_id="other", geometry="10x2")
-    time.sleep(0.3)
+    mwtlib.until(lambda: (node("other") or {}).get("focused"))
     mouse.send("key", "x")
     with open(flag, "w"):
         pass

@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
 RCWRAP=$PWD/tests/rcwrap.py
 NAME=$(basename "$MWT")
-VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+VINPUT=${VINPUT:-${MWC_DIR:-../mwc}/build/vinput}
 ONLY=${ONLY:-}
 EVIL_SHARD=${EVIL_SHARD:-}
 CASE_NO=0

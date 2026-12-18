@@ -9,7 +9,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
-VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+VINPUT=${VINPUT:-${MWC_DIR:-../mwc}/build/vinput}
 TIMEOUT=10
 FAILS=0
 
@@ -521,9 +521,12 @@ fi
 make -s uninstall DESTDIR="$DIR/dest" >>"$LOG" 2>&1
 if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: make uninstall leaves no files"; else fail "make uninstall leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
 # TERMINFODIR: the entry goes where it says and nowhere else, as for an install
-# without root (PREFIX=~/.local TERMINFODIR=~/.terminfo), and ncurses finds it there
+# without root (PREFIX=~/.local TERMINFODIR=~/.terminfo), and ncurses finds it there;
+# looked for there too, as ncurses also searches its own directories, where a host
+# may have one
 if make -s -o mwt install DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/t >>"$LOG" 2>&1 &&
 	[ -x "$DIR/dest/p/bin/mwt" ] && [ -z "$(find "$DIR/dest/usr" -type f 2>/dev/null)" ] &&
+	ls "$DIR"/dest/t/*/mwt >/dev/null 2>&1 &&
 	HOME=$DIR/noinfo TERMINFO_DIRS=$DIR/dest/t infocmp -x mwt >/dev/null 2>&1; then
 	echo "ok: make install puts the terminfo in TERMINFODIR"
 else
@@ -541,6 +544,18 @@ else
 	echo "ok: make install with a TERMINFODIR it cannot write installs nothing"
 fi
 rm -f "$DIR/dest/nodir"
+# and where it is there but not writable: /usr/share/terminfo itself, for a user
+# but root (install -d would make a directory of the user's own writable again)
+if [ -d /usr/share/terminfo ] && [ ! -w /usr/share/terminfo ]; then
+	if make -s -o mwt install PREFIX="$DIR/dest/p" >>"$LOG" 2>&1 ||
+		[ -n "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then
+		fail "make install with /usr/share/terminfo not writable: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"
+	else
+		echo "ok: make install with /usr/share/terminfo not writable installs nothing"
+	fi
+else
+	echo "info: /usr/share/terminfo is writable: make install where it is not is not tried"
+fi
 
 # SHELL20: the child's code; SHELL15: 127 for a program that is not there, and why
 "$MWT" -e sh -c 'exit 7' 2>>"$LOG"

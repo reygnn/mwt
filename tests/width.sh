@@ -8,7 +8,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
-VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+VINPUT=${VINPUT:-${MWC_DIR:-../mwc}/build/vinput}
 W="python3 $PWD/tests/widths.py"
 GAPS=0
 for t in sway wtype wl-paste tic python3 vim tmux; do

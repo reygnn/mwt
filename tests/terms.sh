@@ -4,7 +4,8 @@
 # (tests/terms-daily.sh), in Podman under a headless sway, with the GPU where
 # /dev/dri/renderD128 is there. TERMS, LOADS and ROUNDS pick what is measured.
 # docs/PERFORMANCE.md has what came out. Measures only. The keys for emacs come
-# from mwc's vinput: MWC_DIR is mwc's source tree.
+# from mwc's vinput: MWC_DIR is mwc's repository, its sources
+# those of tests/mwc.commit (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh

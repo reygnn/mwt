@@ -75,6 +75,9 @@ commit one
 ONE=$(git -C "$REPO" rev-parse HEAD)
 commit two
 echo three >"$REPO/tests/vinput.c"
+mkdir -p "$DIR/badtar"
+printf '#!/bin/sh\n%s "$@"\nexit 1\n' "$(command -v tar)" >"$DIR/badtar/tar"
+chmod +x "$DIR/badtar/tar"
 # src <script> <want> <MWC_COMMIT=...>: the vinput.c of what the script mounts
 src() {
 	: >"$DIR/log"
@@ -99,9 +102,23 @@ for s in $SCRIPTS; do
 		fails=$((fails + 1))
 	}
 	src "$s" three MWC_COMMIT=worktree
-	# without MWC_COMMIT the commit is the one of tests/mwc.commit, which this repository has not
+	# what is taken as it is stays: no script takes the user's checkout away after it
+	grep -qx three "$REPO/tests/vinput.c" 2>/dev/null || {
+		echo "container_env: FAIL $s with MWC_COMMIT=worktree: MWC_DIR is not left as it was"
+		fails=$((fails + 1))
+		echo three >"$REPO/tests/vinput.c"
+	}
+	# a tree cut short is none: tar ends with an error after what it took out
 	: >"$DIR/log"
-	if env PATH="$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" "tests/$s" >"$DIR/out" 2>&1 ||
+	if env PATH="$DIR/badtar:$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" MWC_COMMIT="$ONE" \
+		"tests/$s" >"$DIR/out" 2>&1 || [ -s "$DIR/log" ] || ! grep -q "could not be taken out" "$DIR/out"; then
+		echo "container_env: FAIL $s: mwc's sources cut short go in: $(head -1 "$DIR/out")"
+		fails=$((fails + 1))
+	fi
+	# without MWC_COMMIT the commit is the one of tests/mwc.commit, which this
+	# repository has not; one the caller has set is not this case's
+	: >"$DIR/log"
+	if env -u MWC_COMMIT PATH="$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" "tests/$s" >"$DIR/out" 2>&1 ||
 		[ -s "$DIR/log" ] || ! grep -q "$(cat tests/mwc.commit) is not in the repository" "$DIR/out"; then
 		echo "container_env: FAIL $s: a container without the commit of tests/mwc.commit: $(head -1 "$DIR/out")"
 		fails=$((fails + 1))

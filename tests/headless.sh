@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/lib.sh
 export MWT=${MWT:-$PWD/mwt}
-export VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+export VINPUT=${VINPUT:-${MWC_DIR:-../mwc}/build/vinput}
 export PYTHONDONTWRITEBYTECODE=1
 for t in sway wtype grim tic python3; do
 	command -v "$t" >/dev/null || { echo "FAIL: $t not installed"; exit 1; }

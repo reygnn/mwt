@@ -10,8 +10,8 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
 NAME=$(basename "$MWT")
-MWC=${MWC:-${MWC_DIR:-../../mwc}/mwc}
-VINPUT=${VINPUT:-${MWC_DIR:-../../mwc}/build/vinput}
+MWC=${MWC:-${MWC_DIR:-../mwc}/mwc}
+VINPUT=${VINPUT:-${MWC_DIR:-../mwc}/build/vinput}
 GAPS=0
 CRASHES=0
 for b in "$MWT" "$MWC" "$VINPUT"; do

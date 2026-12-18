@@ -348,7 +348,7 @@ profile:
 
 # pixel.py with each frame checked against a full redraw, under a sway that draws
 # with gles2 on the GPU: it lets go of a buffer at once, so mwt draws in one, a
-# path pixman never takes. Needs /dev/dri/renderD128 and MWC_DIR, as make evil.
+# path pixman never takes. Needs /dev/dri/renderD128; mwc's sources as make evil.
 gles:
 	tests/gles.sh
 
@@ -361,12 +361,13 @@ redraw:
 
 # mwt against other terminals: throughput and CPU in daily use, in Podman under a
 # headless sway, with the GPU where there is one. Measures only, about 40 minutes;
-# TERMS, LOADS, ROUNDS, TERMS_REF (main) and MWC_DIR as in tests/terms.sh.
+# TERMS, LOADS, ROUNDS, TERMS_REF (main) and mwc's sources as in tests/terms.sh.
 terms:
 	tests/terms.sh
 
 # The entry first: where its directory cannot be written, as /usr/share/terminfo
-# without root, nothing is installed, not mwt alone.
+# without root, nothing is installed, not mwt alone. Where mwt's cannot be, the
+# entry stays: it may be an older version's, which works.
 install: mwt
 	install -d $(DESTDIR)$(TERMINFODIR)
 	tic -x -o $(DESTDIR)$(TERMINFODIR) mwt.info
