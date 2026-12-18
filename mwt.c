@@ -59,14 +59,19 @@ struct pcursor {
 	int hx, hy; /* hotspot */
 };
 
-struct buffer {
-	struct wl_buffer *wb;
-	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
+/* A picture's memory: w x h pixels in a pool, which a scroll moves it on in */
+struct draw_buf {
 	uint32_t *pool_data;
 	int pool_h;               /* pixel rows */
 	uint32_t *data;           /* the picture, w x h, in the pool */
 	int w, h;
 	size_t size;
+};
+
+/* What the compositor has of a picture, draw.bufs[] at the same index */
+struct buffer {
+	struct wl_buffer *wb;
+	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
 	bool busy;
 };
 /* The pictures the window's pool has room for, and its memory once a screen of
@@ -88,13 +93,17 @@ struct draw_in {
 struct draw_callbacks {
 	/* w x h pixels of the picture at x,y are new; as a frame is drawn */
 	void (*damage)(void *ud, int x, int y, int w, int h);
+	/* Before a scroll moves b on in its pool: what shows it is to start at
+	 * pixel row off of the pool. False where it cannot: b stays where it is,
+	 * and its rows are copied. */
+	bool (*scroll)(void *ud, const struct draw_buf *b, int off);
 	void *ud;
 };
 
 /* What the drawing keeps from frame to frame */
 struct draw {
 	struct draw_callbacks cb;
-	struct buffer bufs[2];
+	struct draw_buf bufs[2];
 	uint8_t *differ;   /* per pixel row: may differ between the two buffers */
 	int differ_h;
 	/* the other buffer's pixel rows lag_y0 to lag_y1 (not included) are to move
@@ -149,7 +158,8 @@ static struct {
 	struct zxdg_toplevel_decoration_v1 *deco;
 	struct wl_callback *frame_cb;
 	struct draw draw;
-	struct buffer *last; /* of draw.bufs: the one shown */
+	struct buffer bufs[2];
+	struct draw_buf *last; /* of draw.bufs: the one shown */
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
@@ -842,7 +852,7 @@ static inline uint32_t blend(uint32_t bg, uint32_t fg, unsigned a)
 	return 0xff000000 | rb | g;
 }
 
-static void fill_rect(struct buffer *b, int x, int y, int w, int h, uint32_t c)
+static void fill_rect(struct draw_buf *b, int x, int y, int w, int h, uint32_t c)
 {
 	int x1 = MIN(x + w, b->w), y1 = MIN(y + h, b->h);
 	x = MAX(x, 0);
@@ -858,7 +868,7 @@ static void fill_rect(struct buffer *b, int x, int y, int w, int h, uint32_t c)
 		memcpy(b->data + (size_t)yy * b->w + x, first + x, (x1 - x) * sizeof *first);
 }
 
-static void blit(struct buffer *b, const struct glyph *g, int x, int y,
+static void blit(struct draw_buf *b, const struct glyph *g, int x, int y,
 		 int cx0, int cx1, int cy0, int cy1, uint32_t fg)
 {
 	/* the clip once, in glyph coordinates, and not at every pixel */
@@ -885,7 +895,7 @@ static bool mix_only;
 /* A glyph on its cell's background where nothing was drawn over that yet: a
  * pixel is what its alpha makes of the two colors, mixed once for the pair
  * and looked up. Pixel by pixel in blit() it was three quarters of the drawing. */
-static void blit_flat(struct buffer *b, const struct glyph *g, int ox, int oy, uint32_t fg,
+static void blit_flat(struct draw_buf *b, const struct glyph *g, int ox, int oy, uint32_t fg,
 		      uint32_t bg)
 {
 	static uint32_t lut[256], lut_fg, lut_bg;
@@ -1097,7 +1107,7 @@ static void shown_shift(struct draw *d, const struct vt *vt, int top, int bot, i
 		d->pic[r].ok = false;
 }
 
-static void draw_row(const struct draw_in *in, struct buffer *b, int r, bool sel, int64_t ba, int bc,
+static void draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool sel, int64_t ba, int bc,
 		     int64_t ea, int ec)
 {
 	struct vt *vt = in->vt;
@@ -1195,13 +1205,13 @@ static bool buffer_fits(int w, int h)
 	return pool_rows(w, h, 1) > 0;
 }
 
-static void buffer_free(struct buffer *b)
+static void buffer_free(struct buffer *b, const struct draw_buf *p)
 {
 	if (!b->wb)
 		return;
 	wl_buffer_destroy(b->wb);
 	wl_shm_pool_destroy(b->pool);
-	munmap(b->pool_data, (size_t)b->pool_h * b->w * 4);
+	munmap(p->pool_data, (size_t)p->pool_h * p->w * 4);
 }
 
 /* Once until a buffer is made again: a failing one fails each frame. */
@@ -1213,10 +1223,12 @@ static void buffer_failed(int w, int h, const char *what)
 	buffer_told = true;
 }
 
-/* A pool of `pictures` times w x h, less where 2 GiB do not hold them, and b the
- * first picture in it. */
-static bool buffer_init(struct buffer *b, int w, int h, int pictures)
+/* A pool of `pictures` times w x h, less where 2 GiB do not hold them, and
+ * buffer i the first picture in it. */
+static bool buffer_init(int i, int w, int h, int pictures)
 {
+	struct buffer *b = &t.bufs[i];
+	struct draw_buf *p = &t.draw.bufs[i];
 	int pool_h = pool_rows(w, h, pictures);
 	if (!pool_h) {
 		static bool told;
@@ -1226,7 +1238,7 @@ static bool buffer_init(struct buffer *b, int w, int h, int pictures)
 		return false;
 	}
 	/* The new one whole first, and the old one goes only then: a failure leaves
-	 * b as it was. Freed early, it kept its old size over freed memory, and a
+	 * it as it was. Freed early, it kept its old size over freed memory, and a
 	 * window back at that size drew into it. */
 	size_t size = (size_t)pool_h * w * 4;
 	int fd = memfd_create("mwt", MFD_CLOEXEC);
@@ -1259,10 +1271,11 @@ static bool buffer_init(struct buffer *b, int w, int h, int pictures)
 		return false;
 	}
 	buffer_told = false;
-	buffer_free(b);
+	buffer_free(b, p);
 	wl_buffer_add_listener(wb, &buffer_listener, b);
-	*b = (struct buffer){ .wb = wb, .pool = pool, .pool_data = data, .pool_h = pool_h,
-			      .data = data, .w = w, .h = h, .size = (size_t)w * h * 4 };
+	*b = (struct buffer){ .wb = wb, .pool = pool };
+	*p = (struct draw_buf){ .pool_data = data, .pool_h = pool_h, .data = data, .w = w, .h = h,
+				.size = (size_t)w * h * 4 };
 	return true;
 }
 
@@ -1275,21 +1288,16 @@ static void frame_done(void *d, struct wl_callback *cb, uint32_t time)
 static const struct wl_callback_listener frame_listener = { frame_done };
 
 /* The picture moves up by px without a copy: it starts px rows further on in its
- * pool, in a new wl_buffer. The old one was released, or b would not be drawn
- * in. At the pool's end the rows that stay are copied to its start, once. What
- * moved in at the bottom was no picture, and the padding at the top was grid:
- * both filled. False without the memory for a wl_buffer, b as it was. */
-static bool buffer_scroll(const struct draw_in *in, struct buffer *b, int px)
+ * pool, where what shows it starts then too (draw_callbacks.scroll). At the
+ * pool's end the rows that stay are copied to its start, once. What moved in
+ * at the bottom was no picture, and the padding at the top was grid: both
+ * filled. False where the callback cannot follow, b as it was. */
+static bool buffer_scroll(struct draw *d, const struct draw_in *in, struct draw_buf *b, int px)
 {
 	bool copy;
 	int off = scroll_start((int)((b->data - b->pool_data) / b->w), px, b->h, b->pool_h, &copy);
-	struct wl_buffer *wb = wl_shm_pool_create_buffer(b->pool, off * b->w * 4, b->w, b->h,
-							 b->w * 4, WL_SHM_FORMAT_XRGB8888);
-	if (!wb)
+	if (!d->cb.scroll(d->cb.ud, b, off))
 		return false;
-	wl_buffer_destroy(b->wb);
-	wl_buffer_add_listener(wb, &buffer_listener, b);
-	b->wb = wb;
 	uint32_t *to = b->pool_data + (size_t)off * b->w;
 	if (copy)
 		memmove(to, b->data + (size_t)px * b->w, (size_t)(b->h - px) * b->w * sizeof *to);
@@ -1302,9 +1310,9 @@ static bool buffer_scroll(const struct draw_in *in, struct buffer *b, int px)
 
 /* Pixel rows y0 + px to y1 (not included) of the picture move up to y0: the
  * whole grid with the picture, the rows of a scroll region copied. */
-static void shift_pixels(const struct draw_in *in, struct buffer *b, int y0, int y1, int px)
+static void shift_pixels(struct draw *d, const struct draw_in *in, struct draw_buf *b, int y0, int y1, int px)
 {
-	if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(in, b, px))
+	if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))
 		return;
 	memmove(b->data + (size_t)y0 * b->w, b->data + (size_t)(y0 + px) * b->w,
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
@@ -1348,7 +1356,7 @@ static bool drawn_anew(const struct vt *vt, int r, bool whole)
  * over, a tenth of what drawing cost there. Rows a scroll moved in the one shown move
  * here first, as they did there (lag_px). Without the memory to keep track, all
  * of it. */
-static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct buffer *to, const struct buffer *from)
+static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct draw_buf *to, const struct draw_buf *from)
 {
 	if (d->differ_h != to->h) {
 		memcpy(to->data, from->data, to->size);
@@ -1357,7 +1365,7 @@ static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct buf
 	}
 	way(WAY_CATCH_UP);
 	if (d->lag_px) {
-		shift_pixels(in, to, d->lag_y0, d->lag_y1, d->lag_px);
+		shift_pixels(d, in, to, d->lag_y0, d->lag_y1, d->lag_px);
 		d->lag_px = 0;
 		way(WAY_LAG);
 	}
@@ -1405,9 +1413,9 @@ static void buffers_differ_rows(struct draw *d, int y, int n)
  * The incremental path keeps what an earlier frame drew, copies rows between the
  * buffers and skips rows it is about to draw, and relies on draw_row covering each
  * pixel of its row. A difference is reported on stderr, which the tests read. */
-static void check_redraw(const struct draw_in *in, const struct buffer *b, int64_t ba, int bc, int64_t ea, int ec)
+static void check_redraw(const struct draw_in *in, const struct draw_buf *b, int64_t ba, int bc, int64_t ea, int ec)
 {
-	static struct buffer ref;
+	static struct draw_buf ref;
 	if (ref.size != b->size) {
 		free(ref.data);
 		ref.data = malloc(b->size);
@@ -1442,7 +1450,7 @@ static void check_redraw(const struct draw_in *in, const struct buffer *b, int64
  * the picture. The block is drawn anew instead in a grid taller than the buffer.
  * A selection moves with its text (SEL19), and the rows it marked move with
  * theirs; one that ends with the move marks where its rows went (vt_moved()). */
-static void draw_shift(struct draw *d, const struct draw_in *in, struct buffer *b)
+static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf *b)
 {
 	struct vt *vt = in->vt;
 	struct vt_shift s = vt_shift(vt);
@@ -1468,7 +1476,7 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct buffer *
 		way(WAY_TOO_TALL);
 		return;
 	}
-	shift_pixels(in, b, y0, y1, px);
+	shift_pixels(d, in, b, y0, y1, px);
 	shown_shift(d, vt, top, bot, n);
 	d->cb.damage(d->cb.ud, 0, y0, b->w, y1 - y0);
 	if (b == t.last) {
@@ -1478,6 +1486,23 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct buffer *
 	d->lag_y0 = y0;
 	d->lag_y1 = y1;
 	d->lag_px = px;
+}
+
+/* draw_callbacks.scroll: p's wl_buffer from pixel row off of its pool on. The
+ * old one was released, or p would not be drawn in. False without the memory
+ * for a wl_buffer, the old one kept. */
+static bool draw_scroll(void *ud, const struct draw_buf *p, int off)
+{
+	(void)ud;
+	struct buffer *b = &t.bufs[p - t.draw.bufs];
+	struct wl_buffer *wb = wl_shm_pool_create_buffer(b->pool, off * p->w * 4, p->w, p->h,
+							 p->w * 4, WL_SHM_FORMAT_XRGB8888);
+	if (!wb)
+		return false;
+	wl_buffer_destroy(b->wb);
+	wl_buffer_add_listener(wb, &buffer_listener, b);
+	b->wb = wb;
+	return true;
 }
 
 /* draw_callbacks.damage */
@@ -1538,20 +1563,20 @@ static void draw(void)
 	}
 
 	/* UTIL19: with both held for a configure, one made anew */
-	bool busy[2] = { d->bufs[0].busy, d->bufs[1].busy };
+	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
 	bool sized[2] = { d->bufs[0].w == W && d->bufs[0].h == H,
 			  d->bufs[1].w == W && d->bufs[1].h == H };
 	int bi = frame_buffer(t.last ? (int)(t.last - d->bufs) : -1, busy, sized, t.acked);
 	if (bi < 0)
 		return; /* both held by the compositor; retry on release */
-	struct buffer *b = &d->bufs[bi];
+	struct draw_buf *b = &d->bufs[bi];
 
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of
 	 * that size. */
 	bool full = d->grid_new;
 	if (b->w != W || b->h != H) {
-		if (!buffer_init(b, W, H, POOL_PICTURES)) {
+		if (!buffer_init(bi, W, H, POOL_PICTURES)) {
 			/* nothing shown yet: the window would never appear, the
 			 * shell would run unseen */
 			if (!t.last)
@@ -1601,14 +1626,14 @@ static void draw(void)
 #ifdef MWT_CHECK_REDRAW
 	check_redraw(in, b, ba, bc, ea, ec);
 #endif
-	wl_surface_attach(t.surface, b->wb, 0, 0);
+	wl_surface_attach(t.surface, t.bufs[bi].wb, 0, 0);
 	if (t.frame_cb) /* drawn for a configure before the last frame was done */
 		wl_callback_destroy(t.frame_cb);
 	t.frame_cb = wl_surface_frame(t.surface);
 	if (t.frame_cb) /* out of memory: no pacing, the next change draws */
 		wl_callback_add_listener(t.frame_cb, &frame_listener, NULL);
 	wl_surface_commit(t.surface);
-	b->busy = true;
+	t.bufs[bi].busy = true;
 	t.last = b;
 	t.need_redraw = false;
 	t.acked = false;
@@ -2565,7 +2590,7 @@ done:;
 	if (!t.vt)
 		die("out of memory");
 	t.vt->allow_checksum = allow_checksum;
-	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage };
+	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage, .scroll = draw_scroll };
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */

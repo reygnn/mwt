@@ -482,8 +482,8 @@
  {
   "file": "mwt.c",
   "name": "pixel a scroll's buffer a row off in its pool",
-  "old": "wl_shm_pool_create_buffer(b->pool, off * b->w * 4,",
-  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * b->w * 4,",
+  "old": "wl_shm_pool_create_buffer(b->pool, off * p->w * 4,",
+  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * p->w * 4,",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
