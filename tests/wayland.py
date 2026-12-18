@@ -372,6 +372,131 @@ def test_no_memory(mouse):
     subprocess.run(["wl-copy", "-p", "-c"])
 
 
+def test_no_memory_later(mouse):
+    """Without memory, while mwt runs, for a source of the clipboard or the
+    primary selection: the old one stays and sends the new text. For the pointer's
+    surface, made at the start: the compositor's pointer, and the first enter
+    tries again (FAIL_PROXY_TIMES)."""
+    so = preload("failproxy")
+    if not so:
+        return
+    flag = os.path.join(mwtlib.DIR, "no-source")
+    err = os.path.join(mwtlib.DIR, "oom-later.err")
+
+    def pasted(primary, text):
+        def got():
+            p = subprocess.run(["wl-paste", "-n", *(["-p"] if primary else [])],
+                               capture_output=True, text=True, timeout=5)
+            return text in p.stdout
+        return mwtlib.until(got)
+
+    def copy(text):
+        win.feed(b"\033[H\033[2J" + text.encode() + b"\033]2;" + text.encode() + b"\a")
+        mwtlib.until(lambda: (node("mwt") or {}).get("name") == text)
+        mouse.send("key", "ctrl+shift+a")  # the primary selection
+        mouse.send("key", "ctrl+shift+c")  # and the clipboard
+    win = Window(env=preload_env(so, FAIL_PROXY="wl_data_source,zwp_primary_selection_source_v1",
+                                 FAIL_PROXY_WHILE=flag, WAYLAND_DEBUG="client"), stderr=err)
+    mwtlib.until(lambda: (node("mwt") or {}).get("focused"))
+    copy("eins")
+    first = pasted(True, "eins") and pasted(False, "eins")
+    with open(flag, "w"):
+        pass
+    copy("zwei")
+    check(first and pasted(True, "zwei") and pasted(False, "zwei") and win.proc.poll() is None,
+          "no memory for a new source: the old one sends the new text",
+          f"first copied: {first}, mwt ended with {win.proc.poll()}")
+    os.unlink(flag)
+    win.close()
+    # the pointer's surface, the first wl_surface mwt makes, before the window's:
+    # the compositor's pointer, and the first enter tries again
+    mouse.send("move", 0, 0)
+    win = Window(env=preload_env(so, FAIL_PROXY="wl_surface", FAIL_PROXY_TIMES="1", WAYLAND_DEBUG="client"),
+                 stderr=err)
+    try:
+        win.feed(b"\033]2;away\a")
+        runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == "away")
+    except BrokenPipeError:
+        runs = False
+
+    def cursors():
+        with open(err, errors="replace") as f:
+            return [line for line in f if " -> " in line and re.search(r"set_cursor\(\d+, wl_surface[@#]\d+,", line)]
+    check(runs and win.proc.poll() is None, "no memory for the pointer's surface: mwt runs",
+          f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}")
+    if runs:
+        x, y, w, h = rect()
+        mouse.send("move", x + w // 2, y + h // 2)
+        check(mwtlib.until(cursors) and win.proc.poll() is None,
+              "and the first enter sets its own", f"mwt ended with {win.proc.poll()}")
+    win.close()
+
+
+def test_drawing_no_memory():
+    """Without memory, while mwt runs, for a pool or a buffer of a new size:
+    the old one stays, mwt says so and goes on drawing in it, and a size after
+    gets one. Without a wl_buffer the whole picture cannot move by starting it
+    further on in its pool (buffer_scroll()): it is copied, and a scroll still
+    shows. Without a frame callback each change is drawn as it comes. Each of
+    these, left unchecked, ended mwt or left the window standing still."""
+    so = preload("failproxy")
+    if not so:
+        return
+    flag = os.path.join(mwtlib.DIR, "no-drawing")
+
+    def titled(win, title):
+        try:
+            win.feed(b"\033]2;" + title.encode() + b"\a")
+            return mwtlib.until(lambda: (node("mwt") or {}).get("name") == title)
+        except BrokenPipeError:
+            return False
+
+    def drawn(win, text):
+        """text written and shown: the picture is another one after it"""
+        before = mwtlib.settle()
+        try:
+            win.feed(text.encode() + b"\r\n")
+        except BrokenPipeError:
+            return False
+        return mwtlib.until(lambda: rect() and mwtlib.shot() != before)
+    for iface in ("wl_shm_pool", "wl_buffer", "wl_callback"):
+        err = os.path.join(mwtlib.DIR, f"oom-{iface}-later.err")
+        win = Window(env=preload_env(so, FAIL_PROXY=iface, FAIL_PROXY_WHILE=flag, WAYLAND_DEBUG="client"),
+                     stderr=err)
+        win.feed(b"".join(b"%d\r\n" % i for i in range(1, 201)))
+        full = titled(win, "full")
+        with open(flag, "w"):
+            pass
+        steps = [full] + [drawn(win, f"{iface} {i}") for i in range(3)]
+        check(all(steps) and win.proc.poll() is None, f"no memory for a {iface}: the screen scrolls on",
+              f"steps {steps}, mwt ended with {win.proc.poll()}")
+        if iface != "wl_callback":
+            x, y, w, h = rect()
+            mwtlib.resize("mwt", w + 150, h + 100)
+
+            def said():
+                with open(err, errors="replace") as f:
+                    return re.search(r"^mwt: no \d+x\d+ buffer: wl_shm: ", f.read(), re.M)
+            told = mwtlib.until(said)
+            mwtlib.resize("mwt", w, h)
+            back = mwtlib.until(lambda: (rect() or ())[2:] == (w, h)) and titled(win, "back")
+            on = back and drawn(win, "zurueck")
+            check(told and on and win.proc.poll() is None,
+                  f"no memory for a {iface} of a new size: mwt says so and draws on in the old one",
+                  f"said: {bool(told)}, back: {bool(back)}, drawn: {bool(on)}, mwt ended with {win.proc.poll()}")
+            os.unlink(flag)
+            since = len(requests(err))
+            mwtlib.resize("mwt", w + 150, h + 100)
+            check(mwtlib.until(lambda: any(re.search(rf"create_buffer\(new id wl_buffer[@#]\d+, \d+, {w + 150}, ", line)
+                                           for line in requests(err)[since:])) and win.proc.poll() is None,
+                  f"and with memory for a {iface} again, a new size gets a buffer", f"mwt ended with {win.proc.poll()}")
+        else:
+            os.unlink(flag)
+            check(drawn(win, "back") and win.proc.poll() is None,
+                  "and with frame callbacks again too", f"mwt ended with {win.proc.poll()}")
+        win.close()
+
+
 def test_signal():
     """A signal mwt has a handler for, as `make profile` gives it one for SIGPROF,
     ends its wait in poll() with EINTR: mwt waits again and goes on."""
@@ -671,6 +796,8 @@ def main():
     test_signal()
     test_min_versions()
     test_no_memory(mouse)
+    test_no_memory_later(mouse)
+    test_drawing_no_memory()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
     test_locale()

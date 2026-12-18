@@ -2,7 +2,7 @@
  * memory for an object. A request that makes an object of an interface named
  * in FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as libwayland
  * does when its calloc fails; with FAIL_PROXY_WHILE only while that file is
- * there. Every other request goes on to libwayland with its arguments, read
+ * there, with FAIL_PROXY_TIMES=n only the first n times. Every other request goes on to libwayland with its arguments, read
  * by the request's signature as libwayland reads them: the interface of the
  * object it is sent to is one a request before it made an object of. */
 #define _GNU_SOURCE
@@ -62,12 +62,14 @@ static void learn(const struct wl_interface *iface)
 static int fails(const char *iface)
 {
 	const char *s = getenv("FAIL_PROXY"), *file = getenv("FAIL_PROXY_WHILE");
+	const char *times = getenv("FAIL_PROXY_TIMES");
+	static long failed;
 	size_t n = strlen(iface);
 	if (file && access(file, F_OK))
 		return 0;
 	while (s && *s) {
 		if (!strncmp(s, iface, n) && (!s[n] || s[n] == ','))
-			return 1;
+			return !times || failed++ < atol(times);
 		s = strchr(s, ',');
 		s = s ? s + 1 : NULL;
 	}

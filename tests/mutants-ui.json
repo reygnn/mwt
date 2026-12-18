@@ -235,6 +235,78 @@
  },
  {
   "file": "mwt.c",
+  "name": "wayland no memory for a pool: a buffer asked of no pool",
+  "old": "\t\tif (pool)\n\t\t\twb = wl_shm_pool_create_buffer(pool,",
+  "new": "\t\twb = wl_shm_pool_create_buffer(pool,",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a buffer of a new size: nothing said",
+  "old": "\tif (!wb)\n\t\tbuffer_failed(w, h, what);\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a buffer of a new size: none taken for the window's",
+  "old": "\tif (!wb) {\n\t\tif (pool)\n\t\t\twl_shm_pool_destroy(pool);",
+  "new": "\tif (0) {\n\t\tif (pool)\n\t\t\twl_shm_pool_destroy(pool);",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a scroll's buffer: the old one let go for none",
+  "old": "\tif (!wb)\n\t\treturn false;\n\twl_buffer_destroy(b->wb);",
+  "new": "\twl_buffer_destroy(b->wb);",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for a frame callback: a listener on no object",
+  "old": "\tif (t.frame_cb) /* out of memory: no pacing, the next change draws */\n\t\twl_callback_add_listener",
+  "new": "\twl_callback_add_listener",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the clipboard's new source: the old one let go for none",
+  "old": "\tif (!src)\n\t\treturn;\n\tif (t.clip_src)",
+  "new": "\tif (t.clip_src)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the primary selection's new source: the old one let go for none",
+  "old": "\tif (!src)\n\t\treturn;\n\tif (t.prim_src)",
+  "new": "\tif (t.prim_src)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the pointer's surface: a cursor put on no surface",
+  "old": "\tif (!pc->surface) /* out of memory: the compositor's pointer, tried again */\n\t\treturn false;\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "pixel no underline",
   "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
   "new": "\t\t\tif (0) {\n",
