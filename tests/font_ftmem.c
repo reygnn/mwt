@@ -10,17 +10,15 @@
  * Fonts). Then the same for the fallback face that has the glyph, each
  * allocation of its FT_New_Face and its FcFontRenderPrepare failed once (both
  * taken by --wrap): that once gave the glyph of the next font that has it, and
- * kept it. Needs fallback faces, one too large for its cells among them; make
- * fonts runs it. */
-#include "font.h"
+ * kept it. Asked again, a second later by font.c's clock, set here: a face is
+ * not loaded within one of a failure. Needs fallback faces, one too large for
+ * its cells among them; make fonts runs it. */
+static long long clock_ms;
+#define NOW_MS() clock_ms
+#include "../font.c"
 
-#include <fontconfig/fontconfig.h>
-#include <ft2build.h>
-#include FT_FREETYPE_H
 #include FT_MODULE_H
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 void *__real_malloc(size_t n);
 FT_Error __real_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face);
@@ -181,6 +179,7 @@ static int check(const char *spec, size_t i, bool face_too, int *total, int *los
 		}
 		bool ok = same(g, &ref) || (g->lost && !g->w && !g->h);
 		*lost += g->lost;
+		clock_ms += RETRY_MS;
 		if (!ok)
 			fprintf(stderr, "FAIL: %s%s: allocation %d of %d failed: U+%04X %dx%d, "
 				"not lost\n", cases[i].what, what, k + 1, n, cases[i].cp, g->w, g->h);
@@ -224,7 +223,7 @@ int main(int argc, char **argv)
 	if (bad)
 		return 1;
 	printf("font_ftmem: each of %d allocations for a glyph failed once, %d glyphs lost; "
-	       "each of %d for its fallback face, %d lost; each drawn the next time\n", total,
-	       lost, ftotal, flost);
+	       "each of %d for its fallback face, %d lost; each drawn when asked again a "
+	       "second later\n", total, lost, ftotal, flost);
 	return 0;
 }

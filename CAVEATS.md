@@ -409,9 +409,9 @@ not used, nor its italic. Arcs and diagonals are thinner to the eye than straigh
 being smoothed. A cell narrower than two pixels a dash runs some of the dashes of ┄ and ┈
 together.
 
-Out of memory a glyph may be blank: for its bitmap, for FreeType loading it or its
-fallback face, or for the list of the system's fonts, tried again at most once a second.
-It shows once its row is drawn again. FreeType does not say when memory fails while its
+Out of memory a glyph may be blank: for its bitmap or for FreeType loading it, or for its
+fallback face or the list of the system's fonts, which are tried again at most once a
+second. It shows once its row is drawn again. FreeType does not say when memory fails while its
 autohinter measures a face, once for each face: its glyphs may then look otherwise until
 the font is opened anew, by a zoom step and back or a new mwt.
 

@@ -2,10 +2,12 @@
  * an FcFontMatch each: a screen of new ones held up the event loop for seconds
  * with many fonts installed. font.c is built in, with FcFontMatch and FcFontSort
  * counted through --wrap. What the system covers must still be drawn. And out of
- * memory once, a failed FcFontSort or a glyph's bitmap (malloc through --wrap)
- * leaves the glyph blank only that time. Needs a font with Latin glyphs and
- * others for the rest; make fonts runs it. */
-#define SORT_RETRY_MS 0
+ * memory once, a failed FcFontSort leaves the glyph blank for a second by
+ * font.c's clock, set here, and a glyph's bitmap (malloc through --wrap) only
+ * that time. Needs a font with Latin glyphs and others for the rest; make fonts
+ * runs it. */
+static long long clock_ms;
+#define NOW_MS() clock_ms
 #include "../font.c"
 
 #include <stdio.h>
@@ -113,10 +115,16 @@ int main(int argc, char **argv)
 	} else {
 		fail_sort = true;
 		bool blank = !font_glyph(f, other, STYLE_REGULAR, false)->w;
+		int failed = sorts;
+		clock_ms += RETRY_MS - 1;
+		bool held = !font_glyph(f, other, STYLE_REGULAR, false)->w && sorts == failed;
+		clock_ms++;
 		bool again = font_glyph(f, other, STYLE_REGULAR, false)->w > 0;
-		if (!blank || !again) {
-			printf("FAIL: U+%04X with FcFontSort failing once: %s the first time, %s the second\n",
-			       (unsigned)other, blank ? "blank" : "drawn", again ? "drawn" : "blank");
+		if (!blank || !held || !again) {
+			printf("FAIL: U+%04X with FcFontSort failing once: %s the first time, %s "
+			       "%d ms later with %d more FcFontSort, %s a second later\n",
+			       (unsigned)other, blank ? "blank" : "drawn", held ? "blank" : "drawn",
+			       RETRY_MS - 1, sorts - failed, again ? "drawn" : "blank");
 			fails++;
 		}
 	}
@@ -139,7 +147,7 @@ int main(int argc, char **argv)
 	if (fails)
 		return 1;
 	printf("font_lookup: %d FcFontSort, %d of %d covered characters drawn, all in %.2f s; "
-	       "after a failed FcFontSort and a failed bitmap drawn the next time\n",
+	       "after a failed FcFontSort drawn a second later, after a failed bitmap the next time\n",
 	       lookup_sorts, drawn, covered, dt);
 	return 0;
 }

@@ -6,6 +6,9 @@
  * face opened before has it too. font.c is built in so that this file can ask
  * which face drew what. Needs the fonts of make fonts: NanumGothic and Droid
  * Sans Fallback proportional, D2Coding monospaced, Symbola for emoji. */
+/* font.c's clock, which mono_oom sets */
+static long long clock_ms;
+#define NOW_MS() clock_ms
 #include "../font.c"
 
 /* what face_for says of memory; these tests do not fail it */
@@ -17,10 +20,11 @@ FT_Error __real_FT_New_Face(FT_Library, const char *, FT_Long, FT_Face *);
 
 /* faces opened from a file FreeType cannot draw from: Noto Color Emoji, which
  * fontconfig calls monospaced and scalable, is bitmaps only */
-static int unusable;
+static int unusable, new_faces;
 
 FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face)
 {
+	new_faces++;
 	FT_Error err = __real_FT_New_Face(lib, path, index, face);
 	unusable += !err && !FT_IS_SCALABLE(*face);
 	return err;
@@ -275,9 +279,9 @@ static void mono_order(const char *name, const uint32_t (*walk)[2], int n)
 }
 
 /* A face that did not load for want of memory gives no face, and says so,
- * rather than the next font's: 한 is not kept. It is tried again, unlike one
- * that cannot load: D2Coding, regular and bold refused for 한, draws 핝 after
- * it. */
+ * rather than the next font's: 한 is not kept. No face is loaded for a second
+ * after, by font.c's clock; then it is tried again, unlike one that cannot
+ * load: D2Coding, refused for 한, draws 핝 a second after it. */
 static void mono_oom(void)
 {
 	struct font *f = font_open("monospace:size=11");
@@ -295,6 +299,15 @@ static void mono_oom(void)
 		FAIL("oom: U+D55C from %s with D2Coding refused, %s\n", a ? a->path : "nothing",
 		     face_oom ? "out of memory" : "not out of memory");
 	refuse = NULL;
+	face_oom = false;
+	clock_ms += RETRY_MS - 1;
+	int loads = new_faces;
+	struct face *held = face_for(f, 0xd55d, STYLE_REGULAR, &emb, &face_oom);
+	if (held || !face_oom || new_faces != loads)
+		FAIL("oom: U+D55D %d ms after D2Coding was refused: from %s, %s, %d faces "
+		     "loaded\n", RETRY_MS - 1, held ? held->path : "nothing",
+		     face_oom ? "out of memory" : "not out of memory", new_faces - loads);
+	clock_ms++;
 	face_oom = false;
 	struct face *b = face_for(f, 0xd55d, STYLE_REGULAR, &emb, &face_oom);
 	if (face_oom)

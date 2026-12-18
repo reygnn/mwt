@@ -46,9 +46,10 @@
 #define SLOT_PROBE() ((void)0)
 #endif
 
-#ifndef SORT_RETRY_MS
-#define SORT_RETRY_MS 1000
-#endif
+/* After a failure for memory the system's fonts are not sorted, nor a fallback
+ * face loaded, again before this: each glyph missing would try, and a face
+ * that fails late costs about as much as one loaded (0.3 ms for Noto Sans CJK) */
+#define RETRY_MS 1000
 
 struct face {
 	FT_Face ft;
@@ -76,6 +77,7 @@ struct font {
 	 * missing glyph, and what all of them cover together */
 	bool sorted_tried;
 	long long sort_retry; /* ms, after a failure */
+	long long face_retry; /* ms, after a fallback face failed for memory */
 	FcPattern *sort_pat;
 	FcFontSet *sorted;
 	FcCharSet *cover;
@@ -333,12 +335,17 @@ double font_size_pt(const struct font *f)
 /* One FcFontSort for all missing glyphs instead of an FcFontMatch for each:
  * with hundreds of fonts a match took 0.2 ms, and a screen of characters no font
  * has, each new, held up the event loop for seconds. */
+/* tests/font_lookup.c, tests/font_fallback.c and tests/font_ftmem.c set the
+ * clock with NOW_MS */
+#ifndef NOW_MS
 static long long now_ms(void)
 {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
 }
+#define NOW_MS() now_ms()
+#endif
 
 static bool is_mono(FcPattern *p)
 {
@@ -351,7 +358,7 @@ static bool sorted_fonts(struct font *f)
 {
 	if (f->sorted_tried && (f->sorted && f->cover && f->order && f->dead))
 		return true;
-	if (f->sorted_tried && now_ms() < f->sort_retry)
+	if (f->sorted_tried && NOW_MS() < f->sort_retry)
 		return false;
 	/* first, or again after a failure: what that left goes */
 	if (f->sorted)
@@ -368,7 +375,7 @@ static bool sorted_fonts(struct font *f)
 	f->order = NULL;
 	f->dead = NULL;
 	f->sorted_tried = true;
-	f->sort_retry = now_ms() + SORT_RETRY_MS;
+	f->sort_retry = NOW_MS() + RETRY_MS;
 	f->sort_pat = FcPatternDuplicate(f->base);
 	if (!f->sort_pat) /* FcPatternAdd* and FcConfigSubstitute do not take NULL */
 		return false;
@@ -421,8 +428,9 @@ static struct face *found(struct font *f, struct face *fc)
 }
 
 /* find or load a face that has cp; NULL if none on the system, or with *oom
- * set if one could not be loaded for want of memory: a face further on would
- * be kept for cp, though the next call may load the right one. Monospaced faces
+ * set if one could not be loaded for want of memory, or would be loaded within
+ * RETRY_MS of that: a face further on would be kept for cp, though a later call
+ * may load the right one. Monospaced faces
  * first, open or not, by fontconfig's FC_SPACING: their glyphs are drawn for a
  * grid and need less fitting (CAVEATS.md, Fonts). The style faces
  * that fit were tried before; one that does not comes last, from the font's
@@ -478,10 +486,16 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *
 			FcPatternDestroy(m);
 			continue;
 		}
+		if (NOW_MS() < f->face_retry) {
+			FcPatternDestroy(m);
+			*oom = true;
+			return NULL;
+		}
 		struct face nf = { 0 };
 		int ok = load_face(f, m, &nf);
 		FcPatternDestroy(m);
 		if (!ok) {
+			f->face_retry = NOW_MS() + RETRY_MS;
 			*oom = true;
 			return NULL;
 		}
