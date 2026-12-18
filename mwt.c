@@ -804,7 +804,7 @@ static void read_paste(void)
 	close(t.paste_fd);
 	t.paste_fd = -1;
 	char *buf = NULL;
-	size_t len;
+	size_t len = 0;
 	if (r == PASTE_OK)
 		r = paste_decode(t.paste_buf, t.paste_len, PASTE_MAX, &buf, &len);
 	paste_free();
