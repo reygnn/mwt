@@ -958,7 +958,9 @@ one of the frame before.
   the same colours (VT42). With no row left and no configure that waits for
   its commit there is no frame: false, and the picture shown is the window as
   DRAW1 says. A frame begun and not drawn, for want of a picture, is begun
-  anew.
+  anew: the cursor drawn last is the one of the last frame drawn, however
+  often a frame was begun since, and a move that waits takes its row along
+  once.
 - **DRAW4.** A block that moved takes the whole picture with it where it is
   the whole grid, or keeps so many rows that UTIL6 says so: the picture
   starts further on in its pool (UTIL8), and `scroll` is asked for that

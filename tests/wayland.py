@@ -3,7 +3,8 @@
 sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; the protocol versions
-mwt needs; libwayland without memory for an object. A font's size in a locale
+mwt needs; libwayland without memory for an object; a frame that is due while
+the compositor holds both buffers (tests/holdrelease.c). A font's size in a locale
 with a decimal comma is tests/comma.py's, in make fonts. The first size within
 the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
 tests/headless.sh."""
@@ -538,6 +539,53 @@ def test_drawing_no_memory():
         check(same, f"no memory for a {iface}: the picture scrolled is the one with memory")
 
 
+def test_frame_begun_not_drawn():
+    """A frame that is due while the compositor holds both buffers is begun
+    and not drawn, and begun anew at the next: a cursor that moved in between,
+    with a scroll waiting, is drawn where it is and nowhere else (RULES.md
+    DRAW3). tests/holdrelease.c keeps the releases from mwt while its file is
+    there; each step waits for a title, which mwt sets after the frame it
+    began for the output before it."""
+    so = preload("holdrelease")
+    if not so:
+        return
+    flag = os.path.join(mwtlib.DIR, "hold")
+    win = Window(env=preload_env(so, HOLD_RELEASE=flag))
+
+    def titled(title, more=b""):
+        win.feed(more + b"\033]2;" + title.encode() + b"\a")
+        return mwtlib.until(lambda: (node("mwt") or {}).get("name") == title)
+
+    def cell(img, col, row):
+        cw, ch = (img.w - 2 * mwtlib.PAD) // 80, (img.h - 2 * mwtlib.PAD) // 24
+        x0, y0 = mwtlib.PAD + col * cw, mwtlib.PAD + row * ch
+        return {img.px(x, y) for x in range(x0, x0 + cw) for y in range(y0, y0 + ch)}
+
+    win.feed(b"\033c\033[24;1H")
+    img = mwtlib.settle()
+    check(cell(img, 0, 23) != {mwtlib.BG} and cell(img, 0, 22) == {mwtlib.BG}, "the cursor is in the last row")
+    with open(flag, "w"):
+        pass
+    # a frame in the buffer that is free; the release of the other is kept
+    win.feed(b"\033[24;10Hx\033[24;1H")
+    mwtlib.settle()
+    # a scroll and the cursor up with its row: a frame begun, no buffer for it
+    check(titled("begun", b"\r\n\033M"), "a frame begun with both buffers held", str((node("mwt") or {}).get("name")))
+    # the cursor to another row: begun anew
+    check(titled("anew", b"\033[10;1H"), "and begun anew", str((node("mwt") or {}).get("name")))
+    # mwt is told of the releases before its next wait, which is after it
+    # tried to draw: the second title has it try again
+    os.unlink(flag)
+    titled("let go")
+    titled("drawn")
+    img = mwtlib.settle()
+    check(cell(img, 0, 9) != {mwtlib.BG}, "the frame drawn at the release has the cursor where it is")
+    check(cell(img, 0, 22) == {mwtlib.BG}, "and not where the frame begun and not drawn had it",
+          repr(sorted(cell(img, 0, 22))))
+    check(cell(img, 9, 22) != {mwtlib.BG} and cell(img, 9, 23) == {mwtlib.BG}, "the row scrolled")
+    win.close()
+
+
 def test_signal():
     """A signal mwt has a handler for, as `make profile` gives it one for SIGPROF,
     ends its wait in poll() with EINTR: mwt waits again and goes on."""
@@ -797,6 +845,7 @@ def main():
     test_no_memory(mouse)
     test_no_memory_later(mouse)
     test_drawing_no_memory()
+    test_frame_begun_not_drawn()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
     test_resize_delay(mouse)

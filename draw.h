@@ -91,7 +91,7 @@ struct draw {
 	 * up by lag_px before differ holds for them: what a scroll moved in the last */
 	int lag_y0, lag_y1, lag_px;
 	bool grid_new;     /* a new grid not yet drawn whole */
-	int last_cx, last_cy; /* the cursor as drawn last */
+	int last_cx, last_cy; /* the cursor as the last frame drawn had it */
 	bool last_shown, last_focused;
 	enum cursor_style last_style;
 	/* the rows of the picture shown (row_shown()); next_marks and next_ok

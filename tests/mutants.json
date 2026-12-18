@@ -5820,6 +5820,18 @@
  },
  {
   "file": "draw.c",
+  "name": "DRAW3 the cursor of a frame begun and not drawn taken for the one drawn",
+  "old": "\t*sp = (struct draw_span){ 0 };",
+  "new": "\tcursor_drawn(d, in);\n\t*sp = (struct draw_span){ 0 };"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW3 the cursor a frame drew is not kept",
+  "old": "\tcursor_drawn(d, in);\n\td->grid_new = false;",
+  "new": "\td->grid_new = false;"
+ },
+ {
+  "file": "draw.c",
   "name": "DRAW3 the focus come or gone does not show on the cursor",
   "old": " || in->focused != d->last_focused) {",
   "new": ") {"

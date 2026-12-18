@@ -558,6 +558,19 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf
 	d->lag_px = px;
 }
 
+/* The cursor as a frame drew it. A frame begun and not drawn leaves the one
+ * of the frame before: its row goes by the picture's rows, which a move
+ * that still waits has not changed (DRAW3). */
+static void cursor_drawn(struct draw *d, const struct draw_in *in)
+{
+	const struct vt *vt = in->vt;
+	d->last_shown = look_cursor_shown(vt);
+	d->last_cx = vt->c.x;
+	d->last_cy = vt->c.y;
+	d->last_style = vt->cursor_style;
+	d->last_focused = in->focused;
+}
+
 bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf *last,
 		int w, int h, bool acked, struct draw_span *sp)
 {
@@ -579,11 +592,6 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 		if (shown)
 			vt_mark(vt, vt->c.y);
 	}
-	d->last_shown = shown;
-	d->last_cx = vt->c.x;
-	d->last_cy = vt->c.y;
-	d->last_style = vt->cursor_style;
-	d->last_focused = in->focused;
 
 	*sp = (struct draw_span){ 0 };
 	if (in->sel->active)
@@ -659,5 +667,6 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 	}
 	if (full)
 		d->cb.damage(d->cb.ud, 0, 0, W, H);
+	cursor_drawn(d, in);
 	d->grid_new = false;
 }

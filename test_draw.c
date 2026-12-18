@@ -465,6 +465,18 @@ static void test_pictures(void)
 	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
 	sim_release(&s, 0);
 	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
+	/* a frame begun and not drawn has taken no cursor to a picture: the one
+	 * drawn goes up with its row, and the cursor is elsewhere by the frame
+	 * that is drawn (DRAW3) */
+	say("\n\033M");
+	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
+	say("\033[2;1H");
+	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
+	sim_release(&s, 1);
+	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && right(__LINE__));
+	say("\033[8;1Hx");
+	sim_release(&s, 0);
+	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
 	/* the picture shown let go of and taken again, the other behind by a
 	 * move: it catches up whole when its turn comes */
 	sim_release(&s, 0);
