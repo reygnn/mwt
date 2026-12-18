@@ -73,9 +73,18 @@ static struct sel sel_of(int mode, int64_t aa, int ac, int64_t ea, int ec)
 	return (struct sel){ .active = true, .mode = mode, .aa = aa, .ac = ac, .ea = ea, .ec = ec };
 }
 
+/* s with its range, as a press or a drag leaves it. Without a VT core for one by
+ * characters, which looks at no text. */
+static struct sel fit(const struct vt *vt, struct sel s)
+{
+	sel_fit(vt, &s);
+	return s;
+}
+
 /* sel_text, compared and freed */
 static void check_text(int ln, const struct vt *vt, struct sel s, const char *want)
 {
+	sel_fit(vt, &s);
 	char *got = sel_text(vt, &s);
 	checks++;
 	if (got && want && !strcmp(got, want)) {
@@ -95,8 +104,9 @@ static void check_text(int ln, const struct vt *vt, struct sel s, const char *wa
 static void word_at(struct vt *vt, int col, int *bc, int *ec)
 {
 	struct sel s = sel_of(SEL_WORD, line(vt, 0), col, line(vt, 0), col);
-	int64_t ba, ea;
-	sel_range(vt, &s, &ba, bc, &ea, ec);
+	sel_fit(vt, &s);
+	*bc = s.ca;
+	*ec = s.cb;
 }
 #define WORD(vt, col, b, e) do { int b_, e_; word_at(vt, col, &b_, &e_); \
 	checks++; if (b_ != (b) || e_ != (e)) { failures++; \
@@ -106,22 +116,20 @@ static void word_at(struct vt *vt, int col, int *bc, int *ec)
 static void test_range(void)
 {
 	struct vt *vt = mk(20, 4, 10);
-	int64_t ba, ea;
-	int bc, ec;
 	/* SEL1: the end before the anchor: swapped, on one line and across */
 	struct sel s = sel_of(SEL_CHAR, 5, 7, 5, 2);
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == 5 && bc == 2 && ea == 5 && ec == 7);
+	sel_fit(vt, &s);
+	CHECK(s.ra == 5 && s.ca == 2 && s.rb == 5 && s.cb == 7);
 	s = sel_of(SEL_CHAR, 6, 1, 4, 9);
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == 4 && bc == 9 && ea == 6 && ec == 1);
+	sel_fit(vt, &s);
+	CHECK(s.ra == 4 && s.ca == 9 && s.rb == 6 && s.cb == 1);
 	s = sel_of(SEL_CHAR, 4, 3, 6, 1);
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == 4 && bc == 3 && ea == 6 && ec == 1);
+	sel_fit(vt, &s);
+	CHECK(s.ra == 4 && s.ca == 3 && s.rb == 6 && s.cb == 1);
 	/* SEL2: a line selection takes whole lines */
 	s = sel_of(SEL_LINE, 6, 4, 4, 9);
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == 4 && bc == 0 && ea == 6 && ec == INT_MAX);
+	sel_fit(vt, &s);
+	CHECK(s.ra == 4 && s.ca == 0 && s.rb == 6 && s.cb == INT_MAX);
 	vt_free(vt);
 
 	vt = mk(30, 4, 10);
@@ -149,11 +157,11 @@ static void test_range(void)
 	vt = mk(10, 3, 10);
 	w(vt, "ab\r\n\r\n\r\n\r\n");
 	struct sel h = sel_of(SEL_WORD, line(vt, 0) - 2, 5, line(vt, 0) - 2, 5);
-	sel_range(vt, &h, &ba, &bc, &ea, &ec);
-	CHECK(bc == 2 && ec == 9);
+	sel_fit(vt, &h);
+	CHECK(h.ca == 2 && h.cb == 9);
 	h.ac = h.ec = 0;
-	sel_range(vt, &h, &ba, &bc, &ea, &ec);
-	CHECK(bc == 0 && ec == 1);
+	sel_fit(vt, &h);
+	CHECK(h.ca == 0 && h.cb == 1);
 	vt_free(vt);
 
 	/* SEL4: beyond ASCII is a word */
@@ -196,8 +204,8 @@ static void test_range(void)
 	vt = mk(20, 3, 0);
 	w(vt, "foo\r\n  baz qux");
 	s = sel_of(SEL_WORD, line(vt, 0), 1, line(vt, 1), 7);
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == line(vt, 0) && bc == 0 && ea == line(vt, 1) && ec == 8);
+	sel_fit(vt, &s);
+	CHECK(s.ra == line(vt, 0) && s.ca == 0 && s.rb == line(vt, 1) && s.cb == 8);
 	vt_free(vt);
 }
 
@@ -259,7 +267,8 @@ static void test_text_wider(void)
 	int64_t h = vt_abs_first(vt);
 	CHECK(vt->hist_count == 3);
 	CHECK(vt_resize(vt, 20, 6) && vt->hist_count == 2 && vt_abs_first(vt) == h);
-	TEXT(vt, sel_of(SEL_LINE, h, 0, h, 0), "0123456789abcdefghij");
+	TEXT(vt, sel_of(SEL_CHAR, h, 0, h, 19), "0123456789abcdefghij");
+	TEXT(vt, sel_of(SEL_LINE, h, 0, h, 0), "0123456789abcdefghijklmno");
 	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 1, 0), "0123456789abcdefghijklmno");
 	TEXT(vt, sel_of(SEL_CHAR, h, 5, h + 1, 2), "56789abcdefghijklm");
 	CHECK(vt_resize(vt, 7, 6) && vt->hist_count == 4);
@@ -320,8 +329,8 @@ static void test_text_wider(void)
 		w(vt, e);
 		w(vt, "\033[2;1H\033[2Kfoo");
 		l0 = line(vt, 0);
-		char *got = sel_text(vt, &(struct sel){ .active = true, .mode = SEL_LINE,
-							 .aa = l0, .ea = l0 + 1 });
+		struct sel both = fit(vt, sel_of(SEL_LINE, l0, 0, l0 + 1, 0));
+		char *got = sel_text(vt, &both);
 		checks++;
 		if (!got || !strchr(got, '\n')) {
 			failures++;
@@ -463,7 +472,7 @@ static void test_text_nomem(void)
 	struct vt *vt = mk(80, 30, 0);
 	for (int i = 0; i < 29; i++)
 		w(vt, "the quick brown fox jumps over the lazy dog, \xc3\xa4\xc3\xb6\xc3\xbc\r\n");
-	struct sel s = sel_of(SEL_LINE, line(vt, 0), 0, line(vt, 29), 0);
+	struct sel s = fit(vt, sel_of(SEL_LINE, line(vt, 0), 0, line(vt, 29), 0));
 	int failed = 0;
 	for (long n = 0;; n++) {
 		countdown = n;
@@ -492,7 +501,7 @@ static void test_text_nomem(void)
 		memset(row, 'x', (size_t)len);
 		memcpy(row + len, "\r\ny", 4);
 		w(vt, row);
-		s = sel_of(SEL_LINE, line(vt, 0), 0, line(vt, 1), 0);
+		s = fit(vt, sel_of(SEL_LINE, line(vt, 0), 0, line(vt, 1), 0));
 		for (long n = 0;; n++) {
 			countdown = n;
 			injected = false;
@@ -549,7 +558,7 @@ static void test_sel_mark(void)
 {
 	struct vt *vt = mk(10, 6, 0);
 	int64_t l0 = line(vt, 0);
-	struct sel s = { .mode = SEL_CHAR, .aa = l0 + 4, .ac = 2, .ea = l0 + 2, .ec = 7 };
+	struct sel s = fit(vt, (struct sel){ .mode = SEL_CHAR, .aa = l0 + 4, .ac = 2, .ea = l0 + 2, .ec = 7 });
 	memset(vt->dirty, 0, 6);
 	sel_mark(vt, &s);
 	CHECK(!memchr(vt->dirty, 1, 6)); /* not active: nothing shown */
@@ -560,6 +569,7 @@ static void test_sel_mark(void)
 	memset(vt->dirty, 0, 6);
 	s.mode = SEL_LINE;
 	s.aa = s.ea = l0;
+	sel_fit(vt, &s);
 	sel_mark(vt, &s);
 	CHECK(vt->dirty[0] && !memchr(vt->dirty + 1, 1, 5));
 	vt_free(vt);
@@ -570,43 +580,45 @@ static void test_clicks(void)
 {
 	struct sel s = { 0 };
 	struct clicks c = { 0 };
+	struct vt *vt = mk(10, 4, 0); /* blank: what is clicked does not count here */
 	enum { D = 400 };
-	sel_press(&s, &c, 1000, 7, 3, D);
+	sel_press(vt, &s, &c, 1000, 7, 3, D);
 	CHECK(c.count == 1 && s.mode == SEL_CHAR && !s.active && s.dragging);
 	CHECK(s.aa == 7 && s.ea == 7 && s.ac == 3 && s.ec == 3);
-	sel_press(&s, &c, 1399, 7, 3, D);
+	sel_press(vt, &s, &c, 1399, 7, 3, D);
 	CHECK(c.count == 2 && s.mode == SEL_WORD && s.active);
-	sel_press(&s, &c, 1500, 7, 3, D);
+	sel_press(vt, &s, &c, 1500, 7, 3, D);
 	CHECK(c.count == 3 && s.mode == SEL_LINE && s.active);
-	sel_press(&s, &c, 1600, 7, 3, D);
+	sel_press(vt, &s, &c, 1600, 7, 3, D);
 	CHECK(c.count == 1 && s.mode == SEL_CHAR && !s.active);
 	/* the time is from the last click, not the first */
-	sel_press(&s, &c, 1900, 7, 3, D);
-	sel_press(&s, &c, 2250, 7, 3, D);
+	sel_press(vt, &s, &c, 1900, 7, 3, D);
+	sel_press(vt, &s, &c, 2250, 7, 3, D);
 	CHECK(c.count == 3);
 	/* too late, another cell, another line: from one */
-	sel_press(&s, &c, 3000, 7, 3, D);
-	sel_press(&s, &c, 3400, 7, 3, D);
+	sel_press(vt, &s, &c, 3000, 7, 3, D);
+	sel_press(vt, &s, &c, 3400, 7, 3, D);
 	CHECK(c.count == 1);
-	sel_press(&s, &c, 3500, 7, 4, D);
+	sel_press(vt, &s, &c, 3500, 7, 4, D);
 	CHECK(c.count == 1);
-	sel_press(&s, &c, 3600, 8, 4, D);
+	sel_press(vt, &s, &c, 3600, 8, 4, D);
 	CHECK(c.count == 1);
 	/* across the wrap of the 32-bit millisecond clock */
-	sel_press(&s, &c, 0xffffff00u, 1, 1, D);
-	sel_press(&s, &c, 0x10, 1, 1, D);
+	sel_press(vt, &s, &c, 0xffffff00u, 1, 1, D);
+	sel_press(vt, &s, &c, 0x10, 1, 1, D);
 	CHECK(c.count == 2);
 	/* a press starts afresh where it is */
 	s = sel_of(SEL_LINE, 1, 2, 9, 9);
 	c = (struct clicks){ 0 };
-	sel_press(&s, &c, 50000, 4, 5, D);
+	sel_press(vt, &s, &c, 50000, 4, 5, D);
 	CHECK(s.aa == 4 && s.ea == 4 && s.ac == 5 && s.ec == 5 && !s.active);
 
 	/* SEL13: Shift: the end moves, the anchor and the mode stay */
 	s = sel_of(SEL_WORD, 3, 4, 3, 6);
-	sel_extend(&s, 9, 1);
+	sel_extend(vt, &s, 9, 1);
 	CHECK(s.aa == 3 && s.ac == 4 && s.ea == 9 && s.ec == 1 && s.mode == SEL_WORD &&
 	      s.active && s.dragging);
+	vt_free(vt);
 }
 
 /* SEL14, SEL15 */
@@ -616,7 +628,7 @@ static void test_drag(void)
 	int64_t l0 = line(vt, 0);
 	struct sel s = { 0 };
 	struct clicks c = { 0 };
-	sel_press(&s, &c, 1000, l0 + 2, 3, 400);
+	sel_press(vt, &s, &c, 1000, l0 + 2, 3, 400);
 	memset(vt->dirty, 0, 8);
 	/* the first move makes it active, from the anchor's row to the pointer's */
 	CHECK(sel_drag(vt, &s, l0 + 4, 1));
@@ -670,25 +682,21 @@ static void test_drag_marks(void)
 				/* a press: one, two or three clicks on the cell */
 				int n = 1 + (int)rnd(3);
 				for (int k = 0; k < n; k++)
-					sel_press(&s, &c, time += 10, abs, col, 400);
+					sel_press(vt, &s, &c, time += 10, abs, col, 400);
 				time += 1000;
 				continue;
 			}
 			bool before[ROWS][COLS], changed = false;
-			int64_t ba, ea;
-			int bc, ec;
-			sel_range(vt, &s, &ba, &bc, &ea, &ec);
 			for (int r = 0; r < ROWS; r++)
 				for (int x = 0; x < COLS; x++)
-					before[r][x] = s.active && sel_covers(ba, bc, ea, ec, top + r, x, 1);
+					before[r][x] = s.active && sel_covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
 			memset(vt->dirty, 0, ROWS);
 			bool moved = sel_drag(vt, &s, abs, col);
-			sel_range(vt, &s, &ba, &bc, &ea, &ec);
 			drags++;
 			for (int r = 0; r < ROWS; r++) {
 				bool differs = false;
 				for (int x = 0; x < COLS; x++)
-					differs |= before[r][x] != sel_covers(ba, bc, ea, ec, top + r, x, 1);
+					differs |= before[r][x] != sel_covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
 				changed |= differs;
 				if (differs && !vt->dirty[r])
 					missed++;
@@ -709,6 +717,7 @@ static bool overwritten_by(struct sel s, const char *out)
 	vt_write(vt, "one\r\ntwo\r\nthree\r\nfour\r\nfive", 26);
 	int64_t base = (int64_t)vt->scrolled;
 	s.aa += base, s.ea += base;
+	sel_fit(vt, &s);
 	vt_changed_start(vt);
 	vt_write(vt, out, strlen(out));
 	bool r = sel_overwritten(&s, vt);
@@ -723,7 +732,8 @@ static bool join_ends(const char *setup, const char *out, const char *before, co
 	struct vt *vt = vt_new(12, 5, 100, NULL);
 	vt_write(vt, setup, strlen(setup));
 	struct sel s = { .active = true, .mode = SEL_LINE, .aa = (int64_t)vt->scrolled,
-			 .ea = (int64_t)vt->scrolled };
+			 .ea = (int64_t)vt->scrolled, .ra = (int64_t)vt->scrolled,
+			 .rb = (int64_t)vt->scrolled, .cb = INT_MAX }; /* the first row alone */
 	char *t = sel_text(vt, &s);
 	CHECK(t && !strcmp(t, before));
 	free(t);
@@ -745,8 +755,8 @@ static void test_fell_out(void)
 	const char *text = "one\r\ntwo\r\nthree\r\nfour\r\nfive";
 	vt_write(vt, text, strlen(text));
 	int64_t s0 = (int64_t)vt->scrolled;
-	struct sel all = { .active = true, .mode = SEL_LINE, .aa = s0, .ea = s0 + 1 };
-	struct sel some = { .active = true, .mode = SEL_LINE, .aa = s0, .ea = s0 + 4 };
+	struct sel all = fit(vt, sel_of(SEL_LINE, s0, 0, s0 + 1, 0));
+	struct sel some = fit(vt, sel_of(SEL_LINE, s0, 0, s0 + 4, 0));
 	struct sel drag = all;
 	drag.dragging = true;
 	vt_changed_start(vt);
@@ -872,6 +882,7 @@ static void test_renumber_chain(void)
 			/* rows 6 and 7, below the region */
 			s = (struct sel){ .active = true, .aa = (int64_t)vt->scrolled + 5, .ac = 0,
 					  .ea = (int64_t)vt->scrolled + 6, .ec = 9 };
+			sel_fit(vt, &s);
 			char *before = sel_text(vt, &s);
 			vt_write(vt, moves[m], strlen(moves[m]));
 			char *after = sel_text(vt, &s);
@@ -911,6 +922,7 @@ static struct {
 	int n;                   /* lines selected, 0 for none */
 	int64_t at;              /* where the first is, by the tokens */
 	int64_t aa, ea;          /* the ends from there */
+	int up, down;            /* the rows a word or a line grew over above and below (SEL2, SEL3) */
 	char tok[P_LINES][8];
 	char *line[P_LINES];     /* each line's text and join, as made */
 	char *text;
@@ -920,7 +932,7 @@ static struct {
 	char log[P_LOG][48];
 	int logn;
 	/* what was checked, so the test cannot pass with nothing */
-	long checked, below, inhist, dropped, viewed;
+	long checked, below, inhist, dropped, viewed, grown;
 } P;
 
 static void p_log(const char *what, const char *b, size_t n)
@@ -1010,6 +1022,10 @@ static void p_select(void)
 	P.ea = P.s.ea - a;
 	for (int k = 0; k < n; k++)
 		P.line[k] = p_line(vt, a + k);
+	sel_fit(vt, &P.s);
+	P.up = (int)(a - P.s.ra);
+	P.down = (int)(P.s.rb - (a + n - 1));
+	P.grown += P.up || P.down;
 	P.text = sel_text(vt, &P.s);
 }
 
@@ -1209,6 +1225,18 @@ static void p_verify(int seed, int step)
 		p_end();
 		return;
 	}
+	if (P.s.ra != found[0] - P.up || P.s.rb != found[0] + P.n - 1 + P.down) {
+		snprintf(why, sizeof why, "the range %lld to %lld, its lines at %lld",
+			 (long long)P.s.ra, (long long)P.s.rb, (long long)found[0]);
+		p_fail(seed, step, why);
+		p_end();
+		return;
+	}
+	if (P.s.ra < first) { /* a row it grew over fell off the history's end: not copied (SEL6) */
+		P.dropped++;
+		p_end();
+		return;
+	}
 	char *t = sel_text(vt, &P.s);
 	if (!t || strcmp(t, P.text)) {
 		snprintf(why, sizeof why, "copies '%s', copied '%s'", t ? t : "-", P.text);
@@ -1280,7 +1308,7 @@ static void test_property(void)
 				size_t len = p_output(b, sizeof b);
 				/* the lines below a region that starts at the top */
 				below = P.n && P.at - (int64_t)vt->scrolled > vt->bot && vt->top == 0;
-				for (int k = 0; k < P.n && !ends; k++) {
+				for (int k = -P.up; k < P.n + P.down && !ends; k++) {
 					int64_t r = P.at + k - (int64_t)vt->scrolled;
 					/* -1 is the history's newest, in P.touched[0] */
 					if ((r < 0 && P.all_hist) || (r >= -1 && r < vt->rows && P.touched[r + 1]))
@@ -1304,10 +1332,10 @@ static void test_property(void)
 	/* each kind of case came often, or the model ends too much; about half of
 	 * what the seeds give now */
 	CHECK(P.checked > 30000 && P.below > 200 && P.inhist > 1500 && P.dropped > 30 &&
-	      P.viewed > 3000);
+	      P.viewed > 3000 && P.grown > 500);
 	printf("test_sel: property, %ld steps checked: %ld below a region, %ld in the history, "
-	       "%ld with the view back, %ld selections off the history's end\n",
-	       P.checked, P.below, P.inhist, P.viewed, P.dropped);
+	       "%ld with the view back, %ld selections off the history's end, %ld over a wrap\n",
+	       P.checked, P.below, P.inhist, P.viewed, P.dropped, P.grown);
 }
 
 /* Lines from 100 on count 3 more: an end there follows its text, one above
@@ -1315,10 +1343,10 @@ static void test_property(void)
  * between (SEL16), and sel_renumber() says so, for mwt to end it (SEL19). */
 static void test_renumber(void)
 {
-	struct sel s = { .active = true, .aa = 99, .ac = 2, .ea = 100, .ec = 5 };
+	struct sel s = fit(NULL, sel_of(SEL_CHAR, 99, 2, 100, 5));
 	CHECK(sel_renumber(&s, 100, 3));
 	CHECK(s.aa == 99 && s.ac == 2 && s.ea == 103 && s.ec == 5);
-	s = (struct sel){ .active = true, .aa = 104, .ea = 101 }; /* dragged upwards */
+	s = fit(NULL, sel_of(SEL_CHAR, 104, 0, 101, 0)); /* dragged upwards */
 	CHECK(!sel_renumber(&s, 100, 1));
 	CHECK(s.aa == 105 && s.ea == 102);
 	int64_t a = 100, b = 99;
@@ -1332,7 +1360,7 @@ static void test_renumber(void)
 static void moved_case(int n, int64_t aa, int ac, int64_t ea, int ec, enum sel_moved want,
 		       int64_t waa, int wac, int64_t wea, int wec)
 {
-	struct sel s = { .active = true, .mode = SEL_CHAR, .aa = aa, .ac = ac, .ea = ea, .ec = ec };
+	struct sel s = fit(NULL, sel_of(SEL_CHAR, aa, ac, ea, ec));
 	enum sel_moved got = sel_moved(&s, NULL, 10, 20, n);
 	if (got != want || s.aa != waa || s.ac != wac || s.ea != wea || s.ec != wec || !s.active) {
 		fprintf(stderr, "SEL19 by %d, %lld.%d to %lld.%d: %d, %lld.%d to %lld.%d\n", n,
@@ -1345,6 +1373,7 @@ static void moved_case(int n, int64_t aa, int ac, int64_t ea, int ec, enum sel_m
 /* SEL19: whether a renumber from line from ends s, whose ends move all the same */
 static bool splits(struct sel s, int64_t from)
 {
+	sel_fit(NULL, &s);
 	struct sel was = s;
 	bool r = sel_renumber(&s, from, 3);
 	CHECK(s.aa == was.aa + (was.aa >= from ? 3 : 0) && s.ea == was.ea + (was.ea >= from ? 3 : 0));
@@ -1379,6 +1408,7 @@ static char *moved_text(bool alt, const char *setup, int a, int b, const char *o
 	moved_sel = (struct sel){ .active = true, .dragging = moved_drag, .mode = SEL_LINE,
 				  .aa = (int64_t)vt->scrolled + a,
 				  .ea = (int64_t)vt->scrolled + b };
+	sel_fit(vt, &moved_sel);
 	moved_ended = false;
 	vt_changed_start(vt); /* as after mwt's read of the setup */
 	w(vt, out);
@@ -1440,59 +1470,59 @@ static void test_moved(void)
 	/* being dragged: each end in the lines that stayed goes along, one in
 	 * a line that went to the nearest that stayed, and it never ends; also
 	 * a press that selected nothing */
-	struct sel s = { .active = true, .dragging = true, .aa = 11, .ac = 5, .ea = 14, .ec = 2 };
+	struct sel s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 11, .ac = 5, .ea = 14, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 10 && s.ac == 0 && s.ea == 12 && s.ec == 2);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 11, .ec = 2 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 11, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ac == 5 && s.ea == 10 && s.ec == 0);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 19, .ac = 5, .ea = 12, .ec = 2 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 19, .ac = 5, .ea = 12, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, -2) == SEL_STAYS && s.aa == 20 && s.ac == INT_MAX && s.ea == 14 &&
 	      s.ec == 2);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 12, .ac = 5, .ea = 20, .ec = 2 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 12, .ac = 5, .ea = 20, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, -2) == SEL_STAYS && s.aa == 14 && s.ac == 5 && s.ea == 20 &&
 	      s.ec == INT_MAX);
 	/* all of its lines went, and however the moves are told: the same */
-	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 18, .ec = 2 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 18, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 20) == SEL_STAYS && s.aa == 10 && s.ac == 0 && s.ea == 10 && s.ec == 0);
 	for (int split = 1; split <= 11; split++) {
-		struct sel one = { .active = true, .dragging = true, .aa = 20, .ac = 3, .ea = 13, .ec = 4 };
+		struct sel one = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 20, .ac = 3, .ea = 13, .ec = 4 });
 		struct sel two = one;
 		sel_moved(&one, NULL, 10, 20, 12);
 		sel_moved(&two, NULL, 10, 20, split);
 		sel_moved(&two, NULL, 10, 20, 12 - split);
 		CHECK(!memcmp(&one, &two, sizeof one));
-		one = (struct sel){ .active = true, .dragging = true, .aa = 11, .ac = 3, .ea = 17, .ec = 4 };
+		one = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 11, .ac = 3, .ea = 17, .ec = 4 });
 		two = one;
 		sel_moved(&one, NULL, 10, 20, -12 + split);
 		sel_moved(&two, NULL, 10, 20, -1);
 		sel_moved(&two, NULL, 10, 20, -11 + split);
 		CHECK(!memcmp(&one, &two, sizeof one));
 	}
-	s = (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 30, .ec = 2 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 30, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ea == 30 && s.active && s.dragging);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 12, .ea = 20 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 12, .ea = 20 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 10 && s.ea == 18);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 18 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 18 });
 	CHECK(sel_moved(&s, NULL, 10, 20, -2) == SEL_STAYS && s.aa == 12 && s.ea == 20);
-	s = (struct sel){ .active = true, .dragging = true, .aa = 9, .ea = 21 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 9, .ea = 21 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 9 && s.ea == 21);
-	s = (struct sel){ .dragging = true, .aa = 15, .ea = 15 };
+	s = fit(NULL, (struct sel){ .dragging = true, .aa = 15, .ea = 15 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 13 && s.ea == 13);
 	/* none: nothing */
-	s = (struct sel){ .aa = 15, .ea = 11 };
+	s = fit(NULL, (struct sel){ .aa = 15, .ea = 11 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 15 && s.ea == 11);
 
 	/* A renumber from a line of a selection that is done, but its first,
 	 * puts new lines into it: it ends. */
-	s = (struct sel){ .active = true, .aa = 10, .ea = 20 };
+	s = fit(NULL, (struct sel){ .active = true, .aa = 10, .ea = 20 });
 	CHECK(!splits(s, 10) && splits(s, 11) && splits(s, 20) && !splits(s, 21) &&
 	      !splits(s, 5));
-	s = (struct sel){ .active = true, .aa = 20, .ea = 10 };
+	s = fit(NULL, (struct sel){ .active = true, .aa = 20, .ea = 10 });
 	CHECK(!splits(s, 10) && splits(s, 11) && splits(s, 20) && !splits(s, 21));
-	s = (struct sel){ .active = true, .aa = 10, .ea = 10 };
+	s = fit(NULL, (struct sel){ .active = true, .aa = 10, .ea = 10 });
 	CHECK(!splits(s, 10) && !splits(s, 11));
-	s = (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 20 };
+	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 10, .ea = 20 });
 	CHECK(!splits(s, 15));
-	s = (struct sel){ .aa = 10, .ea = 20 };
+	s = fit(NULL, (struct sel){ .aa = 10, .ea = 20 });
 	CHECK(!splits(s, 15));
 
 	/* with the VT core: the text selected stays what it was, on the
@@ -1565,6 +1595,7 @@ static void split_read(struct vt *vt, const char *buf, size_t len)
 	vt_write(vt, buf, len);
 	if (sel_overwritten(&split_sel, vt))
 		split_sel.active = split_sel.dragging = false;
+	sel_refit(vt, &split_sel);
 	vt_changed_start(vt);
 }
 
@@ -1617,6 +1648,7 @@ static void test_split(void)
 				    .ac = (int)rnd(10),
 				    .ea = s0 + top + (int64_t)rnd((unsigned)(8 - top)),
 				    .ec = (int)rnd(10) };
+		sel_fit(vt, &init);
 		struct clicks clk = { .time = 1, .count = 1, .col = init.ac, .abs = init.aa };
 		split_sel = init, split_clicks = clk;
 		split_read(vt, buf, len);
@@ -1670,6 +1702,7 @@ static void rows_moved_case(bool active, bool dragging, int64_t aa, int64_t ea, 
 	int64_t l0 = line(vt, 0);
 	struct sel s = { .active = active, .dragging = dragging, .mode = SEL_LINE,
 			 .aa = l0 + aa, .ea = l0 + ea };
+	sel_fit(vt, &s);
 	struct clicks c = { .count = 1, .abs = l0 + 15, .col = 3 };
 	memset(vt->dirty, 0, 30);
 	bool went = !want_went;
@@ -1721,47 +1754,276 @@ static void test_rows_moved(void)
 /* SEL11: the press before goes with its text when rows scroll in place */
 static void test_clicks_moved(void)
 {
+	struct vt *vt = mk(10, 4, 0); /* blank: the text does not count here */
 	struct sel s;
 	struct clicks c = { 0 };
-	sel_press(&s, &c, 100, 15, 3, 500);
+	sel_press(vt, &s, &c, 100, 15, 3, 500);
 	sel_clicks_moved(&c, 10, 20, 2);
-	sel_press(&s, &c, 200, 13, 3, 500);
+	sel_press(vt, &s, &c, 200, 13, 3, 500);
 	CHECK(c.count == 2); /* the same text, two rows up */
 	c = (struct clicks){ 0 };
-	sel_press(&s, &c, 100, 15, 3, 500);
+	sel_press(vt, &s, &c, 100, 15, 3, 500);
 	sel_clicks_moved(&c, 10, 20, -1);
-	sel_press(&s, &c, 200, 15, 3, 500);
+	sel_press(vt, &s, &c, 200, 15, 3, 500);
 	CHECK(c.count == 1); /* the same cell, other text */
 	c = (struct clicks){ 0 };
-	sel_press(&s, &c, 100, 11, 3, 500);
+	sel_press(vt, &s, &c, 100, 11, 3, 500);
 	sel_clicks_moved(&c, 10, 20, 2);
-	sel_press(&s, &c, 200, 11, 3, 500);
+	sel_press(vt, &s, &c, 200, 11, 3, 500);
 	CHECK(c.count == 1); /* its text went */
-	sel_press(&s, &c, 300, 11, 3, 500);
+	sel_press(vt, &s, &c, 300, 11, 3, 500);
 	CHECK(c.count == 2);
 	sel_clicks_moved(&c, 12, 20, 2);
-	sel_press(&s, &c, 400, 11, 3, 500);
+	sel_press(vt, &s, &c, 400, 11, 3, 500);
 	CHECK(c.count == 3); /* outside the lines that moved: it stays */
+	vt_free(vt);
 }
 
 /* SEL20 */
 static void test_resized(void)
 {
+	struct vt *vt = mk(10, 4, 0);
 	struct sel s = sel_of(SEL_WORD, 3, 1, 5, 2);
 	struct clicks c = { 0 };
 	sel_resized(&s, &c);
 	CHECK(!s.active && !s.dragging);
-	sel_press(&s, &c, 100, 5, 2, 500);
+	sel_press(vt, &s, &c, 100, 5, 2, 500);
 	CHECK(s.dragging && c.count == 1);
 	sel_resized(&s, &c);
 	CHECK(!s.active && !s.dragging);
-	sel_press(&s, &c, 200, 5, 2, 500);
-	sel_press(&s, &c, 300, 5, 2, 500);
+	sel_press(vt, &s, &c, 200, 5, 2, 500);
+	sel_press(vt, &s, &c, 300, 5, 2, 500);
 	CHECK(s.active && s.dragging && c.count == 2);
 	sel_resized(&s, &c);
 	CHECK(!s.active && !s.dragging);
-	sel_press(&s, &c, 400, 5, 2, 500);
+	sel_press(vt, &s, &c, 400, 5, 2, 500);
 	CHECK(c.count == 1); /* the same cell, but its text may have moved */
+	vt_free(vt);
+}
+
+/* a press for a word or a line at row r of the screen, column col */
+static struct sel at(const struct vt *vt, int mode, int r, int col)
+{
+	return fit(vt, sel_of(mode, line(vt, r), col, line(vt, r), col));
+}
+static bool is(const struct vt *vt, struct sel s, int r0, int c0, int r1, int c1)
+{
+	bool ok = s.ra == line(vt, r0) && s.ca == c0 && s.rb == line(vt, r1) && s.cb == c1;
+	if (!ok)
+		fprintf(stderr, "range %lld.%d to %lld.%d\n", (long long)(s.ra - line(vt, 0)), s.ca,
+			(long long)(s.rb - line(vt, 0)), s.cb);
+	return ok;
+}
+
+/* SEL2, SEL3: a word and a line go on over the rows their line wraps into */
+static void test_wraps(void)
+{
+	/* row 0 "see https:", 1 "//example.", 2 "org/a end", 3 "0123456789", 4 "next" */
+	struct vt *vt = mk(10, 8, 20);
+	w(vt, "see https://example.org/a end\r\n0123456789\r\nnext");
+	for (int r = 0; r < 3; r++)
+		CHECK(is(vt, at(vt, SEL_LINE, r, 5), 0, 0, 2, INT_MAX));
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 6), 0, 4, 2, 4));
+	CHECK(is(vt, at(vt, SEL_WORD, 1, 3), 0, 4, 2, 4));
+	CHECK(is(vt, at(vt, SEL_WORD, 2, 0), 0, 4, 2, 4));
+	TEXT(vt, at(vt, SEL_WORD, 1, 3), "https://example.org/a");
+	TEXT(vt, at(vt, SEL_LINE, 1, 3), "see https://example.org/a end");
+	/* within its row as before, and a full row whose line ends there */
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 1), 0, 0, 0, 2));
+	CHECK(is(vt, at(vt, SEL_WORD, 2, 7), 2, 6, 2, 8));
+	CHECK(is(vt, at(vt, SEL_WORD, 3, 4), 3, 0, 3, 9));
+	CHECK(is(vt, at(vt, SEL_LINE, 3, 4), 3, 0, 3, INT_MAX));
+	CHECK(is(vt, at(vt, SEL_WORD, 4, 0), 4, 0, 4, 3));
+	/* from one word to another, each grown at its end */
+	CHECK(is(vt, fit(vt, sel_of(SEL_WORD, line(vt, 4), 1, line(vt, 1), 2)), 0, 4, 4, 3));
+	CHECK(is(vt, fit(vt, sel_of(SEL_LINE, line(vt, 1), 1, line(vt, 4), 2)), 0, 0, 4, INT_MAX));
+	/* by characters nothing grows */
+	CHECK(is(vt, at(vt, SEL_CHAR, 1, 3), 1, 3, 1, 3));
+	/* the first rows in the history */
+	w(vt, "\033[8;1H\n\n");
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 1), -2, 4, 0, 4) && is(vt, at(vt, SEL_LINE, 0, 1), -2, 0, 0, INT_MAX));
+	vt_free(vt);
+
+	/* what is not of the word's kind beside the join ends it there: a blank,
+	 * a delimiter; blanks go on as a word does */
+	vt = mk(5, 6, 0);
+	w(vt, "abcde fghi\r\nabcd(efg\r\nab      c");
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 2), 0, 0, 0, 4) && is(vt, at(vt, SEL_WORD, 1, 2), 1, 1, 1, 4));
+	CHECK(is(vt, at(vt, SEL_WORD, 2, 2), 2, 0, 2, 3) && is(vt, at(vt, SEL_WORD, 2, 4), 2, 4, 2, 4));
+	CHECK(is(vt, at(vt, SEL_WORD, 3, 0), 3, 0, 3, 2));
+	CHECK(is(vt, at(vt, SEL_WORD, 4, 4), 4, 2, 5, 2) && is(vt, at(vt, SEL_WORD, 5, 1), 4, 2, 5, 2));
+	vt_free(vt);
+
+	/* a wide character that did not fit leaves the last cell out of the line */
+	vt = mk(5, 4, 0);
+	w(vt, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e!");
+	CHECK(vt_abs_wraps(vt, line(vt, 0)) == 4);
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 0), 0, 0, 1, 2) && is(vt, at(vt, SEL_WORD, 1, 2), 0, 0, 1, 2));
+	/* the cell itself is no text: a blank of that row */
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 4), 0, 4, 0, 4));
+	vt_free(vt);
+
+	/* a window grown wider keeps the join where it was (RESIZE.md R4) */
+	vt = mk(5, 4, 0);
+	w(vt, "abcdefg");
+	CHECK(vt_resize(vt, 9, 4) && vt_abs_wraps(vt, line(vt, 0)) == 5);
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 1), 0, 0, 1, 1) && is(vt, at(vt, SEL_WORD, 1, 0), 0, 0, 1, 1));
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 7), 0, 5, 0, 8)); /* the blanks behind it */
+	vt_free(vt);
+
+	/* the alternate screen does not go on from the main screen's history */
+	vt = mk(5, 3, 10);
+	w(vt, "abcdefgh\r\n\r\n");
+	CHECK(vt_abs_wraps(vt, line(vt, -1)) == 5);
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 0), -1, 0, 0, 2));
+	w(vt, "\033[?1049h\033[Hxy");
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 0), 0, 0, 0, 1) && is(vt, at(vt, SEL_LINE, 0, 0), 0, 0, 0, INT_MAX));
+	vt_free(vt);
+}
+
+/* which rows of eight are marked, as bits */
+static unsigned marks(struct vt *vt)
+{
+	unsigned m = 0;
+	for (int r = 0; r < 8; r++)
+		m |= (unsigned)vt->dirty[r] << r;
+	memset(vt->dirty, 0, 8);
+	return m;
+}
+
+/* What a selection that wraps holds beside the rows clicked: marks (SEL10,
+ * SEL15), output (SEL18), moves (SEL16, SEL19), one being dragged (SEL22) */
+static void test_wraps_held(void)
+{
+	/* rows 2 to 4 one word, 0 and 6 words of their own */
+	const char *text = "one\r\n\r\nabcdeABCDEfgh\r\n\r\nsix";
+	struct vt *vt = mk(5, 8, 5);
+	struct clicks c = { 0 };
+	struct sel s = { 0 };
+	w(vt, text);
+	marks(vt);
+	s = at(vt, SEL_WORD, 3, 2);
+	sel_mark(vt, &s);
+	CHECK(marks(vt) == 0x1c);
+	/* a press and Shift grow it too */
+	s = (struct sel){ 0 };
+	sel_press(vt, &s, &c, 1000, line(vt, 3), 2, 400);
+	sel_press(vt, &s, &c, 1100, line(vt, 3), 2, 400);
+	CHECK(is(vt, s, 2, 0, 4, 2) && s.aa == line(vt, 3) && s.ac == 2);
+	sel_press(vt, &s, &c, 1200, line(vt, 3), 2, 400);
+	CHECK(is(vt, s, 2, 0, 4, INT_MAX));
+	s = at(vt, SEL_WORD, 0, 1);
+	sel_extend(vt, &s, line(vt, 3), 0);
+	CHECK(is(vt, s, 0, 0, 4, 2));
+	/* a drag from row 0 into the word, on past it, and back: its end's rows */
+	s = at(vt, SEL_WORD, 0, 1);
+	s.dragging = true;
+	CHECK(sel_drag(vt, &s, line(vt, 2), 0) && is(vt, s, 0, 0, 4, 2) && marks(vt) == 0x1f);
+	CHECK(sel_drag(vt, &s, line(vt, 6), 0) && is(vt, s, 0, 0, 6, 2) && marks(vt) == 0x71);
+	CHECK(sel_drag(vt, &s, line(vt, 0), 0) && is(vt, s, 0, 0, 0, 2) && marks(vt) == 0x7f);
+	/* from the word down, then up past it: its first row too */
+	s = at(vt, SEL_WORD, 3, 1);
+	s.dragging = true;
+	CHECK(sel_drag(vt, &s, line(vt, 6), 0) && is(vt, s, 2, 0, 6, 2) && marks(vt) == 0x74);
+	CHECK(sel_drag(vt, &s, line(vt, 0), 0) && is(vt, s, 0, 0, 4, 2) && marks(vt) == 0x77);
+
+	/* SEL18: output into a row it grew over ends it, beside them not */
+	s = at(vt, SEL_WORD, 3, 2);
+	static const struct { const char *out; bool ends; } outs[] = {
+		{ "\033[3;1Hx", true }, { "\033[5;5Hx", true }, { "\033[2;1Hx", false }, { "\033[6;1Hx", false },
+	};
+	for (size_t i = 0; i < sizeof outs / sizeof *outs; i++) {
+		vt_changed_start(vt);
+		w(vt, outs[i].out);
+		CHECK(sel_overwritten(&s, vt) == outs[i].ends);
+	}
+	vt_free(vt);
+
+	/* SEL18, SEL6: the row clicked fell out of the history, those after it
+	 * are held and copied still, until the last went */
+	vt = vt_new(5, 8, 2, NULL);
+	w(vt, text);
+	s = at(vt, SEL_LINE, 2, 2);
+	w(vt, "\033[8;1H\n\n\n\n\n");
+	vt_changed_start(vt);
+	CHECK(s.aa < vt_abs_first(vt) && !sel_overwritten(&s, vt));
+	char *t = sel_text(vt, &s);
+	CHECK(t && !strcmp(t, "ABCDEfgh"));
+	free(t);
+	w(vt, "\n\n");
+	CHECK(sel_overwritten(&s, vt));
+	vt_free(vt);
+
+	/* SEL19: rows 2 to 4 of 0 to 7 moved in place, clicked in row 3 */
+	struct sel word = fit(NULL, sel_of(SEL_CHAR, 2, 0, 4, 2));
+	word.aa = word.ea = 3, word.ac = word.ec = 2, word.mode = SEL_WORD;
+	s = word;
+	CHECK(sel_moved(&s, NULL, 0, 7, 1) == SEL_STAYS && s.ra == 1 && s.rb == 3 && s.aa == 2 && s.ea == 2);
+	s = word; /* its first row went, and then the one clicked too */
+	CHECK(sel_moved(&s, NULL, 0, 7, 3) == SEL_CUT && s.ra == 0 && s.ca == 0 && s.rb == 1 && s.cb == 2 &&
+	      s.aa == 0 && s.ac == 2);
+	s = word;
+	CHECK(sel_moved(&s, NULL, 0, 7, 4) == SEL_CUT && s.ra == 0 && s.ca == 0 && s.rb == 0 && s.cb == 2 &&
+	      s.aa == 0 && s.ac == 0);
+	s = word;
+	CHECK(sel_moved(&s, NULL, 0, 7, 5) == SEL_ENDS);
+	s = word; /* down: its last row, then the one clicked */
+	CHECK(sel_moved(&s, NULL, 0, 4, -2) == SEL_CUT && s.ra == 4 && s.ca == 0 && s.rb == 4 && s.cb == INT_MAX &&
+	      s.aa == 4 && s.ac == INT_MAX);
+	/* across the first or the last row that moved with a row it grew over */
+	s = word;
+	CHECK(sel_moved(&s, NULL, 3, 7, 1) == SEL_ENDS);
+	s = word;
+	CHECK(sel_moved(&s, NULL, 0, 3, 1) == SEL_ENDS);
+	/* rows that come in between them: it ends, its ends as counted then */
+	s = word;
+	CHECK(sel_renumber(&s, 3, 2) && s.ra == 2 && s.aa == 5 && s.rb == 6);
+	s = word;
+	CHECK(sel_renumber(&s, 4, 2) && s.ra == 2 && s.aa == 3 && s.rb == 6);
+	s = word;
+	CHECK(!sel_renumber(&s, 2, 2) && s.ra == 4 && s.aa == 5 && s.rb == 6);
+	s = word;
+	CHECK(!sel_renumber(&s, 5, 2) && s.ra == 2 && s.rb == 4);
+
+	/* SEL22: one being dragged grows over the text as output leaves it; the
+	 * rows it no longer reaches are drawn anew, though nothing wrote there */
+	vt = mk(5, 8, 5);
+	w(vt, text);
+	s = at(vt, SEL_LINE, 2, 1);
+	s.dragging = true;
+	w(vt, "\033[3;3H\033[K");
+	marks(vt);
+	sel_refit(vt, &s);
+	CHECK(is(vt, s, 2, 0, 2, INT_MAX) && marks(vt) == 0x1c);
+	w(vt, "\033[3;3Hxyz+");
+	marks(vt);
+	sel_refit(vt, &s);
+	CHECK(is(vt, s, 2, 0, 4, INT_MAX) && marks(vt) == 0x1c);
+	/* a word's column changes in its row alone */
+	s = at(vt, SEL_WORD, 0, 0);
+	s.dragging = true;
+	w(vt, "\033[1;4H(");
+	marks(vt);
+	sel_refit(vt, &s);
+	CHECK(is(vt, s, 0, 0, 0, 2) && marks(vt) == 1);
+	/* one that is done keeps its range, one not yet active marks nothing */
+	s = at(vt, SEL_LINE, 2, 1);
+	struct sel done = s;
+	w(vt, "\033[3;3H\033[K");
+	marks(vt);
+	sel_refit(vt, &s);
+	CHECK(!memcmp(&s, &done, sizeof s) && !marks(vt));
+	s.active = false;
+	s.dragging = true;
+	sel_refit(vt, &s);
+	CHECK(!marks(vt));
+	vt_free(vt);
+
+	/* select all on a last line that goes on into an empty row (SEL17) */
+	vt = mk(5, 4, 5);
+	w(vt, "abcdef\b \r\n");
+	CHECK(sel_all(vt, &s) && is(vt, s, 0, 0, 1, INT_MAX));
+	vt_free(vt);
 }
 
 /* SEL3, SEL19: a word selection whose last rows a scroll cut ends with the
@@ -1778,12 +2040,10 @@ static void test_cut_word_begin(void)
 	}
 	int64_t s0 = (int64_t)vt->scrolled;
 	struct sel s = { .active = true, .mode = SEL_WORD, .aa = s0 + 7, .ac = 1, .ea = s0 + 4, .ec = 1 };
+	sel_fit(vt, &s);
 	CHECK(sel_moved(&s, NULL, s0, s0 + 7, -2) == SEL_CUT && s.aa == s0 + 7 && s.ac == INT_MAX);
-	sel_extend(&s, s0 + 9, 2);
-	int64_t ba, ea;
-	int bc, ec;
-	sel_range(vt, &s, &ba, &bc, &ea, &ec);
-	CHECK(ba == s0 + 7 && bc >= vt->cols && ea == s0 + 9 && ec == 4);
+	sel_extend(vt, &s, s0 + 9, 2);
+	CHECK(s.ra == s0 + 7 && s.ca >= vt->cols && s.rb == s0 + 9 && s.cb == 4);
 	vt_free(vt);
 }
 
@@ -1809,6 +2069,8 @@ int main(void)
 	test_renumber();
 	test_moved();
 	test_cut_word_begin();
+	test_wraps();
+	test_wraps_held();
 	test_clicks_moved();
 	test_rows_moved();
 	test_resized();

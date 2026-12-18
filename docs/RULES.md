@@ -54,7 +54,7 @@ drawn, what is read from a file. How it is done inside has none.
 - **Row**: a row of the history or the screen, known by its absolute number
   (`vt_abs_line()`), which stays with its text while the screen scrolls. The
   headers call it a line.
-- **What holds a row**: the selection's ends (SEL16, SEL19), the press before a
+- **What holds a row**: the selection's ends and its range (SEL16, SEL19), the press before a
   double click (SEL11) and the view scrolled back (VT32, which only a scroll into the
   history moves). Each says what a renumber and a scroll in place do to it;
   a new way that rows move is followed to each of them (1.2).
@@ -294,11 +294,16 @@ The mouse:
 
 - **SEL1.** The range is from the anchor to the end, both included, begun at
   whichever comes first.
-- **SEL2.** A line selection runs from column 0 of its first row to the end
-  of its last, whatever their length.
+- **SEL2.** A line selection runs from column 0 of the first row of its first
+  line to the end of the last row of its last, whatever their length: a line
+  that wraps is taken whole from any of its rows, as foot does. On the
+  alternate screen no line goes on from the history, which is the main
+  screen's.
 - **SEL3.** A word selection grows at both ends over the cells of the same
-  kind, blanks or word characters, within the row. A character that is neither
-  stays alone.
+  kind, blanks or word characters, within the line: also into the rows it wraps
+  into or out of, as foot does, so a double click takes a URL over two rows
+  whole. The cells behind a join are not the line's (RESIZE.md I2); begun there
+  it grows within the row. A character that is neither stays alone.
 - **SEL4.** A word character is any above U+007F, and any ASCII above the
   blank but ``" ' ` ( ) [ ] { } < > | ; ,``. A right half is of its left half's
   kind.
@@ -317,8 +322,8 @@ The mouse:
   the blanks a program wrote at a line's end.
 - **SEL9.** The rows shown of rows `a` to `b`, in either order, are marked
   to be drawn anew, by where the view is, and no other.
-- **SEL10.** Marking a selection marks the rows from its anchor to its end.
-  Nothing for one that is not active.
+- **SEL10.** Marking a selection marks the rows of its range, those a word or
+  a line grew over (SEL2, SEL3) among them. Nothing for one that is not active.
 - **SEL11.** A press on the cell of the press before, less than `double_ms`
   after it, counts on: one, two, three, then one again. Any other press counts
   one. The clock is unsigned milliseconds and may wrap between two presses.
@@ -333,16 +338,18 @@ The mouse:
 - **SEL14.** A drag to another cell moves the end there, selects, and says
   that it changed. A drag to where the end is changes nothing once something
   is selected.
-- **SEL15.** A drag marks the rows from the old end to the new and the
-  anchor's row; the first drag of a press, the rows from the anchor to the end.
+- **SEL15.** A drag marks the rows from the old begin of the range to the new
+  and from its old end to the new, the anchor's row among them; the first drag
+  of a press, the rows of the range.
 - **SEL16.** When the rows from `from` on count `n` more, each end at or
-  behind `from` moves by `n`, and no other.
+  behind `from` moves by `n`, those of the range too, and no other.
 - **SEL17.** Select all is a line selection from the first row there is to
   the last row with a character that is not a blank, and no drag. On the
   alternate screen the first row is the screen's. Without such a row nothing
   is selected.
 - **SEL18.** A selection that is done ends where output changed one of its
-  lines (VT38), from its first to its last, also beside the columns selected:
+  lines (VT38), from its first to its last, also beside the columns selected
+  and in a row only a word or a line grew over (SEL2, SEL3):
   by the line, as xterm and kitty end it on a character or an erase in a
   selected line (kitty on `ED` only where the erase meets it), where Alacritty
   ends it on `EL` and `ED` alone; and each line by itself, so output above and
@@ -367,7 +374,9 @@ The mouse:
   done and lies in the rows that stayed moves with them. Rows of it that went
   are no longer part of it, as where rows fall out of the history (SEL6): it
   begins in column 0 of the first that stayed, or ends with the last; the
-  primary selection keeps all it took. Outside `lo` to `hi` it is not touched.
+  primary selection keeps all it took. A row that a word or a line grew over is
+  a row of it as those of its ends: where the row clicked went and others of the
+  word stayed, those are selected still. Outside `lo` to `hi` it is not touched.
   It ends when it lies across `lo` or `hi`, where other rows come in between
   its own, or when all of it went; and when a renumber from one of its rows
   but its first puts new rows into it, which `sel_renumber()` says (SEL16). Of
@@ -391,6 +400,12 @@ The mouse:
   too: their pixels go there with the block, drawn as selected. One none of
   whose lines stayed has no such rows. The press before moves with its text
   (SEL11) in the same step.
+- **SEL22.** The range is made from the anchor and the end where one of them is
+  set: by a press, by Shift, by a drag, by select all. Of one that is done it
+  stays: output that changes it ends it (SEL18). Of one being dragged it is made
+  anew after each read, over the text as it is then, and marked as SEL15 says:
+  where output ends a line in a row above, the rows it went on in are no longer
+  selected, though nothing was written there.
 
 ### 2.7 shell: the pty and the child
 

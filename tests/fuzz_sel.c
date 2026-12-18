@@ -10,15 +10,16 @@
  * bytes of a new size and six of a new selection, as the first six but the
  * screen. The output goes into three terminals: one read, reads whose lengths
  * come from the input itself, a byte a read. Each read as read_pty() takes it:
- * the callbacks move or end the selection, SEL18 ends it, then counting starts
- * anew. A resize ends it and the press before (SEL20). After each round:
+ * the callbacks move or end the selection, SEL18 ends it, one being dragged is
+ * made anew over the text (SEL22), then counting starts anew. A resize ends it
+ * and the press before (SEL20). After each round:
  *
  *   - the three end the same: a selection that ended ended in each, one that
  *     did not is the same in each, and so is the press before (CHECK7);
  *   - a selection that is done and stayed copies what it held: the same text
  *     where none of its lines went, a piece of it where some did (SEL6,
  *     SEL18, SEL19); the three copy the same;
- *   - sel_range() and sel_text() come back: libFuzzer's -timeout catches one
+ *   - sel_fit() and sel_text() come back: libFuzzer's -timeout catches one
  *     that does not, as the cut word that counted down from INT_MAX did.
  *
  * Sanitizers catch the rest.
@@ -108,6 +109,7 @@ static void read_one(struct run *r, const uint8_t *d, size_t n)
 	vt_write(r->vt, (const char *)d, n);
 	if (sel_overwritten(&r->sel, r->vt))
 		r->sel.active = r->sel.dragging = false;
+	sel_refit(r->vt, &r->sel);
 	vt_changed_start(r->vt);
 }
 
@@ -125,9 +127,9 @@ static void same(const struct run *a, const struct run *b, const char *how)
 	    memcmp(&a->clicks, &b->clicks, sizeof a->clicks)) {
 		fprintf(stderr, "fuzz_sel: one read and %s differ: selection %s/%s, "
 			"%lld.%d..%lld.%d / %lld.%d..%lld.%d, press %lld / %lld\n", how,
-			on_a ? "on" : "ended", on_b ? "on" : "ended", (long long)a->sel.aa,
-			a->sel.ac, (long long)a->sel.ea, a->sel.ec, (long long)b->sel.aa, b->sel.ac,
-			(long long)b->sel.ea, b->sel.ec, (long long)a->clicks.abs,
+			on_a ? "on" : "ended", on_b ? "on" : "ended", (long long)a->sel.ra,
+			a->sel.ca, (long long)a->sel.rb, a->sel.cb, (long long)b->sel.ra, b->sel.ca,
+			(long long)b->sel.rb, b->sel.cb, (long long)a->clicks.abs,
 			(long long)b->clicks.abs);
 		abort();
 	}
@@ -158,7 +160,7 @@ static void held(const struct run *r, const char *was, bool whole)
 	char *t = sel_text(r->vt, &r->sel);
 	if (!t)
 		return;
-	whole = whole && !r->cut && there(r->vt, r->sel.aa, r->sel.ea);
+	whole = whole && !r->cut && there(r->vt, r->sel.ra, r->sel.rb);
 	if (whole ? strcmp(t, was) != 0 : !strstr(was, t)) {
 		fprintf(stderr, "fuzz_sel: a selection of \"%s\" copies \"%s\"\n", was, t);
 		abort();
@@ -189,6 +191,7 @@ static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, struct cl
 	s->ac = d[2] % (vt->cols + 1);
 	s->ea = *lo + d[3] % *span;
 	s->ec = d[4] % (vt->cols + 1);
+	sel_fit(vt, s);
 	*c = (struct clicks){ .time = 1, .count = 1, .col = d[5] % vt->cols,
 			      .abs = *lo + d[5] % *span };
 }
@@ -243,7 +246,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		}
 		/* what it holds before the output, with all its lines there */
 		char *was = sel_text(r[0].vt, &r[0].sel);
-		bool whole = there(r[0].vt, r[0].sel.aa, r[0].sel.ea);
+		bool whole = there(r[0].vt, r[0].sel.ra, r[0].sel.rb);
 
 		size_t n = round_len(data, size);
 		if (n) /* read_pty() never has an empty read */
@@ -272,11 +275,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			struct clicks c;
 			pick(r[i].vt, head, &ignore, &c, &lo, &span);
 			for (int k = 0; k < 2 && on(&s); k++) {
-				int64_t ba, ea;
-				int bc, ec;
-				sel_range(r[i].vt, &s, &ba, &bc, &ea, &ec);
 				free(sel_text(r[i].vt, &s));
-				sel_extend(&s, lo + (k ? 0 : span - 1), k ? 0 : r[i].vt->cols - 1);
+				sel_extend(r[i].vt, &s, lo + (k ? 0 : span - 1), k ? 0 : r[i].vt->cols - 1);
 			}
 		}
 		if (n == size)

@@ -603,9 +603,10 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 			vt_mark(vt, vt->c.y);
 	}
 
+	const struct sel *sel = in->sel;
 	*sp = (struct draw_span){ 0 };
-	if (in->sel->active)
-		sel_range(vt, in->sel, &sp->ba, &sp->bc, &sp->ea, &sp->ec);
+	if (sel->active)
+		*sp = (struct draw_span){ .ba = sel->ra, .bc = sel->ca, .ea = sel->rb, .ec = sel->cb };
 	/* A row written again as it was, or marked for a mark that is where it
 	 * was, is in the picture already. A frame that draws it all anew draws
 	 * every row. */

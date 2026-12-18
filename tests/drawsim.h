@@ -285,6 +285,7 @@ static void sim_write(struct sim *s, const char *buf, size_t n)
 	vt_write(s->vt, buf, n);
 	if (sel_overwritten(&s->sel, s->vt))
 		sim_sel_clear(s);
+	sel_refit(s->vt, &s->sel);
 	vt_changed_start(s->vt);
 }
 
@@ -305,7 +306,7 @@ static void sim_press(struct sim *s, int row, int col, uint32_t time)
 {
 	int64_t abs = (int64_t)s->vt->scrolled - s->vt->view + row;
 	sel_mark(s->vt, &s->sel);
-	sel_press(&s->sel, &s->clicks, time, abs, col, 400);
+	sel_press(s->vt, &s->sel, &s->clicks, time, abs, col, 400);
 	sel_mark(s->vt, &s->sel);
 }
 
@@ -326,7 +327,7 @@ static void sim_extend(struct sim *s, int row, int col)
 	if (!s->sel.active)
 		return;
 	sel_mark(s->vt, &s->sel);
-	sel_extend(&s->sel, (int64_t)s->vt->scrolled - s->vt->view + row, col);
+	sel_extend(s->vt, &s->sel, (int64_t)s->vt->scrolled - s->vt->view + row, col);
 	sel_mark(s->vt, &s->sel);
 }
 

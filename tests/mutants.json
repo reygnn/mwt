@@ -2125,75 +2125,75 @@
  },
  {
   "file": "sel.c",
-  "name": "SEL1 sel_range does not order within a line",
-  "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
-  "new": "if (*ea < *ba)"
+  "name": "SEL1 sel_fit does not order within a line",
+  "old": "s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec)",
+  "new": "s->aa <= s->ea"
  },
  {
   "file": "sel.c",
-  "name": "SEL1 sel_range does not order lines",
-  "old": "if (*ea < *ba || (*ea == *ba && *ec < *bc))",
-  "new": "if (*ea == *ba && *ec < *bc)"
+  "name": "SEL1 sel_fit does not order lines",
+  "old": "s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec)",
+  "new": "s->aa != s->ea || s->ac <= s->ec"
  },
  {
   "file": "sel.c",
-  "name": "SEL2 sel_range a line keeps its begin column",
-  "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
-  "new": "*ec = INT_MAX;"
+  "name": "SEL2 sel_fit a line keeps its begin column",
+  "old": "\t\ts->ca = 0;\n",
+  "new": ""
  },
  {
   "file": "sel.c",
-  "name": "SEL2 sel_range a line keeps its end column",
-  "old": "*bc = 0;\n\t\t*ec = INT_MAX;",
-  "new": "*bc = 0;"
+  "name": "SEL2 sel_fit a line keeps its end column",
+  "old": "\t\ts->cb = INT_MAX;\n",
+  "new": ""
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a lone character grows left",
-  "old": "if (k != 2 && *bc < vt->cols)\n\t\t\twhile (*bc > 0",
-  "new": "while (*bc > 0"
+  "name": "SEL3 sel_fit a lone character grows left",
+  "old": "if (k != 2 && s->ca < vt->cols)",
+  "new": "if (s->ca < vt->cols)"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a lone character grows right",
-  "old": "if (k != 2)\n\t\t\twhile (*ec <",
-  "new": "while (*ec <"
+  "name": "SEL3 sel_fit a lone character grows right",
+  "old": "\t\tif (k != 2)\n\t\t\tgrow_on",
+  "new": "\t\t\tgrow_on"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a word stops short of column 0",
-  "old": "while (*bc > 0 &&",
-  "new": "while (*bc > 1 &&"
+  "name": "SEL3 sel_fit a word stops short of column 0",
+  "old": "while (*col > 0 &&",
+  "new": "while (*col > 1 &&"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a word stops short of the last column",
-  "old": "*ec < vt->cols - 1",
-  "new": "*ec < vt->cols - 2"
+  "name": "SEL3 sel_fit a word stops short of the last column",
+  "old": "int end = joined ? w : vt->cols;",
+  "new": "int end = joined ? w : vt->cols - 1;"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a word grows over anything left",
-  "old": "cell_class(vt, *ba, *bc - 1) == k",
-  "new": "cell_class(vt, *ba, *bc - 1) != 2"
+  "name": "SEL3 sel_fit a word grows over anything left",
+  "old": "cell_class(vt, *row, *col - 1) == k",
+  "new": "cell_class(vt, *row, *col - 1) != 2"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a word end uses the begin line",
-  "old": "k = cell_class(vt, *ea, *ec);",
-  "new": "k = cell_class(vt, *ba, *ec);"
+  "name": "SEL3 sel_fit a word end uses the begin line",
+  "old": "k = cell_class(vt, s->rb, s->cb);",
+  "new": "k = cell_class(vt, s->ra, s->cb);"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range word mode not applied",
+  "name": "SEL3 sel_fit word mode not applied",
   "old": "} else if (s->mode == SEL_WORD) {",
   "new": "} else if (s->mode == 99) {"
  },
  {
   "file": "sel.c",
-  "name": "SEL3 sel_range a word begin past its row grows from there",
-  "old": "\t\tif (k != 2 && *bc < vt->cols)",
-  "new": "\t\tif (k != 2)"
+  "name": "SEL3 sel_fit a word begin past its row grows from there",
+  "old": "if (k != 2 && s->ca < vt->cols)",
+  "new": "if (k != 2)"
  },
  {
   "file": "sel.c",
@@ -2318,14 +2318,14 @@
  {
   "file": "sel.c",
   "name": "SEL10 sel_mark marks when not active",
-  "old": "if (s->active) /* a word",
-  "new": "if (1) /* a word"
+  "old": "if (s->active) /* with the rows",
+  "new": "if (1) /* with the rows"
  },
  {
   "file": "sel.c",
   "name": "SEL10 sel_mark only the anchor row",
-  "old": "sel_mark_lines(vt, s->aa, s->ea);",
-  "new": "sel_mark_lines(vt, s->aa, s->aa);"
+  "old": "sel_mark_lines(vt, s->ra, s->rb);\n}\n\nvoid sel_press",
+  "new": "sel_mark_lines(vt, s->aa, s->aa);\n}\n\nvoid sel_press"
  },
  {
   "file": "sel.c",
@@ -2384,20 +2384,20 @@
  {
   "file": "sel.c",
   "name": "SEL13 sel_extend the column stays",
-  "old": "s->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n}",
-  "new": "s->ea = abs;\n\ts->dragging = true;\n}"
+  "old": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n",
+  "new": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->dragging = true;\n"
  },
  {
   "file": "sel.c",
   "name": "SEL13 sel_extend moves the anchor",
-  "old": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;",
-  "new": "void sel_extend(struct sel *s, int64_t abs, int col)\n{\n\ts->aa = abs;"
+  "old": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n",
+  "new": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->aa = abs;\n\ts->ec = col;\n\ts->dragging = true;\n"
  },
  {
   "file": "sel.c",
   "name": "SEL13 sel_extend no drag",
-  "old": "s->dragging = true;\n}\n\n/* Only",
-  "new": "}\n\n/* Only"
+  "old": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n",
+  "new": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n"
  },
  {
   "file": "sel.c",
@@ -2413,27 +2413,27 @@
  },
  {
   "file": "sel.c",
-  "name": "SEL15 sel_drag the anchor row not marked",
-  "old": "sel_mark_lines(vt, s->aa, s->aa);",
+  "name": "SEL15 sel_drag the rows its begin went over not marked",
+  "old": "\tsel_mark_lines(vt, a, s->ra);\n",
   "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL15 sel_drag the old end not marked",
-  "old": "sel_mark_lines(vt, s->ea, abs);",
-  "new": "sel_mark_lines(vt, abs, abs);"
+  "old": "sel_mark_lines(vt, b, s->rb);",
+  "new": "sel_mark_lines(vt, s->rb, s->rb);"
  },
  {
   "file": "sel.c",
   "name": "SEL15 sel_drag the first drag marks only its row",
-  "old": "sel_mark_lines(vt, s->aa, abs);\n\t}",
-  "new": "sel_mark_lines(vt, abs, abs);\n\t}"
+  "old": "\t\tsel_fit(vt, s);\n\t\tsel_mark(vt, s);\n",
+  "new": "\t\tsel_fit(vt, s);\n\t\tsel_mark_lines(vt, abs, abs);\n"
  },
  {
   "file": "sel.c",
   "name": "SEL14 sel_drag does not activate",
-  "old": "s->active = true;\n\treturn true;",
-  "new": "return true;"
+  "old": "\t\ts->active = true;\n\t\tsel_fit(vt, s);\n\t\tsel_mark",
+  "new": "\t\tsel_fit(vt, s);\n\t\tsel_mark"
  },
  {
   "file": "sel.c",
@@ -2522,8 +2522,8 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all not active",
-  "old": "s->active = true;\n\t\t\treturn true;",
-  "new": "return true;"
+  "old": "s->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\treturn true;",
+  "new": "sel_fit(vt, s);\n\t\t\treturn true;"
  },
  {
   "file": "sel.c",
@@ -4358,14 +4358,14 @@
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten misses its last line",
-  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
-  "new": "MIN(s->aa, s->ea), MAX(s->aa, s->ea) - 1);"
+  "old": "return vt_changed(vt, s->ra, s->rb);",
+  "new": "return vt_changed(vt, s->ra, s->rb - 1);"
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten only its anchor's line",
-  "old": "MIN(s->aa, s->ea), MAX(s->aa, s->ea));",
-  "new": "s->aa, s->aa);"
+  "old": "return vt_changed(vt, s->ra, s->rb);",
+  "new": "return vt_changed(vt, s->aa, s->aa);"
  },
  {
   "file": "sel.c",
@@ -4400,20 +4400,20 @@
  {
   "file": "sel.c",
   "name": "SEL18 sel_moved keeps one whose changed line went",
-  "old": "\tif (vt && vt_went_changed(vt, *a, *b))\n\t\treturn SEL_ENDS;\n",
+  "old": "\t\tif (vt && vt_went_changed(vt, s->ra, s->rb))\n\t\t\treturn SEL_ENDS;\n",
   "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten keeps one whose lines all fell out",
-  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))\n\t\treturn true;\n",
+  "old": "\tif (s->rb < vt_abs_first(vt))\n\t\treturn true;\n",
   "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL18 sel_overwritten ends one with its last line left",
-  "old": "\tif (MAX(s->aa, s->ea) < vt_abs_first(vt))",
-  "new": "\tif (MAX(s->aa, s->ea) <= vt_abs_first(vt))"
+  "old": "\tif (s->rb < vt_abs_first(vt))",
+  "new": "\tif (s->rb <= vt_abs_first(vt))"
  },
  {
   "file": "vt.c",
@@ -4805,44 +4805,44 @@
  {
   "file": "sel.c",
   "name": "SEL19 sel_split a renumber from its first line splits it",
-  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
-  "new": "return MIN(s->aa, s->ea) <= from && from <= MAX(s->aa, s->ea);"
+  "old": "return s->ra < from && from <= s->rb;",
+  "new": "return s->ra <= from && from <= s->rb;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_split a renumber from its last line does not",
-  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
-  "new": "return MIN(s->aa, s->ea) < from && from < MAX(s->aa, s->ea);"
+  "old": "return s->ra < from && from <= s->rb;",
+  "new": "return s->ra < from && from < s->rb;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_split only from the anchor on",
-  "old": "return MIN(s->aa, s->ea) < from && from <= MAX(s->aa, s->ea);",
+  "old": "return s->ra < from && from <= s->rb;",
   "new": "return s->aa < from && from <= s->ea;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_split one being dragged",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
-  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn MIN"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn s->ra",
+  "new": "\tif (!s->active)\n\t\treturn false;\n\treturn s->ra"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_split one not active",
-  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn MIN",
-  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn MIN"
+  "old": "\tif (!s->active || s->dragging)\n\t\treturn false;\n\treturn s->ra",
+  "new": "\tif (s->dragging)\n\t\treturn false;\n\treturn s->ra"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_renumber says of none that it ends",
-  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
-  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn false;"
+  "old": "\treturn split;",
+  "new": "\treturn false;"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_renumber says of each that it ends",
-  "old": "\tsel_renumber_line(&s->ea, from, n);\n\treturn split;",
-  "new": "\tsel_renumber_line(&s->ea, from, n);\n\treturn true;"
+  "old": "\treturn split;",
+  "new": "\treturn true;"
  },
  {
   "file": "sel.c",
@@ -4871,20 +4871,20 @@
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag ends or is cut as one that is done",
-  "old": "\tif (s->dragging) {\n\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n\t\treturn SEL_STAYS;\n\t}\n",
-  "new": ""
+  "old": "\tif (!s->dragging) {\n\t\tif (s->rb < lo",
+  "new": "\tif (1) {\n\t\tif (s->rb < lo"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag's anchor stays",
-  "old": "\t\tdrag_end(&s->aa, &s->ac, lo, hi, n);\n",
-  "new": ""
+  "old": "\tend_moved(&s->aa, &s->ac, lo, hi, n);\n",
+  "new": "\tif (!s->dragging)\n\t\tend_moved(&s->aa, &s->ac, lo, hi, n);\n"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved a drag's end stays",
-  "old": "\t\tdrag_end(&s->ea, &s->ec, lo, hi, n);\n",
-  "new": ""
+  "old": "\tend_moved(&s->ea, &s->ec, lo, hi, n);\n",
+  "new": "\tif (!s->dragging)\n\t\tend_moved(&s->ea, &s->ec, lo, hi, n);\n"
  },
  {
   "file": "sel.c",
@@ -4949,92 +4949,80 @@
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one above the lines ends",
-  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
-  "new": "\tif (*a > hi)\n\t\treturn SEL_STAYS;"
+  "old": "\t\tif (s->rb < lo || s->ra > hi)\n",
+  "new": "\t\tif (s->ra > hi)\n"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one below the lines ends",
-  "old": "\tif (*b < lo || *a > hi)\n\t\treturn SEL_STAYS;",
-  "new": "\tif (*b < lo)\n\t\treturn SEL_STAYS;"
+  "old": "\t\tif (s->rb < lo || s->ra > hi)\n",
+  "new": "\t\tif (s->rb < lo)\n"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one across the first line goes along",
-  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
-  "new": "\tif (*b > hi || *b < first || *a > last)"
+  "old": "if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)",
+  "new": "if (s->rb > hi || s->rb < first || s->ra > last)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one across the last line goes along",
-  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
-  "new": "\tif (*a < lo || *b < first || *a > last)"
+  "old": "if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)",
+  "new": "if (s->ra < lo || s->rb < first || s->ra > last)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one whose lines all went up stays",
-  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
-  "new": "\tif (*a < lo || *b > hi || *a > last)"
+  "old": "if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)",
+  "new": "if (s->ra < lo || s->rb > hi || s->ra > last)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved one whose lines all went down stays",
-  "old": "\tif (*a < lo || *b > hi || *b < first || *a > last)",
-  "new": "\tif (*a < lo || *b > hi || *b < first)"
+  "old": "if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)",
+  "new": "if (s->ra < lo || s->rb > hi || s->rb < first)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved the first lines that went stay in it",
-  "old": "\tif (*a < first) { /* its first lines went: from the first that stayed */\n\t\t*a = first;\n\t\t*ac = 0;\n\t\tr = SEL_CUT;\n\t}\n",
-  "new": ""
- },
- {
-  "file": "sel.c",
-  "name": "SEL19 sel_moved cut at its first lines it keeps its column",
-  "old": "\t\t*a = first;\n\t\t*ac = 0;",
-  "new": "\t\t*a = first;"
+  "old": "\tend_moved(&s->ra, &s->ca, lo, hi, n);\n",
+  "new": "\tif (r != SEL_CUT)\n\t\tend_moved(&s->ra, &s->ca, lo, hi, n);\n"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved cut at its first lines it says it stayed",
-  "old": "\t\t*ac = 0;\n\t\tr = SEL_CUT;",
-  "new": "\t\t*ac = 0;"
+  "old": "\t\tif (s->ra < first || s->rb > last)",
+  "new": "\t\tif (s->rb > last)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved the last lines that went stay in it",
-  "old": "\tif (*b > last) { /* its last lines went: to the end of the last that stayed */\n\t\t*b = last;\n\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;\n\t}\n",
-  "new": ""
- },
- {
-  "file": "sel.c",
-  "name": "SEL19 sel_moved cut at its last lines it keeps its column",
-  "old": "\t\t*b = last;\n\t\t*bc = INT_MAX;",
-  "new": "\t\t*b = last;"
+  "old": "\tend_moved(&s->rb, &s->cb, lo, hi, n);\n",
+  "new": "\tif (r != SEL_CUT)\n\t\tend_moved(&s->rb, &s->cb, lo, hi, n);\n"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved cut at its last lines it says it stayed",
-  "old": "\t\t*bc = INT_MAX;\n\t\tr = SEL_CUT;",
-  "new": "\t\t*bc = INT_MAX;"
+  "old": "\t\tif (s->ra < first || s->rb > last)",
+  "new": "\t\tif (s->ra < first)"
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved the anchor does not go along",
-  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
-  "new": "\ts->ea -= n;\n\treturn r;"
+  "old": "\tend_moved(&s->aa, &s->ac, lo, hi, n);\n",
+  "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved the end does not go along",
-  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
-  "new": "\ts->aa -= n;\n\treturn r;"
+  "old": "\tend_moved(&s->ea, &s->ec, lo, hi, n);\n",
+  "new": ""
  },
  {
   "file": "sel.c",
   "name": "SEL19 sel_moved it goes the other way",
-  "old": "\ts->aa -= n;\n\ts->ea -= n;\n\treturn r;",
-  "new": "\ts->aa += n;\n\ts->ea += n;\n\treturn r;"
+  "old": "\t\t*abs -= n;\n\t} else if",
+  "new": "\t\t*abs += n;\n\t} else if"
  },
  {
   "file": "sel.c",
@@ -5057,8 +5045,8 @@
  {
   "file": "sel.c",
   "name": "SEL21 sel_rows_moved the rows it was on not marked",
-  "old": "\tsel_mark(vt, s);\n\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);",
-  "new": "\tint64_t a = MIN(s->aa, s->ea), b = MAX(s->aa, s->ea);"
+  "old": "\tsel_mark(vt, s);\n\tint64_t a = s->ra, b = s->rb;",
+  "new": "\tint64_t a = s->ra, b = s->rb;"
  },
  {
   "file": "sel.c",
@@ -5119,6 +5107,132 @@
   "name": "SEL6 sel_text a line without its newline out of memory",
   "old": "\t\t\tif (a != ea && !put_utf8(&buf, &len, &cap, '\\n'))\n\t\t\t\tgoto nomem;",
   "new": "\t\t\tif (a != ea)\n\t\t\t\tput_utf8(&buf, &len, &cap, '\\n');"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL2 sel_fit a line not from the rows above it goes on from",
+  "old": "\t\twhile (goes_on(vt, s->ra - 1))\n\t\t\ts->ra--;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL2 sel_fit a line not to the rows it goes on in",
+  "old": "\t\twhile (goes_on(vt, s->rb))\n\t\t\ts->rb++;\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL2 sel_fit a line of the alternate screen goes on from the history",
+  "old": "return abs < first_row(vt) ? 0 : vt_abs_wraps(vt, abs);",
+  "new": "return vt_abs_wraps(vt, abs);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word not over the join before its row",
+  "old": "w = goes_on(vt, *row - 1);",
+  "new": "w = 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word not over the join of its row",
+  "old": "if (!joined || *col < w - 1 || cell_class(vt, *row + 1, 0) != k)",
+  "new": "if (1)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word over a join whatever comes before it",
+  "old": "if (*col > 0 || !w || cell_class(vt, *row - 1, w - 1) != k)",
+  "new": "if (*col > 0 || !w)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word over a join whatever follows",
+  "old": "if (!joined || *col < w - 1 || cell_class(vt, *row + 1, 0) != k)",
+  "new": "if (!joined || *col < w - 1)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word that ended in its row goes on in the next",
+  "old": "if (*col > 0 || !w || cell_class",
+  "new": "if (!w || cell_class"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word's end in the row goes on in the next",
+  "old": "if (!joined || *col < w - 1 || cell_class",
+  "new": "if (!joined || cell_class"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit the cells behind a join are the line's",
+  "old": "bool joined = *col < w;",
+  "new": "bool joined = w > 0;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit the cell a wide character did not fit in is the word's",
+  "old": "*col = w - 1) {",
+  "new": "*col = vt->cols - 1) {"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL10 sel_press the range not made",
+  "old": "\ts->active = c->count > 1;\n\tsel_fit(vt, s);\n",
+  "new": "\ts->active = c->count > 1;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL13 sel_extend the range not made",
+  "old": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n\tsel_fit(vt, s);\n",
+  "new": "void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)\n{\n\ts->ea = abs;\n\ts->ec = col;\n\ts->dragging = true;\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber the begin of the range stays",
+  "old": "\tsel_renumber_line(&s->ra, from, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL16 sel_renumber the end of the range stays",
+  "old": "\tsel_renumber_line(&s->rb, from, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all the range not made",
+  "old": "\t\t\tsel_fit(vt, s);\n\t\t\treturn true;",
+  "new": "\t\t\treturn true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the begin of the range does not go along",
+  "old": "\tend_moved(&s->ra, &s->ca, lo, hi, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL19 sel_moved the end of the range does not go along",
+  "old": "\tend_moved(&s->rb, &s->cb, lo, hi, n);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL22 sel_refit one being dragged keeps its range",
+  "old": "\tif (s->active && s->dragging)\n\t\tfit_marked(vt, s);\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL22 sel_refit one that is done is made anew",
+  "old": "if (s->active && s->dragging)",
+  "new": "if (s->active)"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL22 sel_refit one not active is marked",
+  "old": "if (s->active && s->dragging)",
+  "new": "if (s->dragging)"
  },
  {
   "name": "W2 without autowrap a wide glyph that does not fit is dropped",

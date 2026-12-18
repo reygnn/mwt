@@ -354,9 +354,18 @@
  },
  {
   "file": "mwt.c",
+  "name": "SEL22 one being dragged keeps its range after output",
+  "old": "\tsel_refit(t.vt, &t.sel); /* one being dragged, over the text as it is now (SEL22) */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "SEL18 output into a selected line leaves the selection",
-  "old": "\tif (sel_overwritten(&t.sel, t.vt))\n\t\tsel_clear();\n\tvt_changed_start(t.vt);",
-  "new": "\tvt_changed_start(t.vt);",
+  "old": "\tif (sel_overwritten(&t.sel, t.vt))\n\t\tsel_clear();\n",
+  "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

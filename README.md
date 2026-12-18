@@ -94,7 +94,7 @@ set, and text in the color of its background stays hidden. Blocks and shades
 | Input | Effect |
 |---|---|
 | Drag with button 1 | select; copied to the primary selection on release; held above or below the text, it scrolls a row each 25 ms |
-| Double or triple click | select a word or a line |
+| Double or triple click | select a word or a line, whole where it wraps |
 | Shift+click | extend the selection |
 | Button 2, Shift+Insert | paste the primary selection |
 | Ctrl+Shift+A | select all: scrollback and screen, in the alternate screen only the screen |

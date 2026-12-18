@@ -12,12 +12,17 @@
 /* by click count: one click, a double click, a triple click */
 enum { SEL_CHAR = 1, SEL_WORD, SEL_LINE };
 
-/* anchor (aa, ac) and moving end (ea, ec), as the pointer left them */
+/* Anchor (aa, ac) and moving end (ea, ec), as the pointer left them, and from
+ * them the range as drawn and copied (sel_fit()): both ends included, its begin
+ * (ra, ca) before its end (rb, cb). A word or a line may reach rows above and
+ * below the two ends, where its line wraps. All four go with their text. */
 struct sel {
 	bool active, dragging;
 	int mode;
 	int64_t aa, ea;
 	int ac, ec;
+	int64_t ra, rb;
+	int ca, cb;
 };
 
 /* the last press of the left button, to count clicks */
@@ -27,11 +32,11 @@ struct clicks {
 	int64_t abs;
 };
 
-/* The selection as drawn and copied, inclusive, begin before end: a word
- * selection grown to whole words at both ends, a line selection to whole lines
- * (ec INT_MAX). SEL1 to SEL4. */
-void sel_range(const struct vt *vt, const struct sel *s, int64_t *ba, int *bc,
-	       int64_t *ea, int *ec);
+/* The range from the anchor and the end: a word selection grown to whole words
+ * at both ends, a line selection to whole lines (cb INT_MAX), each over the rows
+ * its line wraps into. What sets an end does it; whoever sets one by hand calls
+ * it. SEL1 to SEL4. */
+void sel_fit(const struct vt *vt, struct sel *s);
 
 /* Whether the cell at line abs, column col, span columns wide, is in the range
  * (SEL1, SEL5). */
@@ -53,15 +58,21 @@ void sel_mark(struct vt *vt, const struct sel *s);
 /* A press of the left button at line abs, column col, at time ms: a click on the
  * cell of the last one within double_ms counts on, up to three, then from one.
  * Starts a drag; a double or triple click selects at once. SEL11, SEL12. */
-void sel_press(struct sel *s, struct clicks *c, uint32_t time, int64_t abs, int col,
-	       uint32_t double_ms);
+void sel_press(const struct vt *vt, struct sel *s, struct clicks *c, uint32_t time,
+	       int64_t abs, int col, uint32_t double_ms);
 
 /* Shift and the left button: the end moves there, the anchor stays (SEL13). */
-void sel_extend(struct sel *s, int64_t abs, int col);
+void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col);
 
 /* The pointer, dragging, is at abs, col: true when the selection changed, and
  * then the rows it changed are marked (SEL14, SEL15). */
 bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
+
+/* After output, with sel_overwritten() false: a word or a line being dragged
+ * grows over the text as it is now, and the rows where that changed it are
+ * marked. One that is done keeps its range: output that changes it ends it
+ * (SEL22). */
+void sel_refit(struct vt *vt, struct sel *s);
 
 /* Lines from from on count n more (vt_callbacks.renumber): *abs follows its
  * text, and so do both ends of s (SEL16). True when that puts new lines into

@@ -665,6 +665,23 @@ def test_resize_forgets_press():
     log.close()
 
 
+def test_clicks_over_a_wrap():
+    """SEL2, SEL3: a double click takes a word whole that its line wraps, a triple
+    click the line, from either row."""
+    url = "https://example.org/" + "a/" * 35 + "ende.html"  # 99 characters
+    log = session(b"siehe " + url.encode() + b" dort\r\n")
+    for row, col in ((0, 40), (1, 3)):
+        for count, want in ((2, url), (3, f"siehe {url} dort")):
+            time.sleep(0.6)  # none of the clicks before counts on
+            at(col, row)
+            for _ in range(count):
+                mouse.send("click", "left")
+            mwtlib.until(lambda: primary() == want, 2.0)
+            got = primary()
+            check(got == want, f"{count} clicks in row {row} of a line of two rows", f"primary is {got!r}")
+    log.close()
+
+
 def main():
     global mouse
     # Its virtual keyboard also keeps one on the seat, without one no window has focus.
@@ -686,6 +703,7 @@ def main():
     test_release_after_shift_click()
     test_drag_scrolls_on()
     test_shift_during_drag()
+    test_clicks_over_a_wrap()
     test_resize_forgets_press()
     test_leave_lets_go()
     test_device_gone()  # last: it takes the mouse away

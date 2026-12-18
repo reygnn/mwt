@@ -391,6 +391,28 @@ def test_selection_overwritten(win, mouse):
     settle()
 
 
+def test_selection_held_over_a_wrap(win, mouse):
+    """SEL22: a line of two rows clicked three times and held: output that ends it
+    in the first row takes the second, where nothing was written, out of the
+    selection and draws it so."""
+    win.feed(RESET + b"x" * 80 + b"y" * 40)
+    x0, y0, x1, y1 = Grid(settle(), 80, 24).box(5, 0)
+    x, y, _, _ = rect()
+    # the pointer is over the cell clicked: what is drawn is looked at beside it
+    mouse.send("move", x + (x0 + x1) // 2, y + (y0 + y1) // 2)
+    time.sleep(0.6)
+    mouse.send("click", "left")
+    mouse.send("click", "left")
+    mouse.send("down", "left")
+    g = Grid(settle(), 80, 24)
+    check(g.corner(30, 0) == SEL_BG and g.corner(30, 1) == SEL_BG, "held over a wrap: both rows selected")
+    win.feed(b"\033[1;60H\033[K")
+    g = Grid(settle(), 80, 24)
+    check(g.corner(30, 0) == SEL_BG and g.corner(30, 1) != SEL_BG and g.ink(30, 1),
+          "the line ended in its first row: the second is no longer drawn selected")
+    mouse.send("up", "left")
+
+
 def test_scrollback(win):
     lines = b"".join(b"\033[3%dmzeile %d\033[0m\r\n" % (i % 8, i) for i in range(300))
     win.feed(RESET + lines)
@@ -1340,6 +1362,7 @@ def main():
         test_cursor(win)
         test_selection(win, mouse)
         test_selection_overwritten(win, mouse)
+        test_selection_held_over_a_wrap(win, mouse)
         test_scrollback(win)
         test_scrolled_back_output(win, mouse)
         test_scrolled_back_footer(win, mouse)

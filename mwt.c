@@ -1352,12 +1352,12 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 	int64_t abs = (int64_t)t.vt->scrolled - t.vt->view + t.mrow;
 	if (b == 0 && press && t.sel.active && (input_mods(t.xkb_state) & VT_MOD_SHIFT)) {
 		sel_mark(t.vt, &t.sel);
-		sel_extend(&t.sel, abs, t.mcol); /* Shift extends the selection */
+		sel_extend(t.vt, &t.sel, abs, t.mcol); /* Shift extends the selection */
 		sel_mark(t.vt, &t.sel);
 		t.need_redraw = true;
 	} else if (b == 0 && press) {
 		sel_mark(t.vt, &t.sel);
-		sel_press(&t.sel, &t.clicks, time, abs, t.mcol, (uint32_t)double_click_ms);
+		sel_press(t.vt, &t.sel, &t.clicks, time, abs, t.mcol, (uint32_t)double_click_ms);
 		sel_mark(t.vt, &t.sel);
 		t.need_redraw = true;
 	} else if (b == 0) {
@@ -1744,6 +1744,7 @@ static void output_done(void)
 	 * selection goes, the primary selection keeps what was selected (SEL18) */
 	if (sel_overwritten(&t.sel, t.vt))
 		sel_clear();
+	sel_refit(t.vt, &t.sel); /* one being dragged, over the text as it is now (SEL22) */
 	vt_changed_start(t.vt);
 	t.need_redraw = true;
 }
