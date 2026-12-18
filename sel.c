@@ -43,11 +43,13 @@ static int goes_on(const struct vt *vt, int64_t abs)
 }
 
 /* SEL3: the begin row, col of a word back over the cells of class k before it,
- * also those before the join of a row that goes on into this one */
+ * also those before the join of a row that goes on into this one. Behind a join
+ * it ends there, as those before it are the line's and it is not. */
 static void grow_back(const struct vt *vt, int64_t *row, int *col, int k)
 {
-	for (int w;; (*row)--, *col = w - 1) {
-		while (*col > 0 && cell_class(vt, *row, *col - 1) == k)
+	int w = goes_on(vt, *row), least = *col >= w ? w : 0;
+	for (;; (*row)--, *col = w - 1, least = 0) {
+		while (*col > least && cell_class(vt, *row, *col - 1) == k)
 			(*col)--;
 		w = goes_on(vt, *row - 1);
 		if (*col > 0 || !w || cell_class(vt, *row - 1, w - 1) != k)

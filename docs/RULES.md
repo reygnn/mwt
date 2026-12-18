@@ -303,7 +303,8 @@ The mouse:
   kind, blanks or word characters, within the line: also into the rows it wraps
   into or out of, as foot does, so a double click takes a URL over two rows
   whole. The cells behind a join are not the line's (RESIZE.md I2); begun there
-  it grows within the row. A character that is neither stays alone.
+  it grows only over the cells behind the join. So each cell of a word gives the
+  same word. A character that is neither stays alone.
 - **SEL4.** A word character is any above U+007F, and any ASCII above the
   blank but ``" ' ` ( ) [ ] { } < > | ; ,``. A right half is of its left half's
   kind.
@@ -343,7 +344,7 @@ The mouse:
   range.
 - **SEL16.** When the rows from `from` on count `n` more, each end at or
   behind `from` moves by `n`, those of the range too, and no other.
-- **SEL17.** Select all is a line selection from the first row there is to
+- **SEL17.** Select all is a line selection (SEL2) from the first row there is to
   the last row with a character that is not a blank, and no drag. On the
   alternate screen the first row is the screen's. Without such a row nothing
   is selected.

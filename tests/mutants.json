@@ -2162,8 +2162,8 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a word stops short of column 0",
-  "old": "while (*col > 0 &&",
-  "new": "while (*col > 1 &&"
+  "old": "least = *col >= w ? w : 0;",
+  "new": "least = *col >= w && w ? w : 1;"
  },
  {
   "file": "sel.c",
@@ -4942,7 +4942,7 @@
  },
  {
   "file": "sel.c",
-  "name": "SEL19 sel_moved the anchor is taken as its first line",
+  "name": "SEL1 sel_fit the anchor is taken as the begin",
   "old": "\tbool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);",
   "new": "\tbool fwd = true;"
  },
@@ -5171,14 +5171,20 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit the cell a wide character did not fit in is the word's",
-  "old": "*col = w - 1) {",
-  "new": "*col = vt->cols - 1) {"
+  "old": "*col = w - 1, least = 0) {",
+  "new": "*col = vt->cols - 1, least = 0) {"
  },
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a word ends behind the join",
   "old": "int end = joined ? w : vt->cols;",
   "new": "int end = vt->cols;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL3 sel_fit a word from behind the join goes back over it",
+  "old": "least = *col >= w ? w : 0;",
+  "new": "least = 0;"
  },
  {
   "file": "sel.c",

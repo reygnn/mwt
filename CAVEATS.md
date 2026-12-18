@@ -174,6 +174,11 @@ selection keeps what was selected, so a middle click still pastes it; Ctrl+Shift
 copies nothing, as nothing is selected. In top, whose numbers change every second,
 select and paste with the middle button.
 
+A word selected by a double click and still held is grown anew, whole, at each move of
+the pointer and after each turn of output read (RULES.md SEL22). One over a whole history
+of 1000 lines at 400 columns, as `base64 -w0` writes, costs about 2.5 ms each time
+(2026-12-18); a common word, and one that is let go, nothing to speak of.
+
 A paste over 64 MiB is dropped whole, with a message on stderr. It counts as UTF-8,
 where a byte that was none is taken as Latin-1 and takes two, and together with what
 still waits for the program: a program that does not read takes 64 MiB of pastes at

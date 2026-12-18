@@ -68,7 +68,7 @@ void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col);
  * then the rows it changed are marked (SEL14, SEL15). */
 bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col);
 
-/* After output, with sel_overwritten() false: a word or a line being dragged
+/* After output, once sel_overwritten() was asked: a word or a line being dragged
  * grows over the text as it is now, and the rows where that changed it are
  * marked. One that is done keeps its range: output that changes it ends it
  * (SEL22). */

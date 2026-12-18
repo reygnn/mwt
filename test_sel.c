@@ -1866,7 +1866,13 @@ static void test_wraps(void)
 	vt = mk(5, 4, 0);
 	w(vt, "ab  \xe6\x97\xa5");
 	CHECK(vt_abs_wraps(vt, line(vt, 0)) == 4);
-	CHECK(is(vt, at(vt, SEL_WORD, 0, 2), 0, 2, 0, 3));
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 2), 0, 2, 0, 3) && is(vt, at(vt, SEL_WORD, 0, 4), 0, 4, 0, 4));
+	vt_free(vt);
+	/* from that cell not back over a row of blanks into the one above either */
+	vt = mk(5, 4, 0);
+	w(vt, "ab       \xe6\x97\xa5");
+	CHECK(vt_abs_wraps(vt, line(vt, 1)) == 4);
+	CHECK(is(vt, at(vt, SEL_WORD, 1, 4), 1, 4, 1, 4) && is(vt, at(vt, SEL_WORD, 1, 3), 0, 2, 1, 3));
 	vt_free(vt);
 
 	/* a window grown wider keeps the join where it was (RESIZE.md R4) */
@@ -1875,6 +1881,12 @@ static void test_wraps(void)
 	CHECK(vt_resize(vt, 9, 4) && vt_abs_wraps(vt, line(vt, 0)) == 5);
 	CHECK(is(vt, at(vt, SEL_WORD, 0, 1), 0, 0, 1, 1) && is(vt, at(vt, SEL_WORD, 1, 0), 0, 0, 1, 1));
 	CHECK(is(vt, at(vt, SEL_WORD, 0, 7), 0, 5, 0, 8)); /* the blanks behind it */
+	vt_free(vt);
+	/* and blanks written before it are others than those behind */
+	vt = mk(5, 4, 0);
+	w(vt, "abc  de");
+	CHECK(vt_resize(vt, 9, 4) && vt_abs_wraps(vt, line(vt, 0)) == 5);
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 7), 0, 5, 0, 8) && is(vt, at(vt, SEL_WORD, 0, 3), 0, 3, 0, 4));
 	vt_free(vt);
 
 	/* the alternate screen does not go on from the main screen's history */
@@ -1885,6 +1897,50 @@ static void test_wraps(void)
 	w(vt, "\033[?1049h\033[Hxy");
 	CHECK(is(vt, at(vt, SEL_WORD, 0, 0), 0, 0, 0, 1) && is(vt, at(vt, SEL_LINE, 0, 0), 0, 0, 0, INT_MAX));
 	vt_free(vt);
+}
+
+/* SEL3: each cell of a word gives the same word, whichever is clicked: over
+ * random text that wraps, some of it in the history, in a window made wider or
+ * narrower. Of a row that goes on the cells behind the join are not the
+ * word's, but where it was begun there. */
+static void test_word_same(void)
+{
+	static const char *const words[] = {
+		"foo", "x", "(", "  ", " ", "      ", "\xe6\x97\xa5", "\xc3\xbc" "ber", "a-b/c", "\r\n",
+	};
+	long cells = 0, joined = 0, behind = 0, other = 0;
+	for (int round = 0; round < 400; round++) {
+		struct vt *vt = mk(4 + (int)rnd(8), 5, 8);
+		for (int i = 0; i < 25; i++)
+			w(vt, words[rnd(sizeof words / sizeof *words)]);
+		if (rnd(2))
+			CHECK(vt_resize(vt, 4 + (int)rnd(12), 5));
+		for (int r = -vt->hist_count; r < vt->rows; r++)
+			for (int c = 0; c < vt->cols; c++) {
+				struct sel s = at(vt, SEL_WORD, r, c);
+				int w0 = vt_abs_wraps(vt, line(vt, r));
+				bool out = w0 && c >= w0;
+				behind += out;
+				joined += s.ra != s.rb;
+				for (int64_t a = s.ra; a <= s.rb; a++) {
+					int wr = vt_abs_wraps(vt, a);
+					int x0 = a == s.ra ? s.ca : 0;
+					int x1 = a == s.rb ? s.cb : wr - 1;
+					for (int x = x0; x <= x1; x++) {
+						struct sel o = at(vt, SEL_WORD, (int)(a - line(vt, 0)), x);
+						cells++;
+						other += o.ra != s.ra || o.ca != s.ca || o.rb != s.rb ||
+							 o.cb != s.cb || (wr && x >= wr) != out;
+					}
+				}
+			}
+		vt_free(vt);
+	}
+	CHECK(other == 0);
+	CHECK(cells > 100000 && joined > 5000 && behind > 1000);
+	if (getenv("SEL_TEST_STATS"))
+		fprintf(stderr, "SEL3: %ld cells, %ld words over a join, %ld behind one, %ld other\n", cells,
+			joined, behind, other);
 }
 
 /* which rows of eight are marked, as bits */
@@ -2076,6 +2132,7 @@ int main(void)
 	test_moved();
 	test_cut_word_begin();
 	test_wraps();
+	test_word_same();
 	test_wraps_held();
 	test_clicks_moved();
 	test_rows_moved();
