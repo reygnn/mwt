@@ -5856,6 +5856,12 @@
  },
  {
   "file": "draw.c",
+  "name": "DRAW1 a block each of whose rows is drawn anew takes the whole picture, and a row outside it is not caught up",
+  "old": "vt_marked_rows(vt, s.top, s.bot) < s.bot - s.top + 1",
+  "new": "vt_marked_rows(vt, s.top, s.bot) <= s.bot - s.top + 1"
+ },
+ {
+  "file": "draw.c",
   "name": "DRAW4 a block with rows outside it never moves the whole picture",
   "old": "\t       move_whole(vt->rows, s.top, s.bot, s.n) &&\n",
   "new": "\t       move_whole(vt->rows, s.top, s.bot, s.n) && s.top == 0 && s.bot == vt->rows - 1 &&\n"

@@ -383,6 +383,17 @@ static void test_region(void)
 	CHECK(frame() == SIM_DRAWN);
 	say("\033[3M");
 	CHECK(frame() == SIM_DRAWN);
+	/* a block that keeps many rows, each drawn anew in the frame: nothing
+	 * moves, and the row outside it that the frame before changed is caught
+	 * up from the picture shown (DRAW1) */
+	say("\033[r\033[12;1Hstatus\033[1;1H");
+	CHECK(frame() == SIM_DRAWN);
+	say("\033[1;11r\033[11;1H\n\033[H");
+	for (int i = 0; i < 11; i++)
+		say(i ? "\r\nnew" : "new");
+	taken();
+	CHECK(frame() == SIM_DRAWN);
+	CHECK(took(WAY_ANEW) == 1 && took(WAY_CATCH_UP) == 1);
 	end();
 }
 
