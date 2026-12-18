@@ -94,6 +94,7 @@ enum {
 	MODE_FOCUS      = 1 << 12, /* 1004 */
 	MODE_MOK1       = 1 << 13, /* modifyOtherKeys 1, CSI > 4 ; 1 m (VT43) */
 	MODE_MOK2       = 1 << 14, /* modifyOtherKeys 2, never with MODE_MOK1 */
+	MODE_SYNC       = 1 << 15, /* 2026, synchronized output */
 };
 #define MODE_MOUSE (MODE_MOUSE_BTN | MODE_MOUSE_DRAG | MODE_MOUSE_ANY)
 
@@ -232,13 +233,19 @@ struct vt {
 	uint16_t *ul_hash;
 	int ul_n, ul_cap, ul_hcap, ul_new;
 	unsigned ul_moved;         /* clean-ups that let a colour go (VT42) */
+
+	unsigned sync_n;          /* times 2026 went from reset to set (VT45) */
+	bool sync_stop;           /* vt_write() stops after a reset of 2026 (VT46) */
+	bool sync_ended;          /* the last vt_write() stopped there (VT46) */
 };
 
 /* sizes are clamped to 1..VT_MAX_*; NULL when out of memory */
 struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *cb);
 /* takes no NULL */
 void vt_free(struct vt *vt);
-void vt_write(struct vt *vt, const char *buf, size_t len);
+/* The bytes taken: all, or with sync_stop up to the end of the sequence
+ * that reset 2026 while it was set (VT46) */
+size_t vt_write(struct vt *vt, const char *buf, size_t len);
 /* Another width lays the lines of the history out anew; the rows of both
  * screens are cut on the right or padded there (docs/RESIZE.md 2.4). Another
  * height moves rows into the history and back. False when out of memory, and

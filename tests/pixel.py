@@ -1322,6 +1322,209 @@ def test_size_given():
         win.feed(RESET)
 
 
+def test_sync(mouse):
+    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, UTIL20): set, the
+    picture shown stays, also for the view scrolled back and a selection, until
+    it is reset; mwt resets it a second after the first set, a set while it is
+    set gives no more time, and a new size of the window or of the cells ends it. DECRQM answers 2 then. The
+    times leave room for a slow container: a picture drawn late by its polls
+    and screenshots still falls between the bounds, and a resize the
+    compositor was slow with is tried again."""
+    reply = os.path.join(mwtlib.DIR, "sync-reply")
+    open(reply, "wb").close()
+
+    def red():
+        img = mwtlib.shot()
+        return COLORS16[1] in {img.px(x, y) for x, y in ((40, 40), (100, 60))}
+
+    def asked(state, what=None, limit=3.0):
+        start = os.path.getsize(reply)
+        win.feed(b"\033[?2026$p")
+        want = b"\033[?2026;%d$y" % state
+        got = mwtlib.until(lambda: want in open(reply, "rb").read()[start:], limit)
+        if what:
+            check(got, what, repr(open(reply, "rb").read()[start:]))
+        return got
+
+    with Window(geometry="30x8", keep_input=reply) as win:
+        win.feed(RESET + b"".join(b"zeile %d\r\n" % i for i in range(20)))
+        blank = settle()
+        win.feed(b"\033[?2026h\033[41m\033[2J")
+        asked(1, "DECRQM says 2026 is set")
+        time.sleep(0.3)
+        check(mwtlib.shot() == blank, "set, the picture shown stays")
+        combo("Prior", "shift")
+        time.sleep(0.3)
+        check(mwtlib.shot() == blank, "and the view scrolled back waits with it")
+        win.feed(b"\033[?2026l")
+        check(mwtlib.until(lambda: mwtlib.shot() != blank), "reset, what came shows")
+        combo("End", "shift")
+        check(mwtlib.until(red), "and the output under it")
+
+        win.feed(b"\033[0m\033[2J\033[Hzeile eins")
+        blank = settle()
+        g = Grid(blank, 30, 8)
+        x, y, _, _ = rect()
+
+        def at(col, row):
+            x0, y0, x1, y1 = g.box(col, row)
+            mouse.send("move", x + (x0 + x1) // 2, y + (y0 + y1) // 2)
+
+        win.feed(b"\033[?2026h")
+        asked(1)
+        at(1, 0)
+        mouse.send("down", "left")
+        at(6, 0)
+        mouse.send("up", "left")
+        time.sleep(0.3)
+        check(mwtlib.shot() == blank, "a selection made while it is set waits with it")
+        win.feed(b"\033[?2026l")
+        check(mwtlib.until(lambda: Grid(mwtlib.shot(), 30, 8).corner(3, 0) == SEL_BG),
+              "and shows at its reset")
+        at(20, 6)
+        mouse.send("click", "left")
+
+        # A second set at 0.7 s: from it the picture would come at 1.7 s on.
+        win.feed(b"\033[0m\033[2J")
+        blank = settle()
+        t0 = time.time()
+        win.feed(b"\033[?2026h\033[41m\033[2J")
+        time.sleep(0.7)
+        win.feed(b"\033[?2026h")
+        time.sleep(0.1)
+        check(mwtlib.shot() == blank, "set again, still the picture shown")
+        drawn = mwtlib.until(red, 3.0)
+        t = time.time() - t0
+        check(drawn and 0.9 <= t < 1.6, "mwt resets it a second after the first set", f"{t:.2f} s")
+        asked(2, "and DECRQM says it is reset")
+
+        # Whether a new size ended it shows only within the second it holds.
+        def ends_it(what, act):
+            for _ in range(3):
+                win.feed(b"\033[0m\033[2J")
+                settle()
+                t0 = time.time()
+                win.feed(b"\033[?2026h\033[41m\033[2J")
+                asked(1, f"set once more, for {what}")
+                act()
+                sent = time.time() - t0
+                got = asked(2, None, 0.2)
+                if time.time() - t0 < 0.9:
+                    break
+                mwtlib.until(red, 3.0)
+            else:
+                return check(False, f"{what} within the second it holds", f"{time.time() - t0:.2f} s")
+            check(got, f"{what} resets it", f"asked at {sent:.2f} s")
+            return check(mwtlib.until(red), "and what came is drawn")
+
+        def resized():
+            size = rect()[2:]
+            mwtlib.resize("mwt", size[0] + 40, size[1] + 40)
+            check(mwtlib.until(lambda: rect()[2:] != size), "the window resized", repr(rect()))
+
+        ends_it("a new size", resized)
+        ends_it("a zoom", lambda: combo("Prior", "ctrl", "shift"))
+        combo("Home", "ctrl", "shift")
+
+        # With the pointer the grid waits for the size to rest (resize_delay_ms),
+        # the picture does not: each size on the way ends it.
+        mwtlib.swaymsg("floating_modifier", "Mod4", "normal")
+        x, y, w, h = rect()
+        mouse.send("move", x + w - 10, y + h - 10)
+        mouse.send("hold", "super")
+        mouse.send("down", "right")
+        step = [0]
+
+        def dragged():
+            size = rect()[2:]
+            step[0] += 20
+            mouse.send("move", x + w - 10 + step[0], y + h - 10 + step[0])
+            check(mwtlib.until(lambda: rect()[2:] != size), "the pointer resized the window", repr(rect()))
+
+        ends_it("a size with the pointer", dragged)
+        mouse.send("up", "right")
+        mouse.send("release", "super")
+
+
+SYNC_PROG = r"""
+import os, sys, time
+mode = sys.argv[1]
+def picture(k):
+    rows = [b"\033[%d;1H\033[4%dm\033[2K%d" % (y + 1, 1 if k % 2 else 4, k) for y in range(24)]
+    return b"\033[?2026h" + b"".join(rows)
+start = time.monotonic()
+k, out = 0, b""
+while time.monotonic() - start < 2.4:
+    if mode == "one":     # the reset and the next set in one write()
+        os.write(1, (b"\033[?2026l" if k else b"") + picture(k))
+    elif mode == "twice":  # the same, with the reset sent twice
+        os.write(1, (b"\033[?2026l" * 2 if k else b"") + picture(k))
+    else:                 # whole pictures, through a buffer of 8192 bytes;
+        # "before" with a reset before each set too, as a program may send
+        out += (b"\033[?2026l" if mode == "before" else b"") + picture(k) + b"\033[?2026l"
+        while len(out) >= 8192:
+            os.write(1, out[:8192])
+            out = out[8192:]
+    k += 1
+    time.sleep(max(0, start + k / 100 - time.monotonic()))
+os.write(1, out + b"\033[?2026l\033[0m")
+time.sleep(100)
+"""
+
+
+def test_sync_frames():
+    """Synchronized output, a picture after a picture (RULES.md MWT2, VT46,
+    UTIL21): at 100 a second, the reset and the next set in one write(), also
+    with the reset twice, or whole pictures through a buffer of 8192 bytes,
+    so that reads end inside them, also with a reset before each set.
+    Each reset shows its picture where a frame is free: many go out, and none
+    is half of one."""
+    for mode in ("one", "twice", "buffer", "before"):
+        log = os.path.join(mwtlib.DIR, f"sync-{mode}.log")
+        with Window("python3", "-c", SYNC_PROG, mode, env={"WAYLAND_DEBUG": "client"},
+                    stderr=log):
+            g = None
+            torn, shots, start = [], 0, time.time()
+            first = os.path.getsize(log)
+            while time.time() - start < 2.4:
+                img = mwtlib.shot()
+                g = g or Grid(img, 80, 24)
+                # in the middle of each row, away from the number and the
+                # cursor; before the first picture there is none to tear
+                rows = set()
+                for r in range(24):
+                    x0, y0, x1, y1 = g.box(40, r)
+                    rows.add(img.px((x0 + x1) // 2, (y0 + y1) // 2))
+                if rows & {COLORS16[1], COLORS16[4]}:
+                    shots += 1
+                    if len(rows) > 1:
+                        torn.append(" ".join(map(hex6, sorted(rows))))
+            hs = damage_since(log, first)
+            # 100 a second, or a piece of 8192 bytes 4.4 times a second
+            least = 24 if mode in ("one", "twice") else 6
+            check(len(hs) >= least, f"{mode}: pictures go out, not one in a while",
+                  f"{len(hs)} in 2.4 s")
+            check(shots and not torn, f"{mode}: none of {shots} screenshots is half a picture",
+                  "; ".join(torn[:3]))
+        redraw_ok(log, f"synchronized pictures, {mode}")
+
+    # Two whole pictures and half of a third in one write(): the newer of
+    # the two shows while the third is held.
+    def pic(color, rows):
+        return b"\033[?2026h" + b"".join(b"\033[%d;1H\033[4%dm\033[2K" % (y + 1, color)
+                                         for y in range(rows))
+    with Window() as win:
+        win.feed(RESET)
+        settle()
+        win.feed(pic(1, 24) + b"\033[?2026l" + pic(2, 24) + b"\033[?2026l" + pic(4, 12))
+        time.sleep(0.4)
+        img = mwtlib.shot()
+        g = Grid(img, 80, 24)
+        c = img.px(g.pad + 1, g.pad + 20 * g.ch + g.ch // 2)
+        check(c == COLORS16[2], "of two whole pictures in one write the newer shows", hex6(c))
+        win.feed(b"\033[?2026l\033[0m")
+
+
 def test_focus_between_frames(mouse):
     """The focus gone while the cursor is in another row, and the cursor back
     on its cell before the next frame: an outline there (RULES.md DRAW3). The
@@ -1365,6 +1568,9 @@ def main():
     # Its virtual keyboard keeps one on the seat. Without one no window has focus,
     # and the cursor is only ever an outline.
     mouse = Mouse()
+    # first: most mutants of this file's are theirs, and end at their failure
+    test_sync(mouse)
+    test_sync_frames()
     with Window() as win:
         test_colors(win)
         test_attributes(win)

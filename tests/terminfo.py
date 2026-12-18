@@ -213,6 +213,12 @@ def check_rgb(cap, column):
     return check
 
 
+def check_sync():
+    # tmux's extension: 1 begins synchronized output (mode 2026), 2 ends it
+    yes("sync" in Screen(S("Sync", 1)).modes, "Sync 1 does not set mode 2026")
+    yes("sync" not in Screen(S("Sync", 1) + S("Sync", 2)).modes, "Sync 2 does not reset mode 2026")
+
+
 def check_smulx():
     """Su says the underline has forms and a colour; Smulx sets the form: 0
     none, 1 a line, 2 double, 3 curly, 4 dotted, 5 dashed."""
@@ -509,6 +515,7 @@ CHECKS = {
     "smso": sgr_on_off("smso", "rmso", "reverse"), "rmso": sgr_on_off("smso", "rmso", "reverse"),
     "smul": sgr_on_off("smul", "rmul", "underline"), "rmul": sgr_on_off("smul", "rmul", "underline"),
     "smxx": sgr_on_off("smxx", "rmxx", "strike"), "rmxx": sgr_on_off("smxx", "rmxx", "strike"),
+    "Sync": check_sync,
     "Su": check_smulx, "Smulx": check_smulx, "Setulc": check_setulc, "ol": check_setulc,
     "cbt": check_tabs, "hts": check_tabs, "tbc": check_tabs,
     "civis": mode_set("civis", "hidecursor"), "cnorm": mode_set("cnorm", "hidecursor", off=True),

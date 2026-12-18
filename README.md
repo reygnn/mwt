@@ -46,6 +46,9 @@ Vim asks for modifyOtherKeys only from terminals whose `TERM` begins with `xterm
 `set keyprotocol^=mwt:mok2` in the `vimrc` makes it ask mwt too, for keys such as
 `<C-;>`, `<C-S-B>` and `<C-CR>`. Neovim asks by itself.
 
+`Sync` in the entry says that mwt holds a picture while a program draws it (mode
+2026); tmux reads it.
+
 The entry says that the underline has forms and a color of its own (`Su`, `Smulx`,
 `Setulc`). Neovim reads that with `termguicolors` set, and Emacs from 30 on. Vim does
 not: `let &t_Cs = "\e[4:3m" | let &t_Ce = "\e[4:0m" | let &t_AU = "\e[58:5:%dm"` in
@@ -113,7 +116,7 @@ set, and text in the color of its background stays hidden. Blocks and shades
 * SGR: bold, dim, italic, underline, reverse, invisible, strike; 16, 256 and truecolor;
   the underline as a line, double, curly, dotted or dashed, in a color of its own
 * Alternate screen (47, 1047, 1049), bracketed paste, mouse (1000, 1002, 1003, SGR
-  1006), focus events, DECSCUSR
+  1006), focus events, synchronized output (2026), DECSCUSR
 * Replies to DA, DA2, DSR, CPR, DECRQM, XTVERSION and CSI 18 t
 * OSC 0 and 2 (title); OSC 4, 10, 11 and 12 queries, answered with the colors as
   configured in `config.h`; OSC 133 ; A, with which a shell marks its prompt

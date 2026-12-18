@@ -4727,8 +4727,8 @@
  {
   "file": "vt.c",
   "name": "VT39 a move is not told at the end of a write",
-  "old": "\tif (vt->mv_n)\n\t\tmoved_start(vt, 0, 0, 0);\n}",
-  "new": "}"
+  "old": "\tif (vt->mv_n)\n\t\tmoved_start(vt, 0, 0, 0);\n\treturn len;\n}",
+  "new": "\treturn len;\n}"
  },
  {
   "file": "vt.c",
@@ -6636,5 +6636,134 @@
   "name": "H6 a row taken back has no cells",
   "old": "\t\tl->used = vt->hist_len[slot];",
   "new": "\t\tl->used = 0;"
+ },
+ {
+  "name": "VT21 2026 is no mode",
+  "old": "\t{ 2026, MODE_SYNC },\n",
+  "new": ""
+ },
+ {
+  "name": "VT25 RIS keeps synchronized output",
+  "old": "\tvt->mode = MODE_AUTOWRAP;\n\tvt->cursor_style = CURSOR_BLOCK;\n\tdefault_cursor",
+  "new": "\tvt->mode = MODE_AUTOWRAP | (vt->mode & MODE_SYNC);\n\tvt->cursor_style = CURSOR_BLOCK;\n\tdefault_cursor"
+ },
+ {
+  "name": "VT26 DECSTR resets synchronized output",
+  "old": "MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2);\n\tvt->cursor_style",
+  "new": "MODE_APPKEYPAD | MODE_MOK1 | MODE_MOK2 | MODE_SYNC);\n\tvt->cursor_style"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL20 sync_timer arms again for the same set",
+  "old": "\tif (n == *armed)\n\t\treturn SYNC_KEEP;",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL20 sync_timer never arms anew",
+  "old": "\tif (n == *armed)\n\t\treturn SYNC_KEEP;",
+  "new": "\tif (*armed)\n\t\treturn SYNC_KEEP;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL20 sync_timer keeps it running when reset",
+  "old": "\tif (!set)\n\t\treturn SYNC_OFF;",
+  "new": "\tif (!set)\n\t\treturn SYNC_KEEP;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes a reset with no set before it",
+  "old": "\t\tif (!set)\n\t\t\treturn false; /* a reset without a set before it ends nothing */",
+  "new": "\t\tif (!set)\n\t\t\treturn find(s, (size_t)(end - s), \"\\033[?2026l\", 8) != NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes a set alone",
+  "old": "\t\tif (!reset)\n\t\t\treturn false;",
+  "new": "\t\tif (!reset)\n\t\t\treturn true;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes a reset before the set",
+  "old": "\t\tif (!reset)\n\t\t\treturn false;",
+  "new": "\t\tif (!reset)\n\t\t\treturn find(s, (size_t)(end - s), \"\\033[?2026l\", 8) != NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer misses one at the very end",
+  "old": "\tfor (size_t i = 0; i + len <= n; i++)",
+  "new": "\tfor (size_t i = 0; i + len < n; i++)"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes a reset after a RIS",
+  "old": "\t\tif (!ris)\n\t\t\treturn true;",
+  "new": "\t\t(void)ris;\n\t\treturn true;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer looks no further after a RIS",
+  "old": "\t\ts = ris;",
+  "new": "\t\treturn false;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer sees no RIS with a control between",
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
+  "new": "\t\treturn NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer ignores no DEL in a RIS",
+  "old": "\t\tif (c == 0x7f)\n\t\t\tcontinue; /* ignored */\n",
+  "new": ""
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes CAN for a control that acts",
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c >= 0x20 || c == 0x1a)\n\t\t\treturn NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer takes SUB for a control that acts",
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c >= 0x20 || c == 0x18)\n\t\t\treturn NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer sees a RIS past an intermediate",
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;"
+ },
+ {
+  "name": "VT45 a set while it is set counts",
+  "old": "\t\tif (on && bit == MODE_SYNC && !(vt->mode & MODE_SYNC))",
+  "new": "\t\tif (on && bit == MODE_SYNC)"
+ },
+ {
+  "name": "VT45 a reset counts",
+  "old": "\t\tif (on && bit == MODE_SYNC && !(vt->mode & MODE_SYNC))",
+  "new": "\t\tif (bit == MODE_SYNC && !(vt->mode & MODE_SYNC))"
+ },
+ {
+  "name": "VT46 vt_write goes on after the reset",
+  "old": "\t\t\tif (vt->sync_ended) { /* the program's picture is whole (VT46) */\n\t\t\t\tlen = i + 1;\n\t\t\t\tbreak;\n\t\t\t}",
+  "new": ""
+ },
+ {
+  "name": "VT46 it stops without sync_stop",
+  "old": "\t\tif (!on && bit == MODE_SYNC && (vt->mode & MODE_SYNC) && vt->sync_stop)",
+  "new": "\t\tif (!on && bit == MODE_SYNC && (vt->mode & MODE_SYNC))"
+ },
+ {
+  "name": "VT46 a reset while it is reset stops",
+  "old": "\t\tif (!on && bit == MODE_SYNC && (vt->mode & MODE_SYNC) && vt->sync_stop)",
+  "new": "\t\tif (!on && bit == MODE_SYNC && vt->sync_stop)"
+ },
+ {
+  "name": "VT46 sync_ended stays into the next call",
+  "old": "\tvt->sync_ended = false;\n",
+  "new": ""
  }
 ]

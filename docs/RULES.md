@@ -521,6 +521,20 @@ The child:
   it is made anew at it, and the compositor keeps the memory it holds. Waiting
   for its release would stall each resize: sway holds the buffer shown until
   that commit, or its 200 ms timeout. Else into none, until a release.
+- **UTIL20.** After output the timer of synchronized output (MWT2) is armed
+  anew where 2026 is set and `sync_n` (VT45) has counted on since it was
+  armed last, kept where it has not, and off where 2026 is reset. So it runs
+  from the first `DECSET` of 2026 and starts anew after a reset, also both
+  within one read.
+- **UTIL21.** What came at once after the reset that ended a picture (VT46)
+  holds a newer whole one where it sets 2026 and resets it after that, each
+  written as `\e[?2026h` and `\e[?2026l`; a reset before such a set ends
+  nothing, as a program may send one before each set, and neither does one
+  after a RIS between, as RIS resets 2026 itself: `\ec`, also with C0
+  controls but CAN and SUB, or DEL, between ESC and `c`, which the VT core
+  takes so (VT7). A set or reset among other parameters or split over two
+  reads is not seen: the picture is drawn then, one more than needed, never
+  one less.
 
 ### 2.9 vt: the VT core
 
@@ -699,9 +713,20 @@ Modes:
   (origin; set or reset, the cursor goes home), 7 (autowrap), 25 (the cursor
   shown), 66 (the keypad, as `ESC =` and `ESC >`), 1000, 1002 and 1003 (the
   mouse; one of them set or reset resets the other two), 1004 (focus), 1006 (SGR
-  mouse reports), 2004 (bracketed paste), and 47, 1047, 1048 and 1049 (VT22,
-  VT24). Each parameter in turn. A new terminal has autowrap set, the cursor
-  shown, and the others reset.
+  mouse reports), 2004 (bracketed paste), 2026 (synchronized output, for
+  MWT2), and 47, 1047, 1048 and 1049 (VT22, VT24). Each parameter in turn. A
+  new terminal has autowrap set, the cursor shown, and the others reset.
+- **VT45.** `sync_n` counts the times 2026 went from reset to set: a `DECSET`
+  of 2026 while it is set counts nothing, as kitty's, so that a program that
+  sets it again and again cannot hold the picture longer than MWT2 says.
+  Nothing else changes it.
+- **VT46.** `vt_write()` gives the bytes it took. With `sync_stop` set it
+  stops after the sequence that resets 2026 while it is set (`DECRST`, not
+  `RIS`), `sync_ended` says so until the next call, and that goes on from
+  there; without, and where there is none, it takes all. The display draws
+  the picture the program finished there before the bytes after it, which may
+  set 2026 again (MWT2): kitty's and Alacritty's show each such picture, foot
+  only those a read ends after.
 - **VT22.** 47 shows the alternate screen and the main one again, as they
   were. 1047 does the same and erases the alternate screen on leaving it.
   1049 saves the cursor (VT24), shows the alternate screen and erases it;
@@ -731,12 +756,13 @@ Cursors and resets:
   1048 bring back the one of the screen shown, into the screen; with none
   saved the cursor goes home, as in a new terminal.
 - **VT25.** `RIS` (`ESC c`) makes the terminal as new, as RESIZE.md 2.9
-  says: the main screen shown, both erased, the modes, the cursor, its
+  says: the main screen shown, both erased, the modes (2026 too), the cursor, its
   shape, the saved cursors, the region, the tab stops and the character
   sets. The history stays.
 - **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.9 says, and sets
   modifyOtherKeys (VT43) to 0, as xterm does with the other modes of the keys.
-  The mouse modes, focus reports, bracketed paste and the screen shown stay.
+  The mouse modes, focus reports, bracketed paste, synchronized output and the
+  screen shown stay; 2026 ends as MWT2 says, or with `RIS`.
 - **VT43.** `CSI > 4 ; Pv m` (XTMODKEYS) sets modifyOtherKeys to level `Pv`,
   0 to 2, for INPUT34 and INPUT35; `CSI > 4 m`, `CSI > 4 ; m` and `CSI > m`,
   where xterm resets each of its resources, set 0. A
@@ -938,6 +964,27 @@ get there is `draw.c`'s.
   once on stderr. A seat that goes and another that comes ask anew. Asking
   again at each global that comes later would say it for each and give
   nothing: after the start a global comes as good as never.
+- **MWT2.** Synchronized output: while mode 2026 is set (VT21) the window
+  keeps the picture it showed, the VT core goes on taking the output, and the
+  reset draws it all at once (the spec, contour-terminal/vt-extensions,
+  synchronized-output.md). That holds also where the output sets it again
+  right after: what is drawn is the picture at the last reset of what came at
+  once that ends one (UTIL21, VT46), where the compositor takes a frame then,
+  or else at the next reset where it does.
+  What the user does meanwhile (a selection, the view scrolled back, the
+  focus) waits with the rest, as in foot, so that no picture is half the
+  program's. Before the first picture there is none to keep, and the window
+  shows what came. A configure acked while the mode is set is committed with
+  the picture shown, as some compositors wait for that commit.
+  mwt resets the mode itself a second after it was set (VT45, UTIL20), so that
+  a program that ended between the two does not freeze the window: foot 1 s,
+  Alacritty 150 ms and kitty 2 s, and all three reset the mode so that
+  `DECRQM` answers 2 then. A new size of the window or of the cells (a zoom)
+  resets it too, as in foot: the picture shown does not fit that. While the
+  pointer resizes the window that is each size it goes through, though the
+  grid follows only once it rests. Without a timer (no timerfd, or one that
+  cannot be set) mwt does not hold at all: a hold that nothing ends would
+  freeze the window.
 
 ### 2.12 draw: the window's pictures
 

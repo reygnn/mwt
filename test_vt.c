@@ -5314,6 +5314,7 @@ static void test_vt21_modes(void)
 		{ "\033[?1004h", "\033[?1004l", MODE_FOCUS },
 		{ "\033[?1006h", "\033[?1006l", MODE_MOUSE_SGR },
 		{ "\033[?2004h", "\033[?2004l", MODE_BRACKETED },
+		{ "\033[?2026h", "\033[?2026l", MODE_SYNC },
 		{ "\033[?1000h", "\033[?1000l", MODE_MOUSE_BTN },
 		{ "\033[?1002h", "\033[?1002l", MODE_MOUSE_DRAG },
 		{ "\033[?1003h", "\033[?1003l", MODE_MOUSE_ANY },
@@ -5391,7 +5392,7 @@ static void test_vt23_decrqm(void)
 		{ "\033[?66$p", "\033[?66;2$y" }, { "\033[?1000$p", "\033[?1000;2$y" },
 		{ "\033[?1002$p", "\033[?1002;2$y" }, { "\033[?1003$p", "\033[?1003;2$y" },
 		{ "\033[?1004$p", "\033[?1004;2$y" }, { "\033[?1006$p", "\033[?1006;2$y" },
-		{ "\033[?2004$p", "\033[?2004;2$y" }, { "\033[?2026$p", "\033[?2026;0$y" },
+		{ "\033[?2004$p", "\033[?2004;2$y" }, { "\033[?2026$p", "\033[?2026;2$y" },
 		{ "\033[?47$p", "\033[?47;2$y" },
 		{ "\033[?1047$p", "\033[?1047;2$y" }, { "\033[?1049$p", "\033[?1049;2$y" },
 		{ "\033[?1048$p", "\033[?1048;0$y" }, { "\033[?1035$p", "\033[?1035;3$y" },
@@ -5415,10 +5416,11 @@ static void test_vt23_decrqm(void)
 		w(vt, s);
 		CHECK_STR(replybuf, want);
 	}
-	w(vt, "\033[?1;6;25l\033[?1003;1004;1006;2004;1049h\033[4h\033[2;3r\033[?6h");
+	w(vt, "\033[?1;6;25l\033[?1003;1004;1006;2004;2026;1049h\033[4h\033[2;3r\033[?6h");
 	static const struct { int m; const char *want; } set[] = {
 		{ 1, "2" }, { 6, "1" }, { 25, "2" }, { 1003, "1" }, { 1000, "2" }, { 1004, "1" },
-		{ 1006, "1" }, { 2004, "1" }, { 47, "1" }, { 1047, "1" }, { 1049, "1" },
+		{ 1006, "1" }, { 2004, "1" }, { 2026, "1" }, { 47, "1" }, { 1047, "1" },
+		{ 1049, "1" },
 	};
 	for (size_t i = 0; i < sizeof set / sizeof *set; i++) {
 		replybuf[0] = 0;
@@ -5466,7 +5468,7 @@ static void test_vt25_ris(void)
 	struct vt *vt = mk(10, 3, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5");
 	CHECK(vt->hist_count == 2);
-	w(vt, "\033[?1;1000;2004;25l\033[4h\033=\033(0\033[5 q\033[1;31m\033[2;3r\033[1;4H\033H\0337\033[?1049h");
+	w(vt, "\033[?2026h\033[?1;1000;2004;25l\033[4h\033=\033(0\033[5 q\033[1;31m\033[2;3r\033[1;4H\033H\0337\033[?1049h");
 	w(vt, "\033c");
 	CHECK(vt->mode == MODE_AUTOWRAP && vt->cursor_style == CURSOR_BLOCK);
 	CHECK(vt->top == 0 && vt->bot == 2 && vt->c.x == 0 && vt->c.y == 0);
@@ -5484,10 +5486,11 @@ static void test_vt25_ris(void)
 static void test_vt26_decstr(void)
 {
 	struct vt *vt = mk(10, 3, 0);
-	w(vt, "\033[?1002;1004;1006;2004;1049h\033[!p");
+	w(vt, "\033[?1002;1004;1006;2004;2026;1049h\033[!p");
 	CHECK((vt->mode & (MODE_MOUSE_DRAG | MODE_FOCUS | MODE_MOUSE_SGR | MODE_BRACKETED |
-			   MODE_ALTSCREEN)) ==
-	      (MODE_MOUSE_DRAG | MODE_FOCUS | MODE_MOUSE_SGR | MODE_BRACKETED | MODE_ALTSCREEN));
+			   MODE_SYNC | MODE_ALTSCREEN)) ==
+	      (MODE_MOUSE_DRAG | MODE_FOCUS | MODE_MOUSE_SGR | MODE_BRACKETED | MODE_SYNC |
+	       MODE_ALTSCREEN));
 	vt_free(vt);
 }
 
@@ -5913,6 +5916,63 @@ static void went_case(const char *what, const char *setup, const char *out, cons
 	vt_free(went_vt);
 }
 
+/* VT46: with sync_stop, vt_write() stops after the sequence that resets
+ * 2026 while it is set, and takes all otherwise */
+static void test_vt46_sync_stop(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	static const char out[] = "\033[?2026hab\033[?2026lcd\033[?2026hef\033[?2026lgh";
+	size_t n = strlen(out);
+	CHECK(vt_write(vt, out, n) == n); /* without sync_stop all of it */
+	CHECK_STR(row(vt, 0), "abcdefgh");
+	w(vt, "\033c");
+	vt->sync_stop = true;
+	size_t k = vt_write(vt, out, n);
+	CHECK(k == strlen("\033[?2026hab\033[?2026l"));
+	CHECK(vt->sync_ended);
+	CHECK_STR(row(vt, 0), "ab");
+	CHECK(!(vt->mode & MODE_SYNC));
+	size_t k2 = vt_write(vt, out + k, n - k);
+	CHECK(k2 == strlen("cd\033[?2026hef\033[?2026l"));
+	CHECK_STR(row(vt, 0), "abcdef");
+	CHECK(vt_write(vt, out + k + k2, n - k - k2) == n - k - k2);
+	CHECK(!vt->sync_ended);
+	CHECK_STR(row(vt, 0), "abcdefgh");
+	/* a reset while it is reset, and RIS, do not stop; nor a reset with
+	 * another mode after it in one sequence before its end */
+	w(vt, "\033c");
+	static const char none[] = "\033[?2026lx\033[?2026h\033cy";
+	CHECK(vt_write(vt, none, strlen(none)) == strlen(none));
+	CHECK(!vt->sync_ended);
+	static const char two[] = "\033[?2026h\033[?2026;1049lz";
+	CHECK(vt_write(vt, two, strlen(two)) == strlen(two) - 1);
+	CHECK(vt->sync_ended); /* set and reset in one call: it stops too */
+	CHECK(vt_write(vt, "z", 1) == 1 && !vt->sync_ended);
+	CHECK(!(vt->mode & (MODE_SYNC | MODE_ALTSCREEN)));
+	vt_free(vt);
+}
+
+/* VT45: each time 2026 goes from reset to set counts, a set while it is set
+ * does not; nor DECSTR, RIS or a resize */
+static void test_vt45_sync_n(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	CHECK(vt->sync_n == 0);
+	w(vt, "\033[?2026h");
+	CHECK(vt->sync_n == 1);
+	w(vt, "\033[?2026h\033[?2026;2026h\033[!p");
+	CHECK(vt->sync_n == 1 && (vt->mode & MODE_SYNC));
+	vt_resize(vt, 8, 2);
+	CHECK(vt->sync_n == 1 && (vt->mode & MODE_SYNC));
+	w(vt, "\033[?2026l\033[?2026l\033[?2026h");
+	CHECK(vt->sync_n == 2);
+	w(vt, "\033c");
+	CHECK(vt->sync_n == 2 && !(vt->mode & MODE_SYNC));
+	w(vt, "\033[?2026h");
+	CHECK(vt->sync_n == 3);
+	vt_free(vt);
+}
+
 static void test_vt39_went(void)
 {
 	went_case("a changed row goes up", "", "\033[1;1Hx\033[6;1H\n", "[x.....]");
@@ -6194,6 +6254,8 @@ int main(void)
 	test_vt38_changed();
 	test_vt39_moved();
 	test_vt39_went();
+	test_vt45_sync_n();
+	test_vt46_sync_stop();
 	test_vt39_told();
 	test_vt44_marks();
 	/* the slow ones last: a change they and others catch is caught sooner

@@ -1826,6 +1826,7 @@ static const struct { int mode; unsigned bit; } private_bits[] = {
 	{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP }, { 66, MODE_APPKEYPAD },
 	{ 1000, MODE_MOUSE_BTN }, { 1002, MODE_MOUSE_DRAG }, { 1003, MODE_MOUSE_ANY },
 	{ 1004, MODE_FOCUS }, { 1006, MODE_MOUSE_SGR }, { 2004, MODE_BRACKETED },
+	{ 2026, MODE_SYNC },
 };
 
 static unsigned private_bit(int m)
@@ -1886,6 +1887,11 @@ static void set_private_mode(struct vt *vt, int m, bool on)
 		bit = private_bit(m);
 		if (bit & MODE_MOUSE) /* one mouse mode at a time, set or reset */
 			vt->mode &= ~MODE_MOUSE;
+		/* a set while it is set is no new one: its time runs on (VT45) */
+		if (on && bit == MODE_SYNC && !(vt->mode & MODE_SYNC))
+			vt->sync_n++;
+		if (!on && bit == MODE_SYNC && (vt->mode & MODE_SYNC) && vt->sync_stop)
+			vt->sync_ended = true;
 		break;
 	}
 	if (on)
@@ -2665,8 +2671,9 @@ HOT static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 	return i;
 }
 
-HOT void vt_write(struct vt *vt, const char *buf, size_t len)
+HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46 */
 {
+	vt->sync_ended = false;
 	const unsigned char *s = (const unsigned char *)buf;
 	for (size_t i = 0; i < len; i++) {
 		unsigned char b = s[i];
@@ -2715,6 +2722,10 @@ HOT void vt_write(struct vt *vt, const char *buf, size_t len)
 		}
 		if (b < 0x80) {
 			feed(vt, b);
+			if (vt->sync_ended) { /* the program's picture is whole (VT46) */
+				len = i + 1;
+				break;
+			}
 		} else if ((b & 0xe0) == 0xc0 && b >= 0xc2) {
 			vt->utf8_cp = b & 0x1f;
 			vt->utf8_min = 0x80;
@@ -2735,6 +2746,7 @@ HOT void vt_write(struct vt *vt, const char *buf, size_t len)
 		renumber_start(vt, 0, 0);
 	if (vt->mv_n)
 		moved_start(vt, 0, 0, 0);
+	return len;
 }
 
 /* ---- keys ------------------------------------------------------------- */

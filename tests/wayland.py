@@ -831,10 +831,56 @@ def test_resize_delay(mouse):
     win.close()
 
 
+def test_sync_commit(log):
+    """A configure acked while mode 2026 holds the picture is committed with
+    it all the same, and the mode stays, as the size does (RULES.md MWT2):
+    another window takes the focus, and sway tells mwt so in a configure."""
+    reply = os.path.join(mwtlib.DIR, "sync-commit")
+    open(reply, "wb").close()
+    with Window(env={"WAYLAND_DEBUG": "client"}, stderr=log, keep_input=reply) as win:
+        win.feed(b"\033c")
+        blank = mwtlib.settle()
+
+        def held():
+            at = os.path.getsize(reply)
+            win.feed(b"\033[?2026$p")
+            return mwtlib.until(lambda: b"\033[?2026;1$y" in open(reply, "rb").read()[at:], 0.5)
+        win.feed(b"\033[?2026h\033[41m\033[2J")
+        check(held(), "mode 2026 is set")
+        before = acks(log)
+        with Window(app_id="mwt-other"):
+            got = wait(lambda: committed_after_ack(log, before), 0.6)
+            still = held()
+            mwtlib.swaymsg('[app_id="mwt"]', "focus")
+        check(got, "a configure acked while 2026 is set is committed")
+        check(still, "and 2026 stays set, the size being the same")
+        win.feed(b"\033[?2026l")
+        check(mwtlib.until(lambda: mwtlib.shot() != blank), "the reset draws what came")
+
+
+def test_sync_no_timer():
+    """Without a timer mwt holds no picture: one that nothing ends would
+    freeze the window (RULES.md MWT2, tests/failtimerfd.c)."""
+    so = preload("failtimerfd")
+    if not so:
+        return
+    reply = os.path.join(mwtlib.DIR, "sync-no-timer")
+    open(reply, "wb").close()
+    with Window(env=preload_env(so), keep_input=reply) as win:
+        win.feed(b"\033c")
+        blank = mwtlib.settle()
+        win.feed(b"\033[?2026h\033[41m\033[2J\033[?2026$p")
+        check(mwtlib.until(lambda: mwtlib.shot() != blank, 3.0), "without a timer 2026 holds no picture")
+        check(b"\033[?2026;2$y" in open(reply, "rb").read() or
+              mwtlib.until(lambda: b"\033[?2026;" in open(reply, "rb").read()), "and mwt answers DECRQM")
+
+
 def main():
     mouse = Mouse()
     test_hidden(os.path.join(mwtlib.DIR, "hidden.log"))
     test_min_size(os.path.join(mwtlib.DIR, "minsize.log"))
+    test_sync_commit(os.path.join(mwtlib.DIR, "sync.log"))
+    test_sync_no_timer()
     test_click(os.path.join(mwtlib.DIR, "click.log"), mouse)
     test_title(os.path.join(mwtlib.DIR, "title.log"))
     test_flood_frames(os.path.join(mwtlib.DIR, "flood.log"))

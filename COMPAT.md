@@ -159,7 +159,7 @@ are left out is in CAVEATS.md.
 | `CSI ? 66 h` | DECNKM | VT320 | 🟡 | as `ESC =` and `ESC >` |
 | `CSI Ps SP q` | DECSCUSR, cursor style | VT520 | 🟡 | block, underline and bar; the blinking styles are drawn steady |
 | `CSI ? 12 h` | blinking cursor | xterm | ❌ | DECRQM answers 4 |
-| `CSI ? 2026 h` | synchronized output | contour | ❌ | DECRQM answers 0 |
+| `CSI ? 2026 h` | synchronized output | contour | ✅ | ends by itself after a second, or with a new size |
 | `CSI ? 2027 h` | grapheme clusters | contour | ❌ | DECRQM answers 0; planned (TODO) |
 
 ### Mouse, focus and paste

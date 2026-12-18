@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "util.h"
+#include "vt.h"
 
 static int failures, checks;
 
@@ -422,6 +423,105 @@ static void test_frame_buffer(void)
 	}
 }
 
+/* UTIL20: a set, output while it holds, a set again, a reset, a set anew */
+static void test_sync_timer(void)
+{
+	unsigned armed = 0;
+	CHECK(sync_timer(false, 0, &armed) == SYNC_OFF);
+	CHECK(sync_timer(true, 1, &armed) == SYNC_ARM && armed == 1);
+	CHECK(sync_timer(true, 1, &armed) == SYNC_KEEP && armed == 1);
+	CHECK(sync_timer(false, 1, &armed) == SYNC_OFF);
+	/* reset and set again within one read: its time starts anew */
+	CHECK(sync_timer(true, 2, &armed) == SYNC_ARM && armed == 2);
+	/* reset by the timer or a resize, then output without a set */
+	CHECK(sync_timer(false, 2, &armed) == SYNC_OFF && armed == 2);
+	CHECK(sync_timer(true, 3, &armed) == SYNC_ARM && armed == 3);
+}
+
+/* UTIL21: a newer whole picture is a set and a reset after it */
+static void test_sync_newer(void)
+{
+#define NEWER(lit) sync_newer(lit, sizeof lit - 1)
+	CHECK(!NEWER(""));
+	CHECK(NEWER("\033[?2026hx\033[?2026l"));
+	CHECK(NEWER("y\033[?2026l\033[?2026hx\033[?2026lz"));
+	/* a reset with no set before it ends nothing: twice, or before a set */
+	CHECK(!NEWER("\033[?2026l"));
+	CHECK(!NEWER("\033[?2026l\033[?2026h"));
+	CHECK(!NEWER("\033[?2026l\033[?2026hx"));
+	/* a set at the very end, a reset at the very end */
+	CHECK(!NEWER("x\033[?2026h"));
+	CHECK(NEWER("\033[?2026h\033[?2026l"));
+	/* split, or among other parameters: not seen, so drawn */
+	CHECK(!NEWER("\033[?2026hx\033[?2026"));
+	CHECK(!NEWER("\033[?25;2026hx\033[?2026l"));
+	/* a RIS between resets 2026: the reset after it ends nothing, also
+	 * where the rest ends held; a set after the RIS starts one anew */
+	CHECK(!NEWER("\033[?2026h\033c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026hx\033cy\033[?2026l\033[?2026hz"));
+	CHECK(NEWER("\033[?2026h\033c\033[?2026hx\033[?2026l"));
+	CHECK(NEWER("\033[?2026hx\033[?2026l\033c"));
+	/* a RIS with C0 controls or DEL between ESC and c, as the VT core
+	 * takes one; CAN and SUB end the ESC, and there is no RIS */
+	CHECK(!NEWER("\033[?2026h\033\0c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\nc\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\177c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\a\177\r\033c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033\030c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033\032c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033 c\033[?2026l"));
+#undef NEWER
+}
+
+/* UTIL21 against the VT core: where sync_newer() sees a newer whole picture,
+ * the core stops at a reset in what follows, so none is drawn less; in random
+ * rests of pieces with C0 controls and DEL all through the sequences */
+static void test_sync_newer_core(void)
+{
+#define P(lit) { lit, sizeof lit - 1 }
+	static const struct { const char *s; size_t n; } piece[] = {
+		/* a set and a reset thrice as often as the rest */
+		P("\033[?2026h"), P("\033[?2026l"), P("\033[?2026h"), P("\033[?2026l"),
+		P("\033[?2026h"), P("\033[?2026l"), P("\033c"), P("x"), P("\r\n"), P("\033"),
+		P("\033\0c"), P("\033\nc"), P("\033\177c"), P("\033\030c"), P("\033\032c"),
+		P("\033 c"), P("\033[?20\00026h"), P("\033[?2026\177l"), P("\033[?20\n26l"),
+		P("\033[?25;2026l"), P("\033[?2026;25h"), P("\033["), P("\033[?"), P("\033]0;t"),
+		P("\033Px"), P("\a"), P("\030"), P("\032"), P("\0"), P("\177"), P("\033\\"),
+		P("\303\244"), P("\303"),
+	};
+#undef P
+	unsigned long long r = 88172645463325252ULL;
+	long newer = 0, more = 0, less = 0;
+	for (int round = 0; round < 40000; round++) {
+		char buf[512];
+		size_t n = 0;
+		r ^= r << 13, r ^= r >> 7, r ^= r << 17;
+		for (int k = (int)(r % 12) + 1; k > 0; k--) {
+			r ^= r << 13, r ^= r >> 7, r ^= r << 17;
+			size_t i = r % (sizeof piece / sizeof *piece);
+			memcpy(buf + n, piece[i].s, piece[i].n);
+			n += piece[i].n;
+		}
+		struct vt *vt = vt_new(10, 3, 0, NULL);
+		vt->sync_stop = true;
+		bool stopped = false;
+		for (size_t at = 0; at < n && !stopped;) {
+			at += vt_write(vt, buf + at, n - at);
+			stopped = vt->sync_ended;
+		}
+		vt_free(vt);
+		bool seen = sync_newer(buf, n);
+		newer += seen;
+		less += seen && !stopped;
+		more += stopped && !seen;
+	}
+	if (less)
+		fprintf(stderr, "sync_newer: %ld of %ld newer pictures the core does not end\n", less, newer);
+	CHECK(!less);
+	/* and the rests had what the rule is about */
+	CHECK(newer > 1000 && more > 1000);
+}
+
 int main(void)
 {
 	test_geometry();
@@ -439,6 +539,9 @@ int main(void)
 	test_pointer_size();
 	test_move_whole();
 	test_frame_buffer();
+	test_sync_timer();
+	test_sync_newer();
+	test_sync_newer_core();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

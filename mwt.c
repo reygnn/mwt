@@ -151,6 +151,10 @@ static struct {
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
+	/* synchronized output (MWT2): timerfd that ends it, the vt.sync_n it
+	 * was armed for */
+	int sync_fd;
+	unsigned sync_armed;
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
@@ -176,7 +180,7 @@ static struct {
 
 	struct wl_surface *ptr_surface; /* the surface the pointer is on */
 
-} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 } };
+} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 } };
 
 static void ptr_let_go(struct wl_pointer *p, uint32_t serial);
 static void pointer_cell(int *col, int *row);
@@ -883,6 +887,17 @@ static void draw_way(void *ud, enum way w)
  * committed */
 static void draw(void)
 {
+	/* Synchronized output: the picture shown stays, with what the user did.
+	 * A configure acked still gets its commit, of that picture: a new size
+	 * has ended the mode. Before the first picture there is none to keep.
+	 * (MWT2) */
+	if ((t.vt->mode & MODE_SYNC) && t.last) {
+		if (t.acked) {
+			wl_surface_commit(t.surface);
+			t.acked = false;
+		}
+		return;
+	}
 	struct draw *d = &t.draw;
 	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = &t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
@@ -935,6 +950,39 @@ static void stop_repeat(void)
 	struct itimerspec its = { 0 };
 	timerfd_settime(t.repeat_fd, 0, &its, NULL);
 	t.repeat_key = 0;
+}
+
+/* ---- synchronized output (mode 2026) ---------------------------------- */
+
+/* It ends: by its time, a new size (MWT2) */
+static void sync_end(void)
+{
+	if (t.vt->mode & MODE_SYNC) {
+		t.vt->mode &= ~MODE_SYNC;
+		t.need_redraw = true;
+	}
+	struct itimerspec off = { 0 };
+	if (t.sync_fd >= 0)
+		timerfd_settime(t.sync_fd, 0, &off, NULL);
+}
+
+/* After output: its timer runs from the first DECSET of 2026 (UTIL20) */
+static void sync_output(void)
+{
+	switch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {
+	case SYNC_ARM: {
+		struct itimerspec its = { .it_value = {
+			SYNC_HOLD_MS / 1000, SYNC_HOLD_MS % 1000 * 1000000L } };
+		if (t.sync_fd < 0 || timerfd_settime(t.sync_fd, 0, &its, NULL) < 0)
+			sync_end(); /* no timer: no hold, rather than one without end (MWT2) */
+		break;
+	}
+	case SYNC_OFF:
+		sync_end();
+		break;
+	case SYNC_KEEP:
+		break;
+	}
 }
 
 /* ---- sizing ----------------------------------------------------------- */
@@ -1022,6 +1070,7 @@ static void zoom(int delta, bool later)
 	t.font = f;
 	t.font_pt = pt;
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
+	sync_end(); /* new cells: the program draws for them anew (MWT2) */
 	send_cells();
 	draw_cells_new(&t.draw, t.vt);
 	t.cells_new = true;
@@ -1567,6 +1616,8 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
+	if (w != t.width || h != t.height)
+		sync_end(); /* the picture shown does not fit it (MWT2) */
 	t.width = w;
 	t.height = h;
 	/* While the pointer resizes the window, the grid, the shell's redraws
@@ -1737,7 +1788,8 @@ static void spawn(char **argv)
 		die_errno("cannot start the shell");
 }
 
-/* What output read so far changed: the selection, what is drawn */
+/* What output read so far changed: the selection, what is drawn, the timer of
+ * synchronized output */
 static void output_done(void)
 {
 	/* the program wrote into a selected line or switched screens: the
@@ -1747,12 +1799,30 @@ static void output_done(void)
 	sel_refit(t.vt, &t.sel); /* one being dragged, over the text as it is now (SEL22) */
 	vt_changed_start(t.vt);
 	t.need_redraw = true;
+	sync_output();
 }
 
+/* A reset of synchronized output ends a picture of the program's: the last
+ * one of what came at once is drawn before the output after it, which may
+ * set the mode again, where a frame can go out now (MWT2, VT46). Where none
+ * can, it is not drawn. */
 static void got_output(void *ud, const char *s, size_t n)
 {
 	(void)ud;
-	vt_write(t.vt, s, n);
+	while (n) {
+		size_t k = vt_write(t.vt, s, n);
+		s += k;
+		n -= k;
+		if (!t.vt->sync_ended)
+			continue; /* all of it taken */
+		if (sync_newer(s, n)) /* a later picture is whole too (UTIL21) */
+			continue;
+		output_done();
+		if (t.configured && (!t.frame_cb || t.acked)) {
+			draw();
+			wl_display_flush(t.display);
+		}
+	}
 }
 
 /* Stops after a megabyte or a while, whichever is first, so that a flood leaves room
@@ -1879,6 +1949,7 @@ done:;
 	if (!t.vt)
 		die("out of memory");
 	t.vt->allow_checksum = allow_checksum;
+	t.vt->sync_stop = true; /* each picture the program finishes (VT46) */
 	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage, .scroll = draw_scroll };
 #ifdef MWT_CHECK_REDRAW
 	t.draw.cb.way = draw_way;
@@ -1895,6 +1966,7 @@ done:;
 	}
 	t.repeat_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.drag_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	t.sync_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.resize_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.repeat_rate = REPEAT_RATE_DEFAULT;
 	t.repeat_delay = REPEAT_DELAY_DEFAULT;
@@ -1957,7 +2029,7 @@ done:;
 		if (!wl_out && send_title())
 			wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
 
-		struct pollfd fds[7 + MAX_XFERS] = {
+		struct pollfd fds[8 + MAX_XFERS] = {
 			{ wlfd, POLLIN | (wl_out ? POLLOUT : 0), 0 },
 			{ t.pty, POLLIN | (t.out.len ? POLLOUT : 0), 0 },
 			{ t.repeat_fd, POLLIN, 0 },
@@ -1965,14 +2037,15 @@ done:;
 			{ t.child.fd, POLLIN, 0 },
 			{ t.drag_fd, POLLIN, 0 },
 			{ t.resize_fd, POLLIN, 0 },
+			{ t.sync_fd, POLLIN, 0 },
 		};
 		int nx = t.nxfers;
 		for (int i = 0; i < nx; i++)
-			fds[7 + i] = (struct pollfd){ t.xfers[i].fd, POLLOUT, 0 };
+			fds[8 + i] = (struct pollfd){ t.xfers[i].fd, POLLOUT, 0 };
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
 		 * child is asked for four times a second instead. */
-		if (poll(fds, 7 + nx, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
+		if (poll(fds, 8 + nx, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
 			wl_display_cancel_read(t.display);
 			/* a signal with a handler, as make profile's sampler has:
 			 * poll() is not restarted, SA_RESTART or not */
@@ -2044,9 +2117,14 @@ done:;
 			if (read(t.resize_fd, &n, sizeof n) == sizeof n)
 				update_grid();
 		}
+		if (fds[7].revents & POLLIN) {
+			uint64_t n;
+			if (read(t.sync_fd, &n, sizeof n) == sizeof n)
+				sync_end(); /* its time is up (MWT2) */
+		}
 		/* slots may have moved during dispatch, so try them all */
 		for (int i = 0; i < nx; i++)
-			if (fds[7 + i].revents) {
+			if (fds[8 + i].revents) {
 				xfers_run();
 				break;
 			}

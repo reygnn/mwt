@@ -91,4 +91,17 @@ int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
 /* mwt's options for getopt; -e ends them, the rest is the command. */
 #define MWT_OPTS "+f:a:T:g:mehv"
 
+/* UTIL20: what the timer of synchronized output does after output: armed
+ * anew where the mode is set and set more times (n, vt.sync_n) than when it
+ * was armed last (*armed, which takes n then), kept where it is set and was
+ * armed for this time, off where it is reset. */
+#define SYNC_HOLD_MS 1000
+enum sync_timer { SYNC_KEEP, SYNC_ARM, SYNC_OFF };
+enum sync_timer sync_timer(bool set, unsigned n, unsigned *armed);
+
+/* UTIL21: whether the n bytes at s, the rest of what came at once after the
+ * reset that ended a picture, hold a newer whole one: a set of 2026, and a
+ * reset after it with no RIS between, as the VT core takes one. */
+bool sync_newer(const char *s, size_t n);
+
 #endif

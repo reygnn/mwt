@@ -742,10 +742,127 @@
  {
   "file": "mwt.c",
   "name": "zoom: mwc not told the new cells",
-  "old": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);\n\tsend_cells();",
-  "new": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);",
+  "old": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */\n\tsend_cells();",
+  "new": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */",
   "run": [
    "ONLY=zoom_cells tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 synchronized output holds nothing",
+  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
+  "new": "\tif (false) {",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a selection is drawn past synchronized output",
+  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
+  "new": "\tif ((t.vt->mode & MODE_SYNC) && t.last && !t.sel.active) {",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 synchronized output has no time",
+  "old": "\t\tif (t.sync_fd < 0 || timerfd_settime(t.sync_fd, 0, &its, NULL) < 0)\n\t\t\tsync_end();",
+  "new": "\t\t(void)its;",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 synchronized output's time runs anew with output",
+  "old": "\tswitch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {",
+  "new": "\tt.sync_armed = 0;\n\tswitch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a new size leaves synchronized output",
+  "old": "\tif (w != t.width || h != t.height)\n\t\tsync_end(); /* the picture shown does not fit it (MWT2) */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a size with the pointer leaves synchronized output",
+  "old": "\tif (w != t.width || h != t.height)\n\t\tsync_end(); /* the picture",
+  "new": "\tif ((w != t.width || h != t.height) && !t.cfg_resizing)\n\t\tsync_end(); /* the picture",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a zoom leaves synchronized output",
+  "old": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 no picture drawn at a reset another set follows",
+  "old": "\t\toutput_done();\n\t\tif (t.configured && (!t.frame_cb || t.acked)) {\n\t\t\tdraw();\n\t\t\twl_display_flush(t.display);\n\t\t}",
+  "new": "\t\toutput_done();",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 the first whole picture of a read drawn, not the last",
+  "old": "\t\tif (sync_newer(s, n)) /* a later picture is whole too (UTIL21) */\n\t\t\tcontinue;\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a reset further on that ends nothing skips the picture",
+  "old": "\t\tif (sync_newer(s, n)) /* a later picture is whole too (UTIL21) */\n",
+  "new": "\t\tif (n && memmem(s, n, \"\\033[?2026l\", 8))\n",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 the VT core takes all of a read",
+  "old": "\tt.vt->sync_stop = true; /* each picture the program finishes (VT46) */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a configure acked while synchronized output holds is not committed",
+  "old": "\t\tif (t.acked) {\n\t\t\twl_surface_commit(t.surface);\n\t\t\tt.acked = false;\n\t\t}\n\t\treturn;",
+  "new": "\t\treturn;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 synchronized output holds without a timer",
+  "old": "\t\t\tsync_end(); /* no timer: no hold, rather than one without end (MWT2) */",
+  "new": "\t\t\t;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
  }
 ]

@@ -54,7 +54,7 @@ int main(int argc, char **argv)
 		{ MODE_ALTSCREEN, "altscreen" }, { MODE_BRACKETED, "bracketed" },
 		{ MODE_MOUSE_BTN, "mousebtn" }, { MODE_MOUSE_DRAG, "mousedrag" },
 		{ MODE_MOUSE_ANY, "mouseany" }, { MODE_MOUSE_SGR, "mousesgr" },
-		{ MODE_FOCUS, "focus" },
+		{ MODE_FOCUS, "focus" }, { MODE_SYNC, "sync" },
 	};
 	static const char *const styles[] = { "block", "underline", "bar" };
 
