@@ -25,9 +25,24 @@
   "new": "\tl->wrap = x < wrap"
  },
  {
-  "name": "E3/J3d DCH before a join keeps it",
+  "name": "J3d DCH before a join keeps it",
   "old": "\t\tif (c->x < l->wrap)\n\t\t\tl->wrap = 0;\n\t\tmemmove(&l->c[c->x], &l->c[c->x + n]",
   "new": "\t\tmemmove(&l->c[c->x], &l->c[c->x + n]"
+ },
+ {
+  "name": "E3 DCH does not shift the rest far enough",
+  "old": "memmove(&l->c[c->x], &l->c[c->x + n], (size_t)(vt->cols - c->x - n) * sizeof *l->c);",
+  "new": "memmove(&l->c[c->x], &l->c[c->x + n - 1], (size_t)(vt->cols - c->x - n) * sizeof *l->c);"
+ },
+ {
+  "name": "E3 DCH leaves a cell before the blanks it brings in",
+  "old": "fill_row(l, vt->cols - n, vt->cols, blank(vt)); /* E3, E1 */",
+  "new": "fill_row(l, vt->cols - n + 1, vt->cols, blank(vt)); /* E3, E1 */"
+ },
+ {
+  "name": "E3 DCH brings in blanks in the default background",
+  "old": "fill_row(l, vt->cols - n, vt->cols, blank(vt)); /* E3, E1 */",
+  "new": "fill_row(l, vt->cols - n, vt->cols, (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 }); /* E3, E1 */"
  },
  {
   "name": "E4 the other half of a glyph written over stays",
