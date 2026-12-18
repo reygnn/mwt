@@ -206,9 +206,9 @@ void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)
 
 /* The range made anew, and the rows marked that it changed: from its old begin
  * to the new and from its old end to the new, as what lies between stays
- * selected. The anchor's row is always among them, whose word or line extends
- * the other way once the end passes it. Marking all redrew the screen at
- * pointer rate. SEL15. */
+ * selected. Where the end passes the anchor, whose word or line then extends
+ * the other way, both move. Marking all redrew the screen at pointer rate.
+ * SEL15. */
 static void fit_marked(struct vt *vt, struct sel *s)
 {
 	int64_t a = s->ra, b = s->rb;

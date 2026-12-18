@@ -1862,6 +1862,12 @@ static void test_wraps(void)
 	/* the cell itself is no text: a blank of that row */
 	CHECK(is(vt, at(vt, SEL_WORD, 0, 4), 0, 4, 0, 4));
 	vt_free(vt);
+	/* nor is it one of the blanks before it: they end at the join */
+	vt = mk(5, 4, 0);
+	w(vt, "ab  \xe6\x97\xa5");
+	CHECK(vt_abs_wraps(vt, line(vt, 0)) == 4);
+	CHECK(is(vt, at(vt, SEL_WORD, 0, 2), 0, 2, 0, 3));
+	vt_free(vt);
 
 	/* a window grown wider keeps the join where it was (RESIZE.md R4) */
 	vt = mk(5, 4, 0);

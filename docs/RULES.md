@@ -339,8 +339,8 @@ The mouse:
   that it changed. A drag to where the end is changes nothing once something
   is selected.
 - **SEL15.** A drag marks the rows from the old begin of the range to the new
-  and from its old end to the new, the anchor's row among them; the first drag
-  of a press, the rows of the range.
+  and from its old end to the new; the first drag of a press, the rows of the
+  range.
 - **SEL16.** When the rows from `from` on count `n` more, each end at or
   behind `from` moves by `n`, those of the range too, and no other.
 - **SEL17.** Select all is a line selection from the first row there is to

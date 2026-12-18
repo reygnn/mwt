@@ -5176,6 +5176,12 @@
  },
  {
   "file": "sel.c",
+  "name": "SEL3 sel_fit a word ends behind the join",
+  "old": "int end = joined ? w : vt->cols;",
+  "new": "int end = vt->cols;"
+ },
+ {
+  "file": "sel.c",
   "name": "SEL10 sel_press the range not made",
   "old": "\ts->active = c->count > 1;\n\tsel_fit(vt, s);\n",
   "new": "\ts->active = c->count > 1;\n"
