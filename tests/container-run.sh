@@ -139,7 +139,7 @@ section() {
 		grep -qE '^(CRASH|width:)' "$HOME/width.log" && fail=1 ;;
 	redraw)
 		# A build that checks each frame against a full redraw, see
-		# check_redraw in mwt.c.
+		# draw_check in draw.c.
 		want "-O2 -g -DMWT_CHECK_REDRAW"
 		echo "=== pixel, each frame against a full redraw ==="
 		tests/headless.sh tests/pixel.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'

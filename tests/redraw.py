@@ -11,7 +11,7 @@ REDRAW_ONLY=marked or held runs that step alone. The comparison is of the
 buffer in memory before its commit: the damage and the offset in the pool that
 the compositor shows are not in it, tests/pixel.py's partial redraws see those.
 The check says nothing of a way to a picture that no scene took: the build says
-each on stderr the first time a window takes it (way() in mwt.c), and each of
+each on stderr the first time a window takes it (draw_way() in mwt.c), and each of
 WANT must have been taken once the scenes that take them whatever the seed are
 through (each_way, selection_ends_with_move).
 Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
@@ -27,7 +27,7 @@ import mwtlib
 from mwtlib import PAD, Mouse, Window, check, combo, finish, rect, settle
 
 REPORT = re.compile(r"AddressSanitizer|runtime error|redraw check failed")
-# The ways a frame came to its picture, of every window so far (way() in mwt.c)
+# The ways a frame came to its picture, of every window so far (draw_way() in mwt.c)
 WAY = re.compile(r"^mwt: redraw way: (\S+)$", re.M)
 WAYS = set()
 # Those a scene here takes whatever the seed, under a compositor that holds

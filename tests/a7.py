@@ -9,10 +9,10 @@ module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
 and in test_vt.c or test_resize.c; mwt.c's in mwt.c and in a black-box test
 of tests/, and each of those in the name of a mutant of tests/mutants-ui.json.
 A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
-have. Lists what is missing and fails for it. vt.c, vt.h, sel.c, mwt.c and
-their tests name no rule of RESIZE.md that it does not have.
+have. Lists what is missing and fails for it. vt.c, vt.h, sel.c, draw.c, mwt.c
+and their tests name no rule of RESIZE.md that it does not have.
 
-RULES.md CHECK8: the code of mwt.c and sel.c, their comments apart, names no
+RULES.md CHECK8: the code of mwt.c, draw.c and sel.c, their comments apart, names no
 mark of the VT core by its field (vt.dirty, vt.shift_*): they go through the
 functions of VT44."""
 import os, re, sys
@@ -109,9 +109,9 @@ CHECK8_CASES = [
 
 
 def marks_by_field():
-    """CHECK8: (file, line, field) for each mark mwt.c or sel.c takes by its
-    field."""
-    return [(f, n, field) for f in ('mwt.c', 'sel.c')
+    """CHECK8: (file, line, field) for each mark mwt.c, draw.c or sel.c takes
+    by its field."""
+    return [(f, n, field) for f in ('mwt.c', 'draw.c', 'sel.c')
             for n, field in marks_in(read(f))]
 
 
@@ -191,7 +191,8 @@ def main():
     have = set(re.findall(r'\*\*([A-Z]\d+)\.\*\*', doc)) | set(rules())
     have |= set(re.findall(r'^\| (S\d+) \|', doc, re.M))
     fam = ''.join(sorted(set(r[0] for r in have)))
-    for f in ('vt.c', 'vt.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'mwt.c'):
+    for f in ('vt.c', 'vt.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'draw.c',
+              'mwt.c'):
         # in comments; the C0 and C1 sets and bytes in hex (E0 80 9B) are no rules
         text = re.sub(r'\bC[01] control', '', comments(read(f)))
         text = re.sub(r'\b[0-9A-F]{2}(?: [0-9A-F]{2})*(?: [0-9]{2})(?: [0-9A-F]{2})*\b', '', text)
@@ -210,7 +211,7 @@ def main():
     if bad:
         sys.exit(1)
     print('a7: every rule of RESIZE.md is named in vt.c and in a test, '
-          'every rule of RULES.md in its module and its test; mwt.c and sel.c '
+          'every rule of RULES.md in its module and its test; mwt.c, draw.c and sel.c '
           'take the marks through their functions')
 
 

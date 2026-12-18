@@ -383,7 +383,7 @@ be redrawn.
 - **A7. Every rule has a test.** Each rule is named in a comment at the code
   that implements it and in a check in `test_vt.c`, or a case of
   `test_resize.c`, that fails with the rule broken; those files, `sel.c`,
-  `test_sel.c` and `mwt.c` name no rule this one does not have. `make check`
+  `test_sel.c`, `draw.c` and `mwt.c` name no rule this one does not have. `make check`
   checks the names (`tests/a7.py`); that the check fails with the rule broken,
   `make mutants` (`tests/mutants.json`, a change to `vt.c` for each rule at
   least).

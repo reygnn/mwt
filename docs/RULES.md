@@ -845,9 +845,9 @@ Keys (`vt_key()`):
 
 `look.h`, `look.c`, `test_look.c`.
 
-What `mwt.c` draws for a cell of the VT core: its colours, the font's style,
+What `draw.c` draws for a cell of the VT core: its colours, the font's style,
 its lines and the cursor on it, and the contrast of colours. How the pixels
-get there is `mwt.c`'s.
+get there is `draw.c`'s.
 
 - **LOOK1.** The palette: colours 0 to 15 are those of `config.h`, 16 to
   231 the cube `16 + 36 r + 6 g + b` with the levels 0, 95, 135, 175, 215
@@ -949,8 +949,8 @@ get there is `mwt.c`'s.
   (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
-- **CHECK8. The marks through their functions.** `mwt.c` and `sel.c` name
-  neither `vt.dirty` nor `vt.shift_n`, `vt.shift_top` or `vt.shift_bot` in
+- **CHECK8. The marks through their functions.** `mwt.c`, `draw.c` and `sel.c`
+  name neither `vt.dirty` nor `vt.shift_n`, `vt.shift_top` or `vt.shift_bot` in
   their code: they take the marks as VT44 says. Their code is all but
   comments and string and character literals, and a field is named by `->`
   or `.`, over line breaks too. `tests/a7.py` checks it, and itself on each

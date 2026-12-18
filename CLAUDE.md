@@ -47,7 +47,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make irefs` | the instructions the VT core runs for `make bench`'s loads, `BASE` (`main`) against the working tree, counted by valgrind's cachegrind in the `make evil` container: the same count or a lower one says a loss is not more work; about a minute; measures only |
 | `make profile` | where mwt spends its time, in the `make evil` container, among others at 60 Hz with the whole screen new (`full`), the same screen again (`same`) and a region scrolled as Emacs does with its mode line (`region`); measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
-| `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, zooms, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), and each way a frame comes to its picture taken by a scene (`way()` in `mwt.c`, `WANT` in `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
+| `make redraw` | a window made smaller with the pointer while output comes, random scenes of output, resizes, zooms, selections and the view scrolled back, each frame against a full redraw (`-DMWT_CHECK_REDRAW`, `tests/redraw.py`), and each way a frame comes to its picture taken by a scene (`enum way` in `draw.h`, `WANT` in `tests/redraw.py`), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED`, the first scene (random, printed), also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
 | `make terms` | mwt against foot, Alacritty, kitty, xterm, urxvt and st: throughput and CPU in daily use, with the GPU where there is one (docs/PERFORMANCE.md); measures only |
 | `make install`, `make uninstall` | the user's |
 
@@ -72,7 +72,8 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `vt.c`, `vt.h` | parser after Paul Williams' DEC state machine, grid, scrollback; no Wayland, so testable headless |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill the cell; no FreeType |
-| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop |
+| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffer it is drawn in, its pool and wl_buffer, and the commit |
+| `draw.c`, `draw.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
@@ -91,8 +92,8 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 
 What draws takes the VT core's marks through `vt_mark()`, `vt_marked()`,
 `vt_drawn()`, `vt_shift()` and the functions beside them in `vt.h` (RULES.md
-VT44), not by `vt.dirty` and `vt.shift_n`; `tests/a7.py` holds `mwt.c` and
-`sel.c` to it.
+VT44), not by `vt.dirty` and `vt.shift_n`; `tests/a7.py` holds `mwt.c`,
+`draw.c` and `sel.c` to it.
 Only changed rows are drawn, and of those only the ones that look otherwise than
 when they were drawn last: their cells, the cursor, the selection on
 them (`row_shown()`); a frame where none does goes out not at all. Rows that only

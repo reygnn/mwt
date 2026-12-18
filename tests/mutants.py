@@ -69,6 +69,7 @@ TESTS = {
     'box.c': ['test_box'],
     'look.c': ['test_look'],
     'look.h': ['test_look'],  # what draw_row() takes inline (look.h)
+    'draw.c': [],
     'mwt.c': [],
 }
 ARGS = {'fuzz_regress': REGRESS}
