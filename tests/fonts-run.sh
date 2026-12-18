@@ -67,6 +67,9 @@ for f in "Noto Sans Mono" "DejaVu Sans Mono" "Noto Mono"; do
 		fail=1
 	fi
 done
+echo "=== a font's size in a locale with a decimal comma ==="
+tests/headless.sh tests/comma.py 2>&1 | grep -E '^(FAIL|PASS|info|ok|=== )'
+[ "${PIPESTATUS[0]}" = 0 ] || fail=1
 echo "=== fallback ==="
 tests/headless.sh tests/fallback.py 2>&1 | grep -E '^(FAIL|PASS|info|ok|=== )'
 [ "${PIPESTATUS[0]}" = 0 ] || fail=1

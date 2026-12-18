@@ -3,7 +3,7 @@
 # (-DMWT_CHECK_REDRAW), under a headless sway that draws with gles2 on the GPU.
 # sway's GL renderer lets go of a buffer at once, so mwt draws into the one it
 # showed last again: the path pixman, which make evil runs under, never takes.
-# Needs /dev/dri/renderD128 and MWC_DIR, as make evil.
+# Needs /dev/dri/renderD128; mwc's sources as make evil (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 [ -e /dev/dri/renderD128 ] || { echo "gles: no /dev/dri/renderD128"; exit 1; }

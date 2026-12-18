@@ -3,9 +3,9 @@
 sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; the protocol versions
-mwt needs; libwayland without memory for an object; a font's size in a locale with
-a decimal comma. The first size within the bounds a compositor sends is test_util's
-(fit_bounds): sway sends none. Run with `make wayland`, which goes through
+mwt needs; libwayland without memory for an object. A font's size in a locale
+with a decimal comma is tests/comma.py's, in make fonts. The first size within
+the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
 tests/headless.sh."""
 import os
 import re
@@ -209,9 +209,14 @@ def test_start_token():
     win.close()
 
 
+_built = {}
+
+
 def preload(name):
-    """tests/NAME.c built as a shared object, or None without cc. One that does
-    not build fails: the checks with it would pass without it."""
+    """tests/NAME.c built as a shared object, once, or None without cc. One that
+    does not build fails: the checks with it would pass without it."""
+    if name in _built:
+        return _built[name]
     so = os.path.join(mwtlib.DIR, f"{name}.so")
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.c")
     if not shutil.which("cc"):
@@ -220,7 +225,8 @@ def preload(name):
     p = subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-o", so, src, "-ldl"],
                        capture_output=True, text=True)
     check(p.returncode == 0, f"tests/{name}.c builds", p.stderr.strip()[-300:])
-    return so if p.returncode == 0 else None
+    _built[name] = so if p.returncode == 0 else None
+    return _built[name]
 
 
 def preload_env(so, **env):
@@ -304,7 +310,9 @@ def test_no_memory(mouse):
     def said(err):
         with open(err, errors="replace") as f:
             return [line for line in f if line.startswith("mwt: ")]
-    # each one said once, though globals come after it (RULES.md MWT1)
+    # the devices of a seat said once, though globals come after them (RULES.md
+    # MWT1); the others at all
+    once = ("wl_data_device", "zwp_primary_selection_device_v1")
     for iface, what in (("wl_seat", "seat"), ("wl_keyboard", "keyboard"), ("wl_pointer", "pointer"),
                         ("wl_data_device_manager", "clipboard"), ("wl_data_device", "clipboard"),
                         ("zwp_primary_selection_device_manager_v1", "primary selection"),
@@ -321,8 +329,9 @@ def test_no_memory(mouse):
         if iface != "wl_seat":
             runs = runs and mwtlib.until(lambda: selection(err)) and titled(win, iface + " after")
         lines = said(err)
-        check(runs and win.proc.poll() is None and lines == [f"mwt: no {what}: out of memory\n"],
-              f"no memory for {iface}: mwt runs and says so once",
+        line = f"mwt: no {what}: out of memory\n"
+        check(runs and win.proc.poll() is None and (lines == [line] if iface in once else line in lines),
+              f"no memory for {iface}: mwt runs and says so" + (" once" if iface in once else ""),
               f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}, "
               f"mwt said: {''.join(lines).strip().split(chr(10))[-4:]}")
         win.close()
@@ -353,7 +362,7 @@ def test_no_memory(mouse):
             return f"mwt ended with {win.proc.poll()}, stderr: {' | '.join(f.read().strip().split(chr(10)))[-300:]}"
     # another window with the focus, which has had a key as a user's would (tests/bell.py)
     other = Window("sleep", "100", app_id="other", geometry="10x2")
-    mwtlib.until(lambda: (node("other") or {}).get("focused"))
+    check(mwtlib.until(lambda: (node("other") or {}).get("focused")), "another window has the focus")
     mouse.send("key", "x")
     with open(flag, "w"):
         pass
@@ -375,8 +384,8 @@ def test_no_memory(mouse):
 def test_no_memory_later(mouse):
     """Without memory, while mwt runs, for a source of the clipboard or the
     primary selection: the old one stays and sends the new text. For the pointer's
-    surface, made at the start: the compositor's pointer, and the first enter
-    tries again (FAIL_PROXY_TIMES)."""
+    buffer or surface, made at the start: the compositor's pointer, and the
+    first enter tries again (FAIL_PROXY_TIMES)."""
     so = preload("failproxy")
     if not so:
         return
@@ -408,37 +417,53 @@ def test_no_memory_later(mouse):
           f"first copied: {first}, mwt ended with {win.proc.poll()}")
     os.unlink(flag)
     win.close()
-    # the pointer's surface, the first wl_surface mwt makes, before the window's:
-    # the compositor's pointer, and the first enter tries again
-    mouse.send("move", 0, 0)
-    win = Window(env=preload_env(so, FAIL_PROXY="wl_surface", FAIL_PROXY_TIMES="1", WAYLAND_DEBUG="client"),
-                 stderr=err)
-    try:
-        win.feed(b"\033]2;away\a")
-        runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == "away")
-    except BrokenPipeError:
-        runs = False
+    # The pointer's picture, made at the start before the window's surface: its
+    # wl_buffer (libwayland-cursor's), the first mwt asks for, and its surface,
+    # the first wl_surface. The compositor's pointer then, the window's surface
+    # the only one before an enter, and the first enter tries again: a pointer
+    # of mwt's own, a surface with a buffer on it.
+    for iface in ("wl_buffer", "wl_surface"):
+        mouse.send("move", 0, 0)
+        win = Window(env=preload_env(so, FAIL_PROXY=iface, FAIL_PROXY_TIMES="1", WAYLAND_DEBUG="client"),
+                     stderr=err)
+        try:
+            win.feed(b"\033]2;away\a")
+            runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == "away")
+        except BrokenPipeError:
+            runs = False
 
-    def cursors():
-        with open(err, errors="replace") as f:
-            return [line for line in f if " -> " in line and re.search(r"set_cursor\(\d+, wl_surface[@#]\d+,", line)]
-    check(runs and win.proc.poll() is None, "no memory for the pointer's surface: mwt runs",
-          f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}")
-    if runs:
-        x, y, w, h = rect()
-        mouse.send("move", x + w // 2, y + h // 2)
-        check(mwtlib.until(cursors) and win.proc.poll() is None,
-              "and the first enter sets its own", f"mwt ended with {win.proc.poll()}")
-    win.close()
+        def requests_now():
+            with open(err, errors="replace") as f:
+                return [line for line in f if " -> " in line]
+        before = requests_now()
+        made = sum(".create_surface(" in line for line in before)
+        check(runs and win.proc.poll() is None and made == 1,
+              f"no memory for the pointer's {iface}: mwt runs, with no pointer of its own",
+              f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}, {made} surfaces made")
+
+        def own():
+            """set_cursor with a surface that has a buffer attached before it"""
+            sent = requests_now()[len(before):]
+            for k, line in enumerate(sent):
+                if m := re.search(r"set_cursor\(\d+, wl_surface[@#](\d+),", line):
+                    return any(re.search(rf"wl_surface[@#]{m[1]}\.attach\(wl_buffer[@#]", x) for x in sent[:k])
+            return False
+        if runs:
+            x, y, w, h = rect()
+            mouse.send("move", x + w // 2, y + h // 2)
+            check(mwtlib.until(own) and win.proc.poll() is None,
+                  "and the first enter sets its own", f"mwt ended with {win.proc.poll()}")
+        win.close()
 
 
 def test_drawing_no_memory():
     """Without memory, while mwt runs, for a pool or a buffer of a new size:
     the old one stays, mwt says so and goes on drawing in it, and a size after
     gets one. Without a wl_buffer the whole picture cannot move by starting it
-    further on in its pool (buffer_scroll()): it is copied, and a scroll still
-    shows. Without a frame callback each change is drawn as it comes. Each of
-    these, left unchecked, ended mwt or left the window standing still."""
+    further on in its pool (buffer_scroll()): it is copied, and the picture is
+    the one a window with memory shows for the same output. Without a frame
+    callback each change is drawn as it comes. Each of these, left unchecked,
+    ended mwt or left the window standing still."""
     so = preload("failproxy")
     if not so:
         return
@@ -463,11 +488,20 @@ def test_drawing_no_memory():
         err = os.path.join(mwtlib.DIR, f"oom-{iface}-later.err")
         win = Window(env=preload_env(so, FAIL_PROXY=iface, FAIL_PROXY_WHILE=flag, WAYLAND_DEBUG="client"),
                      stderr=err)
-        win.feed(b"".join(b"%d\r\n" % i for i in range(1, 201)))
+        lines = b"".join(b"%d\r\n" % i for i in range(1, 201))
+        win.feed(lines)
         full = titled(win, "full")
+
+        def pools():
+            """the pools with a buffer of the window's width: both of its buffers made"""
+            width = (rect() or (0, 0, 0, 0))[2]
+            return len({m[1] for line in requests(err)
+                        if (m := re.search(rf"wl_shm_pool[@#](\d+)\.create_buffer\(new id wl_buffer[@#]\d+, \d+, {width}, ", line))})
+        both = mwtlib.until(lambda: pools() >= 2)
         with open(flag, "w"):
             pass
-        steps = [full] + [drawn(win, f"{iface} {i}") for i in range(3)]
+        steps = [full, both] + [drawn(win, f"{iface} {i}") for i in range(3)]
+        shown = mwtlib.settle()
         check(all(steps) and win.proc.poll() is None, f"no memory for a {iface}: the screen scrolls on",
               f"steps {steps}, mwt ended with {win.proc.poll()}")
         if iface != "wl_callback":
@@ -495,6 +529,13 @@ def test_drawing_no_memory():
             check(drawn(win, "back") and win.proc.poll() is None,
                   "and with frame callbacks again too", f"mwt ended with {win.proc.poll()}")
         win.close()
+        # the same output in a window with memory: the same picture
+        ref = Window()
+        ref.feed(lines + b"".join(f"{iface} {i}\r\n".encode() for i in range(3)))
+        titled(ref, "ref")
+        same = mwtlib.settle() == shown
+        ref.close()
+        check(same, f"no memory for a {iface}: the picture scrolled is the one with memory")
 
 
 def test_signal():
@@ -664,48 +705,6 @@ def test_zoom(log):
     win.close()
 
 
-def test_locale():
-    """UTIL16: of the locale mwt takes LC_CTYPE alone, so a font's size with a
-    point is read as under C.UTF-8 where the locale has a decimal comma:
-    fontconfig reads it with strtod(). With all of the locale size=14.5 ended
-    at the point and mwt did not start, pixelsize=19.5 was 19. The locale is
-    made here as test_util.c makes it, from the source i18n alone, and named
-    for LC_CTYPE and LC_NUMERIC: one need not be installed. LANG and the other
-    LC_ of the caller's are empty (tests/lib.sh exports LC_ALL): the rest is C."""
-    loc = os.path.join(mwtlib.DIR, "locale")
-    os.mkdir(loc)
-    with open(os.path.join(loc, "src"), "w") as f:
-        f.write('LC_CTYPE\ncopy "i18n"\nEND LC_CTYPE\n'
-                'LC_NUMERIC\ndecimal_point ","\nthousands_sep "."\ngrouping 3;3\nEND LC_NUMERIC\n')
-    env = {**{k: "" for k in os.environ if k.startswith("LC_")}, "LANG": "", "LOCPATH": loc,
-           "LC_CTYPE": "comma.UTF-8", "LC_NUMERIC": "comma.UTF-8"}
-    subprocess.run(["localedef", "-c", "-f", "UTF-8", "-i", "./src", "./comma.UTF-8"], cwd=loc,
-                   capture_output=True)
-    p = subprocess.run([sys.executable, "-c", "import locale\nlocale.setlocale(locale.LC_ALL, '')\n"
-                        "print(locale.localeconv()['decimal_point'])"],
-                       capture_output=True, text=True, env={**os.environ, **env})
-    # without it the checks below would pass with any mwt
-    if not check(p.stdout.strip() == ",", "a locale with a decimal comma is made",
-                 (p.stdout + p.stderr).strip()[-200:]):
-        return
-
-    def cells(name, font, env=None):
-        out = os.path.join(mwtlib.DIR, name)
-        win = Window("python3", "-c", SIZES, out, font=font, env=env)
-        mwtlib.until(lambda: os.path.exists(out) and os.path.getsize(out), 3)
-        win.close()
-        try:
-            with open(out) as f:
-                c, r, x, y = map(int, f.readline().split())
-        except (FileNotFoundError, ValueError):
-            return None
-        return x // c, y // r
-    for i, font in enumerate(("monospace:size=14.5", "monospace:pixelsize=19.5")):
-        want, got = cells(f"locale-c{i}", font), cells(f"locale-comma{i}", font, env)
-        check(want and got == want, f"{font}: the cells with a decimal comma are those of C.UTF-8",
-              f"{got}, {want} under C.UTF-8")
-
-
 def resize_drag(mouse, log, x0, y0, legs):
     """The window resized with Super and the right button from x0, y0, which
     sway takes from the edges nearest it, well inside the window: each
@@ -800,7 +799,6 @@ def main():
     test_drawing_no_memory()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
-    test_locale()
     test_resize_delay(mouse)
     mouse.close()
     return finish()

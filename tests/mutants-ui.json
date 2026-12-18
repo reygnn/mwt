@@ -45,15 +45,6 @@
   ]
  },
  {
-  "file": "util.c",
-  "name": "wayland all of the locale: a font's size ends at a decimal comma's point",
-  "old": "\tsetlocale(LC_CTYPE, \"\");\n\tif (strcmp",
-  "new": "\tsetlocale(LC_ALL, \"\");\n\tif (strcmp",
-  "run": [
-   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
-  ]
- },
- {
   "file": "mwt.c",
   "name": "wayland no memory at the start: mwt goes on without the object",
   "old": "\tif (!proxy)\n\t\tdie(\"out of memory\");\n",
@@ -301,6 +292,15 @@
   "name": "wayland no memory for the pointer's surface: a cursor put on no surface",
   "old": "\tif (!pc->surface) /* out of memory: the compositor's pointer, tried again */\n\t\treturn false;\n",
   "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the pointer's buffer: a surface with no picture taken for it",
+  "old": "\tif (!wb)\n\t\treturn false;\n\tif (!pc->surface)",
+  "new": "\tif (!pc->surface)",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]

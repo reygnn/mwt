@@ -545,16 +545,18 @@ else
 fi
 rm -f "$DIR/dest/nodir"
 # and where it is there but not writable: /usr/share/terminfo itself, for a user
-# but root (install -d would make a directory of the user's own writable again)
+# but root (install -d would make a directory of the user's own writable again).
+# DESTDIR and TERMINFODIR named here, not taken from the caller's environment
+# or make's command line, and HOME the test's: nothing goes outside $DIR.
 if [ -d /usr/share/terminfo ] && [ ! -w /usr/share/terminfo ]; then
-	if make -s -o mwt install PREFIX="$DIR/dest/p" >>"$LOG" 2>&1 ||
+	if HOME=$DIR/noinfo make -s -o mwt install DESTDIR= TERMINFODIR=/usr/share/terminfo PREFIX="$DIR/dest/p" >>"$LOG" 2>&1 ||
 		[ -n "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then
 		fail "make install with /usr/share/terminfo not writable: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"
 	else
 		echo "ok: make install with /usr/share/terminfo not writable installs nothing"
 	fi
 else
-	echo "info: /usr/share/terminfo is writable: make install where it is not is not tried"
+	echo "info: /usr/share/terminfo is not there or is writable: make install where it is not writable is not tried"
 fi
 
 # SHELL20: the child's code; SHELL15: 127 for a program that is not there, and why

@@ -116,10 +116,16 @@ def marks_by_field():
 
 
 def black_box():
-    """The black-box tests, where mwt.c's rules are held."""
-    t = os.path.join(D, 'tests')
-    return tuple(sorted('tests/' + f for f in os.listdir(t)
-                        if f.endswith(('.py', '.sh')) and f != 'a7.py'))
+    """The black-box tests, where mwt.c's rules are held: those a UI mutant
+    runs, the last script of its command; not the harness around them."""
+    import json
+    out = set()
+    for m in json.loads(read('tests/mutants-ui.json')):
+        for cmd in m['run']:
+            found = re.findall(r'tests/[\w-]+\.(?:py|sh)\b', cmd)
+            if found:
+                out.add(found[-1])
+    return tuple(sorted(out))
 
 
 def places(mod):
