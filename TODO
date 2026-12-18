@@ -12,10 +12,6 @@ TODO
   deutschen und englischen Text brachte es nichts; wer es braucht, findet
   dort die Tabelle, die Regel für das Ziel eines Akzents und die Tests.
 
-* Den Renderer aus mwt.c ziehen, in ein eigenes Modul: vor dem nächsten
-  Renderer-Feature und als eigener Schritt, nicht mit einem Feature
-  zusammen.
-
 Performance:
 
 * Beim Resize bei jedem Schritt zwei neue memfd-Puffer; ein Pool,
