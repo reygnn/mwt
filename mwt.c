@@ -100,6 +100,7 @@ static struct {
 	struct wl_data_device *ddev;
 	struct zwp_primary_selection_device_manager_v1 *psm;
 	struct zwp_primary_selection_device_v1 *pdev;
+	bool ddev_asked, pdev_asked; /* of this seat (MWT1) */
 	struct xdg_activation_v1 *activation;
 	bool bell_asked; /* BEL since the focus went: once is enough */
 
@@ -2117,16 +2118,19 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 	}
 }
 
-/* The clipboard and primary selection devices, once there are a seat and managers.
- * Out of memory for one there is none, and the next global asks again. */
+/* The clipboard and primary selection devices, once there are a seat and
+ * managers: asked for once a seat, as the keyboard and the pointer once its
+ * capabilities (MWT1). */
 static void seat_devices(void)
 {
-	if (t.seat && t.ddm && !t.ddev) {
+	if (t.seat && t.ddm && !t.ddev_asked) {
+		t.ddev_asked = true;
 		t.ddev = lacking(wl_data_device_manager_get_data_device(t.ddm, t.seat), "clipboard");
 		if (t.ddev)
 			wl_data_device_add_listener(t.ddev, &dd_listener, NULL);
 	}
-	if (t.seat && t.psm && !t.pdev) {
+	if (t.seat && t.psm && !t.pdev_asked) {
+		t.pdev_asked = true;
 		t.pdev = lacking(zwp_primary_selection_device_manager_v1_get_device(t.psm, t.seat),
 				 "primary selection");
 		if (t.pdev)
@@ -2149,6 +2153,7 @@ static void seat_gone(void)
 		zwp_primary_selection_device_v1_destroy(t.pdev);
 		t.pdev = NULL;
 	}
+	t.ddev_asked = t.pdev_asked = false; /* a new seat asks anew (MWT1) */
 	wl_seat_release(t.seat);
 	t.seat = NULL;
 }
@@ -2178,7 +2183,7 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 			 * where a window leaves a state it came up in, with -m, and
 			 * has no size saved: the maximized one, down to whole
 			 * cells. */
-			if (t.grid_mgr) {
+			if (t.grid) { /* not the manager: one without a grid has none */
 				int cols = INT_MAX, rows = INT_MAX;
 				fit_bounds(&cols, &rows, w, h, t.pad, t.cw, t.ch);
 				snap(cols, rows, &w, &h);
@@ -2273,16 +2278,20 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 			wl_seat_add_listener(t.seat, &seat_listener, NULL);
 		}
 	} else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
-		t.deco_mgr = wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1);
+		t.deco_mgr = lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),
+				     "decoration");
 	} else if (!strcmp(iface, wl_data_device_manager_interface.name) && ver >= 3) {
-		t.ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, 3);
+		t.ddm = lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),
+				"clipboard");
 	} else if (!strcmp(iface, zwp_primary_selection_device_manager_v1_interface.name)) {
-		t.psm = wl_registry_bind(r, name,
-			&zwp_primary_selection_device_manager_v1_interface, 1);
+		t.psm = lacking(wl_registry_bind(r, name,
+			&zwp_primary_selection_device_manager_v1_interface, 1), "primary selection");
 	} else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
-		t.activation = wl_registry_bind(r, name, &xdg_activation_v1_interface, 1);
+		t.activation = lacking(wl_registry_bind(r, name, &xdg_activation_v1_interface, 1),
+				       "activation");
 	} else if (!strcmp(iface, mwc_size_grid_manager_v1_interface.name)) {
-		t.grid_mgr = wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1);
+		t.grid_mgr = lacking(wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1),
+				     "size grid");
 	}
 	seat_devices();
 }
@@ -2542,7 +2551,8 @@ done:;
 	 * whole cells in a resize, and mwt goes on taking each size as it comes. Before
 	 * the first commit, for the sizes from the first one on. */
 	if (t.grid_mgr)
-		t.grid = mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel);
+		t.grid = lacking(mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel),
+				 "size grid");
 	send_cells();
 	if (t.deco_mgr) {
 		t.deco = lacking(zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel),

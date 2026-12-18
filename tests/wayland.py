@@ -266,7 +266,9 @@ def test_no_memory(mouse):
     one of the others it runs and says on stderr what is not there. Without a
     token for a BEL mwt asks for nothing, and the next BEL asks. With a
     clipboard and a primary selection that change while mwt runs: it is sent
-    their offers, objects the compositor makes, and lets go of the old ones."""
+    their offers, objects the compositor makes, and lets go of the old ones.
+    What it goes without it says once, for a seat that comes after one that
+    went again (tests/reseat.c)."""
     so = preload("failproxy")
     if not so:
         return
@@ -281,26 +283,61 @@ def test_no_memory(mouse):
                            text=True, timeout=20, env={**os.environ, **preload_env(so, FAIL_PROXY=iface)})
         check(p.returncode == 125 and "mwt: out of memory" in p.stderr,
               f"no memory for {iface}: mwt ends with 125", f"exit {p.returncode}, {p.stderr.strip()[-200:]}")
-    for iface, what in (("wl_seat", "seat"), ("wl_keyboard", "keyboard"), ("wl_pointer", "pointer"),
-                        ("wl_data_device", "clipboard"),
-                        ("zwp_primary_selection_device_v1", "primary selection"),
-                        ("zxdg_toplevel_decoration_v1", "decoration")):
-        err = os.path.join(mwtlib.DIR, f"oom-{iface}.err")
-        win = Window(env=preload_env(so, FAIL_PROXY=iface), stderr=err)
-        select(iface)
+    def titled(win, title):
         try:
-            win.feed(b"\033]2;" + iface.encode() + b"\a")
-            runs = mwtlib.until(lambda: (node("mwt") or {}).get("name") == iface)
+            win.feed(b"\033]2;" + title.encode() + b"\a")
+            return mwtlib.until(lambda: (node("mwt") or {}).get("name") == title)
         except BrokenPipeError:  # mwt is gone: the check says with what
-            runs = False
-        # the offers may come after the title, and close() does not tell how mwt ended
-        ended = mwtlib.until(lambda: win.proc.poll() is not None, 0.3)
+            return False
+
+    def selection(err):
+        """A selection event in mwt's WAYLAND_DEBUG log: an offer it was sent."""
         with open(err, errors="replace") as f:
-            said = f.read()
-        check(runs and not ended and f"mwt: no {what}: out of memory" in said,
-              f"no memory for {iface}: mwt runs and says so",
+            return any(re.search(r"\b(wl_data_device|zwp_primary_selection_device_v1)[@#]\d+\.selection\(",
+                                 line) for line in f if " -> " not in line)
+
+    def said(err):
+        with open(err, errors="replace") as f:
+            return [line for line in f if line.startswith("mwt: ")]
+    # each one said once, though globals come after it (RULES.md MWT1)
+    for iface, what in (("wl_seat", "seat"), ("wl_keyboard", "keyboard"), ("wl_pointer", "pointer"),
+                        ("wl_data_device_manager", "clipboard"), ("wl_data_device", "clipboard"),
+                        ("zwp_primary_selection_device_manager_v1", "primary selection"),
+                        ("zwp_primary_selection_device_v1", "primary selection"),
+                        ("zxdg_decoration_manager_v1", "decoration"),
+                        ("zxdg_toplevel_decoration_v1", "decoration"),
+                        ("xdg_activation_v1", "activation")):
+        err = os.path.join(mwtlib.DIR, f"oom-{iface}.err")
+        win = Window(env=preload_env(so, FAIL_PROXY=iface, WAYLAND_DEBUG="client"), stderr=err)
+        select(iface)
+        runs = titled(win, iface)
+        # with a seat it is sent its offers, objects the compositor makes; with what
+        # it read after them it has taken them, and close() does not tell how it ended
+        if iface != "wl_seat":
+            runs = runs and mwtlib.until(lambda: selection(err)) and titled(win, iface + " after")
+        lines = said(err)
+        check(runs and win.proc.poll() is None and lines == [f"mwt: no {what}: out of memory\n"],
+              f"no memory for {iface}: mwt runs and says so once",
               f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}, "
-              f"stderr: {' | '.join(said.strip().split(chr(10)))[-300:]}")
+              f"mwt said: {''.join(lines).strip().split(chr(10))[-4:]}")
+        win.close()
+    # a seat that goes and another that comes: asked for anew (MWT1)
+    reseat = preload("reseat")
+    if reseat:
+        flag = os.path.join(mwtlib.DIR, "reseat")
+        err = os.path.join(mwtlib.DIR, "oom-reseat.err")
+        win = Window(env=preload_env(f"{so} {reseat}", FAIL_PROXY="wl_data_device", RESEAT=flag),
+                     stderr=err)
+        runs = titled(win, "one seat")
+        once = said(err)
+        with open(flag, "w"):
+            pass
+        runs = runs and titled(win, "another seat") and not os.path.exists(flag)
+        check(runs and win.proc.poll() is None and len(once) == 1
+              and mwtlib.until(lambda: len(said(err)) == 2) and len(set(said(err))) == 1,
+              "no memory for the clipboard of a seat and of the next: said for each once",
+              f"title seen: {bool(runs)}, mwt ended with {win.proc.poll()}, "
+              f"said {len(once)} times for the first, then {said(err)}")
         win.close()
     flag = os.path.join(mwtlib.DIR, "no-token")
     err = os.path.join(mwtlib.DIR, "oom-token.err")

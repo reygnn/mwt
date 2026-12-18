@@ -2,7 +2,7 @@
 
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
 `sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, and what a cell looks
-like, `look.c`. What `vt_resize()` does, and what writing, erasing and
+like, `look.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
 moving rows do to their joins, is in RESIZE.md. A rule has a name
 (`SEL8`, `INPUT22`) that a comment at the code, a test and a mutant name.
 
@@ -28,7 +28,8 @@ drawn, what is read from a file. How it is done inside has none.
 ### 1.2 Names
 
 - A rule's name is its module's file name in capitals and a number: `SEL8` is
-  in `sel.c` or `sel.h` and in `test_sel.c`. No name here can be read as one of
+  in `sel.c` or `sel.h` and in `test_sel.c`; `MWT1` in `mwt.c` and in a
+  black-box test of `tests/`. No name here can be read as one of
   RESIZE.md, whose names are one capital and a number.
 - A number is given once. A rule that goes leaves its number unused: a gap
   in the numbers is a rule that went. A new rule gets the next number of its
@@ -902,19 +903,33 @@ get there is `mwt.c`'s.
   of the cursor's color, the cell's foreground and the theme's foreground and
   background.
 
+### 2.11 mwt: the window
+
+`mwt.c`; its tests are black-box tests in `tests/`, its mutants in
+`tests/mutants-ui.json`.
+
+- **MWT1.** The clipboard's and the primary selection's devices are asked for
+  once a seat, as the keyboard and the pointer once its capabilities say them:
+  where libwayland has no memory for one, mwt goes without it and says so
+  once on stderr. A seat that goes and another that comes ask anew. Asking
+  again at each global that comes later would say it for each and give
+  nothing: after the start a global comes as good as never.
+
 
 ## 3. What the tests check
 
 - **CHECK1. Names.** Every rule of section 2 is named in a comment of its
   module's `.c` or `.h` and in its module's test; the VT core's in `vt.c` or
-  `vt.h` and in `test_vt.c` or `test_resize.c`. `test_resize.c` checks `VT1`
+  `vt.h` and in `test_vt.c` or `test_resize.c`; `mwt.c`'s in `mwt.c` and in
+  a black-box test. `test_resize.c` checks `VT1`
   and `VT2` over every cell after each resize and in a run over the controls
   and the code points without width.
   `tests/fuzz_vt.c` checks them after each write too, but that counts only in
   `make fuzz`: the few kept findings `make check` plays have neither. `tests/a7.py` checks the
   names, for RESIZE.md and for this file.
 - **CHECK2. A mutant a rule.** Every rule has a change in `tests/mutants.json`
-  that breaks it and that a test fails for. A mutant's name begins with the
+  that breaks it and that a test fails for; `mwt.c`'s in
+  `tests/mutants-ui.json`, which `tests/a7.py` checks it has. A mutant's name begins with the
   rule it breaks, or with several joined by `/`. `make mutants` checks both.
 - **CHECK3. No mutant without a rule.** A change that no rule names is a
   behaviour without a rule: 1.1.

@@ -297,8 +297,9 @@ mwt binds the first seat the compositor announces. Other globals that go away
 (clipboard, primary selection, decorations, activation) are kept; what mwt asks of them then does nothing.
 
 Where libwayland has no memory for the seat, the keyboard, the pointer, the clipboard,
-the primary selection or the decoration, mwt runs without it and says so on stderr: a
-window without a keyboard still shows what its program writes. Without memory for what
+the primary selection, the decoration, the activation or mwc's size grid, mwt runs
+without it and says so on stderr, once (RULES.md MWT1): a window without
+a keyboard still shows what its program writes. Without memory for what
 a window needs, mwt ends with 125.
 
 With Ctrl, a letter of a layout that is not Latin is taken as the Latin letter in its

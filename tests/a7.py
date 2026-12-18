@@ -6,7 +6,9 @@ are not rules by A7.
 
 RULES.md CHECK1: each rule of its section 2 is named in a comment of its
 module's .c or .h and in the module's test; the VT core's in vt.c or vt.h
-and in test_vt.c or test_resize.c. A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
+and in test_vt.c or test_resize.c; mwt.c's in mwt.c and in a black-box test
+of tests/, and each of those in the name of a mutant of tests/mutants-ui.json.
+A terminal's name (VT100) is none. Those files name no rule of their module that RULES.md does not
 have. Lists what is missing and fails for it. vt.c, vt.h, sel.c, mwt.c and
 their tests name no rule of RESIZE.md that it does not have.
 
@@ -113,6 +115,23 @@ def marks_by_field():
             for n, field in marks_in(read(f))]
 
 
+def black_box():
+    """The black-box tests, where mwt.c's rules are held."""
+    t = os.path.join(D, 'tests')
+    return tuple(sorted('tests/' + f for f in os.listdir(t)
+                        if f.endswith(('.py', '.sh')) and f != 'a7.py'))
+
+
+def places(mod):
+    """Where a rule of mod is named: (files, comments only) for its code and
+    for its test."""
+    if mod == 'vt':
+        return ((('vt.c', 'vt.h'), True), (('test_vt.c', 'test_resize.c'), False))
+    if mod == 'mwt':
+        return ((('mwt.c',), True), (black_box(), False))
+    return (((mod + '.c', mod + '.h'), True), (('test_' + mod + '.c',), False))
+
+
 def main():
     code = names(comments(read('vt.c')) + comments(read('vt.h')))
     test = names(read('test_vt.c') + read('test_resize.c'))
@@ -130,24 +149,30 @@ def main():
         if key not in cache:
             text = ''
             for f in files:
+                if not os.path.exists(os.path.join(D, f)):
+                    continue
                 t = read(f)
                 text += comments(t) if only_comments else t
             cache[key] = names(text)
         return cache[key]
+    import json
+    ui = [m['name'].split(' ')[0].split('/') for m in json.loads(read('tests/mutants-ui.json'))]
     for r, mod in module_rules():
-        if mod == 'vt':
-            places = ((('vt.c', 'vt.h'), True), (('test_vt.c', 'test_resize.c'), False))
-        else:
-            places = (((mod + '.c', mod + '.h'), True), (('test_' + mod + '.c',), False))
-        for files, only_comments in places:
+        for files, only_comments in places(mod):
             if r not in seen(files, only_comments):
-                print('a7: %s is not named in %s' % (r, ' or '.join(files)))
+                print('a7: %s is not named in %s' % (r, ' or '.join(files) if mod != 'mwt' else
+                                                      files[0] if only_comments else 'a black-box test'))
                 bad += 1
+        # make mutants checks the headless modules' (CHECK2); mwt.c's are UI mutants
+        if mod == 'mwt' and not any(r in head for head in ui):
+            print('a7: no mutant of tests/mutants-ui.json breaks %s' % r)
+            bad += 1
     # and no name of a rule that RULES.md does not have, a typo or a stale one
     known = set(r for r, _ in module_rules())
     mods = sorted(set(m for _, m in module_rules()))
     for mod in mods:
-        files = ['vt.c', 'vt.h', 'test_vt.c', 'test_resize.c'] if mod == 'vt' else [mod + '.c', mod + '.h', 'test_' + mod + '.c']
+        files = [f for fs, _ in places(mod) for f in fs]
+        files += ['tests/mutants-ui.json'] if mod == 'mwt' else []
         for f in files:
             if not os.path.exists(os.path.join(D, f)):
                 continue

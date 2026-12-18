@@ -145,6 +145,96 @@
  },
  {
   "file": "mwt.c",
+  "name": "MWT1 the clipboard's device asked for again at each global",
+  "old": "\tif (t.seat && t.ddm && !t.ddev_asked) {\n\t\tt.ddev_asked = true;\n",
+  "new": "\tif (t.seat && t.ddm && !t.ddev) {\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT1 the primary selection's device asked for again at each global",
+  "old": "\tif (t.seat && t.psm && !t.pdev_asked) {\n\t\tt.pdev_asked = true;\n",
+  "new": "\tif (t.seat && t.psm && !t.pdev) {\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT1 a seat that comes after one that went not asked for its devices",
+  "old": "\tt.ddev_asked = t.pdev_asked = false; /* a new seat asks anew (MWT1) */\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the clipboard's manager: nothing said",
+  "old": "lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),\n\t\t\t\t\"clipboard\")",
+  "new": "wl_registry_bind(r, name, &wl_data_device_manager_interface, 3)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the primary selection's manager: nothing said",
+  "old": "lacking(wl_registry_bind(r, name,\n\t\t\t&zwp_primary_selection_device_manager_v1_interface, 1), \"primary selection\")",
+  "new": "wl_registry_bind(r, name,\n\t\t\t&zwp_primary_selection_device_manager_v1_interface, 1)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the decoration's manager: nothing said",
+  "old": "lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),\n\t\t\t\t     \"decoration\")",
+  "new": "wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for the activation: nothing said",
+  "old": "lacking(wl_registry_bind(r, name, &xdg_activation_v1_interface, 1),\n\t\t\t\t       \"activation\")",
+  "new": "wl_registry_bind(r, name, &xdg_activation_v1_interface, 1)",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for mwc's size grid manager: nothing said",
+  "old": "lacking(wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1),\n\t\t\t\t     \"size grid\")",
+  "new": "wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1)",
+  "run": [
+   "ONLY=grid_no_memory tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for mwc's size grid: nothing said",
+  "old": "lacking(mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel),\n\t\t\t\t \"size grid\")",
+  "new": "mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel)",
+  "run": [
+   "ONLY=grid_no_memory tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "wayland no memory for mwc's size grid: a size of mwt's own in whole cells",
+  "old": "\t\t\tif (t.grid) { /* not the manager: one without a grid has none */",
+  "new": "\t\t\tif (t.grid_mgr) {",
+  "run": [
+   "ONLY=grid_no_memory tests/evil-mwc.sh"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "pixel no underline",
   "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
   "new": "\t\t\tif (0) {\n",
@@ -374,8 +464,8 @@
  {
   "file": "mwt.c",
   "name": "wayland a data device manager older than 3 is bound",
-  "old": "wl_data_device_manager_interface.name) && ver >= 3) {\n\t\tt.ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, 3);",
-  "new": "wl_data_device_manager_interface.name)) {\n\t\tt.ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, MIN(ver, 3));",
+  "old": "wl_data_device_manager_interface.name) && ver >= 3) {\n\t\tt.ddm = lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),",
+  "new": "wl_data_device_manager_interface.name)) {\n\t\tt.ddm = lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, MIN(ver, 3)),",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
@@ -622,7 +712,7 @@
  {
   "file": "mwt.c",
   "name": "mwc a size of 0 taken as it is, off the grid",
-  "old": "\t\t\tif (t.grid_mgr) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
+  "old": "\t\t\tif (t.grid) { /* not the manager: one without a grid has none */\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
   "new": "\t\t\tif (0) {\n\t\t\t\tint cols = INT_MAX, rows = INT_MAX;",
   "run": [
    "ONLY=maximized_restore tests/evil-mwc.sh"

@@ -87,11 +87,15 @@ to_top() {
 focused() { refresh; grep '^view app=mwt ' "$DIR/state" | tail -1 | grep -q ' kbfocus=1 .*min=0 '; }
 # A new window, with mwt's options given, until it has the keyboard and its shell
 # its first prompt. The others' shells wait at theirs and count no more.
+# MWT_ENV, words of NAME=VALUE, goes to mwt alone.
 start_mwt() {
 	LOG=$DIR/log.$CASE
 	IDS=$(ids)
 	rm -f "$PROMPTS"
-	(cd "$HOME" && sh -c 'm=$0 l=$1; shift; "$m" "$@" >>"$l" 2>&1 &' "$MWT" "$LOG" "$@")
+	local cmd=("$MWT")
+	# shellcheck disable=SC2206 # the words
+	[ -n "${MWT_ENV:-}" ] && cmd=(env $MWT_ENV "$MWT")
+	(cd "$HOME" && sh -c 'm=$0 l=$1; shift; "$m" "$@" >>"$l" 2>&1 &' "${cmd[0]}" "$LOG" "${cmd[@]:1}" "$@")
 	poll new_focused || gap "no new mwt window with the keyboard"
 	poll prompted 0
 	shell_tty && SIDS+=" $SHELL_PID"
@@ -355,6 +359,37 @@ maximized_restore() {
 	local want="$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"
 	if poll size_is "$want"; then ok "and the pty has them: $want"; else gap "the pty has $(stty -F "$TTY" size) after it, $want expected"; fi
 }
+# libwayland without memory for mwc's size grid (tests/failproxy.c): mwt says so
+# once and runs. Without the grid it is told no cells, and the size it takes for
+# a configure of 0 is its own, not one of whole cells: mwc picks none for it. As
+# in maximized_restore, the restore of mwt -m gives it one.
+grid_no_memory() {
+	local so=$DIR/failproxy.so said='mwt: no size grid: out of memory' iface n wm hm cw ch r c x y
+	if ! cc -std=c11 -shared -fPIC -o "$so" tests/failproxy.c; then gap "tests/failproxy.c does not build"; return; fi
+	for iface in mwc_size_grid_manager_v1 mwc_size_grid_v1; do
+		# the case's log holds the window before too
+		n=$(cat "$DIR/log.$CASE" 2>/dev/null | grep -c "$said")
+		MWT_ENV="LD_PRELOAD=$so FAIL_PROXY=$iface ASAN_OPTIONS=$ASAN_OPTIONS:verify_asan_link_order=0" start_mwt -m
+		n=$(($(grep -c "$said" "$LOG") - n))
+		if [ "$n" = 1 ]; then ok "no memory for $iface: mwt runs and says so once"
+		else gap "no memory for $iface: mwt said so $n times: $(tail -c 300 "$LOG" | tr '\n' '|')"; fi
+		poll view_is mwt max=1 || { gap "mwt -m came up not maximized"; stop_mwt; continue; }
+		wm=$(get w); hm=$(get h)
+		read -r r c x y < <(winsize)
+		cw=$((x / c)); ch=$((y / r))
+		if [ $(((wm - 2 * PAD) % cw)) = 0 ] && [ $(((hm - 2 * PAD) % ch)) = 0 ]; then
+			info "the maximized ${wm}x$hm is whole cells of ${cw}x$ch: the restore tells nothing"
+		else
+			v key alt+F5
+			poll view_is mwt max=0 || { gap "Alt+F5 did not restore mwt"; stop_mwt; continue; }
+			# a size of mwt's own comes at once (maximized_restore): none in 2 s is none
+			on_cells() { [ $((($(get w) - 2 * PAD) % cw)) = 0 ] && [ $((($(get h) - 2 * PAD) % ch)) = 0 ]; }
+			if TIMEOUT=2 poll on_cells; then gap "restored without a grid, mwt took whole cells: $(get w)x$(get h), cells of ${cw}x$ch"
+			else ok "restored without a grid, mwt keeps its own size: $(get w)x$(get h) from ${wm}x$hm"; fi
+		fi
+		stop_mwt
+	done
+}
 tiling() {
 	start_mwt; start_mwt; start_mwt
 	local size
@@ -372,6 +407,6 @@ compositor_dies() {
 	if ! TIMEOUT=1 poll gone 'sleep 778'; then gap "program stays after mwc died"; else ok "program ended with it"; fi
 	start_mwc
 }
-for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys zoom_cells maximized_restore tiling compositor_dies; do run "$c"; done
+for c in basic states minimized_flood flood_states close_keys copy_between primary_between mwc_spawns wheel_notches grid_protocol resize_cells resize_keys zoom_cells maximized_restore grid_no_memory tiling compositor_dies; do run "$c"; done
 echo "=== $GAPS gaps, $CRASHES crashes ==="
 [ "$GAPS" = 0 ] && [ "$CRASHES" = 0 ]
