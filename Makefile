@@ -92,6 +92,8 @@ build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
 # draw.c with draw_check() and the ways told, which the tests of it ask for
 build/t/draw.o build/t/test_draw.o: TEST_DEFS = -DMWT_CHECK_REDRAW
 build/t1/tests/fuzz_sel.o: TEST_DEFS = -DFUZZ_STANDALONE
+build/t1/draw.o: TEST_DEFS = -DMWT_CHECK_REDRAW
+build/t1/tests/fuzz_draw.o: TEST_DEFS = -DFUZZ_STANDALONE -DMWT_CHECK_REDRAW
 -include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
 TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
 
@@ -149,8 +151,10 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERS
 # marks taken through their functions (tests/a7.py), the threshold of make bench
 # (tests/bench.py -t), each mutant's place in its file (tests/mutants.py -a), then
 # every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
-# and in tests/fuzz-sel-regress through those of tests/fuzz_sel.c; no clang needed.
-check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress mwt
+# in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
+# in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
+# the ways to a picture they take; no clang needed.
+check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
 	./test_vt
 	./test_look
 	./test_input
@@ -171,6 +175,7 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	tests/buildflags.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@./fuzz_sel_regress tests/fuzz-sel-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
+	@./fuzz_draw_regress tests/fuzz-draw-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
 	@rm -f fuzz_regress.log
 
 # font.c with each strdup and FcPatternDuplicate failing once in turn, under
@@ -215,6 +220,12 @@ fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t
 		tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
+fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
+		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/util.o tests/fuzz_draw.c \
+		tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h \
+		box.c box.h util.c util.h font.h $(VERSION_H)
+	$(TEST_LINK) -O1 -lm
+
 test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -O1 -I. -o $@ tests/replay.c vt.c
 
@@ -226,11 +237,12 @@ replay: test_replay
 	tests/replay.sh $(if $(REPORT),-r) $(if $(UPDATE),-u)
 
 # Coverage-guided fuzzing of the VT core with libFuzzer, see tests/fuzz_vt.c,
-# or with FUZZ=sel of the selection over it, see tests/fuzz_sel.c. Ten minutes
+# with FUZZ=sel of the selection over it, see tests/fuzz_sel.c, or with
+# FUZZ=draw of the drawing, see tests/fuzz_draw.c. Ten minutes
 # by default (FUZZ_TIME=seconds), on all cores. Uses clang on the host if it
 # has libFuzzer, otherwise the container of make evil (tests/fuzz.sh). The
-# corpus grows in tests/fuzz/corpus (tests/fuzz/sel), a finding is
-# tests/fuzz/crash-* (tests/fuzz/sel/crash-*).
+# corpus grows in tests/fuzz/corpus (tests/fuzz/sel, tests/fuzz/draw), a
+# finding is tests/fuzz/crash-* (tests/fuzz/sel/crash-*, tests/fuzz/draw/crash-*).
 FUZZ_TIME ?= 600
 FUZZ ?= vt
 fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
@@ -240,6 +252,11 @@ fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
 fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
+
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
+		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
+		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c util.c -lm
 
 fuzz:
 	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
@@ -391,7 +408,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

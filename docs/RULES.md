@@ -1054,6 +1054,15 @@ one of the frame before.
   says nothing of a way no scene took: `test_draw.c` has a scene for each
   way, checks there that it was taken, and fails for a way none took;
   `tests/redraw.py` asks the same of its scenes under sway (`WANT`).
+- **CHECK12. Any scene.** DRAW1, DRAW2 and DRAW7 hold for whatever a program
+  writes and a compositor does, not for the scenes of `test_draw.c` alone:
+  `make fuzz FUZZ=draw` plays scenes under libFuzzer (`tests/fuzz_draw.c`) in
+  the window of `tests/drawsim.h`, which does only what a compositor can: a
+  picture is picked by UTIL19 and not drawn in while it is held, a size comes
+  with a configure, the grid follows at once or later, and grid and cells
+  change through `draw_resize()` and `draw_cells_new()`. Its findings stay in
+  `tests/fuzz-draw-regress`, which `make check` plays through the same
+  checks, saying the ways those scenes take.
 
 
 ## 4. Open questions

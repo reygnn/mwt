@@ -11,6 +11,8 @@
 /fuzz_regress
 /fuzz_sel
 /fuzz_sel_regress
+/fuzz_draw
+/fuzz_draw_regress
 /fuzz_regress.log
 /font_oom
 /font_cache

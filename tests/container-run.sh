@@ -58,7 +58,7 @@ section() {
 		make clean >/dev/null
 		local t=(test_vt test_look test_paste test_sel test_shell test_util test_box test_draw test_resize)
 		make -j"$(nproc)" CC=clang SAN="-fsanitize=memory -fsanitize-memory-track-origins \
-			-fno-sanitize-recover=all" "${t[@]}" fuzz_regress fuzz_sel_regress 2>&1 |
+			-fno-sanitize-recover=all" "${t[@]}" fuzz_regress fuzz_sel_regress fuzz_draw_regress 2>&1 |
 			grep -E 'error'
 		for b in "${t[@]}"; do
 			"./$b" 2>&1 | grep -E 'checks passed|rounds|FAIL|MemorySanitizer|^    #|SUMMARY'
@@ -67,6 +67,8 @@ section() {
 		./fuzz_regress tests/fuzz-regress/* 2>&1 | grep -E 'inputs passed|MemorySanitizer|^    #'
 		st "${PIPESTATUS[0]}"
 		./fuzz_sel_regress tests/fuzz-sel-regress/* 2>&1 | grep -E 'inputs passed|MemorySanitizer|^    #'
+		st "${PIPESTATUS[0]}"
+		./fuzz_draw_regress tests/fuzz-draw-regress/* 2>&1 | grep -E 'inputs passed|MemorySanitizer|^    #'
 		st "${PIPESTATUS[0]}"
 		make clean >/dev/null
 		built=none ;;

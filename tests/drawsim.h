@@ -1,5 +1,6 @@
-/* tests/drawsim.h - a window without a compositor, for test_draw.c: draw.c
- * over the VT core and the selection, with a font of its own. A frame goes as in mwt.c's draw(): begun, its picture picked by
+/* tests/drawsim.h - a window without a compositor, for test_draw.c and
+ * tests/fuzz_draw.c: draw.c over the VT core and the selection, with a font of
+ * its own. A frame goes as in mwt.c's draw(): begun, its picture picked by
  * frame_buffer(), drawn, committed. What a compositor shows is kept beside
  * the pictures: at a commit the rectangles told as damage are copied from the
  * picture, read where the scroll callback last put its start in the pool.
@@ -461,6 +462,37 @@ enum {
 };
 #define SIM_HEAD 7 /* the bytes a scene begins with, see sim_scene() */
 
+/* Where sim_scene() says each command as it plays it, to read a finding by;
+ * NULL for nowhere. */
+static FILE *sim_told;
+
+static void sim_tell(const struct sim *s, size_t at, int op, int bits, const uint8_t *a, size_t n,
+		     int frame)
+{
+	static const char *const name[SIM_OPS + 1] = {
+		"text", "says", "frame", "release", "configure", "grid", "cells", "press", "drag",
+		"let-go", "extend", "all", "view", "focus", "no-scroll", "none",
+	};
+	static const char *const way[WAY_COUNT] = {
+		"full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole", "anew",
+		"too-tall", "same", "shown", "none", "sel-ends",
+	};
+	if (!sim_told)
+		return;
+	fprintf(sim_told, "%5zu %s %d", at, name[op], bits);
+	for (size_t i = 0; i < n; i++)
+		fprintf(sim_told, op == SIM_TEXT && i ? "%02x" : " %d", a[i]);
+	if (op == SIM_FRAME) {
+		fprintf(sim_told, "  -> %s, picture %d, %dx%d, grid %dx%d, damage %d, ways so far:",
+			frame == SIM_DRAWN ? "drawn" : frame == SIM_NOTHING ? "nothing new" : "no picture",
+			s->last, s->w, s->h, s->vt->cols, s->vt->rows, s->ndamage);
+		for (int w = 0; w < WAY_COUNT; w++)
+			if (s->ways[w])
+				fprintf(sim_told, " %s %u", way[w], s->ways[w]);
+	}
+	fputc('\n', sim_told);
+}
+
 /* A scene from bytes: the cells, the padding, the history, the window and the
  * pool's room first, then commands until the bytes end or a check fails.
  * False where the bytes are too few or there is no memory for the VT core. */
@@ -478,8 +510,8 @@ static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 	size_t i = SIM_HEAD;
 #define SIM_ARGS(k) if (n - i < (k)) break; const uint8_t *a = p + i; i += (k)
 	while (i < n && !s->failed[0]) {
-		int op = p[i] % 16, bits = p[i] >> 4;
-		i++;
+		int op = p[i] % 16, bits = p[i] >> 4, frame = 0;
+		size_t at = i++;
 		if (op == SIM_TEXT) {
 			SIM_ARGS(1);
 			size_t len = a[0] < n - i ? a[0] : n - i;
@@ -489,7 +521,8 @@ static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 			SIM_ARGS(1);
 			sim_puts(s, sim_says[a[0] % SIM_SAYS_N]);
 		} else if (op == SIM_FRAME) {
-			if (sim_frame(s) == SIM_DRAWN) {
+			frame = sim_frame(s);
+			if (frame == SIM_DRAWN) {
 				if (bits & 1)
 					sim_release(s, 1 - s->last);
 				if (bits & 2)
@@ -531,6 +564,7 @@ static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 		} else if (op == SIM_NO_SCROLL) {
 			s->no_scroll = bits & 1;
 		}
+		sim_tell(s, at, op, bits, p + at + 1, i - at - 1, frame);
 	}
 #undef SIM_ARGS
 	return true;
