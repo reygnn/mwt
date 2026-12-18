@@ -553,6 +553,10 @@ static FT_GlyphSlot load(struct face *fc, FT_UInt gi, bool embolden, bool *oom)
 	return err ? NULL : s;
 }
 
+/* Its error is not heeded: FreeType 2.14 allocates nothing here for the faces
+ * tests/font_ftmem.c draws, which fails each allocation of a glyph in turn.
+ * That is measured, not promised: were it to fail in fit(), the face would stay
+ * at the smaller size, and its later glyphs with it. */
 static void set_size(struct face *fc, double px)
 {
 	FT_Set_Char_Size(fc->ft, 0, (FT_F26Dot6)fmax(1, lround(px * 64)), 72, 72);
