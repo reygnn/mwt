@@ -160,6 +160,8 @@ checks:
 * `make evil` runs all of it in a container, with sanitizers, leak checks and
   adversarial cases such as floods, stalled pipes and running out of memory.
 * `make terminfo` checks that `mwt.info` promises only what mwt does.
+* `make xterm` gives the VT core and an xterm the same random output and compares the
+  screen, the cursor and the modes after it.
 * `make programs` runs bash, fish, zsh and `less -X` on a pty behind the VT core, the
   shells with and without a marked prompt, and checks what they leave on the screen
   and in the scrollback after a resize.

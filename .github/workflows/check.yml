@@ -3,7 +3,8 @@
 # libx11-data's Compose, test_vt localedef and the sources of locales), GCC's
 # static analyzer over each module (make analyze), the terminfo entry against
 # the VT core (make terminfo), the recorded files through the VT core (make
-# replay, which fetches them), and mwt itself built with warnings as errors.
+# replay, which fetches them), the VT core against xterm (make xterm), and mwt
+# itself built with warnings as errors.
 #
 # clang: the same build and make check with clang, the second compiler.
 #
@@ -27,7 +28,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libwayland-dev \
             libxkbcommon-dev wayland-protocols libfontconfig-dev libfreetype-dev \
-            xkb-data libx11-data locales
+            xkb-data libx11-data locales xterm xvfb
       # ASan of GCC 13 can crash at start with the 32 bits of mmap randomness
       # newer kernels give; 28 is what it was made for.
       - name: Sanitizers and ASLR
@@ -42,6 +43,10 @@ jobs:
         run: make terminfo
       - name: make replay
         run: make replay
+      # xterm 390, which KNOWN of tests/xterm.py was made with; one seed, so
+      # that a run fails for the change and not for its cases
+      - name: make xterm
+        run: XTERM_SEED=1 make xterm
 
   clang:
     runs-on: ubuntu-24.04

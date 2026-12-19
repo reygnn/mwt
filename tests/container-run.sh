@@ -96,6 +96,12 @@ section() {
 		else
 			echo "skipped: no tests/vt100 (tests/replay.sh --fetch on the host)"
 		fi ;;
+	xterm)
+		# The image's xterm is newer than the 390 KNOWN was made with: not
+		# among the sections of make evil.
+		echo "=== make xterm ==="
+		make xterm 2>&1 | grep -vE '^cc '
+		st "${PIPESTATUS[0]}" ;;
 	test)
 		want "-O2 -g"
 		echo "=== make test ==="

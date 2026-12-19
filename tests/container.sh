@@ -22,9 +22,10 @@ LOGS=$(mktemp -d /tmp/mwt-evil.XXXXXX) || exit 1
 trap 'rm -rf "$LOGS" "$MWC_TMP"' EXIT # mwc-src.sh's too
 cp tests/container-run.sh "$LOGS/run.sh"
 # What container-run.sh reads goes in where it is set here: ALL=1 for all the
-# mutants, MUTANTS_JOBS, MUTANTS_BASE, REDRAW_SECONDS, REDRAW_SEED.
+# mutants, MUTANTS_JOBS, MUTANTS_BASE, REDRAW_SECONDS, REDRAW_SEED, XTERM_CASES,
+# XTERM_SEED.
 PASS=()
-for v in ALL MUTANTS_JOBS MUTANTS_BASE REDRAW_SECONDS REDRAW_SEED; do
+for v in ALL MUTANTS_JOBS MUTANTS_BASE REDRAW_SECONDS REDRAW_SEED XTERM_CASES XTERM_SEED; do
 	[ -n "${!v:-}" ] && PASS+=(-e "$v=${!v}")
 done
 ENVS=("${PASS[@]}")

@@ -1,5 +1,5 @@
 /* vtdump.c - feeds stdin to the VT core and prints its state as JSON, for
- * tests/terminfo.py. Usage: vtdump cols rows < bytes */
+ * tests/terminfo.py and tests/xterm.py. Usage: vtdump cols rows < bytes */
 #define _XOPEN_SOURCE 700
 #include "vt.h"
 
@@ -96,6 +96,15 @@ int main(int argc, char **argv)
 	printf("],\"wrap\":[");
 	for (int r = 0; r < vt->rows; r++)
 		printf("%s%d", r ? "," : "", vt->line[r]->wrap);
+	/* G0 and G1, 1 for the graphics, and which is in use; the tab stops */
+	printf("],\"charsets\":[%d,%d],\"gl\":%d,\"tabs\":[", vt->c.charset[0], vt->c.charset[1],
+	       vt->c.gl);
+	sep = "";
+	for (int x = 0; x < vt->cols; x++)
+		if (vt->tabs[x]) {
+			printf("%s%d", sep, x);
+			sep = ",";
+		}
 	printf("]}\n");
 	vt_free(vt);
 	return 0;

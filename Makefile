@@ -303,6 +303,13 @@ vtpty: tests/vtpty.c vt.c vt.h $(VERSION_H)
 programs: vtpty
 	tests/programs.py
 
+# The VT core against xterm: random output into both, and each difference cut
+# down to the sequences that make it (tests/xterm.py). Needs python3, xterm and
+# Xvfb, no compositor. XTERM_CASES (3000) cases, under a minute; XTERM_SEED for
+# the same ones again (random, printed).
+xterm: vtdump
+	tests/xterm.py
+
 # What mwt sends for keys and the mouse, and what it draws, under a headless sway.
 keys: mwt
 	tests/headless.sh tests/keys.py
@@ -422,4 +429,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench irefs profile terms gles install uninstall clean
+.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs xterm keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench irefs profile terms gles install uninstall clean

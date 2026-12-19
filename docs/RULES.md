@@ -1157,6 +1157,12 @@ one of the frame before.
   change through `draw_resize()` and `draw_cells_new()`. Its findings stay in
   `tests/fuzz-draw-regress`, which `make check` plays through the same
   checks, saying the ways those scenes take.
+- **CHECK13. Against xterm.** A rule can be wrong, and a test made from it is
+  wrong with it: `make xterm` (`tests/xterm.py`) asks a terminal not written
+  from these rules, with random output. Where the two differ the rule is
+  looked at first. It is put right, with a test of its own, or the
+  difference gets a line in `KNOWN` there that says why it stays. The first
+  it found was `VPR`, which stopped at the bottom margin (VT13).
 
 
 ## 4. Open questions
