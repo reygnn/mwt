@@ -289,7 +289,8 @@ void vt_mark_all(struct vt *vt);
 /* ---- the marks, as what draws takes them (VT33, VT44) ------------------
  * vt.dirty and vt.shift_* are the VT core's. The display and the selection
  * read and change them through these alone, so that what a mark is can
- * change in one place; tests/a7.py holds mwt.c and sel.c to it (CHECK8).
+ * change in one place; mwt.c, draw.c and sel.c poison the names, and the
+ * compiler holds them to it (CHECK8).
  * Inline: a frame asks for every row, and vt.c's code stays where it is. */
 
 /* Row r of the rows shown is drawn anew with the next picture: for what is

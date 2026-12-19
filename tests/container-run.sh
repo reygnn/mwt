@@ -46,7 +46,7 @@ section() {
 	case $1 in
 	check)
 		echo "=== make check ==="
-		make check 2>&1 | grep -E 'checks passed|inputs passed|FAIL|fuzz_vt:|ERROR|^a7:'
+		make check 2>&1 | grep -E 'checks passed|inputs passed|FAIL|fuzz_vt:|ERROR'
 		st "${PIPESTATUS[0]}"
 		built=check ;;
 	msan)

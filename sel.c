@@ -6,6 +6,9 @@
 #include "paste.h"
 #include "sel.h"
 
+/* the VT core's marks: through vt_mark() and the functions beside it (VT44) */
+#pragma GCC poison dirty shift_n shift_top shift_bot
+
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 

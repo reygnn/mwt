@@ -202,7 +202,7 @@ class Window:
         if not args:
             # The program opens the fifo to read, and a plain open waits for
             # that. An mwt that ends before its program runs leaves no reader,
-            # and the test would wait for good (RULES.md CHECK10).
+            # and the test would wait for good.
             while True:
                 try:
                     fd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)

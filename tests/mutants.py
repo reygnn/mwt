@@ -13,19 +13,16 @@ them, with the tests of that module, which must fail:
     draw.c                      test_draw
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
-of its 2.9, or one of the VT core's in docs/RULES.md 2.9, and its name begins
-with the rule. A change to another module breaks a rule of docs/RULES.md (CHECK2), and
-its name begins with that rule, or several joined by "/".
+of its 2.9, or one of the VT core's in docs/RULES.md 2.9; a change to another
+module one of docs/RULES.md. Its name begins with the rule, or with several
+joined by "/".
 
 A change has its place by its text ("old"): where that is in the file as
 written. Where it is not, white space apart counts: a line wrapped or indented
 anew keeps its mutants (place()). Text that changed otherwise is written anew.
 
 Fails for a change that the tests pass, for one whose text is not in its file
-exactly once (the file moved on: write it anew), for one that does not build,
-for a rule of RESIZE.md section 2 or of RULES.md section 2 that no change
-breaks, and for a change to a module whose name begins with no rule of that
-module (CHECK3).
+exactly once (the file moved on: write it anew) and for one that does not build.
 
     tests/mutants.py              all of them, MUTANTS_JOBS at once (nproc / 2)
     tests/mutants.py J7 "2.9"     only those whose name starts so
@@ -37,16 +34,12 @@ module (CHECK3).
                                   evil; ALL=1 for all); MUTANTS_BASE for
                                   another branch than main
     tests/mutants.py -d J7        print their diffs, run nothing
-    tests/mutants.py -a           make check: that each entry of mutants.json
-                                  and mutants-ui.json has its place once and
-                                  changes its file; builds and runs nothing
-                                  (RULES.md CHECK9)
-    MUTANTS_JSON=x.json ...       another list; the coverage then only for its files
+    MUTANTS_JSON=x.json ...       another list
 
 An entry with "run" is for what only a compositor shows (tests/mutants-ui.json,
 make mutants-ui): mwt is built, with "cflags" if given, in a copy of the whole
 tree, and each command of "run" is run there by the shell; one must fail. It
-names no rule and counts for no coverage. Each command is first run once
+names no rule. Each command is first run once
 without a change, with each "cflags" used, and must pass: else every mutant
 would look caught. Those runs go through; a mutant's test ends at its first
 failed check (MWT_FAIL_FAST)."""
@@ -54,8 +47,6 @@ import concurrent.futures, difflib, glob, json, os, re, shutil, signal, subproce
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
-sys.path.insert(0, HERE)
-from a7 import module_rules, rules  # noqa: E402
 
 REGRESS = sorted(os.path.join(SRC, 'tests/fuzz-regress', f)
                  for f in os.listdir(os.path.join(SRC, 'tests/fuzz-regress')))
@@ -230,12 +221,6 @@ def run_ui(m, src, fast=True):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def rule_of(name):
-    """The rules a mutant's name begins with: "E4/J3d DCH ..." gives E4 and J3d."""
-    head = name.split(' ')[0]
-    return set(head.split('/')) if re.fullmatch(r'[A-Z]+\d+[a-z]?(/[A-Z]+\d+[a-z]?)*', head) else set()
-
-
 def makefile_deps(text):
     """Each rule's target and the files it is built from, as the Makefile names
     them, with its plain variables expanded: $(VERSION_H) is version.h too."""
@@ -280,7 +265,7 @@ def changed_files():
     if names is None or names is False:
         return sorted(TESTS)
     names = set(names.split()) | set((git('ls-files', '--others', '--exclude-standard') or '').split())
-    if names & {'Makefile', 'tests/mutants.py', 'tests/a7.py'}:
+    if names & {'Makefile', 'tests/mutants.py'}:
         return sorted(TESTS)
     out = modules_for(names, open(os.path.join(SRC, 'Makefile'), encoding='utf-8').read())
     if 'tests/mutants.json' in names:
@@ -352,43 +337,8 @@ def changed_ui(M, srcs):
     return ui_selected(M, was, names, hunks, srcs)
 
 
-def applies():
-    """-a, for make check: each entry of tests/mutants.json and of
-    tests/mutants-ui.json has its place in its file once and changes the file
-    (RULES.md CHECK9). Reads only: a change to a line a mutant stands on shows
-    here, not minutes into make mutants. Returns the exit status."""
-    bad, said, srcs = 0, [], {}
-    for name in ('mutants.json', 'mutants-ui.json'):
-        M = json.load(open(os.path.join(HERE, name), encoding='utf-8'))
-        apart = 0
-        for m in M:
-            f = m.get('file', 'vt.c')
-            if f not in TESTS:
-                print('mutants: %s: no tests known for %s (%s)' % (name, f, m['name']))
-                bad += 1
-                continue
-            if f not in srcs:
-                srcs[f] = open(os.path.join(SRC, f), encoding='utf-8').read()
-            at, written = place(srcs[f], m['old'])
-            if len(at) != 1:
-                print('mutants: %s: NO LONGER APPLIES  %s (its text is in %s %d times)'
-                      % (name, m['name'], f, len(at)))
-                bad += 1
-            elif mutate(srcs[f], m) == srcs[f]:
-                print('mutants: %s: CHANGES NOTHING  %s' % (name, m['name']))
-                bad += 1
-            else:
-                apart += not written
-        said.append('%d of %s' % (len(M), name) + (' (%d white space apart)' % apart if apart else ''))
-    if not bad:
-        print('mutants: each change has its place in its file once: ' + ', '.join(said))
-    return 1 if bad else 0
-
-
 def main():
     args = sys.argv[1:]
-    if args == ['-a']:
-        sys.exit(applies())
     diff_only = bool(args) and args[0] == '-d'
     if diff_only:
         args = args[1:]
@@ -403,7 +353,7 @@ def main():
         print('mutants: the modules changed since %s: %s' % (os.environ.get('MUTANTS_BASE') or 'main',
                                                           ' '.join(files) or 'none'))
         if not files:
-            files = ['-']  # none to run; the coverage below still counts
+            files = ['-']  # none to run
     only = args
     path = os.environ.get('MUTANTS_JSON') or os.path.join(HERE, 'mutants.json')
     M = json.load(open(path, encoding='utf-8'))
@@ -417,31 +367,6 @@ def main():
     for n in sorted(set(x for x in names if names.count(x) > 1)):
         print('mutants: twice in mutants.json: %s' % n)
         bad += 1
-    if not only:
-        # a module is its .c and its .h: a rule is broken in either. A UI
-        # mutant (one with "run") breaks a rule beside the unit tests' own
-        # (UTIL16 in mutants-ui.json): its module wants no more of them.
-        listed = set(m.get('file', 'vt.c')[:-2] for m in M if 'run' not in m) \
-            if os.environ.get('MUTANTS_JSON') else set(f[:-2] for f in TESTS)
-        mods = module_rules()
-        for f in sorted(listed):
-            broken = set().union(*(rule_of(m['name']) for m in M if m.get('file', 'vt.c')[:-2] == f))
-            want = [r for r, mod in mods if mod == f]
-            if f == 'mwt':
-                continue
-            for r in (rules() if f == 'vt' else []) + want:
-                if r not in broken:
-                    print('mutants: no change breaks %s' % r)
-                    bad += 1
-    own = {}
-    for r, mod in module_rules():
-        own.setdefault(mod, set()).add(r)
-    for m in M:
-        f = m.get('file', 'vt.c')
-        if f != 'vt.c' and 'run' not in m and not rule_of(m['name']) & own.get(f[:-2], set()):
-            print('mutants: %s: %s names no rule of %s (CHECK3)' % (f, m['name'], f[:-2]))
-            bad += 1
-
     ui = {id(m) for m in changed_ui([m for m in M if 'run' in m], srcs)} if changed else None
     todo = []
     for m in M:

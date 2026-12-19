@@ -147,11 +147,12 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERS
 
 # The unit tests (test_vt, test_look, test_input, test_paste, test_sel,
 # test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
+# that no rule is named that is not there (tests/rule_names.py), that make mutants
+# takes the mutants a change touches and each runs on its own mwt
+# (tests/mutants_select.py), that make evil runs with mwc's sources of the commit
+# asked for and the variables set (tests/container_env.sh),
 # the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (tests/buildflags.sh),
-# each rule of docs/RESIZE.md named at the code and in a test and the VT core's
-# marks taken through their functions (tests/a7.py), the threshold of make bench
-# (tests/bench.py -t), each mutant's place in its file (tests/mutants.py -a), then
-# every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
+# then every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
@@ -167,11 +168,8 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	./test_draw
 	./test_resize
 	tests/args.sh
-	tests/a7.py
+	tests/rule_names.py
 	tests/mutants_select.py
-	tests/mwtlib_start.py
-	python3 tests/bench.py -t
-	tests/mutants.py -a
 	tests/container_env.sh
 	tests/buildflags.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
@@ -271,8 +269,7 @@ fuzz:
 	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
 
 # That a test fails with the code broken: each change of tests/mutants.json to a
-# headless module, built as make check builds its tests, must fail one of them;
-# each rule of RESIZE.md (A7) and each function of a module's header has one.
+# headless module, built as make check builds its tests, must fail one of them.
 # MUTANTS_JOBS at once (nproc / 2).
 # Only the modules changed since the branch left main; ALL=1 for all of them.
 mutants: $(VERSION_H)

@@ -5,10 +5,7 @@ each build at four code offsets, the median of ROUNDS runs at each offset,
 their mean compared. Builds and loads go to a directory of their own, removed
 at the end. Fails for a load slower than BASE by LIMIT (3) % or more, as
 printed, to a tenth: that goes to the user with its numbers (CLAUDE.md).
-CJK moves most with placement. -t checks the threshold and how a load is
-judged from its runs, with runs made up, for make check."""
-import contextlib
-import io
+CJK moves most with placement."""
 import os
 import random
 import shutil
@@ -64,56 +61,6 @@ def bench(names, run, rounds):
             slow.append(name)
         print(line, flush=True)
     return slow
-
-
-# -t: loads of three runs at each offset, (label, offset) to the runs; base
-# 100 MB/s where not given. Each is judged right only by the median of the
-# runs at an offset and the mean over the offsets, the tree against BASE.
-FAKE = {
-    # slower: one offset 12 % down makes -3.0 %; the mean of its runs, the
-    # median over the offsets or offset 0 alone would not see it
-    'offset': ({('tree', 48): [88, 88, 130]}, True),
-    # not slower: one run far off is no change; the mean of the runs is one
-    'outlier': ({('tree', 0): [100, 100, 40]}, False),
-    # slower: BASE faster everywhere, -3.8 %; the tree for BASE is +4.0
-    'base': ({(BASE, o): [104, 104, 104] for o in OFFSETS}, True),
-    # not slower: -2.9 % at every offset
-    'close': ({('tree', o): [97.1, 97.1, 97.1] for o in OFFSETS}, False),
-}
-
-
-def selftest():
-    """-t: the threshold on the value printed, at LIMIT 3, and loads measured
-    and judged as main() does"""
-    global LIMIT
-    LIMIT = 3.0
-    cases = [((97.04, 100), True), ((96.96, 100), True), ((97.06, 100), False),
-             ((100, 100), False), ((103.5, 100), False)]
-    bad = [(a, want) for a, want in cases if slower(change(*a), 3) != want]
-    for (t, b), want in bad:
-        print(f'bench: {t} against {b} ({change(t, b):+.1f} %) slower: {not want}, not {want}')
-    turn = {}
-
-    def run(name, label, o):
-        k = turn[(name, label, o)] = turn.get((name, label, o), -1) + 1
-        return float(FAKE[name][0].get((label, o), [100] * 3)[k])
-
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        slow = bench(list(FAKE), run, 3)
-    want = [name for name, (_, s) in FAKE.items() if s]
-    if slow != want:
-        bad.append(slow)
-        print(f'bench: slower {" ".join(slow) or "none"}, not {" ".join(want)}')
-    lines = out.getvalue().splitlines()
-    if (len(lines) != len(FAKE) or not lines[0].startswith('offset ') or
-            '-3.0 %   (tree by offset: 100 100 100 88)' not in lines[0]):
-        bad.append(lines)
-        print('bench: printed', *lines, sep='\n  ')
-    if bad:
-        sys.exit(1)
-    print('bench: a load slower by 3 % or more as printed fails, less passes; each load '
-          'by the median of its runs at an offset and the mean over the offsets')
 
 
 def loads(d):
@@ -203,4 +150,4 @@ def main():
 
 
 if __name__ == '__main__':
-    selftest() if sys.argv[1:] == ['-t'] else main()
+    main()

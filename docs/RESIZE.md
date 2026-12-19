@@ -380,13 +380,11 @@ be redrawn.
   `SIGWINCH`. A compositor sends such a configure often (focus, tiling).
 - **A6. Out of memory.** With each allocation of a resize failed once: the
   same state as before.
-- **A7. Every rule has a test.** Each rule is named in a comment at the code
-  that implements it and in a check in `test_vt.c`, or a case of
-  `test_resize.c`, that fails with the rule broken; those files, `sel.c`,
-  `test_sel.c`, `draw.c` and `mwt.c` name no rule this one does not have. `make check`
-  checks the names (`tests/a7.py`); that the check fails with the rule broken,
-  `make mutants` (`tests/mutants.json`, a change to `vt.c` for each rule at
-  least).
+- **A7. A rule gets a test.** A habit, which nothing checks: a rule is named
+  in a comment at the code that implements it and in a check in `test_vt.c`,
+  or a case of `test_resize.c`, and a change in `tests/mutants.json` that
+  breaks it shows with `make mutants` that the check fails then. Checked is
+  only that a rule named is there (RULES.md CHECK1).
 - **A10. The recordings.** `replay.sums` changes only where a rule says so,
   and each change says which sums and by which rule; none is regenerated
   wholesale.

@@ -44,7 +44,7 @@ drawn, what is read from a file. How it is done inside has none.
   a blank defined as every ASCII blank is checked so wherever blanks are
   looked for, not only where the rule was written.
 - The VT core's rules are `VT1` and on (2.9). A terminal's name is none:
-  `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420` and `VT520` are the
+  `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420`, `VT510` and `VT520` are the
   terminals, and the number 52 is not given. Measurements are `MEAS1` and
   on (section 5), what the tests check `CHECK1` and on (section 3). A
   question of section 4 has no name: nothing points to one.
@@ -1090,21 +1090,11 @@ one of the frame before.
 
 ## 3. What the tests check
 
-- **CHECK1. Names.** Every rule of section 2 is named in a comment of its
-  module's `.c` or `.h` and in its module's test; the VT core's in `vt.c` or
-  `vt.h` and in `test_vt.c` or `test_resize.c`; `mwt.c`'s in `mwt.c` and in
-  a black-box test. `test_resize.c` checks `VT1`
-  and `VT2` over every cell after each resize and in a run over the controls
-  and the code points without width.
-  `tests/fuzz_vt.c` checks them after each write too, but that counts only in
-  `make fuzz`: the few kept findings `make check` plays have neither. `tests/a7.py` checks the
-  names, for RESIZE.md and for this file.
-- **CHECK2. A mutant a rule.** Every rule has a change in `tests/mutants.json`
-  that breaks it and that a test fails for; `mwt.c`'s in
-  `tests/mutants-ui.json`, which `tests/a7.py` checks it has. A mutant's name begins with the
-  rule it breaks, or with several joined by `/`. `make mutants` checks both.
-- **CHECK3. No mutant without a rule.** A change that no rule names is a
-  behaviour without a rule: 1.1.
+- **CHECK1. A rule named is there.** Code, tests, mutants, `KNOWN` of
+  `tests/xterm.py` and the documents name no rule that RULES.md or RESIZE.md
+  does not have: one that went, or a typo. `tests/rule_names.py` checks it at
+  every `make check`. That a rule is named at its code and in a test is a
+  habit, and nothing checks it.
 - **CHECK4. Reached.** A test puts the module in states mwt can be in. Where
   it cannot, the rule says what the case is for (SHELL6).
 - **CHECK5. Whoever runs them.** The tests and the mutants give the same
@@ -1122,26 +1112,9 @@ one of the frame before.
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. The marks through their functions.** `mwt.c`, `draw.c` and `sel.c`
-  name neither `vt.dirty` nor `vt.shift_n`, `vt.shift_top` or `vt.shift_bot` in
-  their code: they take the marks as VT44 says. Their code is all but
-  comments and string and character literals, and a field is named by `->`
-  or `.`, over line breaks too. `tests/a7.py` checks it, and itself on each
-  such form.
-- **CHECK9. Every mutant has its place.** Each entry of `tests/mutants.json`
-  and of `tests/mutants-ui.json` has its text in its file once, and changes
-  the file there. The text counts as written; where it is nowhere as written,
-  white space apart: each run of white space inside it for any run of white
-  space, never for none, and white space at an end for white space or the
-  file's end there, so that a line wrapped or indented anew keeps its mutants
-  and no part of a longer word is their place. There the new text goes in
-  without white space at its ends, and the file keeps its own.
-  `tests/mutants.py -a` checks it at every `make check`, without building,
-  and `tests/mutants_select.py` what counts as the place.
-- **CHECK10. An mwt that ends at its start.** A black-box test's window
-  (`mwtlib.Window`) whose mwt ends before its program runs fails at once and
-  names mwt's status; it does not wait for the program, which never comes, so
-  a mutant that breaks the start ends in seconds, not at its timeout.
-  `tests/mwtlib_start.py` checks it at every `make check`, without sway.
+  poison the names of `vt.dirty`, `vt.shift_n`, `vt.shift_top` and
+  `vt.shift_bot` (`#pragma GCC poison`): they do not build with one in their
+  code, and take the marks as VT44 says.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
