@@ -15,7 +15,7 @@ import re
 import sys
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-TERMINALS = {'VT52', 'VT100', 'VT102', 'VT220', 'VT320', 'VT420', 'VT510', 'VT520'}
+TERMINAL = re.compile(r'VT(52|\d{3})')  # RULES.md 1.2: no rule's number has three digits
 FILES = [f for p in ('*.c', '*.h', '*.md', 'Makefile', 'TODO', 'docs/*.md', 'tests/*.*',
                      '.github/workflows/*.yml') for f in sorted(glob.glob(p))]
 ALONE = ('vt.c', 'vt.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'draw.c', 'mwt.c')
@@ -41,7 +41,7 @@ stale = set()
 for f in FILES:
     text = read(f)
     names = [(m.start(), m.group(0), 'RULES.md') for m in ours.finditer(text)
-             if m.group(0) not in rules | TERMINALS]
+             if m.group(0) not in rules and not TERMINAL.fullmatch(m.group(0))]
     names += [(m.start(1), m.group(1), 'RESIZE.md')
               for m in re.finditer(r'\bRESIZE\.md[\s*#/]+(%s)\b' % theirs, text)]
     for c in re.finditer(r'/\*.*?\*/|//[^\n]*', text, re.S) if f in ALONE else ():

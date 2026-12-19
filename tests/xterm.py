@@ -247,10 +247,13 @@ PIECES = {
     "DECSTR": (1, one("\033[!p")), "RIS": (1, one("\033c")),
     "C0 in CSI": (1, lambda g: f"\033[{g.choice('123')}{g.choice(chr(8) + chr(13) + chr(10))}C"),
     "cut": (1, lambda g: "\033[3" + g.choice(["\030", "\033[1C"])),
-    "unknown": (1, lambda g: g.choice(["\033[5;5w", "\033[?9999h", "\033[1:2H", "\033[>5x",
+    "colon": (1, lambda g: f"\033[1:2{g.choice('ABCDHJKPX')}"),  # nothing (RULES.md VT8)
+    "unknown": (1, lambda g: g.choice(["\033[5;5w", "\033[?9999h", "\033[>5x",
                                        "\033]777;x\033\\", "\033P1$z\033\\", "\033_x\033\\"])),
 }
 
+# Each as narrow as it can be: one that fits what mwt does wrong hides it. And
+# where mwt and xterm are wrong alike there is no difference to see at all.
 # What differs for a reason: the names of the pieces a case is cut down to, the
 # last group the one the case goes on without; what each difference begins with;
 # and why, with the place it is written.
@@ -273,8 +276,10 @@ KNOWN = [
      "a pending wrap goes with the switch (RULES.md VT22)"),
     (r"\b(47|1047|1049)\b.*\b(1049)\b", r"cell .*, xterm ' '|pending wrap: mwt True",
      "1049 on the alternate screen does not erase it (RULES.md VT22)"),
-    (r"\b(RIS)\b.*" + BACK, r"cursor",
-     "RIS forgets the cursors saved on both screens (RULES.md VT25)"),
+    (r"\b(RIS)\b.*\b(?:47|1047|1049)\b.*" + BACK,
+     r"cursor: mwt \(0, 0\)|origin: mwt False|pending wrap: mwt False"
+     r"|charsets: mwt \(False, False, 0\)|cell .*: mwt '.', xterm '.' ",
+     "RIS forgets the cursor saved on the alternate screen too (RULES.md VT25)"),
     (r"\b(RIS)\b.*\b(?:47|1047)\b", r"cell .*: mwt ' ',",
      "RIS erases both screens (RULES.md VT25)"),
     (r"\b(wide)\b", r"cell .*: mwt ' '( bg .*)?, xterm ' ' ",
@@ -286,12 +291,15 @@ KNOWN = [
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
     (BACK + r".*\bSGR\b", r"cell .*: mwt .*, xterm .* [fb]g ",
      "in xterm a colour DECRC took away comes back with the next SGR 27"),
+    (r"\b(colon), REP$", r"cursor|cell|pending wrap: mwt False",
+     "xterm repeats over a sequence it drops for a colon, and over no other (RULES.md VT12)"),
     (r"\b(EL)$", r"pending wrap: mwt False",
      "xterm keeps a pending wrap over EL 1 in a row that came in by scrolling"),
     (r"\b(wide)\b.*\b(?:ECH|ED|EL|DCH|ICH)$", r"cell .*: mwt '[^ ]', xterm ' '",
      "xterm erases the character before, where a right half was left behind it"),
-    (r"\b(wide)\b", r"cell row \d column 19: mwt ' ' bg .*, xterm ' '$",
-     "xterm has no background in a left half cut from the last column, as elsewhere"),
+    (r"\b(wide)\b", r"cell .*: mwt ' ' bg .*, xterm ' '$",
+     "xterm leaves what is left of a wide character cut without the background in the "
+     "last column and in a row that came in by scrolling, and gives it elsewhere"),
 ]
 
 

@@ -44,8 +44,8 @@ drawn, what is read from a file. How it is done inside has none.
   a blank defined as every ASCII blank is checked so wherever blanks are
   looked for, not only where the rule was written.
 - The VT core's rules are `VT1` and on (2.9). A terminal's name is none:
-  `VT52`, `VT100`, `VT102`, `VT220`, `VT320`, `VT420`, `VT510` and `VT520` are the
-  terminals, and the number 52 is not given. Measurements are `MEAS1` and
+  `VT52`, and `VT` with three digits as `VT100`, are terminals, and those
+  numbers are not given. Measurements are `MEAS1` and
   on (section 5), what the tests check `CHECK1` and on (section 3). A
   question of section 4 has no name: nothing points to one.
 
