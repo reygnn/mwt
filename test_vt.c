@@ -5950,6 +5950,81 @@ static void test_vt46_sync_stop(void)
 	CHECK(vt_write(vt, "z", 1) == 1 && !vt->sync_ended);
 	CHECK(!(vt->mode & (MODE_SYNC | MODE_ALTSCREEN)));
 	vt_free(vt);
+
+	/* what moved is told before the stop, not at the next call (VT39) */
+	static const struct { const char *out, *want; } told[] = {
+		{ "\033[?2026h\033[2;4r\033[4;1H\n\033[?2026lx", "m 1 3 1;" },
+		{ "\033[?2026h\033[1;3r\033[3;1H\n\033[?2026lx", "r 3 1;" },
+	};
+	for (size_t i = 0; i < sizeof told / sizeof *told; i++) {
+		vt = mk(10, 4, 10);
+		w(vt, "a\r\nb\r\nc\r\nd");
+		vt->sync_stop = true;
+		n = strlen(told[i].out);
+		CHECK(vt_write(vt, told[i].out, n) == n - 1);
+		CHECK_STR(evlog, told[i].want);
+		vt_free(vt);
+	}
+}
+
+/* VT46: called on from each stop, the VT core ends as one that took all at
+ * once without stops; random output in random reads, as got_output() of mwt.c
+ * writes them */
+static void test_vt46_random(void)
+{
+	static const char *const sync[] = {
+		"\033[?2026h", "\033[?2026l", "\033[?2026h", "\033[?2026l", "\033[?2026h\033[?2026l",
+		"\033[?2026;1049h", "\033[?2026;1049l", "\033[?25;2026l", "\033[?20\a26l",
+		"\033[?2026\177l", "\033[?2026", "\033c", "\033\030c", "\033\177c", "\033[!p",
+	};
+	static char buf[4000];
+	long stops = 0;
+	for (long seed = 1; seed <= 300; seed++) {
+		fuzz_state = (unsigned long long)seed * 0x9E3779B97F4A7C15ULL + 46;
+		for (int i = 0; i < 5; i++)
+			fuzz_rand();
+		int cols = 1 + fuzz_rand() % 40, rows = 1 + fuzz_rand() % 12;
+		size_t n = 0;
+		while (n + 64 < sizeof buf) {
+			const char *f = fuzz_rand() % 3 ? fuzz_frags[fuzz_rand() % (sizeof fuzz_frags / sizeof *fuzz_frags)]
+							: sync[fuzz_rand() % (sizeof sync / sizeof *sync)];
+			memcpy(buf + n, f, strlen(f));
+			n += strlen(f);
+		}
+		static struct fuzz_said sw, ss;
+		sw = (struct fuzz_said){ .replies = 0xcbf29ce484222325ull };
+		ss = sw;
+		struct vt_callbacks cbw = { .write = fuzz_write, .title = fuzz_title, .ud = &sw };
+		struct vt_callbacks cbs = { .write = fuzz_write, .title = fuzz_title, .ud = &ss };
+		struct vt *whole = vt_new(cols, rows, 50, &cbw), *stop = vt_new(cols, rows, 50, &cbs);
+		stop->sync_stop = true;
+		vt_write(whole, buf, n);
+		const char *why = NULL;
+		for (size_t i = 0; i < n && !why;) {
+			size_t left = 1 + fuzz_rand() % 600;
+			left = left > n - i ? n - i : left;
+			while (left && !why) {
+				size_t k = vt_write(stop, buf + i, left);
+				if (!k || k > left)
+					why = "bytes taken that were not there, or none";
+				else if (stop->sync_ended ? (stop->mode & MODE_SYNC) != 0 : k != left)
+					why = "a stop where no reset ended 2026";
+				else if (stop->mv_n || stop->renum_n)
+					why = "a move or renumber not told before it returns";
+				stops += stop->sync_ended;
+				i += k;
+				left -= k > left ? left : k;
+			}
+		}
+		if (!why && (!fuzz_same(whole, stop, &sw, &ss) || whole->sync_n != stop->sync_n))
+			why = "the stops change the result";
+		checks++;
+		if (why)
+			fuzz_report(seed, "VT46 stops", why);
+		vt_free(whole);
+		vt_free(stop);
+	}
+	CHECK(stops > 1000); /* and there were some */
 }
 
 /* VT45: each time 2026 goes from reset to set counts, a set while it is set
@@ -6260,6 +6335,7 @@ int main(void)
 	test_vt44_marks();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
+	test_vt46_random();
 	test_joins();
 	test_fuzz();
 	printf("%d/%d checks passed\n", checks - failures, checks);

@@ -723,7 +723,10 @@ Modes:
 - **VT46.** `vt_write()` gives the bytes it took. With `sync_stop` set it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
   `RIS`), `sync_ended` says so until the next call, and that goes on from
-  there; without, and where there is none, it takes all. The display draws
+  there; without, and where there is none, it takes all. The stops change
+  nothing else: called on from each, it leaves the VT core as one call without
+  `sync_stop` does, and what moved is told before a stop as before the end of
+  a call (VT39), as the display draws the selection then. The display draws
   the picture the program finished there before the bytes after it, which may
   set 2026 again (MWT2): kitty's and Alacritty's show each such picture, foot
   only those a read ends after.

@@ -2,7 +2,8 @@
  *
  * The first two bytes pick the grid (1..140 x 1..60), the rest goes into two
  * terminals: one gets it in a single write, the other in chunks whose lengths
- * come from the input itself. Both must end in the same state, replies, title
+ * come from the input itself, and with sync_stop, called on from each stop as
+ * mwt does (RULES.md VT46). Both must end in the same state, replies, title
  * and bells included, and after every
  * write the grid must be consistent (see check()). Then the second terminal is
  * resized a few times, the view scrolled through the history and the terminal
@@ -30,7 +31,8 @@
  * raising the row's count of written cells, the main screen's cursor row not
  * moved by a resize behind the alternate screen), each caught by its file; so is
  * a sixth, the underline's colour (VT20) lost at the start of each write, and a
- * seventh, a wide glyph's right half cut off a line into the history (I5). They
+ * seventh, a wide glyph's right half cut off a line into the history (I5), and
+ * an eighth, a move not told before a stop at a reset of 2026 (VT46). They
  * depend on how this harness reads an input: change the header or the chunking,
  * and they may no longer mean what they meant. */
 #define _XOPEN_SOURCE 700
@@ -150,6 +152,9 @@ static void check(const struct vt *vt)
 		die("GL is neither G0 nor G1", vt);
 	if (vt->view < 0 || vt->view > vt->hist_count)
 		die("view outside the history", vt);
+	/* what moved is told by the end of each vt_write(), also at a stop */
+	if (vt->mv_n || vt->renum_n)
+		die("a move or a renumber that waits after a write (VT39, VT46)", vt);
 	/* the row a resize keeps on the main screen while the alternate one shows */
 	if ((vt->mode & MODE_ALTSCREEN) && (vt->pri_y < 0 || vt->pri_y >= vt->rows))
 		die("the main screen's cursor behind the alternate one outside the screen", vt);
@@ -202,6 +207,21 @@ static void check(const struct vt *vt)
 		}
 }
 
+/* All n bytes, called on from each stop at a reset of 2026 (VT46) */
+static void put(struct vt *vt, const char *s, size_t n)
+{
+	while (n) {
+		size_t k = vt_write(vt, s, n);
+		if (!k || k > n)
+			die("vt_write() took none of the bytes, or more than there are (VT46)", vt);
+		if (vt->sync_ended ? !vt->sync_stop || (vt->mode & MODE_SYNC) : k != n)
+			die("a stop where no reset ended 2026 (VT46)", vt);
+		check(vt);
+		s += k;
+		n -= k;
+	}
+}
+
 static bool same_cells(const struct cell *a, const struct cell *b, int n)
 {
 	for (int i = 0; i < n; i++)
@@ -221,6 +241,8 @@ static bool same_cursor(const struct vt_cursor *a, const struct vt_cursor *b)
 static void compare(const struct vt *a, const struct vt *b,
 		    const struct said *sa, const struct said *sb)
 {
+	if (a->sync_n != b->sync_n)
+		die("the sets of 2026 counted differ between whole and chunked", b);
 	if (a->mode != b->mode)
 		die("modes differ between whole and chunked", b);
 	if (!same_cursor(&a->c, &b->c))
@@ -284,8 +306,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (!a || !b)
 		abort();
 	a->allow_checksum = b->allow_checksum = true; /* DECRQCRA is parsed too */
-	vt_write(a, (const char *)data, size);
-	check(a);
+	b->sync_stop = true;
+	put(a, (const char *)data, size);
 
 	/* chunk lengths from the bytes themselves: deterministic, and the
 	 * fuzzer can steer where sequences get cut */
@@ -294,9 +316,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		size_t n = 1 + (data[off] * 7 + off) % 97;
 		if (n > size - off)
 			n = size - off;
-		vt_write(b, (const char *)data + off, n);
+		put(b, (const char *)data + off, n);
 		off += n;
-		check(b);
 	}
 	compare(a, b, &sa, &sb);
 
@@ -311,8 +332,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		if ((v & 3) == 3 && !vt_resize(b, 1 + (v * 7) % 140, 1 + (v * 13) % 60))
 			abort();
 		check(b);
-		vt_write(b, (const char *)data, size < 512 ? size : 512);
-		check(b);
+		put(b, (const char *)data, size < 512 ? size : 512);
 	}
 
 	/* scroll through all of the history and back */

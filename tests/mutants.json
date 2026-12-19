@@ -6765,5 +6765,15 @@
   "name": "VT46 sync_ended stays into the next call",
   "old": "\tvt->sync_ended = false;\n",
   "new": ""
+ },
+ {
+  "name": "VT46 a stop tells no move",
+  "old": "\t\t\t\tlen = i + 1;\n\t\t\t\tbreak;\n",
+  "new": "\t\t\t\treturn i + 1;\n"
+ },
+ {
+  "name": "VT46 a stop changes the state",
+  "old": "\t\t\t\tlen = i + 1;\n\t\t\t\tbreak;\n",
+  "new": "\t\t\t\tvt->c.wrapnext = false;\n\t\t\t\tlen = i + 1;\n\t\t\t\tbreak;\n"
  }
 ]

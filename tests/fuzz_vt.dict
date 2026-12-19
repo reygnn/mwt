@@ -62,6 +62,8 @@ qmark=";?"
 decrqm="\x1b[?5$p"
 decrqm_ansi="\x1b[2$p"
 decnkm="\x1b[?66h"
+sync="\x1b[?2026h"
+sync_off="\x1b[?2026l"
 prompt="\x1b]133;A\x07"
 # fuzz_sel: the next round, a resize and a selection anew
 sel_round="\xff\xfe"
