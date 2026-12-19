@@ -22,12 +22,14 @@ nothing else in the case.
 
   make xterm                           XTERM_CASES (3000), a random seed, printed;
                                        ends after XTERM_MOST (5) differences
+  XTERM_MOST=50 tests/container.sh xterm   the image's xterm, more of it at once
   XTERM_SEED=7 make xterm              the cases of that seed again
   tests/xterm.py '\\033[2;3r' 'x'       these pieces alone: both states where they differ
 
 XTERM names another xterm. Not covered: the history, resizes, replies, and the
 screen that is not shown.
 """
+import itertools
 import json
 import os
 import random
@@ -304,14 +306,36 @@ KNOWN = [
 ]
 
 
-# From this xterm on it does as if the piece were not there, where one of BEFORE
-# came before it: so a case is explained only where xterm ends as mwt does
-# without the piece, the modes apart.
-BEFORE = {"RI", "SD", "IL"}
-SKIPS = [
-    (414, "ICH", "xterm 414 inserts nothing in a row RI, SD or IL brought in"),
-    (414, "IRM", "xterm 414 inserts nothing in a row RI, SD or IL brought in"),
-]
+# From xterm 414 on these do nothing in a row that scrolling brought in or moved:
+# ICH and DCH leave it as it is, and text in insert mode goes over what is there.
+# xterm 390 does them there, so KNOWN, which holds for both, has no line. A case is
+# explained by it only where each row xterm shows is the one mwt shows, or the one
+# mwt shows without some of these pieces, and all but the rows is the same.
+SKIPS_FROM = 414
+SKIPS = ("ICH", "DCH", "IRM")
+
+
+def skipped(x, pieces):
+    """the first of SKIPS in the case where they explain it, or None"""
+    which = [i for i, (k, _) in enumerate(pieces) if k in SKIPS]
+    if x.number < SKIPS_FROM or not which:
+        return None
+    theirs, ours = x.state(output(pieces)), mwt_state(output(pieces))
+    if any(theirs[k] != ours[k] for k in ours if k != "cells"):
+        return None
+    rows = [in_rows(ours)]
+    for n in range(1, min(len(which), 4) + 1):
+        for gone in itertools.combinations(which, n):
+            less = [p for i, p in enumerate(pieces) if i not in gone]
+            rows.append(in_rows(mwt_state(output(less))))
+    if all(any(r[y] == row for r in rows) for y, row in enumerate(in_rows(theirs))):
+        return pieces[which[0]]
+    return None
+
+
+def in_rows(state):
+    cells = shown(state["cells"])
+    return [cells[i:i + COLS] for i in range(0, len(cells), COLS)]
 
 
 def case(rng):
@@ -395,14 +419,9 @@ def explained(x, pieces):
         if m and all(re.match(pattern, d) for d in diff):
             i = m.string.count(", ", 0, m.start(m.lastindex))
             return pieces[i], names[i], why
-    for first, name, why in SKIPS:
-        if x.number < first or name not in names or not BEFORE & set(names):
-            continue
-        theirs = dict(x.state(output(pieces)), modes=[])
-        for i, p in enumerate(pieces):
-            less = output(pieces[:i] + pieces[i + 1:])
-            if p[0] == name and not differences(dict(mwt_state(less), modes=[]), theirs):
-                return p, name, why
+    p = skipped(x, pieces)
+    if p:
+        return p, p[0], "xterm 414 inserts and deletes nothing in a row that scrolling brought in or moved"
     return None
 
 
