@@ -8,17 +8,23 @@
 #   the terminal committed (a second run with WAYLAND_DEBUG, Wayland clients
 #   only: the logging costs CPU of its own);
 #   its PSS after the scroll load.
-# emacs -nw on vt.c, keys from mwc's vinput: 390 characters typed, 400 C-n with
+# emacs -nw on EMACS_FILE, keys from mwc's vinput: 390 characters typed, 400 C-n with
 # scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
 # key, of the terminal and of it, sway and Xwayland together. And how long
 # Ctrl+C takes to stop yes, the median of 5, in ms. Not wtype: each call is a
 # keyboard with a keymap of its own, which a Wayland terminal compiles again,
 # and X11 terminals got other keys than those sent.
 set -u
+# What emacs opens: the same for each run, and long enough for 60 pages of 63
+# rows (3780 lines); the tree's vt.c grew, and with it what C-v moved.
+EMACS_REV=5c38df6
 . /src/mwt/tests/terms-lib.sh
 cp -r /src/mwc "$W/mwc"
 rm -rf "$W/mwc/build" "$W/mwc/mwc" "$W/mwc/.git" # not the host's, as container-run.sh
 make -C "$W/mwc" -j"$(nproc)" build/vinput >/dev/null 2>&1 || { echo "terms: vinput did not build"; exit 1; }
+EMACS_FILE=$W/emacs.c
+{ git -C "$W/mwt-tree" show "$EMACS_REV:vt.c" && git -C "$W/mwt-tree" show "$EMACS_REV:mwt.c"; } >"$EMACS_FILE" 2>/dev/null ||
+	{ echo "terms: no vt.c and mwt.c of $EMACS_REV for emacs"; exit 1; }
 coproc VIN { "$W/mwc/build/vinput" 1920 1080; }
 HOLD=$VIN_PID
 trap 'kill $SWAY $HOLD 2>/dev/null' EXIT
@@ -83,7 +89,7 @@ for t in $TERMS; do
 		name=${scen%%:*}; keys=${scen#*:}
 		ev="(setq inhibit-startup-screen t)"
 		[ "$name" = line ] && ev="(setq scroll-conservatively 101)"
-		(launch "$t" emacs -nw -Q --eval "$ev" "$W/mwt-tree/vt.c") >/dev/null 2>&1 &
+		(launch "$t" emacs -nw -Q --eval "$ev" "$EMACS_FILE") >/dev/null 2>&1 &
 		P=$!
 		sleep 3
 		[ "$name" = line ] && ctrl_n 70 && sleep 0.5 # the cursor to the bottom first

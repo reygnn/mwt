@@ -112,7 +112,7 @@ In each load each terminal took all 480 updates in time. Frames committed (WAYLA
 in a second run; a few at the start included): mwt, foot and Alacritty 483 to 485 in each
 load, kitty 985 to 1007. Not counted for xterm, urxvt and st, which are X11 clients.
 
-emacs 31.1 `-nw -Q` on `vt.c`, keys from mwc's `vinput`: 390 characters typed; 400 C-n
+emacs 31.1 `-nw -Q` on `vt.c` of the tree measured (2815 lines), keys from mwc's `vinput`: 390 characters typed; 400 C-n
 with `scroll-conservatively` 101, the cursor at the bottom first, so that each scrolls a
 line; 60 C-v. CPU a key, ms: of the terminal, and of it, sway and Xwayland together
 (all), which counts what an X11 terminal leaves to Xwayland. sway's share includes the
@@ -130,7 +130,12 @@ keys, the same for each terminal.
 
 mwt's line and page rose from 0.39 and 0.70 ms (5a743c9, 2026-12-14) to 0.42 and 0.81
 before synchronized output: main of b77c702 took 0.42 and 0.82 in a run of 2026-12-19
-beside it, the branch 0.42 and 0.84. Not looked into.
+beside it, the branch 0.42 and 0.84. Most of it is the load: emacs opened vt.c of the
+tree measured, 2500 lines then and 2815 now, and 48 of the 60 C-v move instead of 43.
+Counted with cachegrind (emacs 29.3, sway 1.9), the longer file costs mwt 13 % more
+instructions for page, the code since 5a743c9 2 to 3 %. Since then emacs opens the
+same file in each run, `vt.c` and `mwt.c` of 5c38df6 (4968 lines): numbers before and
+after that do not compare.
 
 Until 2026-12-12 the keys came from wtype, which is not fit for it: each call is a new
 keyboard with its own keymap, which a Wayland terminal compiles again (kitty's line was
