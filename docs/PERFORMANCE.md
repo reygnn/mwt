@@ -1,6 +1,6 @@
 # Performance
 
-mwt against other terminals, measured 2026-12-14 with `make terms` (`tests/terms.sh`).
+mwt against other terminals, measured 2026-12-19 with `make terms` (`tests/terms.sh`).
 
 ## Setup
 
@@ -8,18 +8,18 @@ mwt against other terminals, measured 2026-12-14 with `make terms` (`tests/terms
 |---|---|
 | CPU | Intel Core i5-1135G7, 4 cores, 8 threads |
 | GPU | Intel Iris Xe (the CPU's), through `/dev/dri/renderD128` |
-| Host | Arch Linux, kernel 7.3.8 |
+| Host | Arch Linux, kernel 7.3.9 |
 | Container | Podman 6.2.1, Arch Linux, no network |
-| Compositor | sway 1.12, wlroots 0.20.2, headless backend, gles2 renderer |
-| GL | Mesa 26.3.1 |
-| X11 clients | Xwayland 24.1.15 |
+| Compositor | sway 1.12, wlroots 0.20.3, headless backend, gles2 renderer |
+| GL | Mesa 26.3.2 |
+| X11 clients | Xwayland 26.1.0 |
 | Output | 1920x1080, scale 1 |
 | Font | DejaVu Sans Mono 10 (ttf-dejavu 2.37) in every terminal; CJK from WenQuanYi Zen Hei (wqy-zenhei 0.9.45) by fallback |
 | Window | tiled over the whole output: 239x63 cells (foot, Alacritty and kitty 240x63, urxvt 211x63) |
 
 | Terminal | Version | Draws with |
 |---|---|---|
-| mwt | of 2026-12-14 (5a743c9) | CPU, wl_shm |
+| mwt | of 2026-12-19 (5c38df6) | CPU, wl_shm |
 | foot | 1.28.0 | CPU, wl_shm, render threads |
 | Alacritty | 0.17.0 | OpenGL, on the GPU (render node open) |
 | kitty | 0.51.1 | OpenGL, on the GPU (render node open) |
@@ -45,22 +45,29 @@ loads are those of `make profile` (`tests/profgen.py`). Median of 3 runs.
 
 | Terminal | text | sgr | cjk | yes | seq | screen |
 |---|---|---|---|---|---|---|
-| mwt | 123.6 | 149.9 | 183.4 | 8.6 | 29.8 | 163.3 |
-| mwt, again | 126.9 | 151.3 | 168.3 | 8.7 | 30.7 | 166.4 |
-| foot | 163.0 | 191.4 | 84.1 | 10.8 | 34.1 | 222.0 |
-| Alacritty | 101.8 | 118.9 | 112.3 | 10.7 | 39.0 | 139.5 |
-| kitty | 101.0 | 89.0 | 93.9 | 2.0 | 7.8 | 224.0 |
-| xterm | 38.6 | 43.8 | 51.3 | 1.6 | 5.7 | 25.9 |
-| urxvt | 102.0 | 53.2 | – | 10.1 | 38.3 | 121.0 |
-| st | 49.1 | 52.0 | 84.1 | 3.0 | 10.4 | 63.8 |
+| mwt | 119.5 | 141.3 | 170.2 | 8.8 | 30.7 | 155.0 |
+| mwt, again | 123.5 | 143.6 | 177.6 | 8.4 | 30.5 | 164.7 |
+| foot | 163.9 | 192.0 | 83.4 | 10.7 | 35.1 | 216.6 |
+| Alacritty | 97.9 | 118.6 | 118.4 | 10.8 | 39.6 | 138.0 |
+| kitty | 99.7 | 88.6 | 94.0 | 2.0 | 7.9 | 225.9 |
+| xterm | 38.3 | 43.5 | 45.4 | 1.5 | 5.5 | 25.0 |
+| urxvt | 88.4 | 47.0 | – | 10.3 | 39.6 | 117.2 |
+| st | 51.0 | 52.0 | 76.5 | 2.8 | 9.7 | 62.7 |
 
 - urxvt did not get through 100 MB of cjk in 3 minutes.
 - Throughput is the time until `cat` ends: what a terminal leaves to Xwayland or sway
   counts where the terminal waits for it, and its CPU does not.
-- mwt and mwt again are the same code, built twice in one run: 1 to 3 % apart, 9 % in
-  cjk (2026-12-14); on 2026-12-12 8 % in sgr and 45 % in yes. The same build differs
+- mwt and mwt again are the same code, built twice in one run: 1 to 6 % apart, 6 % in
+  screen (2026-12-19); 1 to 3 % and 9 % in cjk on 2026-12-14, on 2026-12-12 8 % in sgr
+  and 45 % in yes. The same build differs
   between runs by up to 6 % (text) and 15 % (sgr) (2026-11-28).
-  Against 2026-12-12 (841cc0e), mwt of 5a743c9 is within that spread on every load.
+  Against 2026-12-14 (5a743c9), mwt of 5c38df6, with synchronized output, is within
+  that spread on every load. Against 2026-12-12 (841cc0e), 5a743c9 was too.
+  In a run of 2026-12-19 the branch of synchronized output against main before it was
+  6.7 % behind in sgr, 3 % in seq and cjk, ahead in text, yes and screen. Over 60
+  layouts of the VT core, random padding before each of its functions rather than
+  `make bench`'s offsets of all of it (RESIZE.md M1), its cost is 1.2 % in seq and
+  none in sgr.
   In three runs of 2026-12-12, mwt before 841cc0e and after differed by up to 10 %
   either way (cjk), within the spread.
   A build with the same VT core and a shorter `mwt.c` passed cjk 6 to 10 % slower in
@@ -80,30 +87,30 @@ process, all its threads, of sway and of Xwayland meanwhile
 
 | Terminal | cell | scroll | full |
 |---|---|---|---|
-| mwt | 1.1 % | 1.7 % | 29.5 % |
-| foot | 2.7 % | 6.0 % | 224.4 % |
-| Alacritty | 7.6 % | 12.0 % | 18.6 % |
-| kitty | 3.8 % | 4.4 % | 40.9 % |
-| xterm | 0.7 % | 1.4 % | 11.4 % |
-| urxvt | 0.8 % | 5.0 % | 12.6 % |
-| st | 1.0 % | 4.6 % | 9.1 % |
+| mwt | 1.0 % | 1.7 % | 29.8 % |
+| foot | 2.6 % | 6.0 % | 228.7 % |
+| Alacritty | 7.6 % | 11.3 % | 18.0 % |
+| kitty | 3.8 % | 4.2 % | 39.9 % |
+| xterm | 0.7 % | 1.3 % | 11.0 % |
+| urxvt | 0.9 % | 4.5 % | 9.5 % |
+| st | 1.0 % | 4.7 % | 9.3 % |
 
 | Terminal | sway: cell | sway: scroll | sway: full | Xwayland: cell | Xwayland: scroll | Xwayland: full |
 |---|---|---|---|---|---|---|
-| mwt | 2.3 % | 7.5 % | 7.6 % | – | – | – |
-| foot | 2.1 % | 7.4 % | 8.0 % | – | – | – |
-| Alacritty | 1.3 % | 1.2 % | 1.2 % | – | – | – |
+| mwt | 1.9 % | 7.4 % | 7.3 % | – | – | – |
+| foot | 2.0 % | 7.5 % | 7.7 % | – | – | – |
+| Alacritty | 1.2 % | 1.2 % | 1.2 % | – | – | – |
 | kitty | 1.3 % | 1.3 % | 1.1 % | – | – | – |
-| xterm | 1.3 % | 1.2 % | 1.2 % | 2.7 % | 3.7 % | 13.7 % |
-| urxvt | 1.3 % | 1.2 % | 1.1 % | 2.9 % | 16.1 % | 20.9 % |
-| st | 1.2 % | 1.2 % | 1.2 % | 2.7 % | 10.5 % | 12.5 % |
+| xterm | 1.2 % | 1.2 % | 1.1 % | 2.5 % | 3.7 % | 13.4 % |
+| urxvt | 1.3 % | 1.2 % | 1.1 % | 2.8 % | 15.7 % | 19.8 % |
+| st | 1.2 % | 1.2 % | 1.1 % | 2.6 % | 10.2 % | 12.6 % |
 
 sway uploads a wl_shm buffer to the GPU: mwt and foot cost it more than the terminals
 that draw with OpenGL or through Xwayland.
 
 In each load each terminal took all 480 updates in time. Frames committed (WAYLAND_DEBUG,
 in a second run; a few at the start included): mwt, foot and Alacritty 483 to 485 in each
-load, kitty 975 to 979. Not counted for xterm, urxvt and st, which are X11 clients.
+load, kitty 985 to 1007. Not counted for xterm, urxvt and st, which are X11 clients.
 
 emacs 31.1 `-nw -Q` on `vt.c`, keys from mwc's `vinput`: 390 characters typed; 400 C-n
 with `scroll-conservatively` 101, the cursor at the bottom first, so that each scrolls a
@@ -113,13 +120,17 @@ keys, the same for each terminal.
 
 | Terminal | type | line | page | all: type | all: line | all: page |
 |---|---|---|---|---|---|---|
-| mwt | 0.20 | 0.39 | 0.70 | 0.52 | 1.59 | 1.37 |
-| foot | 0.47 | 0.88 | 4.65 | 0.77 | 2.05 | 5.51 |
-| Alacritty | 1.60 | 2.47 | 3.40 | 1.90 | 2.75 | 3.78 |
-| kitty | 0.63 | 0.87 | 1.20 | 0.89 | 1.17 | 1.50 |
-| xterm | 0.18 | 0.31 | 0.66 | 0.81 | 1.35 | 2.52 |
-| urxvt | 0.17 | 0.48 | 0.30 | 0.75 | 4.72 | 2.39 |
-| st | 0.23 | 0.84 | 0.55 | 1.51 | 4.34 | 2.53 |
+| mwt | 0.19 | 0.42 | 0.81 | 0.51 | 1.72 | 1.57 |
+| foot | 0.48 | 0.96 | 4.76 | 0.79 | 2.25 | 5.68 |
+| Alacritty | 1.61 | 2.55 | 3.11 | 1.91 | 2.84 | 3.46 |
+| kitty | 0.63 | 0.92 | 1.27 | 0.88 | 1.21 | 1.56 |
+| xterm | 0.18 | 0.31 | 0.70 | 0.79 | 1.35 | 2.50 |
+| urxvt | 0.17 | 0.55 | 0.35 | 0.75 | 6.64 | 2.73 |
+| st | 0.25 | 1.02 | 0.59 | 1.55 | 4.98 | 2.72 |
+
+mwt's line and page rose from 0.39 and 0.70 ms (5a743c9, 2026-12-14) to 0.42 and 0.81
+before synchronized output: main of b77c702 took 0.42 and 0.82 in a run of 2026-12-19
+beside it, the branch 0.42 and 0.84. Not looked into.
 
 Until 2026-12-12 the keys came from wtype, which is not fit for it: each call is a new
 keyboard with its own keymap, which a Wayland terminal compiles again (kitty's line was
@@ -133,18 +144,18 @@ still 30.4 against 28.9 %: the underline of its own colour and form and the rest
 `look.c`.
 
 Ctrl+C from `vinput` while `yes` runs, until it has stopped, median of 5; and PSS after the
-scroll load. mwt again took 4 ms, on 2026-12-12 11 ms: below that the terminals do not differ. With wtype,
+scroll load. mwt took 11 ms, 7 on 2026-12-14 and 11 on 2026-12-12: below that the terminals do not differ. With wtype,
 until 2026-12-12, its start counted too (mwt 14 ms).
 
 | Terminal | Ctrl+C | PSS |
 |---|---|---|
-| mwt | 7 ms | 14.7 MB |
+| mwt | 11 ms | 14.8 MB |
 | foot | 8 ms | 12.4 MB |
-| Alacritty | 18 ms | 54.0 MB |
-| kitty | 229 ms | 83.6 MB |
-| xterm | over 6 s | 13.2 MB |
-| urxvt | 7 ms | 15.2 MB |
-| st | 4 ms | 6.8 MB |
+| Alacritty | 18 ms | 55.5 MB |
+| kitty | 255 ms | 91.3 MB |
+| xterm | over 6 s | 13.5 MB |
+| urxvt | 10 ms | 15.2 MB |
+| st | 3 ms | 6.8 MB |
 
 ## Limits
 
