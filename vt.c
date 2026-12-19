@@ -2108,9 +2108,10 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		c->wrapnext = false;
 		break;
 	case 'A': moveto(vt, c->x, MAX(c->y - n, c->y >= vt->top ? vt->top : 0)); break;
-	case 'B': case 'e':
+	case 'B':
 		moveto(vt, c->x, MIN(c->y + n, c->y <= vt->bot ? vt->bot : vt->rows - 1));
 		break;
+	case 'e': moveto(vt, c->x, c->y + n); break; /* VPR: no margin stops it */
 	case 'C': case 'a': moveto(vt, c->x + n, c->y); break;
 	case 'D': moveto(vt, c->x - n, c->y); break;
 	case 'E': moveto(vt, 0, MIN(c->y + n, c->y <= vt->bot ? vt->bot : vt->rows - 1)); break;

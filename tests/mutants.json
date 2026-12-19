@@ -3130,6 +3130,11 @@
   "new": "\t\tmoveto(vt, c->x, MIN(c->y + n, vt->bot));\n\t\tbreak;"
  },
  {
+  "name": "VT13 VPR stops at the bottom margin",
+  "old": "\tcase 'e': moveto(vt, c->x, c->y + n); break;",
+  "new": "\tcase 'e': moveto(vt, c->x, MIN(c->y + n, c->y <= vt->bot ? vt->bot : vt->rows - 1)); break;"
+ },
+ {
   "name": "VT13 origin mode lets the cursor below the region",
   "old": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t\thi = vt->bot;\n\t}",
   "new": "\tif (vt->c.origin) {\n\t\tlo = vt->top;\n\t}"

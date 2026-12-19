@@ -627,8 +627,10 @@ Printing:
 The cursor:
 
 - **VT13.** `CUU` and `CPL` move up Pn rows and stop at the top margin, or at
-  the first row from above it; `CUD`, `VPR` and `CNL` move down and stop at
-  the bottom margin, or at the last row from below it. `CNL` and `CPL` go to
+  the first row from above it; `CUD` and `CNL` move down and stop at
+  the bottom margin, or at the last row from below it. `VPR` moves down too
+  and stops at the last row alone, as DEC has it (VT510), xterm 390, foot
+  1.16.2 and Alacritty 0.13.2; kitty 0.32.2 stops it at the margin. `CNL` and `CPL` go to
   the first column too. `CUF` and `HPR` move right, `CUB` left, and stop at
   the edge; `CHA` and `HPA` go to column Pn. `CUP` and `HVP` go to row and
   column, `VPA` to a row, counted from 1 and from the top margin in origin
