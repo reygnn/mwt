@@ -3505,6 +3505,21 @@
   "new": "\tvt->c = vt->saved_pri;"
  },
  {
+  "name": "VT24 in origin mode the cursor comes back above the region",
+  "old": "\t\tvt->c.y = CLAMP(vt->c.y, vt->top, vt->bot);",
+  "new": "\t\tvt->c.y = MIN(vt->c.y, vt->bot);"
+ },
+ {
+  "name": "VT24 in origin mode the cursor comes back below the region",
+  "old": "\t\tvt->c.y = CLAMP(vt->c.y, vt->top, vt->bot);",
+  "new": "\t\tvt->c.y = MAX(vt->c.y, vt->top);"
+ },
+ {
+  "name": "VT24 the cursor into the region without origin mode too",
+  "old": "\tif (vt->c.origin)\n\t\tvt->c.y = CLAMP(vt->c.y, vt->top, vt->bot);",
+  "new": "\tvt->c.y = CLAMP(vt->c.y, vt->top, vt->bot);"
+ },
+ {
   "name": "VT25 RIS empties the history",
   "old": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);",
   "new": "\tset_altscreen(vt, false, false);\n\thist_unwrap(vt);\n\tvt->hist_count = 0;"

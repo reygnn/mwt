@@ -4,8 +4,8 @@
  * terminals: one gets it in a single write, the other in chunks whose lengths
  * come from the input itself, and with sync_stop, called on from each stop as
  * mwt does (RULES.md VT46). Both must end in the same state, replies, title
- * and bells included, and after every
- * write the grid must be consistent (see check()). Then the second terminal is
+ * and bells included, each reply is a sequence a program can parse, and after
+ * every write the grid must be consistent (see check()). Then the second terminal is
  * resized a few times, the view scrolled through the history and the terminal
  * reset, each followed by the same checks. Sanitizers catch the rest.
  *
@@ -32,7 +32,9 @@
  * moved by a resize behind the alternate screen), each caught by its file; so is
  * a sixth, the underline's colour (VT20) lost at the start of each write, and a
  * seventh, a wide glyph's right half cut off a line into the history (I5), and
- * an eighth, a move not told before a stop at a reset of 2026 (VT46). They
+ * an eighth, a move not told before a stop at a reset of 2026 (VT46). The
+ * ninth was a bug: DECRC above the region in origin mode, and CPR with row -3
+ * (VT24, VT28). They
  * depend on how this harness reads an input: change the header or the chunking,
  * and they may no longer mean what they meant. */
 #define _XOPEN_SOURCE 700
@@ -56,9 +58,50 @@ struct said {
 	const struct vt *vt;
 };
 
+static void die(const char *what, const struct vt *vt);
+
+/* Whether the n bytes at b are one reply whole, as a program's parser takes it
+ * (ECMA-48 5.4): CSI with its parameters, intermediates and final, or a DCS or
+ * OSC of printable ASCII up to ST, an OSC also up to BEL. */
+static bool whole_reply(const char *b, size_t n)
+{
+	size_t i = 2;
+	if (n < 3 || b[0] != 0x1b)
+		return false;
+	if (b[1] == '[') {
+		while (i < n && b[i] >= 0x30 && b[i] <= 0x3f)
+			i++;
+		while (i < n && b[i] >= 0x20 && b[i] <= 0x2f)
+			i++;
+		return i == n - 1 && b[i] >= 0x40 && b[i] <= 0x7e;
+	}
+	if (b[1] != 'P' && b[1] != ']')
+		return false;
+	while (i < n && b[i] >= 0x20 && b[i] <= 0x7e)
+		i++;
+	return (b[1] == ']' && i == n - 1 && b[i] == 0x07) ||
+	       (i == n - 2 && b[i] == 0x1b && b[i + 1] == '\\');
+}
+
+/* VT28: a cursor's place, DSR 6, is on the screen, counted from 1 */
+static bool place_on_screen(const char *b, size_t n, const struct vt *vt)
+{
+	char s[64];
+	int row, col;
+	if (b[1] != '[' || b[n - 1] != 'R')
+		return true; /* another reply */
+	snprintf(s, sizeof s, "%.*s", (int)n, b);
+	return sscanf(s + 2 + (s[2] == '?'), "%d;%dR", &row, &col) == 2 &&
+	       row >= 1 && row <= vt->rows && col >= 1 && col <= vt->cols;
+}
+
 static void on_write(void *ud, const char *b, size_t n)
 {
 	struct said *s = ud;
+	if (!whole_reply(b, n))
+		die("a reply that is no sequence", s->vt);
+	if (!place_on_screen(b, n, s->vt))
+		die("a cursor reported off the screen (VT28)", s->vt);
 	for (size_t i = 0; i < n; i++)
 		s->replies = (s->replies ^ (unsigned char)b[i]) * 0x100000001b3u;
 	s->reply_bytes += n;
@@ -148,6 +191,8 @@ static void check(const struct vt *vt)
 		die("cursor outside the screen", vt);
 	if (vt->top < 0 || vt->bot >= vt->rows || vt->top > vt->bot)
 		die("scroll region outside the screen", vt);
+	if (vt->c.origin && (vt->c.y < vt->top || vt->c.y > vt->bot))
+		die("cursor outside the region in origin mode (VT13, VT24)", vt);
 	if (vt->c.gl < 0 || vt->c.gl > 1)
 		die("GL is neither G0 nor G1", vt);
 	if (vt->view < 0 || vt->view > vt->hist_count)

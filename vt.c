@@ -756,11 +756,15 @@ static void save_cursor(struct vt *vt)
 	}
 }
 
+/* With origin mode among what comes back, into the region as it is now: it may
+ * be another than the cursor was saved in, and CPR counts from its top (VT24) */
 static void restore_cursor(struct vt *vt)
 {
 	vt->c = (vt->mode & MODE_ALTSCREEN) ? vt->saved_alt : vt->saved_pri;
 	vt->c.x = MIN(vt->c.x, vt->cols - 1);
 	vt->c.y = MIN(vt->c.y, vt->rows - 1);
+	if (vt->c.origin)
+		vt->c.y = CLAMP(vt->c.y, vt->top, vt->bot);
 }
 
 static void default_cursor(struct vt_cursor *c)

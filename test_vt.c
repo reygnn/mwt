@@ -5455,6 +5455,21 @@ static void test_vt24_saved(void)
 	w(vt, "\033[?47h\033[1;1H\0338");
 	CHECK(vt->c.x == 3 && vt->c.y == 2);
 	vt_free(vt);
+	/* in origin mode into the region of now, from above it and from below */
+	vt = mk(10, 10, 0);
+	w(vt, "\033[2;10r\033[?6h\033[1;3H\0337\033[6;9r\0338");
+	CHECK(vt->c.x == 2 && vt->c.y == 5 && vt->c.origin);
+	replybuf[0] = 0;
+	w(vt, "\033[6n");
+	CHECK_STR(replybuf, "\033[1;3R");
+	w(vt, "\033[2;10r\033[8;3H\033[?1048h\033[2;4r\033[?1048l");
+	CHECK(vt->c.x == 2 && vt->c.y == 3);
+	/* one in it keeps its row of the screen, and without origin mode any does */
+	w(vt, "\033[2;10r\033[6;3H\0337\033[4;9r\0338");
+	CHECK(vt->c.y == 6);
+	w(vt, "\033[?6l\033[2;3H\0337\033[4;9r\033[?6h\0338");
+	CHECK(vt->c.y == 1 && !vt->c.origin);
+	vt_free(vt);
 	/* none saved: home, as new */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[1;4m\033[3;3H\0338");

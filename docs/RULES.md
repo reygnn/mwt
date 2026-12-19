@@ -761,7 +761,10 @@ Cursors and resets:
   pending wrap, its colours and attributes, G0 and G1 and which is in use,
   and origin mode. Each screen has its own. `DECRC`, `SCORC` and resetting
   1048 bring back the one of the screen shown, into the screen; with none
-  saved the cursor goes home, as in a new terminal.
+  saved the cursor goes home, as in a new terminal. Where that brings origin
+  mode back, a cursor outside the region of now goes to its nearest margin
+  (VT13): xterm 390 does so below the region, and above it answers CPR with
+  row 65533; foot 1.16.2 leaves it outside either way and answers -3.
 - **VT25.** `RIS` (`ESC c`) makes the terminal as new, as RESIZE.md 2.9
   says: the main screen shown, both erased, the modes (2026 too), the cursor, its
   shape, the saved cursors, the region, the tab stops and the character
