@@ -81,6 +81,7 @@ class Xterm:
             self.fd = os.open(f.read().strip(), os.O_RDWR | os.O_NOCTTY)
         tty.setraw(self.fd)
         self.version = re.search(rb"\|(.*?)\x1b", self.ask(b"\033[>q")).group(1).decode()
+        self.number = int(re.search(r"\d+", self.version).group(0))
 
     def close(self):
         for p in (self.t, self.x):
@@ -303,6 +304,16 @@ KNOWN = [
 ]
 
 
+# From this xterm on it does as if the piece were not there, where one of BEFORE
+# came before it: so a case is explained only where xterm ends as mwt does
+# without the piece, the modes apart.
+BEFORE = {"RI", "SD", "IL"}
+SKIPS = [
+    (414, "ICH", "xterm 414 inserts nothing in a row RI, SD or IL brought in"),
+    (414, "IRM", "xterm 414 inserts nothing in a row RI, SD or IL brought in"),
+]
+
+
 def case(rng):
     names = list(PIECES)
     picked = rng.choices(names, [PIECES[k][0] for k in names], k=rng.randint(2, 40))
@@ -335,9 +346,15 @@ def shown(cells):
     return out
 
 
+def output(pieces):
+    return "".join(s for _, s in pieces).encode()
+
+
 def compare(x, pieces):
-    out = "".join(s for _, s in pieces).encode()
-    a, b = mwt_state(out), x.state(out)
+    return differences(mwt_state(output(pieces)), x.state(output(pieces)))
+
+
+def differences(a, b):
     diff = [f"{k}: mwt {a[k]}, xterm {b[k]}" for k in a if k != "cells" and a[k] != b[k]]
     if diff and diff[0].startswith("cursor"):
         diff[0] += ", region {}-{}".format(*b["region"])
@@ -378,6 +395,14 @@ def explained(x, pieces):
         if m and all(re.match(pattern, d) for d in diff):
             i = m.string.count(", ", 0, m.start(m.lastindex))
             return pieces[i], names[i], why
+    for first, name, why in SKIPS:
+        if x.number < first or name not in names or not BEFORE & set(names):
+            continue
+        theirs = dict(x.state(output(pieces)), modes=[])
+        for i, p in enumerate(pieces):
+            less = output(pieces[:i] + pieces[i + 1:])
+            if p[0] == name and not differences(dict(mwt_state(less), modes=[]), theirs):
+                return p, name, why
     return None
 
 
