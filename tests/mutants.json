@@ -6709,7 +6709,7 @@
  {
   "file": "util.c",
   "name": "UTIL21 sync_newer sees no RIS with a control between",
-  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;",
   "new": "\t\treturn NULL;"
  },
  {
@@ -6721,20 +6721,26 @@
  {
   "file": "util.c",
   "name": "UTIL21 sync_newer takes CAN for a control that acts",
-  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
-  "new": "\t\tif (c >= 0x20 || c == 0x1a)\n\t\t\treturn NULL;"
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c >= 0x20 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;"
  },
  {
   "file": "util.c",
   "name": "UTIL21 sync_newer takes SUB for a control that acts",
-  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
-  "new": "\t\tif (c >= 0x20 || c == 0x18)\n\t\t\treturn NULL;"
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1b)\n\t\t\treturn NULL;"
  },
  {
   "file": "util.c",
   "name": "UTIL21 sync_newer sees a RIS past an intermediate",
-  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;",
-  "new": "\t\tif (c == 0x18 || c == 0x1a)\n\t\t\treturn NULL;"
+  "old": "\t\tif (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;",
+  "new": "\t\tif (c == 0x18 || c == 0x1a || c == 0x1b)\n\t\t\treturn NULL;"
+ },
+ {
+  "file": "util.c",
+  "name": "UTIL21 sync_newer goes through a run of ESC from each",
+  "old": " || c == 0x1b)\n",
+  "new": ")\n"
  },
  {
   "name": "VT45 a set while it is set counts",

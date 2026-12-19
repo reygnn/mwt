@@ -532,7 +532,8 @@ The child:
   nothing, as a program may send one before each set, and neither does one
   after a RIS between, as RIS resets 2026 itself: `\ec`, also with C0
   controls but CAN and SUB, or DEL, between ESC and `c`, which the VT core
-  takes so (VT7). A set or reset among other parameters or split over two
+  takes so (VT7); another ESC there begins anew, so that a run of them costs
+  no more than its length. A set or reset among other parameters or split over two
   reads is not seen: the picture is drawn then, one more than needed, never
   one less.
 
@@ -983,7 +984,9 @@ get there is `draw.c`'s.
   a program that ended between the two does not freeze the window: foot 1 s,
   Alacritty 150 ms and kitty 2 s, and all three reset the mode so that
   `DECRQM` answers 2 then. A new size of the window or of the cells (a zoom)
-  resets it too, as in foot: the picture shown does not fit that. While the
+  resets it too, as in foot: the picture shown does not fit that. A set that
+  comes after the new size, before its first picture, is reset as well, so that
+  no configure is committed with a picture of another size. While the
   pointer resizes the window that is each size it goes through, though the
   grid follows only once it rests. Without a timer (no timerfd, or one that
   cannot be set) mwt does not hold at all: a hold that nothing ends would

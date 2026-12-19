@@ -875,12 +875,57 @@ def test_sync_no_timer():
               mwtlib.until(lambda: b"\033[?2026;" in open(reply, "rb").read()), "and mwt answers DECRQM")
 
 
+def test_sync_new_size(log):
+    """A new size whose configure comes in one poll with output that sets 2026
+    anew is committed with a picture of that size, not with the one held
+    (RULES.md MWT2). With its frame callback held (tests/holdframe.c) mwt reads
+    the pty before it draws; stopped, it finds both at once."""
+    so = preload("holdframe")
+    if not so:
+        return
+    hold = os.path.join(mwtlib.DIR, "holdframe")
+    win = Window(env=preload_env(so, WAYLAND_DEBUG="client", MWT_HOLD_FRAME=hold), stderr=log,
+                 app_id="mwt")
+    win.feed(b"\033c")
+    mwtlib.settle()
+    open(hold, "w").close()  # the callback of the next frame does not come
+    win.feed(b"a\033]2;drawn\007")
+    check(mwtlib.until(lambda: (node("mwt") or {}).get("name") == "drawn"), "a frame is pending")
+    with open(log) as f:
+        start = len(f.readlines())
+    pid = node("mwt")["pid"]
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        mwtlib.resize("mwt", 500, 300)
+        win.feed(b"\033[?2026hb")
+        time.sleep(0.3)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+
+    def first():
+        """From the new size's configure to the first commit of the window after it."""
+        with open(log) as f:
+            lines = f.readlines()[start:]
+        at = [i for i, line in enumerate(lines) if ".configure(500, 300," in line]
+        for i in range(at[0] if at else len(lines), len(lines)):
+            if re.search(r"-> .*wl_surface[@#]\d+\.commit\(", lines[i]):
+                return lines[at[0]:i + 1]
+        return None
+    check(wait(lambda: first() is not None, 2.0), "the new size is committed")
+    got = first() or []
+    check(any(".attach(" in line for line in got), "with a picture of its own, not the one held",
+          "".join(got)[-600:])
+    os.unlink(hold)
+    win.close()
+
+
 def main():
     mouse = Mouse()
     test_hidden(os.path.join(mwtlib.DIR, "hidden.log"))
     test_min_size(os.path.join(mwtlib.DIR, "minsize.log"))
     test_sync_commit(os.path.join(mwtlib.DIR, "sync.log"))
     test_sync_no_timer()
+    test_sync_new_size(os.path.join(mwtlib.DIR, "newsize.log"))
     test_click(os.path.join(mwtlib.DIR, "click.log"), mouse)
     test_title(os.path.join(mwtlib.DIR, "title.log"))
     test_flood_frames(os.path.join(mwtlib.DIR, "flood.log"))

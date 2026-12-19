@@ -885,12 +885,27 @@ static void draw_way(void *ud, enum way w)
 
 /* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
  * committed */
+/* It ends: by its time, a new size (MWT2) */
+static void sync_end(void)
+{
+	if (t.vt->mode & MODE_SYNC) {
+		t.vt->mode &= ~MODE_SYNC;
+		t.need_redraw = true;
+	}
+	struct itimerspec off = { 0 };
+	if (t.sync_fd >= 0)
+		timerfd_settime(t.sync_fd, 0, &off, NULL);
+}
+
 static void draw(void)
 {
 	/* Synchronized output: the picture shown stays, with what the user did.
-	 * A configure acked still gets its commit, of that picture: a new size
-	 * has ended the mode. Before the first picture there is none to keep.
-	 * (MWT2) */
+	 * One of another size cannot, and ends the mode: here, not where the
+	 * size comes, as output read after that may set it anew before this.
+	 * A configure acked still gets its commit, of the picture shown. Before
+	 * the first picture there is none to keep. (MWT2) */
+	if (t.last && (t.last->w != t.width || t.last->h != t.height))
+		sync_end();
 	if ((t.vt->mode & MODE_SYNC) && t.last) {
 		if (t.acked) {
 			wl_surface_commit(t.surface);
@@ -953,18 +968,6 @@ static void stop_repeat(void)
 }
 
 /* ---- synchronized output (mode 2026) ---------------------------------- */
-
-/* It ends: by its time, a new size (MWT2) */
-static void sync_end(void)
-{
-	if (t.vt->mode & MODE_SYNC) {
-		t.vt->mode &= ~MODE_SYNC;
-		t.need_redraw = true;
-	}
-	struct itimerspec off = { 0 };
-	if (t.sync_fd >= 0)
-		timerfd_settime(t.sync_fd, 0, &off, NULL);
-}
 
 /* After output: its timer runs from the first DECSET of 2026 (UTIL20) */
 static void sync_output(void)
@@ -1616,8 +1619,6 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
-	if (w != t.width || h != t.height)
-		sync_end(); /* the picture shown does not fit it (MWT2) */
 	t.width = w;
 	t.height = h;
 	/* While the pointer resizes the window, the grid, the shell's redraws

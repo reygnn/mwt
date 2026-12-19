@@ -787,7 +787,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a new size leaves synchronized output",
-  "old": "\tif (w != t.width || h != t.height)\n\t\tsync_end(); /* the picture shown does not fit it (MWT2) */\n",
+  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -796,8 +796,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a size with the pointer leaves synchronized output",
-  "old": "\tif (w != t.width || h != t.height)\n\t\tsync_end(); /* the picture",
-  "new": "\tif ((w != t.width || h != t.height) && !t.cfg_resizing)\n\t\tsync_end(); /* the picture",
+  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
+  "new": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height) && !t.cfg_resizing)\n\t\tsync_end();\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -861,6 +861,15 @@
   "name": "MWT2 synchronized output holds without a timer",
   "old": "\t\t\tsync_end(); /* no timer: no hold, rather than one without end (MWT2) */",
   "new": "\t\t\t;",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 a new size is committed with the picture held",
+  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
+  "new": "",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]

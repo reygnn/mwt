@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -470,7 +471,17 @@ static void test_sync_newer(void)
 	CHECK(NEWER("\033[?2026h\033\030c\033[?2026l"));
 	CHECK(NEWER("\033[?2026h\033\032c\033[?2026l"));
 	CHECK(NEWER("\033[?2026h\033 c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\033\033c\033[?2026l"));
 #undef NEWER
+	/* a run of ESC is gone through once, not once from each: over a second
+	 * for a full read else */
+	static char run[65536];
+	memset(run, 033, sizeof run);
+	memcpy(run, "\033[?2026h", 8);
+	memcpy(run + sizeof run - 8, "\033[?2026l", 8);
+	clock_t t0 = clock();
+	CHECK(sync_newer(run, sizeof run));
+	CHECK(clock() - t0 < CLOCKS_PER_SEC / 4);
 }
 
 /* UTIL21 against the VT core: where sync_newer() sees a newer whole picture,

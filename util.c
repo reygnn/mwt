@@ -187,8 +187,9 @@ static const char *ris_at(const char *p, const char *end)
 		if (c == 0x7f)
 			continue; /* ignored */
 		/* CAN and SUB end it, what else is no C0 control makes another
-		 * sequence; the others act and it goes on, an ESC anew, the same */
-		if (c >= 0x20 || c == 0x18 || c == 0x1a)
+		 * sequence; the others act and it goes on. An ESC begins anew:
+		 * find_ris() comes to it, and a run of them is gone through once */
+		if (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)
 			return NULL;
 	}
 	return NULL;
