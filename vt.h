@@ -236,7 +236,10 @@ struct vt {
 
 	unsigned sync_n;          /* times 2026 went from reset to set (VT45) */
 	bool sync_stop;           /* vt_write() stops after a reset of 2026 (VT46) */
-	bool sync_ended;          /* the last vt_write() stopped there (VT46) */
+	bool sync_ended;          /* the last vt_write() stopped there, until the next
+	                             vt_write() (VT46) */
+	bool sync_off;            /* no 2026: a set takes nothing, DECRQM says 4
+	                             (VT21, VT23) */
 };
 
 /* sizes are clamped to 1..VT_MAX_*; NULL when out of memory */

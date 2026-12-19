@@ -716,14 +716,17 @@ Modes:
   mouse; one of them set or reset resets the other two), 1004 (focus), 1006 (SGR
   mouse reports), 2004 (bracketed paste), 2026 (synchronized output, for
   MWT2), and 47, 1047, 1048 and 1049 (VT22, VT24). Each parameter in turn. A
-  new terminal has autowrap set, the cursor shown, and the others reset.
+  new terminal has autowrap set, the cursor shown, and the others reset. With
+  `sync_off` set there is no 2026: a `DECSET` of it takes nothing, counts
+  nothing (VT45) and `DECRQM` answers 4 (VT23), as for a mode mwt does not
+  have; RIS keeps `sync_off`.
 - **VT45.** `sync_n` counts the times 2026 went from reset to set: a `DECSET`
   of 2026 while it is set counts nothing, as kitty's, so that a program that
   sets it again and again cannot hold the picture longer than MWT2 says.
   Nothing else changes it.
 - **VT46.** `vt_write()` gives the bytes it took. With `sync_stop` set it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
-  `RIS`), `sync_ended` says so until the next call, and that goes on from
+  `RIS`), `sync_ended` says so until the next `vt_write()`, and that goes on from
   there; without, and where there is none, it takes all. The stops change
   nothing else: called on from each, it leaves the VT core as one call without
   `sync_stop` does, and what moved is told before a stop as before the end of
@@ -743,8 +746,8 @@ Modes:
   is set and 2 for one that is reset; 47, 1047 and 1049 are set while the
   alternate screen is shown, 1048 is unknown. 4 for the modes mwt knows of and
   does not have: 3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69, 95,
-  1001, 1005, 1015 and 1045, and the ANSI modes 1 to 20 but 4, 6, 8, 9 and 12:
-  the twelve that the VT510 manual's table of ANSI modes (5-7) marks
+  1001, 1005, 1015 and 1045, 2026 with `sync_off` (VT21), and the ANSI
+  modes 1 to 20 but 4, 6, 8, 9 and 12: the twelve that the VT510 manual's table of ANSI modes (5-7) marks
   permanently reset, as xterm, and 2, 3 and 20, which mwt does not have. 3 for
   1035, since the keypad never takes the keypad mode, and for the ANSI mode
   12, SRM, since set means no local echo and mwt never echoes. 0 for any
@@ -978,7 +981,8 @@ get there is `draw.c`'s.
   What the user does meanwhile (a selection, the view scrolled back, the
   focus) waits with the rest, as in foot, so that no picture is half the
   program's. Before the first picture there is none to keep, and the window
-  shows what came. A configure acked while the mode is set is committed with
+  shows what came: a compositor may send the first configure after mwt has
+  read its program's output. A configure acked while the mode is set is committed with
   the picture shown, as some compositors wait for that commit.
   mwt resets the mode itself a second after it was set (VT45, UTIL20), so that
   a program that ended between the two does not freeze the window: foot 1 s,
@@ -986,11 +990,16 @@ get there is `draw.c`'s.
   `DECRQM` answers 2 then. A new size of the window or of the cells (a zoom)
   resets it too, as in foot: the picture shown does not fit that. A set that
   comes after the new size, before its first picture, is reset as well, so that
-  no configure is committed with a picture of another size. While the
+  no configure is committed with a picture of another size, and so is one
+  before the first picture of new cells. While the
   pointer resizes the window that is each size it goes through, though the
   grid follows only once it rests. Without a timer (no timerfd, or one that
   cannot be set) mwt does not hold at all: a hold that nothing ends would
-  freeze the window.
+  freeze the window. It has no 2026 then (`sync_off`, VT21), and `DECRQM`
+  answers 4, as 2 would say it is had: from the start without a timerfd,
+  after the read with the first set it cannot time on where the timerfd
+  cannot be set (in that read the set was taken, and ends at its end). The title and the bell are not held: they go out as they
+  come, as neither is part of the picture.
 
 ### 2.12 draw: the window's pictures
 

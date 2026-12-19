@@ -6048,6 +6048,27 @@ static void test_vt45_sync_n(void)
 	vt_free(vt);
 }
 
+/* VT21, VT23: with sync_off there is no 2026: a set takes nothing and counts
+ * nothing, DECRQM says 4, also after RIS, which keeps sync_off; a reset does
+ * not stop (VT46) */
+static void test_vt21_sync_off(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	vt->sync_off = vt->sync_stop = true;
+	replybuf[0] = 0;
+	w(vt, "\033[?2026h\033[?2026$p");
+	CHECK(!(vt->mode & MODE_SYNC) && vt->sync_n == 0);
+	CHECK_STR(replybuf, "\033[?2026;4$y");
+	static const char reset[] = "\033[?2026lz";
+	CHECK(vt_write(vt, reset, strlen(reset)) == strlen(reset) && !vt->sync_ended);
+	w(vt, "\033c");
+	replybuf[0] = 0;
+	w(vt, "\033[?2026;1049h\033[?2026$p");
+	CHECK(!(vt->mode & MODE_SYNC) && (vt->mode & MODE_ALTSCREEN));
+	CHECK_STR(replybuf, "\033[?2026;4$y");
+	vt_free(vt);
+}
+
 static void test_vt39_went(void)
 {
 	went_case("a changed row goes up", "", "\033[1;1Hx\033[6;1H\n", "[x.....]");
@@ -6330,6 +6351,7 @@ int main(void)
 	test_vt39_moved();
 	test_vt39_went();
 	test_vt45_sync_n();
+	test_vt21_sync_off();
 	test_vt46_sync_stop();
 	test_vt39_told();
 	test_vt44_marks();

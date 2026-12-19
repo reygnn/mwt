@@ -1887,6 +1887,8 @@ static void set_private_mode(struct vt *vt, int m, bool on)
 		bit = private_bit(m);
 		if (bit & MODE_MOUSE) /* one mouse mode at a time, set or reset */
 			vt->mode &= ~MODE_MOUSE;
+		if (bit == MODE_SYNC && vt->sync_off)
+			return; /* nothing would end it (VT21) */
 		/* a set while it is set is no new one: its time runs on (VT45) */
 		if (on && bit == MODE_SYNC && !(vt->mode & MODE_SYNC))
 			vt->sync_n++;
@@ -1916,6 +1918,11 @@ static int private_mode_state(const struct vt *vt, int m) /* VT23 */
 		return 4;
 	case 1035:
 		return 3;
+	case 2026:
+		if (vt->sync_off)
+			return 4; /* VT21, VT23 */
+		bit = MODE_SYNC;
+		break;
 	case 6: return vt->c.origin ? 1 : 2;
 	case 25: return vt->mode & MODE_HIDECURSOR ? 2 : 1;
 	case 47: case 1047: case 1049: bit = MODE_ALTSCREEN; break;

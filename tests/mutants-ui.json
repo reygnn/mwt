@@ -742,8 +742,8 @@
  {
   "file": "mwt.c",
   "name": "zoom: mwc not told the new cells",
-  "old": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */\n\tsend_cells();",
-  "new": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */",
+  "old": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);\n\tsend_cells();",
+  "new": "\tfont_metrics(f, &t.cw, &t.ch, &t.ascent);",
   "run": [
    "ONLY=zoom_cells tests/evil-mwc.sh"
   ]
@@ -769,8 +769,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output has no time",
-  "old": "\t\tif (t.sync_fd < 0 || timerfd_settime(t.sync_fd, 0, &its, NULL) < 0)\n\t\t\tsync_end();",
-  "new": "\t\t(void)its;",
+  "old": "\t\tif (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {\n\t\t\t/* no timer: no hold, rather than one without end (MWT2) */\n\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n\t\t}\n",
+  "new": "\t\t(void)its;\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -787,17 +787,18 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a new size leaves synchronized output",
-  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
-  "new": "",
+  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height ||\n",
+  "new": "\tif (t.last && (\n",
   "run": [
-   "tests/headless.sh tests/pixel.py"
+   "tests/headless.sh tests/pixel.py",
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
  },
  {
   "file": "mwt.c",
   "name": "MWT2 a size with the pointer leaves synchronized output",
-  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
-  "new": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height) && !t.cfg_resizing)\n\t\tsync_end();\n",
+  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height ||\n",
+  "new": "\tif (t.last && (((t.last->w != t.width || t.last->h != t.height) && !t.cfg_resizing) ||\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -805,8 +806,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a zoom leaves synchronized output",
-  "old": "\tsync_end(); /* new cells: the program draws for them anew (MWT2) */\n",
-  "new": "",
+  "old": "\t\t       t.shown_cw != t.cw || t.shown_ch != t.ch))\n",
+  "new": "\t\t       false))\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -859,17 +860,44 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds without a timer",
-  "old": "\t\t\tsync_end(); /* no timer: no hold, rather than one without end (MWT2) */",
-  "new": "\t\t\t;",
+  "old": "\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n",
+  "new": "\t\t\tt.vt->sync_off = true;\n",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
  },
  {
   "file": "mwt.c",
-  "name": "MWT2 a new size is committed with the picture held",
-  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height))\n\t\tsync_end();\n",
+  "name": "MWT2 2026 had where the timer cannot be set",
+  "old": "\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n",
+  "new": "\t\t\tsync_end();\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 2026 had without a timerfd",
+  "old": "\tt.vt->sync_off = t.sync_fd < 0; /* without it there is no 2026 (MWT2) */\n",
   "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 the focus gone is drawn past synchronized output",
+  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
+  "new": "\tif ((t.vt->mode & MODE_SYNC) && t.last && t.focused) {",
+  "run": [
+   "tests/headless.sh tests/pixel.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT2 synchronized output holds before the first picture",
+  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
+  "new": "\tif (t.vt->mode & MODE_SYNC) {",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]

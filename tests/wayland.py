@@ -834,22 +834,28 @@ def test_resize_delay(mouse):
 def test_sync_commit(log):
     """A configure acked while mode 2026 holds the picture is committed with
     it all the same, and the mode stays, as the size does (RULES.md MWT2):
-    another window takes the focus, and sway tells mwt so in a configure."""
+    another window takes the focus, and sway tells mwt so in a configure. The
+    hold is ten seconds (tests/slowtimer.c), so that a second window's start
+    fits in it."""
+    so = preload("slowtimer")
+    if not so:
+        return
     reply = os.path.join(mwtlib.DIR, "sync-commit")
     open(reply, "wb").close()
-    with Window(env={"WAYLAND_DEBUG": "client"}, stderr=log, keep_input=reply) as win:
+    with Window(env=preload_env(so, WAYLAND_DEBUG="client", MWT_SLOW_TIMER="1000:10000"),
+                stderr=log, keep_input=reply) as win:
         win.feed(b"\033c")
         blank = mwtlib.settle()
 
         def held():
             at = os.path.getsize(reply)
             win.feed(b"\033[?2026$p")
-            return mwtlib.until(lambda: b"\033[?2026;1$y" in open(reply, "rb").read()[at:], 0.5)
+            return mwtlib.until(lambda: b"\033[?2026;1$y" in open(reply, "rb").read()[at:], 2.0)
         win.feed(b"\033[?2026h\033[41m\033[2J")
         check(held(), "mode 2026 is set")
         before = acks(log)
         with Window(app_id="mwt-other"):
-            got = wait(lambda: committed_after_ack(log, before), 0.6)
+            got = wait(lambda: committed_after_ack(log, before), 3.0)
             still = held()
             mwtlib.swaymsg('[app_id="mwt"]', "focus")
         check(got, "a configure acked while 2026 is set is committed")
@@ -870,9 +876,39 @@ def test_sync_no_timer():
         win.feed(b"\033c")
         blank = mwtlib.settle()
         win.feed(b"\033[?2026h\033[41m\033[2J\033[?2026$p")
+        # nothing would end a hold here: the 3 s are a bound, not a guess
         check(mwtlib.until(lambda: mwtlib.shot() != blank, 3.0), "without a timer 2026 holds no picture")
-        check(b"\033[?2026;2$y" in open(reply, "rb").read() or
-              mwtlib.until(lambda: b"\033[?2026;" in open(reply, "rb").read()), "and mwt answers DECRQM")
+        check(mwtlib.until(lambda: b"\033[?2026;4$y" in open(reply, "rb").read()),
+              "and DECRQM says mwt has no 2026", repr(open(reply, "rb").read()[-80:]))
+    # a timer that cannot be set: the first set ends with its read, and from
+    # then on there is no 2026
+    open(reply, "wb").close()
+    with Window(env=preload_env(so, FAILTIMERFD="settime"), keep_input=reply) as win:
+        win.feed(b"\033c")
+        blank = mwtlib.settle()
+        win.feed(b"\033[?2026h\033[41m\033[2J")
+        check(mwtlib.until(lambda: mwtlib.shot() != blank, 3.0),
+              "with a timer that cannot be set 2026 holds no picture")
+        win.feed(b"\033[?2026h\033[?2026$p")
+        check(mwtlib.until(lambda: b"\033[?2026;4$y" in open(reply, "rb").read()),
+              "and after it DECRQM says mwt has no 2026", repr(open(reply, "rb").read()[-80:]))
+
+
+def test_sync_first():
+    """Before the first picture there is none to hold: output that sets 2026
+    before mwt's first configure is drawn with it (RULES.md MWT2). The
+    configure comes late (tests/lateconfigure.c), the hold is ten seconds
+    (tests/slowtimer.c), and the program sets 2026 again every 0.1 s, which
+    wakes mwt and gives it no more time (VT45)."""
+    late, slow = preload("lateconfigure"), preload("slowtimer")
+    if not late or not slow:
+        return
+    prog = ("printf '\\033[?2026h\\033[41m\\033[2J'; "
+            "while :; do printf '\\033[?2026h'; sleep 0.1; done")
+    with Window("sh", "-c", prog, env=preload_env(f"{late} {slow}", MWT_SLOW_TIMER="1000:10000")):
+        # sway maps a window at its first picture: held, it would come only
+        # with the ten seconds
+        check(mwtlib.until(lambda: mwtlib.rect("mwt") is not None, 3.0), "the window shows, 2026 set before it")
 
 
 def test_sync_new_size(log):
@@ -898,6 +934,8 @@ def test_sync_new_size(log):
     try:
         mwtlib.resize("mwt", 500, 300)
         win.feed(b"\033[?2026hb")
+        # mwt is stopped: nothing to poll for while sway's configure and the
+        # bytes come to it, only a time to give them
         time.sleep(0.3)
     finally:
         os.kill(pid, signal.SIGCONT)
@@ -925,6 +963,7 @@ def main():
     test_min_size(os.path.join(mwtlib.DIR, "minsize.log"))
     test_sync_commit(os.path.join(mwtlib.DIR, "sync.log"))
     test_sync_no_timer()
+    test_sync_first()
     test_sync_new_size(os.path.join(mwtlib.DIR, "newsize.log"))
     test_click(os.path.join(mwtlib.DIR, "click.log"), mouse)
     test_title(os.path.join(mwtlib.DIR, "title.log"))

@@ -1322,14 +1322,37 @@ def test_size_given():
         win.feed(RESET)
 
 
+_built = {}
+
+
+def preload(name):
+    """tests/NAME.c built as a shared object, once; one that does not build
+    fails, as the checks with it would pass without it."""
+    if name not in _built:
+        so = os.path.join(mwtlib.DIR, f"{name}.so")
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.c")
+        p = subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-o", so, src, "-ldl"],
+                           capture_output=True, text=True)
+        check(p.returncode == 0, f"tests/{name}.c builds", p.stderr.strip()[-300:])
+        _built[name] = so
+    return _built[name]
+
+
+def slow_env():
+    """mwt's second of synchronized output ten seconds (tests/slowtimer.c): what
+    must wait within it is checked with room to spare."""
+    asan = os.environ.get("ASAN_OPTIONS", "")
+    return {"LD_PRELOAD": preload("slowtimer"), "MWT_SLOW_TIMER": "1000:10000",
+            "ASAN_OPTIONS": f"{asan}:verify_asan_link_order=0" if asan else "verify_asan_link_order=0"}
+
+
 def test_sync(mouse):
     """Synchronized output, mode 2026 (RULES.md MWT2, VT45, UTIL20): set, the
-    picture shown stays, also for the view scrolled back and a selection, until
-    it is reset; mwt resets it a second after the first set, a set while it is
-    set gives no more time, and a new size of the window or of the cells ends it. DECRQM answers 2 then. The
-    times leave room for a slow container: a picture drawn late by its polls
-    and screenshots still falls between the bounds, and a resize the
-    compositor was slow with is tried again."""
+    picture shown stays, also for the view scrolled back, a selection and the
+    focus, until it is reset; mwt resets it a second after the first set, a set
+    while it is set gives no more time, and a new size of the window or of the
+    cells ends it. DECRQM answers 2 then. What waits is checked with the second
+    made ten (tests/slowtimer.c), and only the second itself against the clock."""
     reply = os.path.join(mwtlib.DIR, "sync-reply")
     open(reply, "wb").close()
 
@@ -1346,18 +1369,17 @@ def test_sync(mouse):
             check(got, what, repr(open(reply, "rb").read()[start:]))
         return got
 
-    with Window(geometry="30x8", keep_input=reply) as win:
+    with Window(geometry="30x8", keep_input=reply, env=slow_env()) as win:
         win.feed(RESET + b"".join(b"zeile %d\r\n" % i for i in range(20)))
         blank = settle()
         win.feed(b"\033[?2026h\033[41m\033[2J")
         asked(1, "DECRQM says 2026 is set")
-        time.sleep(0.3)
-        check(mwtlib.shot() == blank, "set, the picture shown stays")
+        check(settle() == blank, "set, the picture shown stays")
         combo("Prior", "shift")
-        time.sleep(0.3)
-        check(mwtlib.shot() == blank, "and the view scrolled back waits with it")
+        check(settle() == blank, "and the view scrolled back waits with it")
         win.feed(b"\033[?2026l")
         check(mwtlib.until(lambda: mwtlib.shot() != blank), "reset, what came shows")
+        check(not red(), "the view scrolled back, which waited")
         combo("End", "shift")
         check(mwtlib.until(red), "and the output under it")
 
@@ -1376,45 +1398,43 @@ def test_sync(mouse):
         mouse.send("down", "left")
         at(6, 0)
         mouse.send("up", "left")
-        time.sleep(0.3)
-        check(mwtlib.shot() == blank, "a selection made while it is set waits with it")
+        check(settle() == blank, "a selection made while it is set waits with it")
         win.feed(b"\033[?2026l")
         check(mwtlib.until(lambda: Grid(mwtlib.shot(), 30, 8).corner(3, 0) == SEL_BG),
               "and shows at its reset")
         at(20, 6)
         mouse.send("click", "left")
 
-        # A second set at 0.7 s: from it the picture would come at 1.7 s on.
-        win.feed(b"\033[0m\033[2J")
+        # The focus goes to a window that changes no size of mwt's
+        win.feed(b"\033[0m\033[2J\033[H\033[?25h")
         blank = settle()
-        t0 = time.time()
+        check(Grid(blank, 30, 8).colors(0, 0) == {CURSOR}, "with the focus the cursor a block",
+              " ".join(map(hex6, Grid(blank, 30, 8).colors(0, 0))))
         win.feed(b"\033[?2026h\033[41m\033[2J")
-        time.sleep(0.7)
-        win.feed(b"\033[?2026h")
-        time.sleep(0.1)
-        check(mwtlib.shot() == blank, "set again, still the picture shown")
-        drawn = mwtlib.until(red, 3.0)
-        t = time.time() - t0
-        check(drawn and 0.9 <= t < 1.6, "mwt resets it a second after the first set", f"{t:.2f} s")
-        asked(2, "and DECRQM says it is reset")
+        asked(1)
+        with Window("sleep", "100", app_id="other", geometry="10x2"):
+            check(mwtlib.until(lambda: (mwtlib.node("other") or {}).get("focused")),
+                  "the other window has the focus")
+            check(settle() == blank, "the focus gone waits with it")
+            win.feed(b"\033[?2026l")
 
-        # Whether a new size ended it shows only within the second it holds.
+            def outline():
+                g = Grid(mwtlib.shot(), 30, 8)
+                x0, y0, x1, y1 = g.box(0, 0)
+                px = g.img.px
+                return px(x0, y0) == CURSOR and px((x0 + x1) // 2, (y0 + y1) // 2) == COLORS16[1]
+            check(mwtlib.until(outline), "and shows at its reset: an outline on red")
+        win.feed(b"\033[?25l")
+
+        # Whether something ended it shows within the hold.
         def ends_it(what, act):
-            for _ in range(3):
-                win.feed(b"\033[0m\033[2J")
-                settle()
-                t0 = time.time()
-                win.feed(b"\033[?2026h\033[41m\033[2J")
-                asked(1, f"set once more, for {what}")
-                act()
-                sent = time.time() - t0
-                got = asked(2, None, 0.2)
-                if time.time() - t0 < 0.9:
-                    break
-                mwtlib.until(red, 3.0)
-            else:
-                return check(False, f"{what} within the second it holds", f"{time.time() - t0:.2f} s")
-            check(got, f"{what} resets it", f"asked at {sent:.2f} s")
+            win.feed(b"\033[0m\033[2J")
+            settle()
+            win.feed(b"\033[?2026h\033[41m\033[2J")
+            asked(1, f"set once more, for {what}")
+            act()
+            # DECRQM may come before the key or the size: asked again
+            check(mwtlib.until(lambda: asked(2, None, 0.2)), f"{what} resets it")
             return check(mwtlib.until(red), "and what came is drawn")
 
         def resized():
@@ -1433,17 +1453,32 @@ def test_sync(mouse):
         mouse.send("move", x + w - 10, y + h - 10)
         mouse.send("hold", "super")
         mouse.send("down", "right")
-        step = [0]
 
         def dragged():
             size = rect()[2:]
-            step[0] += 20
-            mouse.send("move", x + w - 10 + step[0], y + h - 10 + step[0])
+            mouse.send("move", x + w + 10, y + h + 10)
             check(mwtlib.until(lambda: rect()[2:] != size), "the pointer resized the window", repr(rect()))
 
         ends_it("a size with the pointer", dragged)
         mouse.send("up", "right")
         mouse.send("release", "super")
+
+    # The second itself, with mwt's own timer. A second set at 0.7 s: from it
+    # the picture would come at 1.7 s on.
+    open(reply, "wb").close()
+    with Window(geometry="30x8", keep_input=reply) as win:
+        win.feed(RESET)
+        blank = settle()
+        t0 = time.time()
+        win.feed(b"\033[?2026h\033[41m\033[2J")
+        asked(1, "DECRQM says 2026 is set, with mwt's timer")
+        mwtlib.until(lambda: False, max(0, t0 + 0.7 - time.time()))
+        check(time.time() - t0 < 0.95, "the second set within the first second", f"{time.time() - t0:.2f} s")
+        win.feed(b"\033[?2026h")
+        drawn = mwtlib.until(red, 3.0)
+        t = time.time() - t0
+        check(drawn and 0.9 <= t < 1.6, "mwt resets it a second after the first set", f"{t:.2f} s")
+        asked(2, "and DECRQM says it is reset")
 
 
 SYNC_PROG = r"""
@@ -1509,20 +1544,25 @@ def test_sync_frames():
         redraw_ok(log, f"synchronized pictures, {mode}")
 
     # Two whole pictures and half of a third in one write(): the newer of
-    # the two shows while the third is held.
+    # the two shows while the third is held, with the hold ten seconds.
     def pic(color, rows):
         return b"\033[?2026h" + b"".join(b"\033[%d;1H\033[4%dm\033[2K" % (y + 1, color)
                                          for y in range(rows))
-    with Window() as win:
+
+    def row(r):
+        img = mwtlib.shot()
+        g = Grid(img, 80, 24)
+        return img.px(g.pad + 1, g.pad + r * g.ch + g.ch // 2)
+    with Window(env=slow_env()) as win:
         win.feed(RESET)
         settle()
         win.feed(pic(1, 24) + b"\033[?2026l" + pic(2, 24) + b"\033[?2026l" + pic(4, 12))
-        time.sleep(0.4)
-        img = mwtlib.shot()
-        g = Grid(img, 80, 24)
-        c = img.px(g.pad + 1, g.pad + 20 * g.ch + g.ch // 2)
-        check(c == COLORS16[2], "of two whole pictures in one write the newer shows", hex6(c))
+        check(mwtlib.until(lambda: row(20) == COLORS16[2]), "of two whole pictures in one write the newer shows",
+              hex6(row(20)))
+        settle()
+        check(row(5) == COLORS16[2], "and the third, not whole, is held", hex6(row(5)))
         win.feed(b"\033[?2026l\033[0m")
+        check(mwtlib.until(lambda: row(5) == COLORS16[4]), "until its reset", hex6(row(5)))
 
 
 def test_focus_between_frames(mouse):

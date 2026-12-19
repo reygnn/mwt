@@ -155,6 +155,7 @@ static struct {
 	 * was armed for */
 	int sync_fd;
 	unsigned sync_armed;
+	int shown_cw, shown_ch; /* the cells of t.last's picture */
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
@@ -883,9 +884,7 @@ static void draw_way(void *ud, enum way w)
 }
 #endif
 
-/* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
- * committed */
-/* It ends: by its time, a new size (MWT2) */
+/* Synchronized output ends: by its time, a new size (MWT2) */
 static void sync_end(void)
 {
 	if (t.vt->mode & MODE_SYNC) {
@@ -897,14 +896,18 @@ static void sync_end(void)
 		timerfd_settime(t.sync_fd, 0, &off, NULL);
 }
 
+/* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
+ * committed */
 static void draw(void)
 {
 	/* Synchronized output: the picture shown stays, with what the user did.
-	 * One of another size cannot, and ends the mode: here, not where the
-	 * size comes, as output read after that may set it anew before this.
+	 * One of another size or of other cells (a zoom) cannot, and ends the
+	 * mode: here, not where they come, as output read after that may set
+	 * it anew before this.
 	 * A configure acked still gets its commit, of the picture shown. Before
 	 * the first picture there is none to keep. (MWT2) */
-	if (t.last && (t.last->w != t.width || t.last->h != t.height))
+	if (t.last && (t.last->w != t.width || t.last->h != t.height ||
+		       t.shown_cw != t.cw || t.shown_ch != t.ch))
 		sync_end();
 	if ((t.vt->mode & MODE_SYNC) && t.last) {
 		if (t.acked) {
@@ -956,6 +959,8 @@ static void draw(void)
 	wl_surface_commit(t.surface);
 	t.bufs[bi].busy = true;
 	t.last = b;
+	t.shown_cw = t.cw; /* the cells of the picture shown (MWT2) */
+	t.shown_ch = t.ch;
 	t.need_redraw = false;
 	t.acked = false;
 }
@@ -976,8 +981,12 @@ static void sync_output(void)
 	case SYNC_ARM: {
 		struct itimerspec its = { .it_value = {
 			SYNC_HOLD_MS / 1000, SYNC_HOLD_MS % 1000 * 1000000L } };
-		if (t.sync_fd < 0 || timerfd_settime(t.sync_fd, 0, &its, NULL) < 0)
-			sync_end(); /* no timer: no hold, rather than one without end (MWT2) */
+		/* sync_off keeps 2026 from being set without a timerfd */
+		if (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {
+			/* no timer: no hold, rather than one without end (MWT2) */
+			t.vt->sync_off = true;
+			sync_end();
+		}
 		break;
 	}
 	case SYNC_OFF:
@@ -1073,7 +1082,6 @@ static void zoom(int delta, bool later)
 	t.font = f;
 	t.font_pt = pt;
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
-	sync_end(); /* new cells: the program draws for them anew (MWT2) */
 	send_cells();
 	draw_cells_new(&t.draw, t.vt);
 	t.cells_new = true;
@@ -1968,6 +1976,7 @@ done:;
 	t.repeat_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.drag_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.sync_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	t.vt->sync_off = t.sync_fd < 0; /* without it there is no 2026 (MWT2) */
 	t.resize_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.repeat_rate = REPEAT_RATE_DEFAULT;
 	t.repeat_delay = REPEAT_DELAY_DEFAULT;

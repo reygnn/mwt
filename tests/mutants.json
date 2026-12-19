@@ -6753,6 +6753,16 @@
   "new": "\t\tif (bit == MODE_SYNC && !(vt->mode & MODE_SYNC))"
  },
  {
+  "name": "VT21 2026 set with sync_off",
+  "old": "\t\tif (bit == MODE_SYNC && vt->sync_off)\n\t\t\treturn; /* nothing would end it (VT21) */\n",
+  "new": ""
+ },
+ {
+  "name": "VT23 2026 with sync_off answers as had",
+  "old": "\t\tif (vt->sync_off)\n\t\t\treturn 4; /* VT21, VT23 */\n",
+  "new": ""
+ },
+ {
   "name": "VT46 vt_write goes on after the reset",
   "old": "\t\t\tif (vt->sync_ended) { /* the program's picture is whole (VT46) */\n\t\t\t\tlen = i + 1;\n\t\t\t\tbreak;\n\t\t\t}",
   "new": ""
