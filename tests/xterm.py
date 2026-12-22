@@ -6,8 +6,8 @@ rule that is wrong or of a case no rule has. This asks a terminal that was not
 written from them. A case is up to 40 pieces of output out of the sequences mwt
 has (PIECES); it goes to the VT core (vtdump) and to an xterm under Xvfb, and
 the screen's characters, attributes and colours, the cursor with its pending
-wrap, the region, the modes, the character sets and the tab stops must come out
-the same. xterm tells them itself: DECCIR, DECTABSR, DECRQSS, DECRQM, and for
+wrap, the region, the modes, the character sets, the tab stops and the answers
+to the queries among the pieces must come out the same. xterm tells them itself: DECCIR, DECTABSR, DECRQSS, DECRQM, and for
 each cell DECRQCRA with the code point as it is and XTREPORTSGR.
 
 A case that differs is cut down to the pieces that make it differ and printed
@@ -26,8 +26,8 @@ nothing else in the case.
   XTERM_SEED=7 make xterm              the cases of that seed again
   tests/xterm.py '\\033[2;3r' 'x'       these pieces alone: both states where they differ
 
-XTERM names another xterm. Not covered: the history, resizes, replies, and the
-screen that is not shown.
+XTERM names another xterm. Not covered: the history, resizes, the answers that
+name the terminal (DA, DA2, XTVERSION), and the screen that is not shown.
 """
 import itertools
 import json
@@ -111,11 +111,12 @@ class Xterm:
         if not m:
             sys.exit(f"xterm: a state not understood: {got!r}")
         y, x, flag, gl, g0, g1, tabs, top, bot = m.groups()
-        s = {"cursor": (int(x) - 1, int(y) - 1), "pending wrap": bool(flag[0] & 8),
+        s = {"reply": got[:m.start()],
+             "cursor": (int(x) - 1, int(y) - 1), "pending wrap": bool(flag[0] & 8),
              "origin": bool(flag[0] & 1), "region": (int(top) - 1, int(bot) - 1),
              "charsets": (g0 == b"0", g1 == b"0", int(gl)),
              "tabs": [int(t) - 1 for t in tabs.split(b"/") if t != b"1" and t]}
-        modes = re.findall(rb"\033\[(\??\d+);(\d)\$y", got)
+        modes = re.findall(rb"\033\[(\??\d+);(\d)\$y", got[m.end():])
         s["modes"] = sorted(MODES[k] for k, v in modes if v in b"13")
         cells = b""
         for r in range(1, ROWS + 1):
@@ -131,7 +132,12 @@ class Xterm:
 
 # asked of xterm with DECRQM, and what vtdump calls them
 MODES = {b"4": "insert", b"?1": "appcursor", b"?7": "autowrap", b"?25": "cursor shown",
-         b"?1049": "altscreen"}
+         b"?1049": "altscreen", b"?66": "appkeypad", b"?1000": "mousebtn",
+         b"?1002": "mousedrag", b"?1003": "mouseany", b"?1006": "mousesgr", b"?1004": "focus",
+         b"?2004": "bracketed"}
+# what DECRQM asks of in a case: those, ones mwt only answers, and none at all
+ASKED = ["4", "20", "12", "?1", "?6", "?7", "?25", "?47", "?66", "?1000", "?1002", "?1003",
+         "?1004", "?1006", "?1007", "?1047", "?1048", "?1049", "?2004", "?2026", "?9999"]
 NAMES = {1: "bold", 2: "dim", 3: "italic", 4: "underline", 7: "reverse", 8: "invisible",
          9: "strike", 21: "double"}
 
@@ -160,7 +166,8 @@ def mwt_state(out):
     modes = set(d["modes"]) & set(MODES.values())
     if "hidecursor" not in d["modes"]:
         modes.add("cursor shown")
-    s = {"cursor": (d["cx"], d["cy"]), "pending wrap": d["wrapnext"],
+    s = {"reply": bytes.fromhex(d["reply"]),
+         "cursor": (d["cx"], d["cy"]), "pending wrap": d["wrapnext"],
          "origin": "origin" in d["modes"], "region": (d["top"], d["bot"]),
          "charsets": (*(bool(c) for c in d["charsets"]), d["gl"]),
          "tabs": [t for t in d["tabs"] if t],
@@ -251,9 +258,22 @@ PIECES = {
     "C0 in CSI": (1, lambda g: f"\033[{g.choice('123')}{g.choice(chr(8) + chr(13) + chr(10))}C"),
     "cut": (1, lambda g: "\033[3" + g.choice(["\030", "\033[1C"])),
     "colon": (1, lambda g: f"\033[1:2{g.choice('ABCDHJKPX')}"),  # nothing (RULES.md VT8)
+    # the answers, compared as they come; not DSR 5, which ends what xterm is
+    # asked, nor DA, DA2 and XTVERSION, which name the terminal
+    "query": (4, lambda g: g.choice(["\033[6n", "\033[?6n", "\033[18t",
+                                     f"\033[{g.choice(ASKED)}$p"])),
+    "mouse": (2, lambda g: f"\033[?{g.choice(['1000', '1002', '1003', '1006'])}{g.choice('hl')}"),
+    "modes": (2, lambda g: g.choice(["\033[?1004h", "\033[?1004l", "\033[?2004h", "\033[?2004l",
+                                     "\033[?66h", "\033[?66l", "\033=", "\033>"])),
     "unknown": (1, lambda g: g.choice(["\033[5;5w", "\033[?9999h", "\033[>5x",
                                        "\033]777;x\033\\", "\033P1$z\033\\", "\033_x\033\\"])),
 }
+
+def asked(mode, ours, theirs):
+    """the difference of a DECRQM answer for mode"""
+    m = re.escape(mode)
+    return rf"reply: mwt b'\\x1b\[{m};{ours}\$y', xterm b'\\x1b\[{m};{theirs}\$y'$"
+
 
 # Each as narrow as it can be: one that fits what mwt does wrong hides it. And
 # where mwt and xterm are wrong alike there is no difference to see at all.
@@ -261,6 +281,7 @@ PIECES = {
 # last group the one the case goes on without; what each difference begins with;
 # and why, with the place it is written.
 BACK = r"\b(DECRC|SCORC|1048|1049)\b"
+COLOUR = r"(?:\d+|\(\d+, \d+, \d+\))"  # a colour as cell differences print it
 KNOWN = [
     # mwt means it
     (r"\b(SGR)\b", r"cell .*: mwt .*\b(underline|double)\b.*, xterm .*\bdouble\b.*\bunderline\b",
@@ -271,6 +292,15 @@ KNOWN = [
      "the cursor DECSTR saves has no wrap pending (CAVEATS.md, Sequences left out)"),
     (r"\b(CBT)\b", r"pending wrap: mwt False",
      "a tab back drops a pending wrap (CAVEATS.md, Sequences left out)"),
+    (r"\b(query)$", r"reply: mwt b'\\x1b\[\?\d+;\d+R', xterm b'\\x1b\[\?\d+;\d+;1R'",
+     "DECXCPR without the page, which xterm as a VT420 adds (RULES.md VT28)"),
+    (r"\b(query)$", asked("?1048", "0", "1"), "DECRQM does not know 1048 (RULES.md VT23)"),
+    (r"\b(query)$", asked("?2026", "[12]", "0"), "xterm 390 has no 2026 (RULES.md VT23)"),
+    (r"\b(query)$", asked("20", "4", "2"), "mwt has no LNM (RULES.md VT23)"),
+    (r"\b(query)$", asked("?1007", "0", "2"),
+     "mwt scrolls the alternate screen with the wheel always and does not know 1007 (COMPAT.md)"),
+    (r"\b(query)$", asked("12", "3", "1"),
+     "SRM is set for good: mwt never echoes; xterm 390 starts with it set (RULES.md VT23)"),
     (r"\b(DECAWM)\b", r"pending wrap: mwt False",
      "without autowrap no wrap pends, as in foot (RULES.md VT10)"),
     (r"\b(DECAWM)\b.*\bwide\b", r"cell",
@@ -292,10 +322,12 @@ KNOWN = [
     # xterm 390 is wrong
     (r"\bDECOM\b.*\bDECSTBM\b.*" + BACK, r"cursor: mwt \(\d+, (\d+)\), .*, region \1-",
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
-    (BACK + r".*\bSGR\b", r"cell .*: mwt .*, xterm .* [fb]g ",
-     "in xterm a colour DECRC took away comes back with the next SGR 27"),
-    (r"\b(colon), REP$", r"cursor|cell|pending wrap: mwt False",
-     "xterm repeats over a sequence it drops for a colon, and over no other (RULES.md VT12)"),
+    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg %s)?, xterm \1(?: bg %s)?$" % (COLOUR, COLOUR),
+     "xterm saves sgr_foreground with DECSC but not sgr_background, and SGR 7 and 27 "
+     "take the background from it anew (xterm 390 and 414)"),
+    (r"\b(colon), REP$", r"cursor|cell|pending wrap",
+     "xterm 390 repeats over a sequence it drops for a colon: an early exit skips resetting "
+     "lastchar, fixed in xterm 391 (RULES.md VT12)"),
     (r"\b(EL)$", r"pending wrap: mwt False",
      "xterm keeps a pending wrap over EL 1 in a row that came in by scrolling"),
     (r"\b(wide)\b.*\b(?:ECH|ED|EL|DCH|ICH)$", r"cell .*: mwt '[^ ]', xterm ' '",
