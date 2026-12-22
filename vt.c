@@ -29,8 +29,6 @@ enum {
  * code around them does not move them. Without, taking out row.tail and
  * 2026 made sgr 4 % slower by where the rest came to lie (RESIZE.md M1). */
 #define HOT __attribute__((hot))
-/* and what hardly ever runs out of their way */
-#define COLD __attribute__((cold, noinline))
 
 /* the DEC special graphics for 0x5f to 0x7e, as on the VT100 (RULES.md VT11) */
 static const uint16_t dec_graphics[32] = {
@@ -1423,7 +1421,7 @@ static const uint16_t *parted(uint32_t cp)
 	return NULL;
 }
 
-COLD int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX])
+int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX])
 {
 	const uint16_t *p;
 	int n = 1;
@@ -1442,7 +1440,7 @@ COLD int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX])
  * one letter: u and U+0308 are ü, as a Mac writes file names. Dropped otherwise
  * (VT47). By the cursor's place and not by what was printed last, so a colour
  * begun between the two does not part them, as grep does. */
-COLD static void put_mark(struct vt *vt, uint32_t mark)
+static void put_mark(struct vt *vt, uint32_t mark)
 {
 	const struct vt_cursor *c = &vt->c;
 	int x = c->x;
