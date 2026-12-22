@@ -267,7 +267,26 @@ static inline uint32_t vt_underline(const struct vt *vt, struct cell c)
 {
 	return c.ul ? vt->ul_col[c.ul - 1] : COL_DEFAULT_FG;
 }
-/* absolute line addressing for selections: abs = row + scrolled - view */
+/* The absolute line in row r of the rows shown, and the one in the screen's first
+ * row, wherever the view is (VT32): how lines are counted is known here alone. A
+ * selection holds its lines so. */
+static inline int64_t vt_view_abs(const struct vt *vt, int r)
+{
+	return (int64_t)vt->scrolled - vt->view + r;
+}
+static inline int64_t vt_screen_abs(const struct vt *vt)
+{
+	return (int64_t)vt->scrolled;
+}
+/* Synchronized output (2026) ends without the program's reset, as by its time
+ * (MWT2); whether it was set (VT45) */
+static inline bool vt_sync_end(struct vt *vt)
+{
+	bool was = vt->mode & MODE_SYNC;
+	vt->mode &= ~MODE_SYNC;
+	return was;
+}
+/* the cells of an absolute line, NULL for one that is not there */
 const struct cell *vt_abs_line(const struct vt *vt, int64_t abs, int *len);
 int64_t vt_abs_first(const struct vt *vt); /* oldest abs line in history */
 /* The base and the marks letter cp is made of, in the order they came, into out;

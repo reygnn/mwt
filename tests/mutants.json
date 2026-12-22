@@ -2327,8 +2327,8 @@
  {
   "file": "sel.c",
   "name": "SEL9 sel_mark_lines ignores the view",
-  "old": "int64_t top = (int64_t)vt->scrolled - vt->view;",
-  "new": "int64_t top = (int64_t)vt->scrolled;"
+  "old": "int64_t top = vt_view_abs(vt, 0);",
+  "new": "int64_t top = vt_screen_abs(vt);"
  },
  {
   "file": "sel.c",
@@ -2489,14 +2489,14 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all takes the scrollback on the alternate screen",
-  "old": "vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt)",
+  "old": "vt->mode & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt)",
   "new": "vt_abs_first(vt)"
  },
  {
   "file": "sel.c",
   "name": "SEL17 sel_all skips the bottom row",
-  "old": "a = (int64_t)vt->scrolled + vt->rows - 1",
-  "new": "a = (int64_t)vt->scrolled + vt->rows - 2"
+  "old": "a = vt_screen_abs(vt) + vt->rows - 1",
+  "new": "a = vt_screen_abs(vt) + vt->rows - 2"
  },
  {
   "file": "sel.c",
@@ -2514,7 +2514,7 @@
   "file": "sel.c",
   "name": "SEL17 sel_all ends at the bottom",
   "old": "s->ea = a;",
-  "new": "s->ea = (int64_t)vt->scrolled + vt->rows - 1;"
+  "new": "s->ea = vt_screen_abs(vt) + vt->rows - 1;"
  },
  {
   "file": "sel.c",
@@ -3724,6 +3724,18 @@
   "name": "VT33 the cursor's shape marks no row",
   "old": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;\n\t\t\tmark_row(vt, c->y);",
   "new": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT32 vt_view_abs ignores the view",
+  "old": "\treturn (int64_t)vt->scrolled - vt->view + r;",
+  "new": "\treturn (int64_t)vt->scrolled + r;"
+ },
+ {
+  "file": "vt.h",
+  "name": "VT45 vt_sync_end leaves 2026 set",
+  "old": "\tvt->mode &= ~MODE_SYNC;",
+  "new": "\t(void)0;"
  },
  {
   "file": "vt.h",

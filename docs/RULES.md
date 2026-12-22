@@ -748,7 +748,8 @@ Modes:
 - **VT45.** `sync_n` counts the times 2026 went from reset to set: a `DECSET`
   of 2026 while it is set counts nothing, as kitty's, so that a program that
   sets it again and again cannot hold the picture longer than MWT2 says.
-  Nothing else changes it.
+  Nothing else changes it. `vt_sync_end()` resets the mode for the display
+  (MWT2), counts nothing and says whether it was set.
 - **VT46.** `vt_write()` gives the bytes it took. With `sync_stop` set it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
   `RIS`), `sync_ended` says so until the next `vt_write()`, and that goes on from
@@ -847,6 +848,8 @@ The view and the display:
   alternate screen it does nothing. While the view is back it stays on its
   text as rows go into the history, until that reaches the history's oldest
   row. Switching screens, `RIS`, `ED 3` and a resize bring it to the screen.
+  `vt_view_abs()` gives the absolute line in a row of the rows shown,
+  `vt_screen_abs()` the one in the screen's first row, wherever the view is.
 - **VT33.** What the display shows after it drew the picture vt.dirty and
   vt.shift_n told it of is the screen through the view: rows shift_top to
   shift_bot of the old picture moved up by shift_n, and then each row marked
@@ -1136,10 +1139,11 @@ one of the frame before.
   (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
-- **CHECK8. The marks through their functions.** `mwt.c`, `draw.c` and `sel.c`
-  poison the names of `vt.dirty`, `vt.shift_n`, `vt.shift_top` and
-  `vt.shift_bot` (`#pragma GCC poison`): they do not build with one in their
-  code, and take the marks as VT44 says.
+- **CHECK8. The marks and the lines through their functions.** `mwt.c`,
+  `draw.c` and `sel.c` poison the names of `vt.dirty`, `vt.shift_n`,
+  `vt.shift_top`, `vt.shift_bot` and `vt.scrolled` (`#pragma GCC poison`): they
+  do not build with one in their code, and take the marks as VT44 says, the
+  lines as VT32.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)

@@ -304,7 +304,7 @@ static void sim_focus(struct sim *s, bool focused)
  * there with it held, and let go: as ptr_button() and ptr_motion() */
 static void sim_press(struct sim *s, int row, int col, uint32_t time)
 {
-	int64_t abs = (int64_t)s->vt->scrolled - s->vt->view + row;
+	int64_t abs = vt_view_abs(s->vt, row);
 	sel_mark(s->vt, &s->sel);
 	sel_press(s->vt, &s->sel, &s->clicks, time, abs, col, 400);
 	sel_mark(s->vt, &s->sel);
@@ -313,7 +313,7 @@ static void sim_press(struct sim *s, int row, int col, uint32_t time)
 static void sim_drag(struct sim *s, int row, int col)
 {
 	if (s->sel.dragging)
-		sel_drag(s->vt, &s->sel, (int64_t)s->vt->scrolled - s->vt->view + row, col);
+		sel_drag(s->vt, &s->sel, vt_view_abs(s->vt, row), col);
 }
 
 static void sim_let_go(struct sim *s)
@@ -327,7 +327,7 @@ static void sim_extend(struct sim *s, int row, int col)
 	if (!s->sel.active)
 		return;
 	sel_mark(s->vt, &s->sel);
-	sel_extend(s->vt, &s->sel, (int64_t)s->vt->scrolled - s->vt->view + row, col);
+	sel_extend(s->vt, &s->sel, vt_view_abs(s->vt, row), col);
 	sel_mark(s->vt, &s->sel);
 }
 
