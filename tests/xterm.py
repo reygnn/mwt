@@ -327,6 +327,9 @@ KNOWN = [
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
     (BACK + r".*\bSGR\b", r"cell .*: mwt .*, xterm .* [fb]g ",
      "in xterm a colour DECRC took away comes back with the next SGR 27"),
+    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg \d+)?, xterm \1(?: bg \d+)?$",
+     "xterm saves sgr_foreground with DECSC but not sgr_background, and SGR 7 and 27 "
+     "take the background from it anew (xterm 390 and 414)"),
     (r"\b(colon), REP$", r"cursor|cell|pending wrap",
      "xterm 390 repeats over a sequence it drops for a colon: an early exit skips resetting "
      "lastchar, fixed in xterm 391 (RULES.md VT12)"),
