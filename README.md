@@ -138,9 +138,10 @@ docs/PERFORMANCE.md has throughput and CPU in daily use against other terminals.
 ## Deliberately left out
 
 Tektronix, VT52, Sixel and ReGIS, DCS queries, OSC 8 hyperlinks, ligatures, bidi,
-combining characters, color emoji bitmaps, subpixel antialiasing, fractional scaling,
-input methods (`text-input-v3`), drag and drop, OSC 52, and most VT420 and xterm
-extensions that esctest checks. The list and other limits are in CAVEATS.md.
+combining characters that make no single letter (ü from u and U+0308 works), color
+emoji bitmaps, subpixel antialiasing, fractional scaling, input methods
+(`text-input-v3`), drag and drop, OSC 52, and most VT420 and xterm extensions that
+esctest checks. The list and other limits are in CAVEATS.md.
 
 
 ## How this is built

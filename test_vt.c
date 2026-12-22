@@ -1,6 +1,7 @@
 /* test_vt.c - headless tests for the VT core: feed sequences, check the grid */
 #define _XOPEN_SOURCE 700
 #include "vt.h"
+#include "compose.h"
 #include "version.h"
 
 #include <limits.h>
@@ -774,7 +775,7 @@ static void test_rep(void)
 		 * character that is not ASCII end it; a combining mark keeps the base */
 		{ "a\xc2\x85\033[3b", "a" }, { "a\xc2\x9c\033[3b", "a" },
 		{ "a\xe2\x80\x8b\033[2b", "a" }, { "a\xe2\x80\x8d\033[2b", "a" },
-		{ "a\033[\xc3\xa9\033[2b", "a" }, { "e\xcc\x81\033[2b", "eee" },
+		{ "a\033[\xc3\xa9\033[2b", "a" }, { "e\xcc\x81\033[2b", "\xc3\xa9" "ee" },
 		/* only the format characters xterm counts as controls end it: of
 		 * each range one; other ones of width 0 are marks to xterm */
 		{ "a\xe2\x80\xaa\033[2b", "a" }, { "a\xe2\x81\xa0\033[2b", "a" },
@@ -4551,7 +4552,7 @@ static void test_vt12_rep(void)
 		{ "a\033[m\033[3b", "a" },                /* a sequence that ends */
 		{ "a\033[2b\033[2b", "aaa" },             /* REP too */
 		{ "a\xc2\x85\033[2b", "a" },              /* not printed */
-		{ "a\xcc\x81\033[2b", "aaa" },            /* a mark: not an end */
+		{ "a\xcc\x81\033[2b", "\xc3\xa1" "aa" },   /* a mark: not an end */
 		{ "a\xe2\x80\x8b\033[2b", "a" },          /* a format character */
 		{ "a\xef\xbb\xbf\033[2b", "a" },
 		{ "a\033[\a2b", "aaa" },                  /* a control within it */
@@ -4565,6 +4566,68 @@ static void test_vt12_rep(void)
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
+}
+
+/* VT47: a mark and the character before the cursor */
+static void test_vt47_marks(void)
+{
+	static const struct { const char *in; const char *want; } cases[] = {
+		{ "Mu\xcc\x88ller", "M\xc3\xbcller" },
+		{ "e\xcc\x82\xcc\x81x", "\xe1\xba\xbfx" },           /* two marks, ế */
+		{ "\xc3\xaa\xcc\x81x", "\xe1\xba\xbfx" },            /* ê and one */
+		{ "u\033[1;31m\033[K\xcc\x88x", "\xc3\xbcx" },      /* colours between */
+		{ "q\xcc\x88x", "qx" },                           /* no such letter */
+		{ "u\xe2\x80\x8d\xcc\x88x", "\xc3\xbcx" },          /* over a ZWJ, dropped */
+		{ "\xcc\x88x", "x" },                             /* none before it */
+		{ "u\r\n\xcc\x88x", "u" },
+		{ "\xe7\x95\x8c\xcc\x88x", "\xe7\x95\x8cx" },        /* a wide one */
+		{ "\033(0y\xcc\xb8", "\xe2\x89\xa4" },            /* a graphic: no U+2270 */
+		{ "ab\r\033[4hu\xcc\x88", "\xc3\xbc" "ab" },      /* insert mode */
+		/* the last column, the wrap pending */
+		{ "\033[1;12Hu\xcc\x88", "           \xc3\xbc" },
+		/* without autowrap the cursor stays on what it wrote there */
+		{ "\033[?7l\033[1;11Hau\xcc\x88", "          a\xc3\xbc" },
+		{ "\033[?7l\033[1;11Hue\xcc\x82\xcc\x81", "          u\xe1\xba\xbf" },
+		{ "\033[?7l\033[1;11Hu\xcc\x88", "          \xc3\xbc" },
+		/* and where nothing tells which, neither */
+		{ "\033[?7l\033[1;11Hau\033[m\xcc\x88", "          au" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(12, 3, 0);
+		w(vt, cases[i].in);
+		CHECK_STR(row(vt, 0), cases[i].want);
+		vt_free(vt);
+	}
+	/* the base's colours and attributes, not those since; drawn and changed */
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033[4;31mu\033[m");
+	vt_changed_start(vt);
+	memset(vt->dirty, 0, 3 * sizeof *vt->dirty);
+	w(vt, "\xcc\x88");
+	struct cell c = vt->line[0]->c[0];
+	CHECK(c.cp == 0xfc && c.fg == 1 && (c.attr & ATTR_UNDERLINE) && (c.attr & ATTR_APART));
+	CHECK(vt->dirty[0] && vt->line[0]->changed && vt->c.x == 1);
+	vt_free(vt);
+	/* every letter: one cell, and apart what came */
+	vt = mk(10, 3, 0);
+	int bad = 0;
+	for (size_t i = 0; i < sizeof composed / sizeof *composed; i++) {
+		wchar_t in[3] = { composed[i][0], composed[i][1], 0 };
+		char s[16];
+		wcstombs(s, in, sizeof s);
+		w(vt, "\r\033[K");
+		w(vt, s);
+		c = vt->line[0]->c[0];
+		uint32_t base[VT_APART_MAX], all[VT_APART_MAX];
+		int nb = vt_apart(composed[i][0], base), n = vt_apart(c.cp, all);
+		bad += c.cp != composed[i][2] || wcwidth((wchar_t)c.cp) != 1 || vt->c.x != 1 ||
+		       !!(c.attr & ATTR_APART) != (nb == 1) || n != nb + 1 ||
+		       memcmp(all, base, (size_t)nb * sizeof *all) || all[nb] != composed[i][1];
+	}
+	CHECK(bad == 0);
+	uint32_t out[VT_APART_MAX];
+	CHECK(vt_apart('u', out) == 1 && out[0] == 'u');
+	vt_free(vt);
 }
 
 /* VT13: cursor movement, its margins and origin mode */
@@ -6357,6 +6420,7 @@ int main(void)
 	test_vt10_print();
 	test_vt11_charsets();
 	test_vt12_rep();
+	test_vt47_marks();
 	test_vt13_moves();
 	test_vt14_index();
 	test_vt15_tabs();

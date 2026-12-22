@@ -219,6 +219,10 @@ PIECES = {
     "line": (4, lambda g: "".join(g.choice("lmnopqrst") for _ in range(g.randint(COLS - 2, COLS + 3)))),
     "wide": (5, lambda g: "".join(g.choice(WIDE) for _ in range(g.randint(1, 4)))),
     "latin": (2, lambda g: g.choice("äöüß€é│")),
+    # a letter and a mark, or two, at times a colour between (RULES.md VT47)
+    "apart": (3, lambda g: g.choice([
+        g.choice("aouAOUeEnyc"), g.choice("aeo") + "\u0302"]) + g.choice(["", "", "", "\033[1m"]) +
+        g.choice("\u0300\u0301\u0303\u0308\u0327")),
     "CR": (3, one("\r")), "LF": (5, one("\n")), "VT": (1, one("\v")), "FF": (1, one("\f")),
     "CR LF": (4, one("\r\n")), "BS": (3, one("\b")), "HT": (3, one("\t")),
     "CUU": (2, seq("A", ROWS)), "CUD": (2, seq("B", ROWS)), "CUF": (2, seq("C", COLS)),
@@ -305,6 +309,8 @@ KNOWN = [
      "without autowrap no wrap pends, as in foot (RULES.md VT10)"),
     (r"\b(DECAWM)\b.*\bwide\b", r"cell",
      "without autowrap a wide character goes over the last two cells (RESIZE.md W2)"),
+    (r"\b(DECAWM)\b.*\bapart$", r"cell .*column (19|20): mwt '.'|pending wrap: mwt False",
+     "without autowrap, at the edge, a mark after a colour could be either character's (RULES.md VT47)"),
     (r"\b(47|1047|1049)\b.*\b(1049)\b", r"cell .*, xterm ' '|pending wrap: mwt True",
      "1049 on the alternate screen does not erase it (RULES.md VT22)"),
     (r"\b(RIS)\b.*\b(?:47|1047|1049)\b.*" + BACK,

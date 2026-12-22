@@ -65,5 +65,7 @@ decnkm="\x1b[?66h"
 sync="\x1b[?2026h"
 sync_off="\x1b[?2026l"
 prompt="\x1b]133;A\x07"
+mark="u\xcc\x88"
+mark2="\xcc\x81"
 # fuzz_sel: the next round, a resize and a selection anew
 sel_round="\xff\xfe"

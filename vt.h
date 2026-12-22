@@ -22,12 +22,14 @@ enum {
 	ATTR_DIM       = 1 << 1,
 	ATTR_ITALIC    = 1 << 2,
 	ATTR_UNDERLINE = 1 << 3,
-	/* 1 << 4 free: blink (SGR 5, 6) is not kept, it was never drawn */
+	ATTR_APART     = 1 << 4,  /* cp came as a base and marks, and is copied as
+	                           * them: vt_apart() (VT47) */
 	ATTR_REVERSE   = 1 << 5,
 	ATTR_INVISIBLE = 1 << 6,
 	ATTR_STRIKE    = 1 << 7,
 	ATTR_WIDE      = 1 << 8,  /* left half of a double-width glyph */
 	ATTR_WDUMMY    = 1 << 9,  /* right half, cp is 0 */
+	/* blink (SGR 5, 6) has none, it was never drawn */
 	/* 1 << 10 free: that a line goes on in the next row is the row's, row.wrap */
 	ATTR_DECGFX    = 1 << 11, /* cp came from DEC special graphics, for DECRQCRA */
 	ATTR_TEXT      = 1 << 12, /* written, not left by an erase: of two blanks
@@ -163,7 +165,7 @@ struct vt {
 	int top, bot;             /* scroll region, inclusive */
 	unsigned mode;
 	enum cursor_style cursor_style;
-	uint32_t lastcp;          /* for REP */
+	uint32_t lastcp;          /* for REP, and LASTCP_EDGE for a mark (vt.c) */
 
 	/* scrollback (main screen only) */
 	struct cell **hist;
@@ -268,6 +270,10 @@ static inline uint32_t vt_underline(const struct vt *vt, struct cell c)
 /* absolute line addressing for selections: abs = row + scrolled - view */
 const struct cell *vt_abs_line(const struct vt *vt, int64_t abs, int *len);
 int64_t vt_abs_first(const struct vt *vt); /* oldest abs line in history */
+/* The base and the marks letter cp is made of, in the order they came, into out;
+ * how many, 1 for one that is none (VT47). For a cell with ATTR_APART. */
+#define VT_APART_MAX 4
+int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX]);
 /* Whether line abs goes on in the next: the cells it has before its wrap
  * (row.wrap), or 0. That is what the row says, kept right as it changes;
  * nothing is looked at here. */

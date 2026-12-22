@@ -426,6 +426,25 @@ static void test_text(void)
 	vt_free(vt);
 }
 
+/* SEL23: a letter that came as a base and marks is copied as them, one that came
+ * whole as it is */
+static void test_text_apart(void)
+{
+	static const char *const in[] = {
+		"Mu\xcc\x88ller.txt", "M\xc3\xbcller.txt", "e\xcc\x82\xcc\x81 \xe1\xba\xbf",
+		"u\xcc\x88\xe7\x95\x8co\xcc\x88",
+	};
+	for (size_t i = 0; i < sizeof in / sizeof *in; i++) {
+		struct vt *vt = mk(20, 3, 10);
+		w(vt, in[i]);
+		int64_t l0 = line(vt, 0);
+		TEXT(vt, sel_of(SEL_LINE, l0, 0, l0, 0), in[i]);
+		w(vt, "\r\n\n\n\n"); /* and out of the history */
+		TEXT(vt, sel_of(SEL_LINE, l0, 0, l0, 0), in[i]);
+		vt_free(vt);
+	}
+}
+
 /* SEL8: the blanks by the row, the cases of RULES.md MEAS1, 20 columns */
 static void test_text_blanks(void)
 {
@@ -2119,6 +2138,7 @@ int main(void)
 	test_fell_out();
 	test_covers();
 	test_text();
+	test_text_apart();
 	test_text_blanks();
 	test_text_wider();
 	test_text_nomem();

@@ -20,7 +20,7 @@ BASE = os.environ.get('BASE') or 'main'
 ROUNDS = int(os.environ.get('ROUNDS') or 9)
 LIMIT = float(os.environ.get('LIMIT') or 3)
 OFFSETS = (0, 16, 32, 48)
-FILES = ('vt.c', 'vt.h', 'sel.c', 'sel.h', 'paste.c', 'paste.h', 'version.h', 'config.h',
+FILES = ('vt.c', 'vt.h', 'compose.h', 'sel.c', 'sel.h', 'paste.c', 'paste.h', 'version.h', 'config.h',
          'util.h', 'tests/profbench.c')
 SIZE = 4 << 20
 
@@ -65,7 +65,8 @@ def bench(names, run, rounds):
 
 def loads(d):
     """ASCII lines, numbers, colored words, a scrolling region, CJK, the
-    alternate screen scrolling in place, IL and DL in turn"""
+    alternate screen scrolling in place, IL and DL in turn, file names as a Mac
+    writes them, ü as u and U+0308 (RULES.md VT47)"""
     r = random.Random(1)
     out = {
         'ascii': b''.join(b'%s\n' % bytes(r.choice(b'abcdefghij klmnopqrstuvwxyz')
@@ -81,6 +82,11 @@ def loads(d):
                                                          for _ in range(60000)),
         'ildl': b''.join(b'\033[20;1H\033[L%s\033[30;1H\033[M' % (b'z' * r.randrange(10, 150))
                          for _ in range(60000)),
+        'nfd': '\n'.join('  '.join(r.choice(['Mu\u0308ller.txt', 'Gro\u0308\u00dfe.pdf', 'A\u0308rger.md',
+                                              'Bu\u0308ro', 'U\u0308bersicht.ods', 'Kla\u0308ger.doc',
+                                              'Fo\u0308hn', 'notes.txt'])
+                                     for _ in range(r.randrange(2, 8)))
+                          for _ in range(80000)).encode() + b'\n',
     }
     for name, data in out.items():
         with open(os.path.join(d, name + '.in'), 'wb') as f:

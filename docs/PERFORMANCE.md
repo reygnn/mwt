@@ -73,6 +73,13 @@ loads are those of `make profile` (`tests/profgen.py`). Median of 3 runs.
   A build with the same VT core and a shorter `mwt.c` passed cjk 6 to 10 % slower in
   runs of 9, and the other loads within the spread: where the code lies moves cjk most
   (`make bench`).
+- Marks that go into a letter (RULES.md VT47) cost the VT core time where text has
+  them. The first form looked each letter up linearly, at every mark and every cell
+  copied: file names as a Mac writes them ran at 17 MB/s against 129 with the marks
+  dropped, Vietnamese with two marks a letter at 5 against 112. Looked up by halves
+  in a second table, 94 and 58 (2026-12-21, one shared machine, best of three).
+  `make bench` has the load `nfd` since; the other loads run the same instructions as
+  before (`make irefs`), `nfd` 16 % more than with the marks dropped.
 - The pty alone, without a terminal, passes yes at 12.6 MB/s and seq at 38 MB/s
   (2026-11-28).
 - mwt pauses 50 µs after a read of less than 1 KiB (`READ_PAUSE_US`): with yes and seq

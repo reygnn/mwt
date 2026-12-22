@@ -228,7 +228,13 @@ has the option `numpad:microsoft` or `numpad:pc`.
 ## Character widths
 
 mwt counts as glibc and bash do, code point by code point with `wcwidth()`. Characters
-without width (ZWJ, VS16, combining accents) are dropped, also when copying. tmux 3.8
+without width (ZWJ, VS16) are dropped, also when copying. A combining accent goes into
+the letter before it where Unicode has one letter for both, as ü for u and U+0308, and is
+copied as it came; that is all of Latin, Greek and Cyrillic with such a letter. A name that
+mixes both spellings, or has two accents in another order than Unicode's, is not copied as
+it came (RULES.md SEL23). Any other
+accent, also a second one Unicode has no letter for, is dropped, and so are the voicing
+marks of kana and Hangul jamo that come apart. tmux 3.8
 counts ❤️ (with VS16), skin tones such as 👍🏽 and ZWJ sequences such as 👨‍👩‍👧
 differently, vim 9.2 flags and Hangul jamo; there the cursor drifts. `make width` shows where. To a query for mode 2027
 (CSI ? 2027 $ p) mwt answers "unknown"; see TODO.
@@ -279,7 +285,8 @@ DECSCL, and the DECDSR reports for printer, keyboard and locator.
 DA2 answers `CSI > 1 ; 10 ; 0 c`, a VT220 as DA does, with a version below xterm's:
 esctest wants xterm's 41 and 314 or more, and programs like vim would take mwt for xterm.
 
-Combining characters are discarded, see Character widths. Setting colors through OSC is
+Combining characters that make no letter with the one before are discarded, see Character
+widths. Setting colors through OSC is
 ignored; queries are answered.
 
 REP past two screenfuls and a row leaves the screen as all the copies would, but puts
