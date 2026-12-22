@@ -285,6 +285,7 @@ def asked(mode, ours, theirs):
 # last group the one the case goes on without; what each difference begins with;
 # and why, with the place it is written.
 BACK = r"\b(DECRC|SCORC|1048|1049)\b"
+COLOUR = r"(?:\d+|\(\d+, \d+, \d+\))"  # a colour as cell differences print it
 KNOWN = [
     # mwt means it
     (r"\b(SGR)\b", r"cell .*: mwt .*\b(underline|double)\b.*, xterm .*\bdouble\b.*\bunderline\b",
@@ -325,9 +326,7 @@ KNOWN = [
     # xterm 390 is wrong
     (r"\bDECOM\b.*\bDECSTBM\b.*" + BACK, r"cursor: mwt \(\d+, (\d+)\), .*, region \1-",
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
-    (BACK + r".*\bSGR\b", r"cell .*: mwt .*, xterm .* [fb]g ",
-     "in xterm a colour DECRC took away comes back with the next SGR 27"),
-    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg \d+)?, xterm \1(?: bg \d+)?$",
+    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg %s)?, xterm \1(?: bg %s)?$" % (COLOUR, COLOUR),
      "xterm saves sgr_foreground with DECSC but not sgr_background, and SGR 7 and 27 "
      "take the background from it anew (xterm 390 and 414)"),
     (r"\b(colon), REP$", r"cursor|cell|pending wrap",
