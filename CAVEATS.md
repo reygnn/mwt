@@ -19,25 +19,18 @@ mwt's own errors exit with 125, as those of env and timeout do, and so does a
 compositor that goes away or a protocol error; a command may end with 125 too.
 
 mwt ends when the shell ends, also while jobs it left in the background keep the pty
-open. It learns of the end through a pidfd; without one (Linux before 5.3, or a seccomp
-filter that denies it) it asks every 250 ms. SIGCHLD is set back to its default, so that
-the kernel does not reap the shell where what started mwt left it ignored.
+open.
 
 When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
 exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on
 without a terminal; mwt does not kill it.
 
-A program that makes mwt its tracer (`PTRACE_TRACEME`, as some do to keep a debugger
-away) and is mwt's own child, as with `mwt -e`, stops at the first signal it gets, a
-resize being one, and stands until the window is closed: mwt is no debugger and does
-not let it go on. Once mwt has ended it gets the SIGHUP as any other. Under a shell the
-shell is its tracer, not mwt.
+A program that keeps debuggers away with `PTRACE_TRACEME` and is started with `mwt -e`
+stops at the first signal, a resize being one, and stands until the window is closed.
+Started from a shell it does not.
 
-Output that floods the window, as `yes` or `cat` of a large file, is read in pieces with
-a pause of 50 µs between short reads. That halves the CPU mwt takes, and such a flood
-ends 25 to 35 % later than without the pause. An echo of typed input waits once. A frame
-callback that has just come is drawn before the pty is read again: in a flood the
-picture keeps up, and the output waits that much longer.
+Output that floods the window, as `yes` or `cat` of a large file, ends 25 to 35 % later
+than it could: mwt pauses between short reads, which halves the CPU it takes.
 
 A token mwt was started with (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`) is
 taken out of the shell's environment and not used: the compositor decides

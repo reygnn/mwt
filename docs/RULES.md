@@ -3,7 +3,8 @@
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
 `sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, what a cell looks
 like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
-moving rows do to their joins, is in RESIZE.md. A rule has a name
+moving rows do to their joins, is in RESIZE.md, and the rules of `shell.c` are in
+`shell.h` (1.2). A rule has a name
 (`SEL8`, `INPUT22`) that a comment at the code, a test and a mutant name.
 
 
@@ -34,8 +35,15 @@ drawn, what is read from a file. How it is done inside has none.
 - A number is given once. A rule that goes leaves its number unused: a gap
   in the numbers is a rule that went. A new rule gets the next number of its
   module, wherever it stands in the text.
-- A rule is a list item of section 2 that begins with its name in bold and a
-  full stop.
+- A rule stands in one place. Where it is about what one function or type of a
+  header promises, that is the header's comment there: a line that begins with
+  the name and a full stop, as `SHELL8.` in `shell.h`. Where several modules
+  hold it together, or it is about what the terminal does, as those of the VT
+  core, the selection and the drawing, it is a list item of section 2 that
+  begins with its name in bold and a full stop. So far the shell's rules are in
+  their header, and the other modules' all here.
+- What a comment at the code says besides the rule is why it is done so there,
+  not the rule again.
 - A rule's words may be made clearer under its name. When what holds changes,
   the rule keeps its name and says what holds now; what held before is not
   kept.
@@ -417,67 +425,7 @@ The mouse:
 
 ### 2.7 shell: the pty and the child
 
-`shell.h`, `shell.c`, `test_shell.c`.
-
-What waits for the pty:
-
-- **SHELL1.** What is written goes to the pty in order: as much as it takes
-  now, the rest when it takes more. Nothing is written to a pty that is not
-  there.
-- **SHELL2.** An error of the pty other than "not now" drops what waits: the
-  program is gone.
-- **SHELL3.** Out of memory drops what was to be written and says so.
-- **SHELL4.** The buffer holds what waits and does not grow by what has gone
-  out. Emptied, one larger than `OUT_KEEP` is given back.
-- **SHELL5.** A reply is dropped while more than `max` bytes of replies wait.
-  Only replies count, and never more than waits in all: one that has gone out
-  still counts while as many bytes wait behind it.
-- **SHELL6.** A call that a signal interrupted is made again: it is neither
-  an error nor the end. mwt installs no signal handler, so none is reached;
-  the first handler makes them live.
-- **SHELL7.** A character raises a signal when the pty has `ISIG` and it is
-  its INTR, QUIT or SUSP character. One that is turned off is none.
-- **SHELL8.** A key that raises a signal drops what waits, when something
-  does: in the buffer, or as a paste still being read. With something in the
-  buffer also what the kernel holds for the program unread goes, and a paste
-  bracket that went out open is closed.
-
-Reading:
-
-- **SHELL9.** A turn reads until `max` bytes have come or for `ms`
-  milliseconds, whichever comes first, but always once; the read that passes
-  `max` is taken whole. It ends when `stop_fd` is readable.
-- **SHELL10.** A read shorter than `SHELL_SHORT_READ` waits `pause_us` before
-  the next, and no other does.
-- **SHELL11.** The program is gone at EOF or an error of the read, which is
-  EIO on a pty, and not when there is nothing to read now.
-
-The child:
-
-- **SHELL12.** The shell is `argv`; without one `$SHELL`, then the passwd
-  entry's, then `/bin/sh`, each tried once. A `$SHELL` that is not an absolute
-  path or does not start gives way to the next, with a line on the pty and on
-  stderr, and `SHELL` is set to the one that runs.
-- **SHELL13.** The child has `TERM`, `COLORTERM=truecolor`, no `LINES` or
-  `COLUMNS`, default signals, none blocked, and no descriptor but 0 to 2.
-- **SHELL14.** The pty has the size given, in characters and in pixels, and
-  `IUTF8`; its master does not block and is close-on-exec.
-- **SHELL15.** What does not start ends the child with 127 when it is not
-  there, else 126, and says why on the pty and on stderr. A child that cannot
-  take the pty does not end with 0.
-- **SHELL16.** Without a pty or a fork the answer is no, with the errno of
-  what failed, nothing left open and no pty named.
-- **SHELL17.** The child is gone when it is reaped here or was already. Then
-  its pid is 0, so that no signal goes to a pid that may be another's, and its
-  status is kept. One that only stopped is not gone: a child that made mwt
-  its tracer stops at each signal it gets, and the kernel tells mwt of that
-  stop even without WUNTRACED. mwt is no debugger and does not let it go on;
-  it stands until mwt ends.
-- **SHELL18.** Waiting reaps the child if it ends within the time given.
-- **SHELL19.** Hanging up closes the pty, sends SIGHUP and waits. It says
-  whether the child was still running. There is no SIGKILL.
-- **SHELL20.** mwt's exit code is the child's; 128 and the signal for one a
-  signal ended; 0 when the hangup ended it or its status is not known.
+`SHELL1` to `SHELL20` are in `shell.h` (1.2).
 
 ### 2.8 util: small pieces
 
@@ -1118,9 +1066,10 @@ one of the frame before.
 
 ## 3. What the tests check
 
-- **CHECK1. A rule named is there.** Code, tests, mutants, `KNOWN` of
-  `tests/xterm.py` and the documents name no rule that RULES.md or RESIZE.md
-  does not have: one that went, or a typo. `tests/rule_names.py` checks it at
+- **CHECK1. A rule named is there, and once.** Code, tests, mutants, `KNOWN` of
+  `tests/xterm.py` and the documents name no rule that RULES.md, RESIZE.md or a
+  header does not have: one that went, or a typo. No rule of RULES.md or a
+  header stands in two places. `tests/rule_names.py` checks both at
   every `make check`. That a rule is named at its code and in a test is a
   habit, and nothing checks it.
 - **CHECK4. Reached.** A test puts the module in states mwt can be in. Where

@@ -310,8 +310,7 @@ bool child_gone(struct child *c)
 		return true;
 	int st;
 	pid_t r = waitpid(c->pid, &st, WNOHANG);
-	/* stopped, not ended: a child that made mwt its tracer is reported so
-	 * at each signal, without WUNTRACED, and is not reaped (SHELL17) */
+	/* stopped, not ended, and not reaped (SHELL17) */
 	if (r == c->pid && !WIFEXITED(st) && !WIFSIGNALED(st))
 		return false;
 	if (r == c->pid || (r < 0 && errno == ECHILD)) { /* SHELL17 */

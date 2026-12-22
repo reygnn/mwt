@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""RULES.md CHECK1: a rule named anywhere is one there is. A rule that goes, or
-gets another name, leaves its name behind in comments, tests, mutants, KNOWN of
-tests/xterm.py and the other documents; this says where. It does not ask that a
-rule is named.
+"""RULES.md CHECK1: a rule named anywhere is one there is, and stands in one
+place. A rule that goes, or gets another name, leaves its name behind in
+comments, tests, mutants, KNOWN of tests/xterm.py and the other documents; this
+says where. It does not ask that a rule is named.
 
-A name of RULES.md (VT24) is read wherever it stands. One of RESIZE.md is a
+A rule stands in RULES.md as a list item (- **VT24.**) or in a header at the
+start of a line of a comment with its text behind it (SHELL8.), RULES.md 1.2.
+
+A name of these (VT24) is read wherever it stands. One of RESIZE.md is a
 letter and a number (J3, J3a), as much else is: it is read behind "RESIZE.md",
 in the comments of the files that name them alone, and at the start of a mutant
-of vt.c. docs/history is as it was. Run by make check."""
+of vt.c. Run by make check."""
 import glob
 import json
 import os
@@ -27,13 +30,21 @@ def read(name):
 
 
 doc = read('docs/RULES.md')
-rules = set(re.findall(r'^- \*\*([A-Z]{2,}\d+)\.', doc, re.M))
+stand = [(r, 'docs/RULES.md') for r in re.findall(r'^- \*\*([A-Z]{2,}\d+)\.', doc, re.M)]
+for h in sorted(glob.glob('*.h')):
+    stand += [(r, h) for r in re.findall(r'^(?:/\*| \*) ([A-Z]{2,}\d+)\. (?!\*/)', read(h), re.M)]
+rules = {r for r, _ in stand}
+twice = sorted((r, ' and '.join(h for q, h in stand if q == r))
+               for r in rules if sum(q == r for q, _ in stand) > 1)
+for r, at in twice:
+    print('rule_names: FAIL %s stands more than once: %s' % (r, at))
 doc = read('docs/RESIZE.md')
 resize = set(re.findall(r'^\| ([A-Z]\d+) \|', doc, re.M))
 for r in re.finditer(r'^- \*\*([A-Z]\d+)\.(.*?)(?=^- \*\*|^#|\Z)', doc, re.M | re.S):
     resize |= {r.group(1)} | {r.group(1) + s for s in re.findall(r'^  - \(([a-z])\)', r.group(2), re.M)}
 if len(rules) < 100 or len(resize) < 30:
-    sys.exit('rule_names: %d rules read from RULES.md, %d from RESIZE.md' % (len(rules), len(resize)))
+    sys.exit('rule_names: %d rules read from RULES.md and the headers, %d from RESIZE.md' %
+             (len(rules), len(resize)))
 ours = re.compile(r'\b(?:%s)\d+\b' % '|'.join(sorted({r.rstrip('0123456789') for r in rules})))
 theirs = r'[%s]\d+[a-z]?' % ''.join(sorted({r[0] for r in resize}))
 
@@ -59,7 +70,8 @@ for m in json.loads(muts):
             at = muts.index(json.dumps(m['name'], ensure_ascii=False))
             stale.add(('tests/mutants.json', muts.count('\n', 0, at) + 1, n, 'RESIZE.md'))
 for f, line, n, where in sorted(stale):
-    print('rule_names: FAIL %s:%d names %s, which docs/%s does not have' % (f, line, n, where))
-if stale:
+    print('rule_names: FAIL %s:%d names %s, which is not in %s' %
+          (f, line, n, 'docs/RESIZE.md' if where == 'RESIZE.md' else 'docs/RULES.md or a header'))
+if stale or twice:
     sys.exit(1)
-print('rule_names: every rule named is in RULES.md or RESIZE.md')
+print('rule_names: every rule named is in RULES.md, RESIZE.md or a header, and once')

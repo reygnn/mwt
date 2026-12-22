@@ -1,6 +1,13 @@
 /* shell.h - the shell on its pty, without Wayland: what waits to be written to
  * it, and the child itself. mwt.c polls, test_shell checks it with real ptys,
- * pipes and processes. */
+ * pipes and processes.
+ *
+ * Its rules are here and nowhere else (RULES.md 1.2), each where what it is
+ * about is declared. One is about every call:
+ *
+ * SHELL6. A call that a signal interrupted is made again: it is neither an
+ * error nor the end. mwt installs no signal handler, so none is reached; the
+ * first handler makes them live. */
 #ifndef SHELL_H
 #define SHELL_H
 
@@ -10,7 +17,10 @@
 
 #include "paste.h"
 
-/* An emptied buffer larger than this is given back (SHELL4). */
+/* ---- what waits for the pty -------------------------------------------- */
+
+/* SHELL4. The buffer holds what waits and does not grow by what has gone out.
+ * Emptied, one larger than OUT_KEEP is given back. */
 #define OUT_KEEP (64 * 1024)
 
 /* What waits for the pty: len bytes from off. */
@@ -24,53 +34,73 @@ struct out {
 /* Nothing waits any more. */
 void out_empty(struct out *o);
 
-/* As much as fd takes now; the rest waits for the next. An error other than
- * EAGAIN drops what waits: the program is gone (SHELL1, SHELL2). */
+/* What waits, as much as fd takes now.
+ *
+ * SHELL2. An error of the pty other than "not now" drops what waits: the
+ * program is gone. */
 void out_flush(struct out *o, int fd);
 
-/* s appended and as much as fd takes written; false when out of memory, and
- * then s is dropped. Nothing with fd < 0 (SHELL1, SHELL3). */
+/* s after what waits already.
+ *
+ * SHELL1. What is written goes to the pty in order: as much as it takes now,
+ * the rest when it takes more. Nothing is written to a pty that is not there
+ * (fd < 0).
+ *
+ * SHELL3. Out of memory drops s, not what waits, and the answer is false. */
 bool out_write(struct out *o, int fd, const char *s, size_t n);
 
-/* A reply to the program: dropped while more than max bytes of replies wait, a
+/* A reply to the program; false when out of memory.
+ *
+ * SHELL5. A reply is dropped while more than max bytes of replies wait: a
  * program that asks and does not read is not waiting for the answer. Only
- * replies count, behind a large paste the program may well read on, and never
- * more than waits in all: one that has gone out still counts while as many
- * bytes wait behind it. False when out of memory (SHELL5). */
+ * replies count, as behind a large paste the program may well read on, and
+ * never more than waits in all: one that has gone out still counts while as
+ * many bytes wait behind it. */
 bool out_reply(struct out *o, int fd, const char *s, size_t n, size_t max);
 
+/* SHELL7. A character raises a signal when the pty has ISIG and it is its INTR,
+ * QUIT or SUSP character. One that is turned off is none. */
+bool shell_signal_char(int fd, unsigned char c);
+
+/* SHELL8. A key that raises a signal drops what waits, when something does: in
+ * the buffer, or as a paste still being read (pasting). With something in the
+ * buffer also what the kernel holds for the program unread goes, and a paste
+ * bracket that went out open is closed.
+ *
+ * shell_signal_drops() says whether c is such a key now: the terminal is asked
+ * only when something waits, not at every key. out_drop() does it. */
+bool shell_signal_drops(const struct out *o, bool pasting, int fd, unsigned char c);
+void out_drop(struct out *o, int fd);
+
+/* ---- reading ------------------------------------------------------------ */
+
 /* A turn of reading what the program wrote: into buf, cap at a time, each piece
- * to got(); until max bytes came or for ms milliseconds, whichever first, but
- * always one read, the read that passes max taken whole. A short read waits pause_us before the next: the pty passes output on as
- * it comes, and yes gave 16 B a read, read() most of the CPU (SHELL9, SHELL10). */
+ * to got().
+ *
+ * SHELL9. A turn reads until max bytes have come or for ms milliseconds,
+ * whichever comes first, but always once; the read that passes max is taken
+ * whole. It ends when stop_fd is readable: frames and keys wait no longer.
+ *
+ * SHELL10. A read shorter than SHELL_SHORT_READ waits pause_us before the next,
+ * and no other does: the pty passes output on as it comes, and yes gave 16 B a
+ * read, read() most of the CPU. */
 struct shell_turn {
 	char *buf;
 	size_t cap, max;
 	int ms, pause_us;
-	int stop_fd; /* readable, it ends the turn: frames and keys wait no longer */
+	int stop_fd;
 	void (*got)(void *ud, const char *s, size_t n);
 	void *ud;
 };
-
-/* A read shorter than this is short. */
 #define SHELL_SHORT_READ 1024
 
-/* Reads a turn from fd and returns the bytes read; *gone at EOF or EIO, when the
- * program has gone (SHELL11). */
+/* Reads a turn from fd and returns the bytes read.
+ *
+ * SHELL11. The program is gone (*gone) at EOF or an error of the read, which is
+ * EIO on a pty, and not when there is nothing to read now. */
 size_t shell_read(int fd, const struct shell_turn *turn, bool *gone);
 
-/* Whether c, typed on the pty fd, raises a signal: ISIG on and c the INTR, QUIT
- * or SUSP character (SHELL7). */
-bool shell_signal_char(int fd, unsigned char c);
-
-/* Whether c, typed, must drop what waits for the program: something does, in o
- * or as a paste still being read (pasting), and c raises a signal. Only then is
- * the terminal asked, not at every key (SHELL8). */
-bool shell_signal_drops(const struct out *o, bool pasting, int fd, unsigned char c);
-
-/* For a key that raises a signal: what waits goes, also what the kernel holds
- * for the program unread, and a paste bracket that went out open is closed (SHELL8). */
-void out_drop(struct out *o, int fd);
+/* ---- the child ----------------------------------------------------------- */
 
 /* The shell: its pid, 0 once it is gone, and a pidfd or -1; its wait status
  * once reaped here, else -1; whether child_hangup() found it still running. */
@@ -81,33 +111,48 @@ struct child {
 	bool hung;
 };
 
-/* argv, or $SHELL, the passwd entry's or /bin/sh, on a new pty of cols x rows,
- * xpixel x ypixel pixels, its master nonblocking and close-on-exec in *pty. A $SHELL that is not an
- * absolute path or does not start gives way to the next, with a line on the pty
- * and on mwt's stderr. The child gets TERM=term, COLORTERM=truecolor, no LINES
- * or COLUMNS, default signals, none blocked, and no file descriptor but 0 to 2;
- * the pty has IUTF8. What does not start ends the child with 127 when it is not
- * there, else 126, as in sh, and says why on the pty and on mwt's stderr. False
- * when there is no pty or no fork, with errno set and nothing left open (SHELL12 to SHELL16). */
+/* The shell started on a new pty, whose master is *pty.
+ *
+ * SHELL12. The shell is argv; without one $SHELL, then the passwd entry's, then
+ * /bin/sh, each tried once. A $SHELL that is not an absolute path or does not
+ * start gives way to the next, with a line on the pty and on mwt's stderr, and
+ * SHELL is set to the one that runs.
+ *
+ * SHELL13. The child has TERM=term, COLORTERM=truecolor, no LINES or COLUMNS,
+ * default signals, none blocked, and no descriptor but 0 to 2.
+ *
+ * SHELL14. The pty has the size given, in characters and in pixels, and IUTF8;
+ * its master does not block and is close-on-exec.
+ *
+ * SHELL15. What does not start ends the child with 127 when it is not there,
+ * else 126, as in sh, and says why on the pty and on mwt's stderr. A child that
+ * cannot take the pty does not end with 0.
+ *
+ * SHELL16. Without a pty or a fork the answer is false, with the errno of what
+ * failed, nothing left open and *pty -1. */
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
 		 int rows, int xpixel, int ypixel);
 
-/* Whether the shell is gone: reaped here, or already (ECHILD). Then pid is 0,
- * so no signal goes to its pid, which may be someone else's by now. One that
- * only stopped is not gone (SHELL17). */
+/* SHELL17. The child is gone when it is reaped here or was already (ECHILD).
+ * Then its pid is 0, so that no signal goes to a pid that may be another's, and
+ * its status is kept. One that only stopped is not gone: a child that made mwt
+ * its tracer stops at each signal it gets, and the kernel tells mwt of that
+ * stop even without WUNTRACED. mwt is no debugger and does not let it go on; it
+ * stands until mwt ends. */
 bool child_gone(struct child *c);
 
-/* Reaps the child if it ends within ms (SHELL18). */
+/* SHELL18. Waiting reaps the child if it ends within ms. */
 void child_wait(struct child *c, int ms);
 
-/* Closes the pty, which hangs up the session, sends SIGHUP and waits ms for the
- * child. No SIGKILL: what ignores SIGHUP (nohup) or takes longer has a reason (SHELL19). */
+/* SHELL19. Hanging up closes the pty, sends SIGHUP and waits ms, and c->hung
+ * says whether the child was still running. There is no SIGKILL: what ignores
+ * SIGHUP (nohup) or takes longer has a reason. */
 void child_hangup(struct child *c, int *pty, int ms);
 
-/* mwt's exit code: the child's, 128 and the signal for one it died of, 0 when
- * child_hangup() ended it or its status is not known. Closing the window is how
- * a terminal ends, not a failure: a launcher that runs mwt as a systemd unit
- * would mark every closed window failed (SHELL20). */
+/* SHELL20. mwt's exit code is the child's; 128 and the signal for one a signal
+ * ended; 0 when the hangup ended it or its status is not known: closing the
+ * window is how a terminal ends, not a failure, and a launcher that runs mwt as
+ * a systemd unit would mark every closed window failed. */
 int child_exit_code(const struct child *c);
 
 #endif
