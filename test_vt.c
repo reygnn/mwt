@@ -5375,6 +5375,21 @@ static void test_vt22_altscreen(void)
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
 	w(vt, "\033[3;3H\033[?1049l");               /* still brings it back */
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
+	/* a pending wrap goes with the switch, but not where it erases, as
+	 * ED 2 */
+	static const struct { const char *in; bool wrap; } wrap[] = {
+		{ "\033[?47h", true }, { "\033[?47h\033[?47l", true },
+		{ "\033[?1047h", true }, { "\033[?1047h\033[?1047l", false },
+		{ "\033[?1049h", false }, { "\033[?1049h\033[?1049l", true },
+		{ "\033[?1049h\033[1;10Hx\033[?1049h", true }, /* asked again */
+	};
+	for (size_t i = 0; i < sizeof wrap / sizeof *wrap; i++) {
+		struct vt *v = mk(10, 3, 0);
+		w(v, "0123456789");
+		w(v, wrap[i].in);
+		CHECK(v->c.wrapnext == wrap[i].wrap && v->c.x == 9);
+		vt_free(v);
+	}
 	/* a switch ends a view scrolled back */
 	w(vt, "\r\n\n\n\n");
 	vt_scroll_view(vt, 2);

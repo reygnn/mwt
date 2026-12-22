@@ -3450,9 +3450,19 @@
   "new": "{ 1, MODE_APPCURSOR }, { 7, MODE_AUTOWRAP },"
  },
  {
+  "name": "VT22 1049 keeps a pending wrap where it erases",
+  "old": "\t\t\tvt->c.wrapnext = false; /* an erase, as ED 2 (VT22) */\n",
+  "new": ""
+ },
+ {
+  "name": "VT22 1047 keeps a pending wrap where it erases",
+  "old": "\t\t\tvt->c.wrapnext = false; /* an erase, as ED 2 */\n",
+  "new": ""
+ },
+ {
   "name": "VT22 1047 does not erase on leaving",
-  "old": "\t\tif (!on && (vt->mode & MODE_ALTSCREEN))\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
-  "new": "\t\tif (0)\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
+  "old": "\t\tif (!on && (vt->mode & MODE_ALTSCREEN)) {\n\t\t\tfor (int r = 0; r < vt->rows; r++)",
+  "new": "\t\tif (0) {\n\t\t\tfor (int r = 0; r < vt->rows; r++)"
  },
  {
   "name": "VT22 47 erases on entering",

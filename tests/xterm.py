@@ -275,8 +275,6 @@ KNOWN = [
      "without autowrap no wrap pends, as in foot (RULES.md VT10)"),
     (r"\b(DECAWM)\b.*\bwide\b", r"cell",
      "without autowrap a wide character goes over the last two cells (RESIZE.md W2)"),
-    (r"\b(1049)\b", r"pending wrap: mwt True",
-     "a pending wrap goes with the switch (RULES.md VT22)"),
     (r"\b(47|1047|1049)\b.*\b(1049)\b", r"cell .*, xterm ' '|pending wrap: mwt True",
      "1049 on the alternate screen does not erase it (RULES.md VT22)"),
     (r"\b(RIS)\b.*\b(?:47|1047|1049)\b.*" + BACK,

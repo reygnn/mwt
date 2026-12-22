@@ -741,8 +741,9 @@ Modes:
   1049 saves the cursor (VT24), shows the alternate screen and erases it;
   reset, it shows the main screen and brings its cursor back. Asking for the
   screen that is shown changes no screen; 1049 still saves or brings back the
-  cursor. The cursor goes with the switch as it is. Either switch ends a view
-  scrolled back (VT31).
+  cursor. The cursor goes with the switch as it is, but where the switch
+  erases a screen a pending wrap goes, as with `ED 2` (VT17), and as xterm,
+  whose switch erases with it. Either switch ends a view scrolled back (VT31).
 - **VT23.** `DECRQM` (`CSI ? Pm $ p`, `CSI Pm $ p`) answers
   `CSI ? Pm ; Ps $ y` and `CSI Pm ; Ps $ y`. Ps is 1 for a mode of VT21 that
   is set and 2 for one that is reset; 47, 1047 and 1049 are set while the
