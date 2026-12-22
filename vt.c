@@ -816,9 +816,11 @@ static void set_altscreen(struct vt *vt, bool on, bool clear)
 		vt->pri_y = vt->c.y;
 		vt->mode |= MODE_ALTSCREEN;
 		vt->line = vt->alt;
-		if (clear)
+		if (clear) {
 			for (int r = 0; r < vt->rows; r++)
 				fill_row(vt->alt[r], 0, vt->cols, blank(vt));
+			vt->c.wrapnext = false; /* an erase, as ED 2 (VT22) */
+		}
 	} else {
 		vt->mode &= ~MODE_ALTSCREEN;
 		vt->line = vt->pri;
@@ -1866,9 +1868,11 @@ static void set_private_mode(struct vt *vt, int m, bool on)
 		set_altscreen(vt, on, false);
 		return;
 	case 1047: /* as xterm: the alternate screen is cleared on leaving it */
-		if (!on && (vt->mode & MODE_ALTSCREEN))
+		if (!on && (vt->mode & MODE_ALTSCREEN)) {
 			for (int r = 0; r < vt->rows; r++)
 				fill_row(vt->alt[r], 0, vt->cols, blank(vt));
+			vt->c.wrapnext = false; /* an erase, as ED 2 */
+		}
 		set_altscreen(vt, on, false);
 		return;
 	case 1048:
