@@ -265,7 +265,7 @@ holds are let go (RULES.md VT40).
 
 The wheel in the alternate screen sends arrow keys when no program has the mouse, as
 xterm's alternate scroll mode (1007). In mwt it is always on: `CSI ? 1007 l` is ignored
-and DECRQM answers "unknown".
+and DECRQM answers "permanently set".
 
 Shift+PgUp and Shift+PgDn reach the program only in the alternate screen, Shift+Home
 and Shift+End also when it has the mouse; otherwise they scroll the history. `kPRV`,

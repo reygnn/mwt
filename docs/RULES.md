@@ -775,6 +775,7 @@ Modes:
   1001, 1005, 1015 and 1045, 2026 with `sync_off` (VT21), and the ANSI
   modes 1 to 20 but 4, 6, 8, 9 and 12: the twelve that the VT510 manual's table of ANSI modes (5-7) marks
   permanently reset, as xterm, and 2, 3 and 20, which mwt does not have. 3 for
+  1007, since the wheel scrolls the alternate screen always (CAVEATS.md), for
   1035, since the keypad never takes the keypad mode, and for the ANSI mode
   12, SRM, since set means no local echo and mwt never echoes. 0 for any
   other, so for the ANSI 6, 8 and 9, which that table does not have: 6 and 8

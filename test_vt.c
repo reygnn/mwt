@@ -1596,6 +1596,10 @@ static void test_replies(void)
 	replybuf[0] = 0;
 	w(vt, "\033[?1035$p\033[?1035l\033[?1035$p\033=\033[?1035$p\033>");
 	CHECK_STR(replybuf, "\033[?1035;3$y\033[?1035;3$y\033[?1035;3$y");
+	/* so is 1007: the wheel scrolls the alternate screen always */
+	replybuf[0] = 0;
+	w(vt, "\033[?1007$p\033[?1007l\033[?1007$p");
+	CHECK_STR(replybuf, "\033[?1007;3$y\033[?1007;3$y");
 	/* DECNKM is the keypad mode of ESC = and ESC > */
 	replybuf[0] = 0;
 	w(vt, "\033[?66$p\033=\033[?66$p\033>\033[?66h");
