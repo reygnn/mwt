@@ -50,8 +50,9 @@
 #include "util.h"
 #include "vt.h"
 
-/* the VT core's marks: through vt_mark() and the functions beside it (VT44) */
-#pragma GCC poison dirty shift_n shift_top shift_bot
+/* the VT core's own: the marks through vt_mark() and the functions beside it
+ * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
+#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -890,10 +891,8 @@ static void draw_way(void *ud, enum way w)
 /* Synchronized output ends: by its time, a new size (MWT2) */
 static void sync_end(void)
 {
-	if (t.vt->mode & MODE_SYNC) {
-		t.vt->mode &= ~MODE_SYNC;
+	if (vt_sync_end(t.vt))
 		t.need_redraw = true;
-	}
 	struct itimerspec off = { 0 };
 	if (t.sync_fd >= 0)
 		timerfd_settime(t.sync_fd, 0, &off, NULL);
@@ -1341,7 +1340,7 @@ static void drag_tick(void)
 		drag_timer(false);
 		return;
 	}
-	sel_drag(t.vt, &t.sel, (int64_t)t.vt->scrolled - t.vt->view + t.mrow, t.mcol);
+	sel_drag(t.vt, &t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);
 	t.need_redraw = true;
 }
 
@@ -1391,7 +1390,7 @@ static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t 
 		return;
 	if (drag_dir()) /* the timer scrolls, at its rate, however the pointer moves */
 		drag_timer(true);
-	int64_t abs = (int64_t)t.vt->scrolled - t.vt->view + row;
+	int64_t abs = vt_view_abs(t.vt, row);
 	if (sel_drag(t.vt, &t.sel, abs, col))
 		t.need_redraw = true;
 }
@@ -1412,7 +1411,7 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 						   press, t.mcol, t.mrow, buf, sizeof buf));
 		return;
 	}
-	int64_t abs = (int64_t)t.vt->scrolled - t.vt->view + t.mrow;
+	int64_t abs = vt_view_abs(t.vt, t.mrow);
 	if (b == 0 && press && t.sel.active && (input_mods(t.xkb_state) & VT_MOD_SHIFT)) {
 		sel_mark(t.vt, &t.sel);
 		sel_extend(t.vt, &t.sel, abs, t.mcol); /* Shift extends the selection */

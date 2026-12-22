@@ -5,8 +5,9 @@
 #include "draw.h"
 #include "util.h"
 
-/* the VT core's marks: through vt_mark() and the functions beside it (VT44) */
-#pragma GCC poison dirty shift_n shift_top shift_bot
+/* the VT core's own: the marks through vt_mark() and the functions beside it
+ * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
+#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -140,7 +141,7 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
 {
 	const struct vt *vt = in->vt;
 	memset(m, 0, sizeof *m); /* no padding to compare */
-	int64_t abs = (int64_t)vt->scrolled - vt->view + r;
+	int64_t abs = vt_view_abs(vt, r);
 	const struct cell *l = vt_view_line(vt, r, &m->len);
 	if (!l)
 		m->len = 0;
@@ -289,7 +290,7 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 	struct vt *vt = in->vt;
 	int len;
 	const struct cell *l = vt_view_line(vt, r, &len);
-	int64_t abs = (int64_t)vt->scrolled - vt->view + r;
+	int64_t abs = vt_view_abs(vt, r);
 	int y0 = in->pad + r * in->ch;
 	bool cur_row = look_cursor_shown(vt) && r == vt->c.y;
 	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };

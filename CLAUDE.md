@@ -95,7 +95,8 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 
 What draws takes the VT core's marks through `vt_mark()`, `vt_marked()`,
 `vt_drawn()`, `vt_shift()` and the functions beside them in `vt.h` (RULES.md
-VT44), not by `vt.dirty` and `vt.shift_n`; `mwt.c`, `draw.c`
+VT44), not by `vt.dirty` and `vt.shift_n`, and absolute lines through
+`vt_view_abs()` and `vt_screen_abs()` (VT32), not by `vt.scrolled`; `mwt.c`, `draw.c`
 and `sel.c` poison the names (RULES.md CHECK8).
 Only changed rows are drawn, and of those only the ones that look otherwise than
 when they were drawn last: their cells, the cursor, the selection on

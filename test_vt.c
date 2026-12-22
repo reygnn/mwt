@@ -5699,6 +5699,9 @@ static void test_vt32_view(void)
 	vt_scroll_view(vt, 9);
 	CHECK(vt->view == 2);
 	CHECK_STR(row(vt, 0), "1");
+	/* the lines shown count from the view, the screen's from its first row */
+	CHECK(vt_view_abs(vt, 0) == vt_abs_first(vt));
+	CHECK(vt_view_abs(vt, 2) == vt_screen_abs(vt));
 	vt_scroll_view(vt, -1);
 	CHECK(vt->view == 1);
 	vt_scroll_view(vt, -9);
@@ -6144,6 +6147,10 @@ static void test_vt45_sync_n(void)
 	CHECK(vt->sync_n == 2 && !(vt->mode & MODE_SYNC));
 	w(vt, "\033[?2026h");
 	CHECK(vt->sync_n == 3);
+	/* ended by the display: that mode alone, and nothing counted */
+	unsigned mode = vt->mode;
+	CHECK(vt_sync_end(vt) && vt->mode == (mode & ~MODE_SYNC) && vt->sync_n == 3);
+	CHECK(!vt_sync_end(vt));
 	vt_free(vt);
 }
 

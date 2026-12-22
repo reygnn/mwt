@@ -562,7 +562,7 @@
  {
   "file": "mwt.c",
   "name": "a tick scrolls without the selection's end",
-  "old": "\tsel_drag(t.vt, &t.sel, (int64_t)t.vt->scrolled - t.vt->view + t.mrow, t.mcol);\n\tt.need_redraw = true;\n}",
+  "old": "\tsel_drag(t.vt, &t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);\n\tt.need_redraw = true;\n}",
   "new": "\tt.need_redraw = true;\n}",
   "run": [
    "tests/headless.sh tests/mouse.py"

@@ -6,8 +6,9 @@
 #include "paste.h"
 #include "sel.h"
 
-/* the VT core's marks: through vt_mark() and the functions beside it (VT44) */
-#pragma GCC poison dirty shift_n shift_top shift_bot
+/* the VT core's own: the marks through vt_mark() and the functions beside it
+ * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
+#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -35,7 +36,7 @@ static int cell_class(const struct vt *vt, int64_t abs, int col)
  * screen's, as the history above it is the main screen's (SEL2) */
 static int64_t first_row(const struct vt *vt)
 {
-	return vt->mode & MODE_ALTSCREEN ? (int64_t)vt->scrolled : vt_abs_first(vt);
+	return vt->mode & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt);
 }
 
 /* How many cells row abs has before it goes on in the next; 0 where its line
@@ -175,7 +176,7 @@ void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 {
 	/* SEL9: by where the view is. Cut to the screen's rows for the cast:
 	 * that no row past them is marked is vt_mark_rows()'s (VT44). */
-	int64_t top = (int64_t)vt->scrolled - vt->view;
+	int64_t top = vt_view_abs(vt, 0);
 	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt->rows - 1);
 	if (lo <= hi)
 		vt_mark_rows(vt, (int)lo, (int)hi);
@@ -395,7 +396,7 @@ bool sel_overwritten(const struct sel *s, const struct vt *vt)
 bool sel_all(const struct vt *vt, struct sel *s)
 {
 	int64_t first = first_row(vt);
-	for (int64_t a = (int64_t)vt->scrolled + vt->rows - 1; a >= first; a--) {
+	for (int64_t a = vt_screen_abs(vt) + vt->rows - 1; a >= first; a--) {
 		int n;
 		const struct cell *l = vt_abs_line(vt, a, &n);
 		for (int c = 0; l && c < n; c++) {

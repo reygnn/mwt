@@ -486,7 +486,7 @@ const struct cell *vt_abs_line(const struct vt *vt, int64_t abs, int *len)
 
 const struct cell *vt_view_line(const struct vt *vt, int r, int *len)
 {
-	return vt_abs_line(vt, (int64_t)vt->scrolled - vt->view + r, len);
+	return vt_abs_line(vt, vt_view_abs(vt, r), len);
 }
 
 int vt_abs_wraps(const struct vt *vt, int64_t abs)
