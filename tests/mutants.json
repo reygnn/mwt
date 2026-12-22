@@ -2273,8 +2273,8 @@
  {
   "file": "sel.c",
   "name": "SEL5 sel_text copies right halves",
-  "old": "if (!(l[c].attr & ATTR_WDUMMY) &&\n\t\t\t    !put_utf8",
-  "new": "if (!put_utf8"
+  "old": "\t\t\tif (l[c].attr & ATTR_WDUMMY)\n\t\t\t\tcontinue;\n",
+  "new": ""
  },
  {
   "file": "sel.c",
@@ -3080,6 +3080,77 @@
   "new": "\treturn w < 0 ? 0 : w;"
  },
  {
+  "name": "VT47 a mark is dropped",
+  "old": "\tif (!cp)\n\t\treturn;\n",
+  "new": "\treturn;\n"
+ },
+ {
+  "name": "VT47 with a wrap pending a mark goes one character back",
+  "old": "\tif (!c->wrapnext && !(vt->lastcp & LASTCP_EDGE)) {",
+  "new": "\tif (!(vt->lastcp & LASTCP_EDGE)) {"
+ },
+ {
+  "name": "VT47 without autowrap a mark goes one character back at the edge",
+  "old": "\tif (!c->wrapnext && !(vt->lastcp & LASTCP_EDGE)) {",
+  "new": "\tif (!c->wrapnext) {"
+ },
+ {
+  "name": "VT47 without autowrap a mark at the edge is guessed",
+  "old": "\t\tif (!(vt->mode & MODE_AUTOWRAP) && x == vt->cols - 1 && !vt->lastcp)\n\t\t\treturn;",
+  "new": "\t\tif (0)\n\t\t\treturn;"
+ },
+ {
+  "name": "VT47 a mark goes into a DEC graphic",
+  "old": "l->attr & ATTR_DECGFX ? 0 : compose(l->cp, mark)",
+  "new": "compose(l->cp, mark)"
+ },
+ {
+  "name": "VT47 a letter that came whole counts as apart",
+  "old": "\tif (!parted(l->cp))\n\t\tl->attr |= ATTR_APART;",
+  "new": "\tl->attr |= ATTR_APART;"
+ },
+ {
+  "name": "VT47 a mark is not drawn",
+  "old": "\tl->cp = cp;\n\tmark_row(vt, c->y);",
+  "new": "\tl->cp = cp;"
+ },
+ {
+  "name": "VT47 a mark is no change",
+  "old": "\tl->cp = cp;\n\tmark_row(vt, c->y);\n\trow->changed = true;",
+  "new": "\tl->cp = cp;\n\tmark_row(vt, c->y);"
+ },
+ {
+  "name": "VT47 no letter is found apart",
+  "old": "\t\tif (apart[mid][0] == cp)\n\t\t\treturn apart[mid];",
+  "new": "\t\tif (apart[mid][0] == cp)\n\t\t\treturn NULL;"
+ },
+ {
+  "name": "VT47 the letters apart are searched the wrong way",
+  "old": "\t\tif (apart[mid][0] < cp)\n\t\t\tlo = mid + 1;",
+  "new": "\t\tif (apart[mid][0] > cp)\n\t\t\tlo = mid + 1;"
+ },
+ {
+  "name": "VT47 a letter comes apart with its parts in the wrong order",
+  "old": "\t\tout[VT_APART_MAX - n] = p[2];\n\t\tcp = p[1];",
+  "new": "\t\tout[VT_APART_MAX - n] = p[1];\n\t\tcp = p[2];"
+ },
+ {
+  "name": "VT47 a letter with two marks comes apart once",
+  "old": "\twhile (n < VT_APART_MAX && (p = parted(cp))) {",
+  "new": "\tif (n < VT_APART_MAX && (p = parted(cp))) {"
+ },
+ {
+  "name": "VT12 REP takes the edge along with the character",
+  "old": "vt->lastcp & ~LASTCP_EDGE;",
+  "new": "vt->lastcp;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL23 a letter that came apart is copied whole",
+  "old": "l[c].attr & ATTR_APART ? vt_apart(l[c].cp, cps) : 1",
+  "new": "1"
+ },
+ {
   "name": "VT10 no wrap waits at the last column",
   "old": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = wrap;",
   "new": "\t\tvt->c.x = vt->cols - 1;\n\t\tvt->c.wrapnext = false;"
@@ -3111,13 +3182,13 @@
  },
  {
   "name": "VT12 a format character does not end it",
-  "old": "\t\treturn !format_char(cp);",
-  "new": "\t\treturn true;"
+  "old": "\t\tif (format_char(cp))\n\t\t\treturn false;\n",
+  "new": ""
  },
  {
   "name": "VT12 a combining mark ends it",
-  "old": "\tif (w == 0)\n\t\treturn !format_char(cp);",
-  "new": "\tif (w == 0)\n\t\treturn false;"
+  "old": "\t\tput_mark(vt, cp);\n\t\treturn true;",
+  "new": "\t\tput_mark(vt, cp);\n\t\treturn false;"
  },
  {
   "name": "VT13 CUU passes the top margin",

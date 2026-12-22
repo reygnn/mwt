@@ -58,7 +58,7 @@ mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
 mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
-vt.o: vt.c vt.h $(VERSION_H)
+vt.o: vt.c vt.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
 box.o: box.c box.h
@@ -97,7 +97,7 @@ build/t1/tests/fuzz_draw.o: TEST_DEFS = -DFUZZ_STANDALONE -DMWT_CHECK_REDRAW
 -include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
 TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
 
-test_vt: build/t/test_vt.o build/t/vt.o test_vt.c vt.c vt.h $(VERSION_H)
+test_vt: build/t/test_vt.o build/t/vt.o test_vt.c vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # What a cell looks like, with box.c's blocks
@@ -106,7 +106,7 @@ test_look: build/t/test_look.o build/t/look.o build/t/box.o test_look.c look.c l
 
 # Keys and the mouse with keymaps compiled here: xkbcommon and its layouts, no
 # compositor.
-test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input.c input.h vt.c vt.h $(VERSION_H)
+test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input.c input.h vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) $(shell pkg-config --libs xkbcommon) -lm
 
 # What a paste becomes, and the clipboard's Latin-1; each allocation fails once
@@ -116,7 +116,7 @@ test_paste: build/t/test_paste.o build/t/paste.o test_paste.c paste.c paste.h
 
 # The selection over lines the VT core holds; each allocation fails once through
 # --wrap.
-test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h $(VERSION_H)
+test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
@@ -127,7 +127,7 @@ test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c sh
 		-lutil
 
 # util.c, and sync_newer() against the VT core (UTIL21).
-test_util: build/t/test_util.o build/t/util.o build/t/vt.o test_util.c util.c util.h vt.c vt.h $(VERSION_H)
+test_util: build/t/test_util.o build/t/util.o build/t/vt.o test_util.c util.c util.h vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=setlocale
 
 # Box drawing and block elements at many cell sizes: where lines meet the edges,
@@ -139,15 +139,16 @@ test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 # and what a compositor would show of it against a full redraw, a row's pixels,
 # every way a frame comes to its picture; each allocation of draw.c fails
 # through --wrap.
-test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
 
-test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h $(VERSION_H)
+test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_paste, test_sel,
 # test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
-# that no rule is named that is not there (tests/rule_names.py), that make mutants
+# that no rule is named that is not there (tests/rule_names.py), that compose.h is
+# what Unicode gives (tests/compose.py), that make mutants
 # takes the mutants a change touches and each runs on its own mwt
 # (tests/mutants_select.py), that make evil runs with mwc's sources of the commit
 # asked for and the variables set (tests/container_env.sh),
@@ -169,6 +170,7 @@ check: test_vt test_look test_input test_paste test_sel test_shell test_util tes
 	./test_resize
 	tests/args.sh
 	tests/rule_names.py
+	tests/compose.py
 	tests/mutants_select.py
 	tests/container_env.sh
 	tests/buildflags.sh
@@ -220,20 +222,20 @@ font_fallback: tests/font_fallback.c font.c font.h box.c box.h
 	$(CC) $(FONT_CFLAGS) -Wl,--wrap=FT_New_Face -Wl,--wrap=strdup -o $@ tests/font_fallback.c \
 		box.c $(FONT_LIBS)
 
-fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
+fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t1/paste.o \
-		tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+		tests/fuzz_sel.c sel.c sel.h vt.c vt.h compose.h paste.c paste.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
 		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/util.o tests/fuzz_draw.c \
-		tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h \
+		tests/drawsim.h draw.c draw.h vt.c vt.h compose.h sel.c sel.h paste.c paste.h look.c look.h \
 		box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -O1 -lm
 
-test_replay: tests/replay.c vt.c vt.h $(VERSION_H)
+test_replay: tests/replay.c vt.c vt.h compose.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -O1 -I. -o $@ tests/replay.c vt.c
 
 # About 290 recorded VT100 animations and ANSI files through the VT core, whole,
@@ -252,15 +254,15 @@ replay: test_replay
 # finding is tests/fuzz/crash-* (tests/fuzz/sel/crash-*, tests/fuzz/draw/crash-*).
 FUZZ_TIME ?= 600
 FUZZ ?= vt
-fuzz_vt: tests/fuzz_vt.c vt.c vt.h $(VERSION_H)
+fuzz_vt: tests/fuzz_vt.c vt.c vt.h compose.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
-fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h paste.c paste.h $(VERSION_H)
+fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h compose.h paste.c paste.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
-fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
 		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c util.c -lm
@@ -285,7 +287,7 @@ analyze: $(PROTO_H) $(VERSION_H)
 	done
 
 # Each capability of mwt.info against the VT core. Needs python3 and ncurses.
-vtdump: tests/vtdump.c vt.c vt.h $(VERSION_H)
+vtdump: tests/vtdump.c vt.c vt.h compose.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtdump.c vt.c
 
 terminfo: vtdump
@@ -294,7 +296,7 @@ terminfo: vtdump
 # What bash, fish, zsh and less -X draw after a resize, on a pty behind the VT core:
 # no window and no compositor. Needs python3, ncurses (tic) and the programs; one
 # that is missing is left out. Four minutes.
-vtpty: tests/vtpty.c vt.c vt.h $(VERSION_H)
+vtpty: tests/vtpty.c vt.c vt.h compose.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtpty.c vt.c
 
 programs: vtpty

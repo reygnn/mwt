@@ -225,7 +225,8 @@ less than a cell tells the program nothing.
 |---|:-:|---|
 | UTF-8 | ✅ | the only encoding |
 | Wide characters | ✅ | widths after `wcwidth()`, as glibc and bash count them |
-| Combining characters, ZWJ, variation selectors | ❌ | dropped (CAVEATS.md, Character widths) |
+| Combining accents | 🟡 | where Unicode has one letter for the two (u and U+0308: ü), copied as they came; others dropped (CAVEATS.md, Character widths) |
+| ZWJ, variation selectors | ❌ | dropped |
 | 8-bit C1 controls (0x80–0x9F, U+0080–U+009F) | ❌ | dropped; only the 7-bit forms such as `ESC [` work |
 | Characters that are not ASCII within a sequence | 🟡 | end the sequence; xterm puts a combining mark on the character before, ignores a C1, and reads U+00A0 to U+00FF as ASCII |
 | `:` between parameters | 🟡 | sub-parameters, which only SGR has; any other sequence with one is ignored |

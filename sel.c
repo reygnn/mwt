@@ -139,10 +139,17 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 		if (c0 > 0 && c0 < n && (l[c0].attr & ATTR_WDUMMY))
 			c0--;
 		size_t start = len;
-		for (int c = c0; c <= c1; c++)
-			if (!(l[c].attr & ATTR_WDUMMY) &&
-			    !put_utf8(&buf, &len, &cap, l[c].cp))
-				goto nomem;
+		for (int c = c0; c <= c1; c++) {
+			if (l[c].attr & ATTR_WDUMMY)
+				continue;
+			/* as it came: a file's name with u and U+0308 is another
+			 * than the one with ü (SEL23) */
+			uint32_t cps[VT_APART_MAX] = { l[c].cp };
+			int k = l[c].attr & ATTR_APART ? vt_apart(l[c].cp, cps) : 1;
+			for (int i = 0; i < k; i++)
+				if (!put_utf8(&buf, &len, &cap, cps[i]))
+					goto nomem;
+		}
 		if (!wrapped) {
 			/* SEL8: by the row. One that goes on is copied with its
 			 * blanks; of one that ends its line the blanks after its last

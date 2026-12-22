@@ -8,9 +8,10 @@ TODO
   Abnahme: tests/width.sh schaltet den Modus ein, und die tmux-Fälle laufen
   ohne GAP. Die vim-Fälle (Flaggen, Jamo) zählen nicht: vim zählt selbst.
   Ein erster Teil war gebaut und ist wieder draußen (im Backup maroonedwt):
-  Zellen hielten, was ohne Breite auf ihr Zeichen folgt, für die Kopie. Für
-  deutschen und englischen Text brachte es nichts; wer es braucht, findet
-  dort die Tabelle, die Regel für das Ziel eines Akzents und die Tests.
+  Zellen hielten, was ohne Breite auf ihr Zeichen folgt, für die Kopie. Was
+  deutscher Text davon braucht, zerlegte Umlaute wie in Dateinamen vom Mac,
+  geht seit VT47 ohne das: sie werden ein Zeichen und zerlegt kopiert. Für den
+  Rest findet man dort die Tabelle und die Tests.
 
 Performance:
 

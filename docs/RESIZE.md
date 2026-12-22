@@ -79,7 +79,8 @@ They hold after every operation and after every resize.
 - **W2.** Without autowrap, a character that does not fit is printed into the
   last cell of the row, a wide glyph into the last two, over what is there;
   the cursor stays in the last column. No join is set.
-- **W3.** A character of width 0 is dropped, one wider than the screen is too.
+- **W3.** A character of width 0 takes no cell: it goes into the one before
+  (RULES.md VT47) or is dropped. One wider than the screen is dropped too.
 
 ### 2.2 Erasing
 

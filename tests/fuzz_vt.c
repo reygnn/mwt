@@ -170,6 +170,10 @@ static void cell_promise(struct cell c, const struct vt *vt)
 		die("code point 0 where there is no right half, or a right half with a character (VT1)", vt);
 	if (c.cp && (c.cp < 0x20 || (c.cp >= 0x7f && c.cp < 0xa0) || wcwidth((wchar_t)c.cp) == 0))
 		die("a control or a character without width in a cell (VT2)", vt);
+	uint32_t parts[VT_APART_MAX];
+	if ((c.attr & ATTR_APART) && ((c.attr & (ATTR_WIDE | ATTR_WDUMMY | ATTR_DECGFX)) ||
+				      vt_apart(c.cp, parts) < 2))
+		die("a character that came apart has no parts (VT47)", vt);
 }
 
 /* The two halves of a wide glyph are in one row, next to each other, both

@@ -408,6 +408,13 @@ The mouse:
   where output ends a line in a row above, the rows it went on in are no longer
   selected, though nothing was written there.
 
+- **SEL23.** A letter that came as a base and marks (VT47) is copied as them,
+  base first, and any other as it is. Linux tells the two spellings of a file's
+  name apart: where a name came all apart, as a Mac writes it, or all whole,
+  the one copied is the file's. One that mixes them, as ü whole and then
+  U+0301, is copied whole (ǘ), and a second mark in an order Unicode does not
+  decompose to is dropped (VT47).
+
 ### 2.7 shell: the pty and the child
 
 `shell.h`, `shell.c`, `test_shell.c`.
@@ -600,13 +607,29 @@ Printing:
 
 - **VT10.** A character is as wide as `wcwidth()` says in the locale; below
   U+0300, and where it says the character cannot be printed, one cell. One of
-  width 0, or wider than the screen, is dropped (RESIZE.md W3). It is printed
+  width 0 is not printed: a mark goes into the character before (VT47), any
+  other is dropped, and so is one wider than the screen (RESIZE.md W3). It is printed
   at the cursor (W1), and in insert mode the cells from there move right
   first (E2). Then the cursor stands behind it; past the last column it stays
   in the last, with a wrap pending where autowrap is on. With autowrap, a
   character printed while a wrap is pending, or one that does not fit in the
   rest of the row, is printed in the first column of the next row, as after
   CR and LF (J1, J2); without, W2.
+- **VT47.** A mark of U+0300 to U+036F goes into the character before the
+  cursor where Unicode has one letter for the two (`compose.h`, the pairs of
+  NFC): u and U+0308 are ü, as a Mac writes file names. That character is in
+  the cell left of the cursor, or with a wrap pending in the cursor's; without
+  autowrap, in the last column, in the cursor's where it was printed there
+  right before, and where a sequence came between, so that nothing tells, the
+  mark is dropped. It is dropped too where there is no such letter or cell,
+  so also a second mark in another order than Unicode's: e, U+0302 and U+0323
+  give ê, where NFC gives ệ,
+  and on a DEC graphic. The letter keeps the colours and attributes of its
+  base, and the cursor stays. So a colour between base and mark, as `grep`
+  puts there, does not part them, and neither does a cursor that went and
+  came back: foot 1.16.2 and kitty 0.32.2 go by the cell too; xterm 390 goes
+  by what was written last and not after a move. A letter whose parts all came
+  apart is marked so (`ATTR_APART`), for the copy (SEL23).
 - **VT11.** G0 and G1 are each ASCII or the DEC special graphics. `ESC ( 0`
   and `ESC ) 0` choose the graphics for G0 and G1, `ESC (` and `ESC )` with
   any other final ASCII, and with a second intermediate nothing. While the

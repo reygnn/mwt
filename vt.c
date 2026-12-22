@@ -3,6 +3,7 @@
  * Implements the subset of xterm's ctlseqs that current software uses. */
 #define _XOPEN_SOURCE 700
 #include "vt.h"
+#include "compose.h"
 #include "version.h"
 
 #include <limits.h>
@@ -28,6 +29,8 @@ enum {
  * code around them does not move them. Without, taking out row.tail and
  * 2026 made sgr 4 % slower by where the rest came to lie (RESIZE.md M1). */
 #define HOT __attribute__((hot))
+/* and what hardly ever runs out of their way */
+#define COLD __attribute__((cold, noinline))
 
 /* the DEC special graphics for 0x5f to 0x7e, as on the VT100 (RULES.md VT11) */
 static const uint16_t dec_graphics[32] = {
@@ -733,6 +736,10 @@ static void moveto_abs(struct vt *vt, int x, int y)
 	moveto(vt, x, y + origin_row(vt));
 }
 
+/* In lastcp: without autowrap the character went into the last column, where the
+ * cursor stays on it; a mark that follows is its, not the one's before (VT47) */
+#define LASTCP_EDGE (1u << 31)
+
 /* the cursor to column x of its row after writing: past the last one it stays
  * there, with a wrap pending if autowrap is on */
 static void advance(struct vt *vt, int x, bool wrap)
@@ -741,6 +748,8 @@ static void advance(struct vt *vt, int x, bool wrap)
 	if (x >= vt->cols) {
 		vt->c.x = vt->cols - 1;
 		vt->c.wrapnext = wrap;
+		if (!wrap)
+			vt->lastcp |= LASTCP_EDGE;
 	}
 }
 
@@ -1375,6 +1384,89 @@ bool vt_resize(struct vt *vt, int cols, int rows)
 
 /* ---- printing --------------------------------------------------------- */
 
+/* The letter base and mark make, 0 for none (VT47) */
+static uint32_t compose(uint32_t base, uint32_t mark)
+{
+	size_t lo = 0, hi = sizeof composed / sizeof *composed;
+	if (mark < 0x300 || mark > 0x36f)
+		return 0;
+	while (lo < hi) {
+		size_t mid = (lo + hi) / 2;
+		const uint16_t *p = composed[mid];
+		if (p[0] == base && p[1] == mark)
+			return p[2];
+		if (p[0] < base || (p[0] == base && p[1] < mark))
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return 0;
+}
+
+_Static_assert(COMPOSE_PARTS <= VT_APART_MAX, "vt_apart() has no room for a letter's parts");
+
+/* The base and the mark of a letter, as in apart; NULL for one that is none */
+static const uint16_t *parted(uint32_t cp)
+{
+	size_t lo = 0, hi = sizeof apart / sizeof *apart;
+	if (cp < apart[0][0])
+		return NULL; /* ASCII, as most bases are */
+	while (lo < hi) {
+		size_t mid = (lo + hi) / 2;
+		if (apart[mid][0] == cp)
+			return apart[mid];
+		if (apart[mid][0] < cp)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return NULL;
+}
+
+COLD int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX])
+{
+	const uint16_t *p;
+	int n = 1;
+	/* from the last mark back: ế is ê and U+0301, ê is e and U+0302 */
+	while (n < VT_APART_MAX && (p = parted(cp))) {
+		out[VT_APART_MAX - n] = p[2];
+		cp = p[1];
+		n++;
+	}
+	out[VT_APART_MAX - n] = cp;
+	memmove(out, &out[VT_APART_MAX - n], (size_t)n * sizeof *out);
+	return n;
+}
+
+/* A combining mark goes into the character before the cursor, where the two make
+ * one letter: u and U+0308 are ü, as a Mac writes file names. Dropped otherwise
+ * (VT47). By the cursor's place and not by what was printed last, so a colour
+ * begun between the two does not part them, as grep does. */
+COLD static void put_mark(struct vt *vt, uint32_t mark)
+{
+	const struct vt_cursor *c = &vt->c;
+	int x = c->x;
+	/* with a wrap pending the character is in the cursor's cell, and without
+	 * autowrap in the last column where it was printed there */
+	if (!c->wrapnext && !(vt->lastcp & LASTCP_EDGE)) {
+		if (!(vt->mode & MODE_AUTOWRAP) && x == vt->cols - 1 && !vt->lastcp)
+			return; /* in which of the two nothing tells any more */
+		if (--x < 0)
+			return;
+	}
+	struct row *row = vt->line[c->y];
+	struct cell *l = &row->c[x];
+	uint32_t cp = l->attr & ATTR_DECGFX ? 0 : compose(l->cp, mark);
+	if (!cp)
+		return;
+	/* ê as it is and a mark: copied as the letter, not as three */
+	if (!parted(l->cp))
+		l->attr |= ATTR_APART;
+	l->cp = cp;
+	mark_row(vt, c->y);
+	row->changed = true;
+}
+
 /* Format characters of width 0 that are not marks on the one before: those
  * xterm 407 counts as controls (charclass.c), but FFF9 to FFFB, of width 1 to
  * glibc; other ones of width 0 are marks to it. */
@@ -1398,10 +1490,15 @@ static bool put(struct vt *vt, uint32_t cp)
 		gfx = ATTR_DECGFX;
 	}
 	int w = charwidth(cp);
-	/* combining characters are dropped, and one wider than the screen
-	 * (RESIZE.md W3); a format character ends what REP repeats (VT12) */
-	if (w == 0)
-		return !format_char(cp);
+	/* a mark goes into the character before, or nowhere (VT47); dropped is a
+	 * format character, which ends what REP repeats (VT12), and one wider than
+	 * the screen (RESIZE.md W3) */
+	if (w == 0) {
+		if (format_char(cp))
+			return false;
+		put_mark(vt, cp);
+		return true;
+	}
 	if (w > vt->cols)
 		return false;
 
@@ -2042,7 +2139,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 {
 	struct vt_cursor *c = &vt->c;
 	int n = arg(vt, 0, 1);
-	uint32_t rep_cp = vt->lastcp; /* for REP; feed() forgets it after this */
+	uint32_t rep_cp = vt->lastcp & ~LASTCP_EDGE; /* for REP; feed() forgets it after this */
 
 	/* sub-parameters are SGR's alone: CSI 1:5 H is no CUP to row 1, column 5
 	 * (VT8); what this does not name does nothing */
