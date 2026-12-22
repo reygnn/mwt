@@ -3,9 +3,11 @@
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
 `sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, what a cell looks
 like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
-moving rows do to their joins, is in RESIZE.md, and the rules of `shell.c` are in
-`shell.h` (1.2). A rule has a name
-(`SEL8`, `INPUT22`) that a comment at the code, a test and a mutant name.
+moving rows do to their joins, is in RESIZE.md. A rule has a name (`SEL8`,
+`INPUT22`) that a comment at the code, a test and a mutant name.
+
+The rules of some modules are in their headers (2). `tests/rule_names.py -l` lists
+every rule with its place and its first words, `-l LOOK` those of a module.
 
 
 ## 1. Model
@@ -35,13 +37,14 @@ drawn, what is read from a file. How it is done inside has none.
 - A number is given once. A rule that goes leaves its number unused: a gap
   in the numbers is a rule that went. A new rule gets the next number of its
   module, wherever it stands in the text.
-- A rule stands in one place. Where it is about what one function or type of a
-  header promises, that is the header's comment there: a line that begins with
-  the name and a full stop, as `SHELL8.` in `shell.h`. Where several modules
-  hold it together, or it is about what the terminal does, as those of the VT
-  core, the selection and the drawing, it is a list item of section 2 that
-  begins with its name in bold and a full stop. So far the shell's rules are in
-  their header, and the other modules' all here.
+- A rule stands in one place, and all rules of a module in the same: in its
+  header, or here. The module decides, not the rule: a key that depends on a
+  mode of the VT core is an `INPUT` rule and stands with those. In a header a
+  rule is at the function or type it is about, in a comment line that begins
+  with its name and a full stop, as `SHELL8.`; here it is a list item of
+  section 2 that begins with its name in bold and a full stop. The VT core's,
+  the selection's and the drawing's stay here, since they are read together,
+  and `mwt.c` has no header.
 - What a comment at the code says besides the rule is why it is done so there,
   not the rule again.
 - A rule's words may be made clearer under its name. When what holds changes,
@@ -79,42 +82,9 @@ drawn, what is read from a file. How it is done inside has none.
 
 ## 2. Rules
 
-### 2.1 box: box drawing and block elements
-
-`box.h`, `box.c`, `test_box.c`.
-
-- **BOX1.** The light stroke is the font's underline thickness, rounded; for
-  a font that has none, a tenth of the cell's width. It is a pixel at least.
-- **BOX2.** Drawn here are U+2500 to U+259F and U+23BA to U+23BD, and nothing
-  else. Of those U+2580 to U+259F are blocks: drawn in their colors as they
-  are.
-- **BOX3.** A drawing fills its `w * h` bytes: what it does not cover is 0.
-- **BOX4.** A heavy stroke is twice the light one, and bold makes light
-  strokes heavy. A light stroke is at most half the cell's smaller side, a
-  heavy one at most all of it.
-- **BOX5.** A line's arms run from the middle of the cell to its edges, each
-  in its own weight, so that neighbours join. A stroke of any weight sits in
-  the middle by one rule, so a heavy one covers a light one.
-- **BOX6.** A double line is two strokes a stroke apart, each as thick as the
-  light stroke, or thinner where the three would not fit the cell; bold does
-  not change it, and its strokes do not touch. A line that crosses a straight
-  double line goes through it; an arm that ends at one ends at its near
-  stroke; at a corner of double lines each stroke turns into the one it
-  faces, and the middle of a cross of them is open.
-- **BOX7.** Dashed lines have two, three or four dashes across the cell, in
-  the weight of their name, with the gap split over both ends, the odd pixel
-  behind the dash, so that a row of them keeps its rhythm. A dash keeps a
-  pixel.
-- **BOX8.** A rounded corner is the centre lines of its two arms joined by a
-  quarter circle as large as the cell allows, of one radius for all four
-  corners; each leaves the cell where the straight lines do, so on a cell of
-  even size they are not mirror images. A diagonal runs from corner to corner, and the cross is both. They are as thick
-  as the light stroke.
-- **BOX9.** Halves, eighths and quadrants: an eighth of the cell is rounded
-  the same way for every block, so that a block and its complement tile the
-  cell. A shade is an even cover of a quarter, a half and three quarters.
-- **BOX10.** The scan lines U+23BA to U+23BD are lines 1, 3, 7 and 9 of nine
-  across the cell, in the weight of the light stroke, and lie in it.
+The rules of these modules are in their headers (1.2), those of the others below:
+`BOX` in `box.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`,
+`UTIL` in `util.h`.
 
 ### 2.2 input: keys and the mouse
 
@@ -266,36 +236,6 @@ The mouse:
   not. Over the text it does not scroll. In a window too low
   for both, above wins.
 
-### 2.4 paste: what a paste becomes
-
-`paste.h`, `paste.c`, `test_paste.c`.
-
-- **PASTE1.** Valid UTF-8 has no overlong form, no surrogate, nothing past
-  U+10FFFF, and no sequence that its buffer cuts.
-- **PASTE2.** A code point is appended as UTF-8 and the buffer grows as
-  needed. Out of memory leaves it as it was.
-- **PASTE3.** A paste is read a turn at a time: `PASTE_MORE` when the source
-  has no more now or the turn is used, `PASTE_OK` at its end. A turn is used
-  once `turn` bytes have come; the read that passes it is taken whole.
-- **PASTE4.** A paste of `max` bytes fits; one byte more is
-  `PASTE_TOO_LARGE`, and no more than that is read or kept.
-- **PASTE5.** Out of memory is `PASTE_NOMEM`, and nothing is lost track of.
-- **PASTE6.** What a source sent becomes UTF-8. A byte that is not part of
-  valid UTF-8 is the Latin-1 character of its value, so nothing pasted is lost.
-- **PASTE7.** The C1 controls, U+0080 to U+009F, go. U+00A0 stays.
-- **PASTE8.** `max` bytes of the decoded text fit; more is
-  `PASTE_TOO_LARGE`.
-- **PASTE9.** On its way to the program, of the controls only tab and CR
-  stay: a line feed becomes CR, CR LF one CR, the others and DEL go. Every
-  other byte stays.
-- **PASTE10.** With bracketed paste the text goes between `ESC [ 200 ~` and
-  `ESC [ 201 ~`.
-- **PASTE11.** Of what has gone to the pty it is known whether an opening
-  bracket went out and its closing one not, however the writes cut it.
-- **PASTE12.** The text types offered and taken are, best first,
-  `text/plain;charset=utf-8`, `UTF8_STRING`, `text/plain` and `TEXT`, by their
-  whole names. Any other is none of them.
-
 ### 2.6 sel: the selection
 
 `sel.h`, `sel.c`, `test_sel.c`.
@@ -422,75 +362,6 @@ The mouse:
   the one copied is the file's. One that mixes them, as ü whole and then
   U+0301, is copied whole (ǘ), and a second mark in an order Unicode does not
   decompose to is dropped (VT47).
-
-### 2.7 shell: the pty and the child
-
-`SHELL1` to `SHELL20` are in `shell.h` (1.2).
-
-### 2.8 util: small pieces
-
-`util.h`, `util.c`, `test_util.c`.
-
-- **UTIL1.** `-g` takes `COLSxROWS`, each from 1 to its maximum, and nothing
-  after it. As `strtol` reads a number: a sign and blanks before it are taken.
-- **UTIL3.** The window's size for a grid is its cells and the padding on
-  each side.
-- **UTIL4.** A grid is made to fit the bounds a compositor sends, with the
-  padding on each side: never larger than it was, one cell at
-  least. A bound of 0 is none.
-- **UTIL5.** The pixel rows of cell rows `top` to `bot` and how far `n` cell
-  rows move them, by the padding and the cell's height. None where they do not
-  all lie in the buffer.
-- **UTIL6.** A block moved up takes the whole grid with it when it keeps
-  five times as many rows as lie outside it, or more.
-- **UTIL7.** The pool has the pixel rows of its pictures and room to scroll
-  in, or the rows that fit in `INT32_MAX` bytes at 4 a pixel, whichever is
-  less. None where not one picture fits, or the width or height is not
-  positive.
-- **UTIL8.** A picture scrolls without a copy by starting further on in the
-  pool. At the pool's end it starts at 0 again, and that is a copy.
-- **UTIL9.** A text is cut to a number of bytes without cutting a UTF-8
-  sequence.
-- **UTIL10.** Each of the descriptors 0 to 2 that is closed is opened on
-  `/dev/null`, and nothing else is left open.
-- **UTIL11.** `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID` leave the
-  environment before the shell starts: a token mwt was started with is for
-  its window, which does not use it, and the shell would hand it on, stale,
-  to what it starts.
-- **UTIL16.** Of the environment's locale mwt takes LC_CTYPE alone, `C.UTF-8`
-  where that is not UTF-8; every other category stays C. So a decimal comma
-  (de_DE, fr_FR) is not fontconfig's: it reads the size in a font's pattern
-  with `strtod()`, and `size=14.5` would end at the point. Where LC_CTYPE is
-  not UTF-8 still, mwt does not start:
-  in the C locale `wcwidth()` knows no width beyond ASCII, and 258 440 of
-  1 022 137 cells measured held a character without one (VT2).
-- **UTIL17.** An app-id holds no blank, colon or control: `-a` with one does
-  not start mwt, as a Wayland app-id is a reverse-DNS name without them.
-- **UTIL18.** The mouse pointer's size is the number `XCURSOR_SIZE` holds, as
-  `strtol()` reads all of it, from 1 on, and 256 for a larger one; without
-  it, or with anything else, 24.
-- **UTIL19.** Of the window's two buffers a frame is drawn into the one shown
-  last where the compositor has let go of it, else into a free one, the first
-  before any was shown. With both held and a configure answered but not yet
-  committed, it goes into the one not shown where that is not of the new size:
-  it is made anew at it, and the compositor keeps the memory it holds. Waiting
-  for its release would stall each resize: sway holds the buffer shown until
-  that commit, or its 200 ms timeout. Else into none, until a release.
-- **UTIL20.** After output the timer of synchronized output (MWT2) is armed
-  anew where 2026 is set and `sync_n` (VT45) has counted on since it was
-  armed last, kept where it has not, and off where 2026 is reset. So it runs
-  from the first `DECSET` of 2026 and starts anew after a reset, also both
-  within one read.
-- **UTIL21.** What came at once after the reset that ended a picture (VT46)
-  holds a newer whole one where it sets 2026 and resets it after that, each
-  written as `\e[?2026h` and `\e[?2026l`; a reset before such a set ends
-  nothing, as a program may send one before each set, and neither does one
-  after a RIS between, as RIS resets 2026 itself: `\ec`, also with C0
-  controls but CAN and SUB, or DEL, between ESC and `c`, which the VT core
-  takes so (VT7); another ESC there begins anew, so that a run of them costs
-  no more than its length. A set or reset among other parameters or split over two
-  reads is not seen: the picture is drawn then, one more than needed, never
-  one less.
 
 ### 2.9 vt: the VT core
 
@@ -879,68 +750,6 @@ Keys (`vt_key()`):
   it held one. Without the callback nothing is told.
 
 
-### 2.10 look: what a cell looks like
-
-`look.h`, `look.c`, `test_look.c`.
-
-What `draw.c` draws for a cell of the VT core: its colours, the font's style,
-its lines and the cursor on it, and the contrast of colours. How the pixels
-get there is `draw.c`'s.
-
-- **LOOK1.** The palette: colours 0 to 15 are those of `config.h`, 16 to
-  231 the cube `16 + 36 r + 6 g + b` with the levels 0, 95, 135, 175, 215
-  and 255, 232 to 255 the greys `8 + 10 i`.
-- **LOOK2.** A cell's colour is the palette's, the default foreground or
-  background, or the RGB colour SGR gave (VT19, VT20).
-- **LOOK3.** Reverse swaps a cell's two colours. In the selection a cell takes
-  the selection's two colours instead, reverse or not.
-- **LOOK4.** The cursor on a cell is in the colour LOOK14 gives. With the
-  keyboard and the shape a block, the cell is drawn in that colour and its
-  text in the cell's background. With the keyboard and another shape it is
-  an underline or a bar over the cell; without the keyboard a box around it,
-  whatever the shape.
-- **LOOK5.** Text is drawn in the colour LOOK13 makes readable on its
-  background, but in the selection and for the block elements U+2580 to
-  U+259F, whose two colours are both pixels; under a block cursor always.
-- **LOOK6.** Dim text is its colour mixed into the background, 140 of 255,
-  each channel rounded down; after LOOK5, and neither in the selection nor
-  under a block cursor.
-- **LOOK7.** The cursor is drawn where `DECTCEM` shows it and the view is at
-  the screen.
-- **LOOK8.** A glyph is drawn for a character above U+0020. Invisible draws
-  neither the glyph nor the lines: only the background, and the cursor.
-- **LOOK9.** Bold and italic choose the font's style; neither changes a
-  colour. Underline and crossed out draw a line across the cell, the underline
-  in its form (LOOK11).
-- **LOOK10.** A line is a pixel thick. The underline lies
-  a line below the baseline, and in the row at the smallest sizes; the
-  crossed-out line two thirds of the way down to the baseline. A box cursor
-  is a frame of one line, an underline cursor two lines at the bottom of the
-  cell, a bar two lines at its left; each inside the cell.
-- **LOOK11.** An underline has the form its cell says (VT19): a line; two
-  lines a line apart; a wave of squares as wide as a line is thick, down two
-  steps and up again, three lines high; dots, such squares a square apart;
-  dashes, four squares long and four apart. Dots, dashes and the wave count
-  their pixels from the grid's left edge, so they go on evenly from cell to
-  cell. Each stays in its cell: the double line and the wave lie higher where
-  the cell has no room below, and are a line where it has none for them at
-  all. Its colour is the cell's (VT20, VT40), a palette entry as the palette
-  has it now, and readable on the cell as the text is (LOOK5): not under the block elements U+2580 to U+259F.
-  Without one it is the text's, dim too (LOOK6), and so it is in a selection
-  and under a block cursor, which take the cell's colours. Dim leaves a colour
-  of its own as it is. Reverse does not turn it, as in kitty.
-- **LOOK12.** The contrast of two colors is WCAG's ratio, 1 to 21, the same
-  either way round.
-- **LOOK13.** Text is drawn in its own color, or, where its contrast to its
-  background is below `config.h`'s `min_contrast`, in the theme's foreground or
-  background, whichever stands out more, and only if that is better. Text in
-  its background's color is left alone.
-- **LOOK14.** The cursor on a cell is drawn in the cursor's color; where that
-  hardly stands out from the cell's background (a contrast below 1.5), in the
-  cell's foreground; where that does not either, in whichever stands out most
-  of the cursor's color, the cell's foreground and the theme's foreground and
-  background.
-
 ### 2.11 mwt: the window
 
 `mwt.c`; its tests are black-box tests in `tests/`, its mutants in
@@ -1069,8 +878,9 @@ one of the frame before.
 - **CHECK1. A rule named is there, and once.** Code, tests, mutants, `KNOWN` of
   `tests/xterm.py` and the documents name no rule that RULES.md, RESIZE.md or a
   header does not have: one that went, or a typo. No rule of RULES.md or a
-  header stands in two places. `tests/rule_names.py` checks both at
-  every `make check`. That a rule is named at its code and in a test is a
+  header stands in two places, and no module's rules in more than one file, a
+  header only its own (1.2). `tests/rule_names.py` checks that at every
+  `make check`. That a rule is named at its code and in a test is a
   habit, and nothing checks it.
 - **CHECK4. Reached.** A test puts the module in states mwt can be in. Where
   it cannot, the rule says what the case is for (SHELL6).

@@ -1,4 +1,4 @@
-/* look.c - what a cell looks like (RULES.md 2.10) */
+/* look.c - see look.h */
 #include <math.h>
 
 #include "look.h"

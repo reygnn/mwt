@@ -149,7 +149,7 @@ def test_attributes(win):
 
 
 def test_underline_forms(win):
-    """The underline's forms and its color (RULES.md VT19, VT20, LOOK11). Dots, dashes
+    """The underline's forms and its color (RULES.md VT19, VT20, look.h LOOK11). Dots, dashes
     and the wave count their pixels from the grid's edge, so they are compared with
     that, not with the cell's."""
     win.feed(RESET
@@ -1347,7 +1347,7 @@ def slow_env():
 
 
 def test_sync(mouse):
-    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, UTIL20): set, the
+    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, util.h UTIL20): set, the
     picture shown stays, also for the view scrolled back, a selection and the
     focus, until it is reset; mwt resets it a second after the first set, a set
     while it is set gives no more time, and a new size of the window or of the
@@ -1509,7 +1509,7 @@ time.sleep(100)
 
 def test_sync_frames():
     """Synchronized output, a picture after a picture (RULES.md MWT2, VT46,
-    UTIL21): at 100 a second, the reset and the next set in one write(), also
+    util.h UTIL21): at 100 a second, the reset and the next set in one write(), also
     with the reset twice, or whole pictures through a buffer of 8192 bytes,
     so that reads end inside them, also with a reset before each set.
     Each reset shows its picture where a frame is free: many go out, and none

@@ -42,7 +42,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |
 | `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, the unit tests but `test_input` and the kept fuzz findings under MemorySanitizer (`msan`), and the mutants of the modules changed since `main` (about 16 minutes with all of them, `ALL=1`; the shard of headless, redraw and esctest is the longest): the timing cases first and alone, then the rest in four containers at once (`EVIL_JOBS=1` for one, in order), each section with its time; `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
-| `make fonts` | fallback faces, styles, box drawing, a `.ttc` and glyphs out of memory (`font_oom`, `font_ftmem`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts; a font's size in a locale with a decimal comma (`tests/comma.py`, RULES.md UTIL16), there as its fontconfig (2.17) reads such a size wrong where 2.18 does not |
+| `make fonts` | fallback faces, styles, box drawing, a `.ttc` and glyphs out of memory (`font_oom`, `font_ftmem`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts; a font's size in a locale with a decimal comma (`tests/comma.py`, util.h UTIL16), there as its fontconfig (2.17) reads such a size wrong where 2.18 does not |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute; fails for a load slower by `LIMIT` (3) % or more |
 | `make irefs` | the instructions the VT core runs for `make bench`'s loads, `BASE` (`main`) against the working tree, counted by valgrind's cachegrind in the `make evil` container: the same count or a lower one says a loss is not more work; about a minute; measures only |
@@ -118,8 +118,9 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
 
 ## Rules
 
-- Code never guesses. What the headless modules promise is in `docs/RULES.md`,
-  for `shell.c` in `shell.h`, what `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
+- Code never guesses. What the headless modules promise is in `docs/RULES.md` or
+  their headers (RULES.md 2; `tests/rule_names.py -l` lists it all), what
+  `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
   test and in a mutant. A test holds only what a rule says; where none says what
   is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check

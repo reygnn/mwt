@@ -5,7 +5,9 @@ comments, tests, mutants, KNOWN of tests/xterm.py and the other documents; this
 says where. It does not ask that a rule is named.
 
 A rule stands in RULES.md as a list item (- **VT24.**) or in a header at the
-start of a line of a comment with its text behind it (SHELL8.), RULES.md 1.2.
+start of a line of a comment with its text behind it (SHELL8.), and all of a
+module's in one of the two, RULES.md 1.2. -l lists them with their places, those
+of a module with its name (-l LOOK).
 
 A name of these (VT24) is read wherever it stands. One of RESIZE.md is a
 letter and a number (J3, J3a), as much else is: it is read behind "RESIZE.md",
@@ -29,15 +31,32 @@ def read(name):
         return f.read()
 
 
-doc = read('docs/RULES.md')
-stand = [(r, 'docs/RULES.md') for r in re.findall(r'^- \*\*([A-Z]{2,}\d+)\.', doc, re.M)]
-for h in sorted(glob.glob('*.h')):
-    stand += [(r, h) for r in re.findall(r'^(?:/\*| \*) ([A-Z]{2,}\d+)\. (?!\*/)', read(h), re.M)]
-rules = {r for r, _ in stand}
-twice = sorted((r, ' and '.join(h for q, h in stand if q == r))
-               for r in rules if sum(q == r for q, _ in stand) > 1)
-for r, at in twice:
-    print('rule_names: FAIL %s stands more than once: %s' % (r, at))
+def module(rule):
+    return rule.rstrip('0123456789')
+
+
+stand = []  # each rule, its file, line and first words
+for f, form in [('docs/RULES.md', r'^- \*\*([A-Z]{2,}\d+)\.(.*)')] + [
+        (h, r'^(?:/\*| \*) ([A-Z]{2,}\d+)\. (?!\*/)(.*)') for h in sorted(glob.glob('*.h'))]:
+    text = read(f)
+    stand += [(m.group(1), f, text.count('\n', 0, m.start()) + 1, m.group(2).strip(' *'))
+              for m in re.finditer(form, text, re.M)]
+rules = {s[0] for s in stand}
+if sys.argv[1:2] == ['-l']:
+    for r, f, line, words in sorted(stand, key=lambda s: (module(s[0]), int(s[0][len(module(s[0])):]))):
+        if sys.argv[2:] in ([], [module(r)]):
+            print('%-8s %-20s %s' % (r, '%s:%d' % (f, line), words))
+    sys.exit()
+wrong = ['%s stands more than once: %s' % (r, ' and '.join(s[1] for s in stand if s[0] == r))
+         for r in sorted(rules) if sum(s[0] == r for s in stand) > 1]
+for m in sorted({module(r) for r in rules}):
+    at = sorted({s[1] for s in stand if module(s[0]) == m})
+    if len(at) > 1:
+        wrong.append('the rules of %s stand in more than one file: %s' % (m, ' and '.join(at)))
+    elif at[0] not in ('docs/RULES.md', m.lower() + '.h'):
+        wrong.append('the rules of %s stand in %s' % (m, at[0]))
+for w in wrong:
+    print('rule_names: FAIL ' + w)
 doc = read('docs/RESIZE.md')
 resize = set(re.findall(r'^\| ([A-Z]\d+) \|', doc, re.M))
 for r in re.finditer(r'^- \*\*([A-Z]\d+)\.(.*?)(?=^- \*\*|^#|\Z)', doc, re.M | re.S):
@@ -45,7 +64,7 @@ for r in re.finditer(r'^- \*\*([A-Z]\d+)\.(.*?)(?=^- \*\*|^#|\Z)', doc, re.M | r
 if len(rules) < 100 or len(resize) < 30:
     sys.exit('rule_names: %d rules read from RULES.md and the headers, %d from RESIZE.md' %
              (len(rules), len(resize)))
-ours = re.compile(r'\b(?:%s)\d+\b' % '|'.join(sorted({r.rstrip('0123456789') for r in rules})))
+ours = re.compile(r'\b(?:%s)\d+\b' % '|'.join(sorted({module(r) for r in rules})))
 theirs = r'[%s]\d+[a-z]?' % ''.join(sorted({r[0] for r in resize}))
 
 stale = set()
@@ -72,6 +91,6 @@ for m in json.loads(muts):
 for f, line, n, where in sorted(stale):
     print('rule_names: FAIL %s:%d names %s, which is not in %s' %
           (f, line, n, 'docs/RESIZE.md' if where == 'RESIZE.md' else 'docs/RULES.md or a header'))
-if stale or twice:
+if stale or wrong:
     sys.exit(1)
 print('rule_names: every rule named is in RULES.md, RESIZE.md or a header, and once')

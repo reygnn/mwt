@@ -249,7 +249,7 @@ The cursor never blinks: the blinking styles of DECSCUSR (1, 3, 5) are drawn ste
 and DECRQM reports mode 12 as permanently reset.
 
 Of SGR, blinking (5, 6) is ignored. In a selection and under a block cursor the
-underline has the text's color (RULES.md LOOK11).
+underline has the text's color (LOOK11).
 
 A cell has 16 bits for the underline's color, the number of one of up to 65535 a
 terminal keeps; a cell of 20 bytes with the color itself made the VT core 13 to 17 %
