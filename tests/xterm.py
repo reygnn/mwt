@@ -294,8 +294,9 @@ KNOWN = [
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
     (BACK + r".*\bSGR\b", r"cell .*: mwt .*, xterm .* [fb]g ",
      "in xterm a colour DECRC took away comes back with the next SGR 27"),
-    (r"\b(colon), REP$", r"cursor|cell|pending wrap: mwt False",
-     "xterm repeats over a sequence it drops for a colon, and over no other (RULES.md VT12)"),
+    (r"\b(colon), REP$", r"cursor|cell|pending wrap",
+     "xterm 390 repeats over a sequence it drops for a colon: an early exit skips resetting "
+     "lastchar, fixed in xterm 391 (RULES.md VT12)"),
     (r"\b(EL)$", r"pending wrap: mwt False",
      "xterm keeps a pending wrap over EL 1 in a row that came in by scrolling"),
     (r"\b(wide)\b.*\b(?:ECH|ED|EL|DCH|ICH)$", r"cell .*: mwt '[^ ]', xterm ' '",
