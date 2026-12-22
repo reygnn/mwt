@@ -3551,6 +3551,11 @@
   "new": "\t\t\tsave_cursor(vt);\n\t\t\tif (vt->mode & MODE_ALTSCREEN)\n\t\t\t\tfor (int r = 0; r < vt->rows; r++)\n\t\t\t\t\tfill_row(vt->alt[r], 0, vt->cols, blank(vt));\n\t\t\tset_altscreen(vt, true, true);"
  },
  {
+  "name": "VT23 1007 is unknown",
+  "old": "\tcase 1007:\n\tcase 1035:",
+  "new": "\tcase 1035:"
+ },
+ {
   "name": "VT23 1035 answers 4",
   "old": "\tcase 1035:\n\t\treturn 3;",
   "new": "\tcase 1035:\n\t\treturn 4;"

@@ -171,7 +171,7 @@ are left out is in CAVEATS.md.
 | `CSI ? 1003 h` | all motion | xterm | ✅ | |
 | `CSI ? 1006 h` | SGR mouse encoding | xterm | ✅ | |
 | `CSI ? 9 h`, `1001`, `1005`, `1015` | X10, highlight tracking, UTF-8 and urxvt encodings | xterm, urxvt | ❌ | DECRQM answers 4 |
-| `CSI ? 1007 h` | alternate scroll | xterm | 🟡 | always on; `CSI ? 1007 l` is ignored |
+| `CSI ? 1007 h` | alternate scroll | xterm | 🟡 | always on; `CSI ? 1007 l` is ignored, DECRQM answers 3 |
 | `CSI ? 1004 h` | focus events | xterm | ✅ | |
 | `CSI ? 2004 h` | bracketed paste | xterm | ✅ | |
 
