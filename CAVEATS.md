@@ -334,7 +334,7 @@ xkbcommon state for every Ctrl on those keys.
 mwt has no input method: it does not bind `zwp_text_input_manager_v3`, so fcitx5 and
 IBus do not reach it, and Chinese, Japanese and Korean can be pasted but not typed.
 Dead keys and Compose are xkbcommon's and work, with the table of the locale the
-environment names (RULES.md INPUT38). Left out
+environment names (INPUT38). Left out
 on purpose: mwt is made for German and English, and a preedit string is text in the
 grid that is not the program's.
 
