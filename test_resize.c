@@ -23,7 +23,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#include "vt.h"
+#include "vt_priv.h"
 
 static int checks, failures;
 

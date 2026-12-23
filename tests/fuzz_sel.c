@@ -182,17 +182,17 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, struct clicks *c,
 		 int64_t *lo, int *span)
 {
-	int top = (vt->mode & MODE_ALTSCREEN) ? 0 : -(vt->hist_count < 5 ? vt->hist_count : 5);
-	int64_t s0 = (int64_t)vt->scrolled;
+	int top = (vt_mode(vt) & MODE_ALTSCREEN) ? 0 : -(vt_history(vt) < 5 ? vt_history(vt) : 5);
+	int64_t s0 = vt_screen_abs(vt);
 	*lo = s0 + top;
-	*span = vt->rows - top;
+	*span = vt_rows(vt) - top;
 	*s = (struct sel){ .active = true, .dragging = d[0] & 2, .mode = 1 + (d[0] >> 2) % 3 };
 	s->aa = *lo + d[1] % *span;
-	s->ac = d[2] % (vt->cols + 1);
+	s->ac = d[2] % (vt_cols(vt) + 1);
 	s->ea = *lo + d[3] % *span;
-	s->ec = d[4] % (vt->cols + 1);
+	s->ec = d[4] % (vt_cols(vt) + 1);
 	sel_fit(vt, s);
-	*c = (struct clicks){ .time = 1, .count = 1, .col = d[5] % vt->cols,
+	*c = (struct clicks){ .time = 1, .count = 1, .col = d[5] % vt_cols(vt),
 			      .abs = *lo + d[5] % *span };
 }
 
@@ -276,7 +276,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			pick(r[i].vt, head, &ignore, &c, &lo, &span);
 			for (int k = 0; k < 2 && on(&s); k++) {
 				free(sel_text(r[i].vt, &s));
-				sel_extend(r[i].vt, &s, lo + (k ? 0 : span - 1), k ? 0 : r[i].vt->cols - 1);
+				sel_extend(r[i].vt, &s, lo + (k ? 0 : span - 1), k ? 0 : vt_cols(r[i].vt) - 1);
 			}
 		}
 		if (n == size)

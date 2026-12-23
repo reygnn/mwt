@@ -215,7 +215,7 @@ The rules of these modules are in their headers (1.2), those of the others below
 
 ### 2.9 vt: the VT core
 
-`vt.h`, `vt.c`, `test_vt.c`, `test_resize.c`.
+`vt.h`, `vt_priv.h`, `vt.c`, `test_vt.c`, `test_resize.c`.
 
 What `vt_resize()` does, and what printing, erasing and moving rows do to the
 rows' joins, is RESIZE.md's; its table 2.9 says which of its rules
@@ -395,7 +395,7 @@ Attributes:
   without end makes the terminal look at all its cells only that often. With
   no room after it, or no memory for more, the color is not taken and the
   one before stays, as for a value past 255 (VT20).
-- **VT42.** `ul_moved` counts the clean-ups of VT40 that let a color go,
+- **VT42.** `vt_ul_moved()` counts the clean-ups of VT40 that let a color go,
   also where every kept one keeps its number, as the next new color takes
   a number let go; one that kept all counts nothing. While it stays, a number
   stands for the color it stood for, so that what a cell looked like can be
@@ -411,20 +411,20 @@ Modes:
   mouse reports), 2004 (bracketed paste), 2026 (synchronized output, for
   MWT2), and 47, 1047, 1048 and 1049 (VT22, VT24). Each parameter in turn. A
   new terminal has autowrap set, the cursor shown, and the others reset. With
-  `sync_off` set there is no 2026: a `DECSET` of it takes nothing, counts
+  `vt_set_sync_off()` there is no 2026: a `DECSET` of it takes nothing, counts
   nothing (VT45) and `DECRQM` answers 4 (VT23), as for a mode mwt does not
-  have; RIS keeps `sync_off`.
-- **VT45.** `sync_n` counts the times 2026 went from reset to set: a `DECSET`
+  have; RIS keeps it off.
+- **VT45.** `vt_sync_n()` counts the times 2026 went from reset to set: a `DECSET`
   of 2026 while it is set counts nothing, as kitty's, so that a program that
   sets it again and again cannot hold the picture longer than MWT2 says.
   Nothing else changes it. `vt_sync_end()` resets the mode for the display
   (MWT2), counts nothing and says whether it was set.
-- **VT46.** `vt_write()` gives the bytes it took. With `sync_stop` set it
+- **VT46.** `vt_write()` gives the bytes it took. With `vt_set_sync_stop()` it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
-  `RIS`), `sync_ended` says so until the next `vt_write()`, and that goes on from
+  `RIS`), `vt_sync_stopped()` says so until the next `vt_write()`, and that goes on from
   there; without, and where there is none, it takes all. The stops change
   nothing else: called on from each, it leaves the VT core as one call without
-  `sync_stop` does, and what moved is told before a stop as before the end of
+  the stops does, and what moved is told before a stop as before the end of
   a call (VT39), as the display draws the selection then. The display draws
   the picture the program finished there before the bytes after it, which may
   set 2026 again (MWT2): kitty's and Alacritty's show each such picture, foot
@@ -442,7 +442,7 @@ Modes:
   is set and 2 for one that is reset; 47, 1047 and 1049 are set while the
   alternate screen is shown, 1048 is unknown. 4 for the modes mwt knows of and
   does not have: 3, 4, 5, 9, 12, 18, 19, 38, 40, 41, 42, 45, 60, 67, 69, 95,
-  1001, 1005, 1015 and 1045, 2026 with `sync_off` (VT21), and the ANSI
+  1001, 1005, 1015 and 1045, 2026 with `vt_set_sync_off()` (VT21), and the ANSI
   modes 1 to 20 but 4, 6, 8, 9 and 12: the twelve that the VT510 manual's table of ANSI modes (5-7) marks
   permanently reset, as xterm, and 2, 3 and 20, which mwt does not have. 3 for
   1007, since the wheel scrolls the alternate screen always (CAVEATS.md), for
@@ -488,7 +488,7 @@ Replies, through `vt_callbacks.write`:
   `CSI 18 t` answers `CSI 8 ; rows ; cols t`. The same with another
   parameter answers nothing.
 - **VT29.** `DECRQCRA` (`CSI Pi ; Pg ; Pt ; Pl ; Pb ; Pr * y`) is answered
-  only where `allow_checksum` is set, with `DCS Pi ! ~ XXXX ST`: four hex
+  only after `vt_allow_checksum()`, with `DCS Pi ! ~ XXXX ST`: four hex
   digits of the negated sum, modulo 65536, over the rectangle's cells, as
   xterm counts them. A cell counts its character (a Latin-1 one as its low 7
   bits, U+00FF as 0, the graphics as the byte they came in as, the right
@@ -519,13 +519,13 @@ The view and the display:
   row. Switching screens, `RIS`, `ED 3` and a resize bring it to the screen.
   `vt_view_abs()` gives the absolute line in a row of the rows shown,
   `vt_screen_abs()` the one in the screen's first row, wherever the view is.
-- **VT33.** What the display shows after it drew the picture vt.dirty and
-  vt.shift_n told it of is the screen through the view: rows shift_top to
-  shift_bot of the old picture moved up by shift_n, and then each row marked
-  in vt.dirty drawn anew. `vt_mark_all()` marks every row. A change of the
+- **VT33.** What the display shows after it drew the picture the
+  marks and the block that moved told it of (VT44) is the screen through the
+  view: the block's rows of the old picture moved up as `vt_shift()` says, and
+  then each row marked drawn anew. `vt_mark_all()` marks every row. A change of the
   cursor's shape marks its row.
-- **VT44.** What draws takes the marks of VT33 through functions, not by
-  the fields. `vt_mark()` marks a row of the rows shown and `vt_mark_rows()`
+- **VT44.** What draws takes the marks of VT33 through functions.
+  `vt_mark()` marks a row of the rows shown and `vt_mark_rows()`
   rows a to b, both of them, for what is drawn there besides the cells: the
   cursor, the focus, a selection. `vt_marked()` says whether a row is marked,
   `vt_marked_rows()` how many of rows a to b are, and `vt_drawn()` takes the
@@ -536,6 +536,13 @@ The view and the display:
   `vt_shift_taken()` none waits: the display moved its picture by it, or
   marked its rows to draw them anew. The marks stay as they are then, and
   the next scroll starts a block anew.
+- **VT48.** What the other modules need to know of the terminal they ask.
+  `vt_cols()` and `vt_rows()` give its size, `vt_mode()` the modes set, as
+  `MODE_*`, `vt_cursor_x()` and `vt_cursor_y()` the cursor's column and row on
+  the screen, wherever the view is, with a wrap pending the last column, and
+  `vt_cursor_style()` its shape. `vt_view()` gives the rows the view is
+  scrolled back, 0 at the screen, and `vt_history()` those the history holds,
+  the most it can be (VT32).
 - **VT34.** `vt_new()` clamps its size to 1 to 4096 columns and 1 to 2048
   rows, and a negative history to none; out of memory it gives NULL and has
   nothing allocated. The terminal is as after `RIS`.
@@ -591,7 +598,7 @@ Keys (`vt_key()`):
   way, one after the other, are told as one; a move is told at the end of its
   `vt_write()` at the latest, and moves and renumbers in the order they
   happened. While a move or a renumber is told, the screen, the line count and
-  the rows' marks (`vt.dirty`, `vt.shift_n`) are as it left them: no scroll
+  the rows' marks and the block that moved (VT44) are as it left them: no scroll
   after it has begun, so that what the display marks for it lands on the rows
   it means (VT33). While it is told, `vt_went_changed()` says whether lines, as the
   move counts them, meet the first to the last that went in it after output
@@ -635,7 +642,7 @@ Keys (`vt_key()`):
   pointer resizes the window that is each size it goes through, though the
   grid follows only once it rests. Without a timer (no timerfd, or one that
   cannot be set) mwt does not hold at all: a hold that nothing ends would
-  freeze the window. It has no 2026 then (`sync_off`, VT21), and `DECRQM`
+  freeze the window. It has no 2026 then (`vt_set_sync_off()`, VT21), and `DECRQM`
   answers 4, as 2 would say it is had: from the start without a timerfd,
   after the read with the first set it cannot time on where the timerfd
   cannot be set (in that read the set was taken, and ends at its end). The title and the bell are not held: they go out as they
@@ -748,11 +755,13 @@ one of the frame before.
   (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
-- **CHECK8. The marks and the lines through their functions.** `mwt.c`,
-  `draw.c` and `sel.c` poison the names of `vt.dirty`, `vt.shift_n`,
-  `vt.shift_top`, `vt.shift_bot` and `vt.scrolled` (`#pragma GCC poison`): they
-  do not build with one in their code, and take the marks as VT44 says, the
-  lines as VT32.
+- **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
+  `X.c` includes and the tests that look inside: `vt.h` names `struct vt` and
+  does not say what is in it, so that code of another module that reads or
+  sets a field does not build. It takes the marks as VT44 says, the lines as
+  VT32 and the rest as VT48, and what the VT core keeps can change without
+  it. `tests/private.sh` checks at every `make check` that no other module
+  includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)

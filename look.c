@@ -32,7 +32,7 @@ uint32_t look_mix(uint32_t bg, uint32_t fg, unsigned a) /* LOOK6 */
 
 bool look_cursor_shown(const struct vt *vt) /* LOOK7 */
 {
-	return !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;
+	return !(vt_mode(vt) & MODE_HIDECURSOR) && vt_view(vt) == 0;
 }
 
 /* LOOK10: a line is a pixel thick */

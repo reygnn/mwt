@@ -425,7 +425,7 @@ static void test_too_tall(void)
 	CHECK(frame() == SIM_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
 	/* the grid follows */
-	CHECK(sim_grid(&s) && s.vt->cols == 16 && s.vt->rows == 4);
+	CHECK(sim_grid(&s) && vt_cols(s.vt) == 16 && vt_rows(s.vt) == 4);
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	end();
@@ -436,7 +436,7 @@ static void test_too_tall(void)
 			sim_configure(&s, w, h);
 			sim_grid(&s);
 			say("W\xe4\xb8\xad\r\nx\r\ny");
-			CHECK(frame() == SIM_DRAWN && s.vt->cols == 1 && s.vt->rows == 1);
+			CHECK(frame() == SIM_DRAWN && vt_cols(s.vt) == 1 && vt_rows(s.vt) == 1);
 			say("\r\nz");
 			CHECK(frame() == SIM_DRAWN);
 			say("\r\nq");
@@ -538,7 +538,7 @@ static void test_grid(void)
 	CHECK(!took(WAY_FULL));
 	sim_press(&s, 6, 2, 2000);
 	sim_let_go(&s);
-	CHECK(sim_grid(&s) && s.vt->cols == 10);
+	CHECK(sim_grid(&s) && vt_cols(s.vt) == 10);
 	CHECK(!s.sel.active && !s.sel.dragging); /* SEL20 */
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
@@ -574,7 +574,7 @@ static void test_grid(void)
 	all_fail = true;
 	bool ok = sim_grid(&s);
 	all_fail = false;
-	CHECK(!ok && s.vt->cols == 10 && s.vt->rows == 8 && !s.sel.active);
+	CHECK(!ok && vt_cols(s.vt) == 10 && vt_rows(s.vt) == 8 && !s.sel.active);
 	CHECK(frame() == SIM_DRAWN);
 	for (int c = 6; c < 10; c++)
 		off &= px(PAD + c * CW, PAD + 2 * CH + CH - 1) == bg;
@@ -592,7 +592,7 @@ static void test_grid(void)
 	CHECK(!took(WAY_FULL));
 	/* and with a grid that follows them */
 	sim_cells(&s, CW + 2, CH - 3, ASCENT - 3);
-	CHECK(sim_grid(&s) && s.vt->cols == 11 && s.vt->rows == 11);
+	CHECK(sim_grid(&s) && vt_cols(s.vt) == 11 && vt_rows(s.vt) == 11);
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	end();
@@ -701,7 +701,7 @@ static void test_cells(void)
 	/* output below the lines shown: they stay, nothing to draw (VT32) */
 	say("new\r\noutput\r\n");
 	CHECK(frame() == SIM_NOTHING);
-	vt_scroll_view(s.vt, -s.vt->view);
+	vt_scroll_view(s.vt, -vt_view(s.vt));
 	CHECK(frame() == SIM_DRAWN);
 	/* the alternate screen and back */
 	say("\033[?1049h\033[2J\033[3;3Halt");
@@ -720,14 +720,14 @@ static void test_cells(void)
 	struct look_rect ur;
 	CHECK(look_underline_rect(UL_LINE, 0, 0, CW, ASCENT, CH, &ur));
 	CHECK(px(PAD + ur.x, PAD + ur.y) == 0xffff0000);
-	unsigned moved = s.vt->ul_moved;
+	unsigned moved = vt_ul_moved(s.vt);
 	for (int i = 0; i < 65532; i++) {
 		char b[40];
 		snprintf(b, sizeof b, "\033[58:2::1:%d:%dm", i >> 8, i & 255);
 		say(b);
 	}
 	say("\033[1;1H\033[4;58:2::0:255:0m \033[0m");
-	CHECK(s.vt->ul_moved != moved);
+	CHECK(vt_ul_moved(s.vt) != moved);
 	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	CHECK(px(PAD + ur.x, PAD + ur.y) == 0xff00ff00);
 	end();

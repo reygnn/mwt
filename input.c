@@ -367,7 +367,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 			return false;
 	}
 	if (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {
-		out->act = shift_key(sym, vt->mode);
+		out->act = shift_key(sym, vt_mode(vt));
 		if (out->act != DO_NONE)
 			return false;
 	}
@@ -385,7 +385,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		kmods |= VT_MOD_SHIFT;
 	}
 	/* the keypad keeps its forms, as xterm's (INPUT36) */
-	int level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt->mode);
+	int level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt_mode(vt));
 	if (key != VT_KEY_COUNT) {
 		/* the other special keys as without (INPUT36) */
 		uint32_t mok = mok_special(key, mods, level);

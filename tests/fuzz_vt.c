@@ -38,7 +38,7 @@
  * depend on how this harness reads an input: change the header or the chunking,
  * and they may no longer mean what they meant. */
 #define _XOPEN_SOURCE 700
-#include "vt.h"
+#include "vt_priv.h"
 
 #include <locale.h>
 #include <stdint.h>

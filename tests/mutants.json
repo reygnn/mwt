@@ -2165,8 +2165,8 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a lone character grows left",
-  "old": "if (k != 2 && s->ca < vt->cols)",
-  "new": "if (s->ca < vt->cols)"
+  "old": "if (k != 2 && s->ca < vt_cols(vt))",
+  "new": "if (s->ca < vt_cols(vt))"
  },
  {
   "file": "sel.c",
@@ -2183,8 +2183,8 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a word stops short of the last column",
-  "old": "int end = joined ? w : vt->cols;",
-  "new": "int end = joined ? w : vt->cols - 1;"
+  "old": "int end = joined ? w : vt_cols(vt);",
+  "new": "int end = joined ? w : vt_cols(vt) - 1;"
  },
  {
   "file": "sel.c",
@@ -2207,7 +2207,7 @@
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a word begin past its row grows from there",
-  "old": "if (k != 2 && s->ca < vt->cols)",
+  "old": "if (k != 2 && s->ca < vt_cols(vt))",
   "new": "if (k != 2)"
  },
  {
@@ -2315,8 +2315,8 @@
  {
   "file": "sel.c",
   "name": "SEL9 sel_mark_lines a after b",
-  "old": "MIN(MAX(a, b) - top, vt->rows - 1)",
-  "new": "MIN(b - top, vt->rows - 1)"
+  "old": "MIN(MAX(a, b) - top, vt_rows(vt) - 1)",
+  "new": "MIN(b - top, vt_rows(vt) - 1)"
  },
  {
   "file": "sel.c",
@@ -2489,14 +2489,14 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all takes the scrollback on the alternate screen",
-  "old": "vt->mode & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt)",
+  "old": "vt_mode(vt) & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt)",
   "new": "vt_abs_first(vt)"
  },
  {
   "file": "sel.c",
   "name": "SEL17 sel_all skips the bottom row",
-  "old": "a = vt_screen_abs(vt) + vt->rows - 1",
-  "new": "a = vt_screen_abs(vt) + vt->rows - 2"
+  "old": "a = vt_screen_abs(vt) + vt_rows(vt) - 1",
+  "new": "a = vt_screen_abs(vt) + vt_rows(vt) - 2"
  },
  {
   "file": "sel.c",
@@ -2514,7 +2514,7 @@
   "file": "sel.c",
   "name": "SEL17 sel_all ends at the bottom",
   "old": "s->ea = a;",
-  "new": "s->ea = vt_screen_abs(vt) + vt->rows - 1;"
+  "new": "s->ea = vt_screen_abs(vt) + vt_rows(vt) - 1;"
  },
  {
   "file": "sel.c",
@@ -3726,136 +3726,179 @@
   "new": "\t\t\t\t\t   s <= 4 ? CURSOR_UNDERLINE : CURSOR_BAR;"
  },
  {
-  "file": "vt.h",
   "name": "VT32 vt_view_abs ignores the view",
   "old": "\treturn (int64_t)vt->scrolled - vt->view + r;",
   "new": "\treturn (int64_t)vt->scrolled + r;"
  },
  {
-  "file": "vt.h",
   "name": "VT45 vt_sync_end leaves 2026 set",
   "old": "\tvt->mode &= ~MODE_SYNC;",
   "new": "\t(void)0;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark marks no row",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
   "new": "\tif (r >= 0 && r < vt->rows)\n\t\t(void)0;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark marks a row before the first",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
   "new": "\tif (r < vt->rows)\n\t\tvt->dirty[r] = true;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark marks a row past the last",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = true;",
   "new": "\tif (r >= 0)\n\t\tvt->dirty[r] = true;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark_rows marks no row",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
   "new": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\t(void)0;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark_rows leaves out the last row",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
   "new": "\tfor (int r = a < 0 ? 0 : a; r < b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark_rows marks rows before the first",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
   "new": "\tfor (int r = a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_mark_rows marks rows past the last",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tvt->dirty[r] = true;",
   "new": "\tfor (int r = a < 0 ? 0 : a; r <= b; r++)\n\t\tvt->dirty[r] = true;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked says no row is marked",
   "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
   "new": "\treturn false;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked asks for a row before the first",
   "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
   "new": "\treturn r < vt->rows && vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked asks for a row past the last",
   "old": "\treturn r >= 0 && r < vt->rows && vt->dirty[r];",
   "new": "\treturn r >= 0 && vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked_rows counts the last row alone",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
   "new": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn = vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked_rows leaves out the last row",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
   "new": "\tfor (int r = a < 0 ? 0 : a; r < b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked_rows counts rows before the first",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
   "new": "\tfor (int r = a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_marked_rows counts rows past the last",
   "old": "\tfor (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)\n\t\tn += vt->dirty[r];",
   "new": "\tfor (int r = a < 0 ? 0 : a; r <= b; r++)\n\t\tn += vt->dirty[r];"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_drawn leaves the mark",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
   "new": "\tif (r >= 0 && r < vt->rows)\n\t\t(void)0;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_drawn takes a row before the first",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
   "new": "\tif (r < vt->rows)\n\t\tvt->dirty[r] = false;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_drawn takes a row past the last",
   "old": "\tif (r >= 0 && r < vt->rows)\n\t\tvt->dirty[r] = false;",
   "new": "\tif (r >= 0)\n\t\tvt->dirty[r] = false;"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_shift says no block moved",
   "old": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };",
   "new": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, 0 };"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_shift gives the block's rows the other way round",
   "old": "\treturn (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };",
   "new": "\treturn (struct vt_shift){ vt->shift_bot, vt->shift_top, vt->shift_n };"
  },
  {
-  "file": "vt.h",
   "name": "VT44 vt_shift_taken leaves the block waiting",
-  "old": "\tvt->shift_n = 0;",
-  "new": "\t(void)vt;"
+  "old": "void vt_shift_taken(struct vt *vt)\n{\n\tvt->shift_n = 0;",
+  "new": "void vt_shift_taken(struct vt *vt)\n{\n\t(void)vt;"
+ },
+ {
+  "name": "VT48 vt_cols gives the rows",
+  "old": "int vt_cols(const struct vt *vt) /* VT48 */\n{\n\treturn vt->cols;",
+  "new": "int vt_cols(const struct vt *vt) /* VT48 */\n{\n\treturn vt->rows;"
+ },
+ {
+  "name": "VT48 vt_rows gives the columns",
+  "old": "int vt_rows(const struct vt *vt)\n{\n\treturn vt->rows;",
+  "new": "int vt_rows(const struct vt *vt)\n{\n\treturn vt->cols;"
+ },
+ {
+  "name": "VT48 vt_mode leaves a mode out",
+  "old": "unsigned vt_mode(const struct vt *vt)\n{\n\treturn vt->mode;",
+  "new": "unsigned vt_mode(const struct vt *vt)\n{\n\treturn vt->mode & ~MODE_MOUSE_SGR;"
+ },
+ {
+  "name": "VT48 vt_cursor_x is a column behind with a wrap pending",
+  "old": "int vt_cursor_x(const struct vt *vt)\n{\n\treturn vt->c.x;",
+  "new": "int vt_cursor_x(const struct vt *vt)\n{\n\treturn vt->c.x + vt->c.wrapnext;"
+ },
+ {
+  "name": "VT48 vt_cursor_y goes with the view",
+  "old": "int vt_cursor_y(const struct vt *vt)\n{\n\treturn vt->c.y;",
+  "new": "int vt_cursor_y(const struct vt *vt)\n{\n\treturn vt->c.y + vt->view;"
+ },
+ {
+  "name": "VT48 vt_cursor_style is always a block",
+  "old": "enum cursor_style vt_cursor_style(const struct vt *vt)\n{\n\treturn vt->cursor_style;",
+  "new": "enum cursor_style vt_cursor_style(const struct vt *vt)\n{\n\treturn (void)vt, CURSOR_BLOCK;"
+ },
+ {
+  "name": "VT48 vt_view gives the history",
+  "old": "int vt_view(const struct vt *vt)\n{\n\treturn vt->view;",
+  "new": "int vt_view(const struct vt *vt)\n{\n\treturn vt->hist_count;"
+ },
+ {
+  "name": "VT48 vt_history gives the view",
+  "old": "int vt_history(const struct vt *vt)\n{\n\treturn vt->hist_count;",
+  "new": "int vt_history(const struct vt *vt)\n{\n\treturn vt->view;"
+ },
+ {
+  "name": "VT29 vt_allow_checksum allows nothing",
+  "old": "\tvt->allow_checksum = on;",
+  "new": "\t(void)vt, (void)on;"
+ },
+ {
+  "name": "VT46 vt_set_sync_stop sets nothing",
+  "old": "\tvt->sync_stop = on;",
+  "new": "\t(void)vt, (void)on;"
+ },
+ {
+  "name": "VT21 vt_set_sync_off sets nothing",
+  "old": "\tvt->sync_off = on;",
+  "new": "\t(void)vt, (void)on;"
+ },
+ {
+  "name": "VT45 vt_sync_n counts nothing",
+  "old": "\treturn vt->sync_n;",
+  "new": "\treturn (void)vt, 0;"
+ },
+ {
+  "name": "VT46 vt_sync_stopped never says so",
+  "old": "\treturn vt->sync_ended;",
+  "new": "\treturn (void)vt, false;"
  },
  {
   "name": "VT34 no row",
@@ -4155,14 +4198,14 @@
  {
   "name": "LOOK7 the cursor scrolled back",
   "file": "look.c",
-  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
-  "new": "\treturn !(vt->mode & MODE_HIDECURSOR);"
+  "old": "\treturn !(vt_mode(vt) & MODE_HIDECURSOR) && vt_view(vt) == 0;",
+  "new": "\treturn !(vt_mode(vt) & MODE_HIDECURSOR);"
  },
  {
   "name": "LOOK7 a hidden cursor drawn",
   "file": "look.c",
-  "old": "\treturn !(vt->mode & MODE_HIDECURSOR) && vt->view == 0;",
-  "new": "\treturn vt->view == 0;"
+  "old": "\treturn !(vt_mode(vt) & MODE_HIDECURSOR) && vt_view(vt) == 0;",
+  "new": "\treturn vt_view(vt) == 0;"
  },
  {
   "name": "LOOK8 a blank's glyph drawn",
@@ -5305,13 +5348,13 @@
   "file": "sel.c",
   "name": "SEL3 sel_fit the cell a wide character did not fit in is the word's",
   "old": "*col = w - 1, least = 0) {",
-  "new": "*col = vt->cols - 1, least = 0) {"
+  "new": "*col = vt_cols(vt) - 1, least = 0) {"
  },
  {
   "file": "sel.c",
   "name": "SEL3 sel_fit a word ends behind the join",
-  "old": "int end = joined ? w : vt->cols;",
-  "new": "int end = vt->cols;"
+  "old": "int end = joined ? w : vt_cols(vt);",
+  "new": "int end = vt_cols(vt);"
  },
  {
   "file": "sel.c",
@@ -5586,13 +5629,13 @@
   "file": "input.c",
   "name": "INPUT36 input_key the form before the shortcuts",
   "old": "\tif (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {",
-  "new": "\tif (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT && !(vt->mode & MODE_MOK2)) {"
+  "new": "\tif (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT && !(vt_mode(vt) & MODE_MOK2)) {"
  },
  {
   "file": "input.c",
   "name": "INPUT36 input_key the form before Shift's keys",
   "old": "\tif (shift && !ctrl && !alt && !keypad_shift(st, code, sym)) {",
-  "new": "\tif (shift && !ctrl && !alt && !keypad_shift(st, code, sym) && !(vt->mode & MODE_MOK2)) {"
+  "new": "\tif (shift && !ctrl && !alt && !keypad_shift(st, code, sym) && !(vt_mode(vt) & MODE_MOK2)) {"
  },
  {
   "file": "input.c",
@@ -5643,8 +5686,8 @@
  {
   "file": "input.c",
   "name": "INPUT36 input_key the keypad in the form",
-  "old": "\tint level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt->mode);",
-  "new": "\tint level = mok_level(vt->mode);"
+  "old": "\tint level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt_mode(vt));",
+  "new": "\tint level = mok_level(vt_mode(vt));"
  },
  {
   "file": "input.c",
@@ -5716,7 +5759,7 @@
   "file": "input.c",
   "name": "INPUT37 input_key no zoom in the alternate screen",
   "old": "\tif (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);",
-  "new": "\tif (ctrl && shift && !alt && !(vt->mode & MODE_ALTSCREEN) && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
+  "new": "\tif (ctrl && shift && !alt && !(vt_mode(vt) & MODE_ALTSCREEN) && !keypad_shift(st, code, sym)) {\n\t\tout->act = zoom_key(sym);"
  },
  {
   "file": "input.c",
@@ -5876,8 +5919,8 @@
  {
   "file": "draw.c",
   "name": "DRAW1 catch-up copies the rows drawn anew and not the others",
-  "old": "if (r >= 0 && r < vt->rows && drawn_anew(vt, r, whole)) {",
-  "new": "if (r >= 0 && r < vt->rows && !drawn_anew(vt, r, whole)) {"
+  "old": "if (r >= 0 && r < vt_rows(vt) && drawn_anew(vt, r, whole)) {",
+  "new": "if (r >= 0 && r < vt_rows(vt) && !drawn_anew(vt, r, whole)) {"
  },
  {
   "file": "draw.c",
@@ -5900,7 +5943,7 @@
  {
   "file": "draw.c",
   "name": "DRAW1 the rows below a block that takes the whole picture are not drawn anew",
-  "old": "\t\tvt_mark_rows(vt, bot + 1, vt->rows - 1);\n",
+  "old": "\t\tvt_mark_rows(vt, bot + 1, vt_rows(vt) - 1);\n",
   "new": ""
  },
  {
@@ -5996,25 +6039,25 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the underline colors' numbers taken as they were",
-  "old": "\tm->ul_moved = vt->ul_moved;\n",
+  "old": "\tm->ul_moved = vt_ul_moved(vt);\n",
   "new": ""
  },
  {
   "file": "draw.c",
   "name": "DRAW3 the cursor's shape left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
+  "old": "(unsigned)vt_cursor_style(vt) << 1 | in->focused",
   "new": "(unsigned)in->focused"
  },
  {
   "file": "draw.c",
   "name": "DRAW3 the focus left out of what a row looked like",
-  "old": "(unsigned)vt->cursor_style << 1 | in->focused",
-  "new": "(unsigned)vt->cursor_style << 1"
+  "old": "(unsigned)vt_cursor_style(vt) << 1 | in->focused",
+  "new": "(unsigned)vt_cursor_style(vt) << 1"
  },
  {
   "file": "draw.c",
   "name": "DRAW3 the cursor's column left out of what a row looked like",
-  "old": "\tm->cur_x = cur_row ? vt->c.x : -1;",
+  "old": "\tm->cur_x = cur_row ? vt_cursor_x(vt) : -1;",
   "new": "\tm->cur_x = cur_row ? 0 : -1;"
  },
  {
@@ -6056,13 +6099,13 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the row the cursor left is not drawn",
-  "old": "\t\tif (d->last_shown && y < vt->rows && (!moved || y >= s.top))\n\t\t\tvt_mark(vt, y);\n",
+  "old": "\t\tif (d->last_shown && y < vt_rows(vt) && (!moved || y >= s.top))\n\t\t\tvt_mark(vt, y);\n",
   "new": ""
  },
  {
   "file": "draw.c",
   "name": "DRAW3 the row the cursor came to is not drawn",
-  "old": "\t\tif (shown)\n\t\t\tvt_mark(vt, vt->c.y);\n",
+  "old": "\t\tif (shown)\n\t\t\tvt_mark(vt, vt_cursor_y(vt));\n",
   "new": ""
  },
  {
@@ -6074,7 +6117,7 @@
  {
   "file": "draw.c",
   "name": "DRAW3 another shape set in another row does not show where the cursor comes back to",
-  "old": "vt->cursor_style != d->last_style || in->focused",
+  "old": "vt_cursor_style(vt) != d->last_style || in->focused",
   "new": "in->focused"
  },
  {
@@ -6134,8 +6177,8 @@
  {
   "file": "draw.c",
   "name": "DRAW4 a block with rows outside it never moves the whole picture",
-  "old": "\t       move_whole(vt->rows, s.top, s.bot, s.n) &&\n",
-  "new": "\t       move_whole(vt->rows, s.top, s.bot, s.n) && s.top == 0 && s.bot == vt->rows - 1 &&\n"
+  "old": "\t       move_whole(vt_rows(vt), s.top, s.bot, s.n) &&\n",
+  "new": "\t       move_whole(vt_rows(vt), s.top, s.bot, s.n) && s.top == 0 && s.bot == vt_rows(vt) - 1 &&\n"
  },
  {
   "file": "draw.c",
@@ -6152,13 +6195,13 @@
  {
   "file": "draw.c",
   "name": "DRAW4 the whole grid's rows are copied, the callback never asked",
-  "old": "if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))",
+  "old": "if (y0 == in->pad && y1 == in->pad + vt_rows(in->vt) * in->ch && buffer_scroll(d, in, b, px))",
   "new": "if (false)"
  },
  {
   "file": "draw.c",
   "name": "DRAW4 a region asks for the picture to start further on",
-  "old": "if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))",
+  "old": "if (y0 == in->pad && y1 == in->pad + vt_rows(in->vt) * in->ch && buffer_scroll(d, in, b, px))",
   "new": "if (buffer_scroll(d, in, b, px))"
  },
  {
@@ -6326,8 +6369,8 @@
  {
   "file": "draw.c",
   "name": "DRAW8 the cursor on a wide character only from its first half",
-  "old": "bool cur = cur_row && (vt->c.x == col || (span == 2 && vt->c.x == col + 1));",
-  "new": "bool cur = cur_row && vt->c.x == col;"
+  "old": "bool cur = cur_x == col || (span == 2 && cur_x == col + 1);",
+  "new": "bool cur = cur_x == col;"
  },
  {
   "file": "draw.c",
@@ -6410,13 +6453,13 @@
  {
   "file": "draw.c",
   "name": "DRAW8 a glyph two cells after its own",
-  "old": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 1) * in->cw),",
-  "new": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 2) * in->cw),"
+  "old": "MIN(in->pad + cols * in->cw, x0 + (span + 1) * in->cw),",
+  "new": "MIN(in->pad + cols * in->cw, x0 + (span + 2) * in->cw),"
  },
  {
   "file": "draw.c",
   "name": "DRAW8 a glyph in the padding after the grid",
-  "old": "MIN(in->pad + vt->cols * in->cw, x0 + (span + 1) * in->cw),",
+  "old": "MIN(in->pad + cols * in->cw, x0 + (span + 1) * in->cw),",
   "new": "x0 + (span + 1) * in->cw,"
  },
  {

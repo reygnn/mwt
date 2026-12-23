@@ -335,7 +335,7 @@
  {
   "file": "mwt.c",
   "name": "focus no report of the focus coming",
-  "old": "\tif (t.vt->mode & MODE_FOCUS)\n\t\tpty_puts(\"\\033[I\");",
+  "old": "\tif (vt_mode(t.vt) & MODE_FOCUS)\n\t\tpty_puts(\"\\033[I\");",
   "new": "",
   "run": [
    "tests/run.sh",
@@ -400,8 +400,8 @@
  {
   "file": "mwt.c",
   "name": "Shift+wheel scrolls a full page",
-  "old": "mods & VT_MOD_SHIFT ? t.vt->rows - 1 : wheel_lines",
-  "new": "mods & VT_MOD_SHIFT ? t.vt->rows : wheel_lines",
+  "old": "mods & VT_MOD_SHIFT ? vt_rows(t.vt) - 1 : wheel_lines",
+  "new": "mods & VT_MOD_SHIFT ? vt_rows(t.vt) : wheel_lines",
   "run": [
    "tests/run.sh"
   ]
@@ -544,8 +544,8 @@
  {
   "file": "mwt.c",
   "name": "the drag's timer goes on with the pointer back over the text",
-  "old": "\tint dir = drag_dir(), view = t.vt->view;",
-  "new": "\tint dir = drag_dir() ? drag_dir() : 1, view = t.vt->view;",
+  "old": "\tint dir = drag_dir(), view = vt_view(t.vt);",
+  "new": "\tint dir = drag_dir() ? drag_dir() : 1, view = vt_view(t.vt);",
   "run": [
    "tests/headless.sh tests/mouse.py"
   ]
@@ -553,7 +553,7 @@
  {
   "file": "mwt.c",
   "name": "the drag's timer goes on at the end of the history",
-  "old": "\tif (t.vt->view == view) {\n\t\tdrag_timer(false);",
+  "old": "\tif (vt_view(t.vt) == view) {\n\t\tdrag_timer(false);",
   "new": "\tif (!dir) {\n\t\tdrag_timer(false);",
   "run": [
    "tests/headless.sh tests/mouse.py"
@@ -589,7 +589,7 @@
  {
   "file": "mwt.c",
   "name": "wayland the pty's pixels are the window's",
-  "old": "MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };",
+  "old": "MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535) };",
   "new": "MIN(t.width, 65535), MIN(t.height, 65535) };",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
@@ -598,7 +598,7 @@
  {
   "file": "mwt.c",
   "name": "wayland the pty's first size without pixels",
-  "old": "\t\t\t MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535)))",
+  "old": "\t\t\t MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535)))",
   "new": "\t\t\t 0, 0))",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
@@ -751,7 +751,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds nothing",
-  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
   "new": "\tif (false) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -760,8 +760,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a selection is drawn past synchronized output",
-  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
-  "new": "\tif ((t.vt->mode & MODE_SYNC) && t.last && !t.sel.active) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
+  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last && !t.sel.active) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -769,7 +769,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output has no time",
-  "old": "\t\tif (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {\n\t\t\t/* no timer: no hold, rather than one without end (MWT2) */\n\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n\t\t}\n",
+  "old": "\t\tif (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {\n\t\t\t/* no timer: no hold, rather than one without end (MWT2) */\n\t\t\tvt_set_sync_off(t.vt, true);\n\t\t\tsync_end();\n\t\t}\n",
   "new": "\t\t(void)its;\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -778,8 +778,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output's time runs anew with output",
-  "old": "\tswitch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {",
-  "new": "\tt.sync_armed = 0;\n\tswitch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {",
+  "old": "\tswitch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {",
+  "new": "\tt.sync_armed = 0;\n\tswitch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -842,7 +842,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 the VT core takes all of a read",
-  "old": "\tt.vt->sync_stop = true; /* each picture the program finishes (VT46) */\n",
+  "old": "\tvt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -860,8 +860,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds without a timer",
-  "old": "\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n",
-  "new": "\t\t\tt.vt->sync_off = true;\n",
+  "old": "\t\t\tvt_set_sync_off(t.vt, true);\n\t\t\tsync_end();\n",
+  "new": "\t\t\tvt_set_sync_off(t.vt, true);\n",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]
@@ -869,7 +869,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 2026 had where the timer cannot be set",
-  "old": "\t\t\tt.vt->sync_off = true;\n\t\t\tsync_end();\n",
+  "old": "\t\t\tvt_set_sync_off(t.vt, true);\n\t\t\tsync_end();\n",
   "new": "\t\t\tsync_end();\n",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
@@ -878,7 +878,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 2026 had without a timerfd",
-  "old": "\tt.vt->sync_off = t.sync_fd < 0; /* without it there is no 2026 (MWT2) */\n",
+  "old": "\tvt_set_sync_off(t.vt, t.sync_fd < 0); /* without it there is no 2026 (MWT2) */\n",
   "new": "",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
@@ -887,8 +887,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 the focus gone is drawn past synchronized output",
-  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
-  "new": "\tif ((t.vt->mode & MODE_SYNC) && t.last && t.focused) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
+  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last && t.focused) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -896,8 +896,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds before the first picture",
-  "old": "\tif ((t.vt->mode & MODE_SYNC) && t.last) {",
-  "new": "\tif (t.vt->mode & MODE_SYNC) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
+  "new": "\tif (vt_mode(t.vt) & MODE_SYNC) {",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
   ]

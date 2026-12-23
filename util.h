@@ -134,7 +134,7 @@ bool utf8_locale(void);
 
 /* ---- synchronized output ------------------------------------------------- */
 
-/* set: 2026 is set; n: vt.sync_n; *armed: the n it was armed for last, which
+/* set: 2026 is set; n: vt_sync_n(); *armed: the n it was armed for last, which
  * takes n then.
  *
  * UTIL20. After output the timer of synchronized output (MWT2) is armed anew

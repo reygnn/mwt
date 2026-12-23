@@ -21,7 +21,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), what `make mutants` and the containers take, the user's flags; headless, the Makefile lists them |
+| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what `make mutants` and the containers take, the user's flags; headless, the Makefile lists them |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer, `FUZZ_TIME` seconds (600), on the VT core; `FUZZ=sel` on the selection (RULES.md CHECK7), `FUZZ=draw` on the drawing (CHECK12); clang on the host or the `make evil` container |
@@ -70,7 +70,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 
 | File | |
 |---|---|
-| `vt.c`, `vt.h` | parser after Paul Williams' DEC state machine, grid, scrollback; no Wayland, so testable headless |
+| `vt.c`, `vt.h`, `vt_priv.h` | parser after Paul Williams' DEC state machine, grid, scrollback; no Wayland, so testable headless; what it keeps is in `vt_priv.h`, for `vt.c` and the tests that look inside |
 | `compose.h` | the letters a base and a mark make, for `vt.c`; written by `tests/compose.py` |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill the cell; no FreeType |
@@ -93,9 +93,9 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/fuzz_draw.c`, `tests/drawsim.h` | libFuzzer harness for `draw.c` in the window `test_draw` draws in; `-DFUZZ_STANDALONE` makes `fuzz_draw_regress`, with `-v` it says each command of a scene; `tests/fuzz_draw.dict` has the commands |
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
-What draws takes the VT core's marks and lines through the functions in `vt.h` (RULES.md
-VT44, VT32), not by the fields: `mwt.c`, `draw.c` and `sel.c` poison their names
-(CHECK8).
+Every module but the VT core itself has it through the functions in `vt.h` (RULES.md
+VT32, VT44, VT48): `struct vt` is defined in `vt_priv.h` alone, which only `vt.c` and
+tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the

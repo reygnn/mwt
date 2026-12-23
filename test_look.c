@@ -174,15 +174,20 @@ static void test_dim(void)
 /* LOOK7 */
 static void test_cursor_shown(void)
 {
-	struct vt vt;
-	memset(&vt, 0, sizeof vt);
-	CHECK(look_cursor_shown(&vt));
-	vt.mode = MODE_HIDECURSOR;
-	CHECK(!look_cursor_shown(&vt));
-	vt.mode = MODE_AUTOWRAP | MODE_ALTSCREEN;
-	CHECK(look_cursor_shown(&vt));
-	vt.view = 1;
-	CHECK(!look_cursor_shown(&vt));
+	struct vt *vt = vt_new(10, 2, 5, &(struct vt_callbacks){ 0 });
+	CHECK(vt);
+	if (!vt)
+		return;
+	CHECK(look_cursor_shown(vt));
+	vt_write(vt, "\033[?25l", 6);
+	CHECK(!look_cursor_shown(vt));
+	vt_write(vt, "\033[?25h\033[?1049h", 14);
+	CHECK(look_cursor_shown(vt));
+	vt_write(vt, "\033[?1049l\n\n\n", 11);
+	CHECK(look_cursor_shown(vt));
+	vt_scroll_view(vt, 1);
+	CHECK(!look_cursor_shown(vt));
+	vt_free(vt);
 }
 
 /* LOOK8 and LOOK9 */

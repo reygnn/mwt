@@ -1,6 +1,6 @@
 /* test_vt.c - headless tests for the VT core: feed sequences, check the grid */
 #define _XOPEN_SOURCE 700
-#include "vt.h"
+#include "vt_priv.h"
 #include "compose.h"
 #include "version.h"
 
@@ -1729,7 +1729,7 @@ static void test_checksum(void)
 	struct vt *vt = mk(10, 5, 0);
 	w(vt, "AB\033[1;1;1;1;1;2*y");
 	CHECK_STR(replybuf, ""); /* off unless allowed */
-	vt->allow_checksum = true;
+	vt_allow_checksum(vt, true);
 	w(vt, "\033[2;1;1;1;1;2*y"); /* 'A' + 'B' = 0x83 */
 	CHECK_STR(replybuf, "\033P2!~FF7D\033\\");
 	replybuf[0] = 0;
@@ -1782,7 +1782,7 @@ static void test_checksum(void)
 static void test_checksum_large(void)
 {
 	struct vt *vt = mk(4096, 1500, 0);
-	vt->allow_checksum = true;
+	vt_allow_checksum(vt, true);
 	size_t n = (size_t)4096 * 1500;
 	char *s = malloc(n + 1);
 	CHECK(s != NULL);
@@ -2829,6 +2829,37 @@ static void test_vt44_marks(void)
 	CHECK(vt_shift(vt).n == 0 && vt_marked(vt, 2) && vt_marked_rows(vt, 0, 3) == 1);
 	w(vt, "\r\n");
 	CHECK(vt_shift(vt).n == 1);
+	vt_free(vt);
+}
+
+/* VT48: what the other modules ask, each a number of its own, so that one
+ * given for another shows */
+static void test_vt48_asked(void)
+{
+	struct vt *vt = mk(10, 4, 20);
+	CHECK(vt_cols(vt) == 10 && vt_rows(vt) == 4);
+	CHECK(vt_view(vt) == 0 && vt_history(vt) == 0);
+	CHECK(vt_cursor_x(vt) == 0 && vt_cursor_y(vt) == 0 && vt_cursor_style(vt) == CURSOR_BLOCK);
+	CHECK(vt_mode(vt) == MODE_AUTOWRAP);
+	w(vt, "\033[?1000;1006h\033[5 q\033[2;8H");
+	CHECK(vt_mode(vt) == (MODE_AUTOWRAP | MODE_MOUSE_BTN | MODE_MOUSE_SGR));
+	CHECK(vt_cursor_x(vt) == 7 && vt_cursor_y(vt) == 1 && vt_cursor_style(vt) == CURSOR_BAR);
+	/* five rows into the history; the cursor's is the screen's, also with
+	 * the view back */
+	w(vt, "\033[4;1H\n\n\n\n\nabc");
+	CHECK(vt_history(vt) == 5 && vt_view(vt) == 0);
+	vt_scroll_view(vt, 2);
+	CHECK(vt_history(vt) == 5 && vt_view(vt) == 2);
+	CHECK(vt_cursor_x(vt) == 3 && vt_cursor_y(vt) == 3);
+	vt_scroll_view(vt, vt_history(vt)); /* as far as it goes (VT32) */
+	CHECK(vt_view(vt) == 5);
+	CHECK(vt_resize(vt, 12, 3) && vt_cols(vt) == 12 && vt_rows(vt) == 3);
+	vt_free(vt);
+
+	/* the last cell before the wrap, as the cursor is drawn there */
+	vt = mk(4, 2, 0);
+	w(vt, "abcd");
+	CHECK(vt_cursor_x(vt) == 3 && vt_cursor_y(vt) == 0);
 	vt_free(vt);
 }
 
@@ -6028,17 +6059,17 @@ static void test_vt46_sync_stop(void)
 	CHECK(vt_write(vt, out, n) == n); /* without sync_stop all of it */
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	w(vt, "\033c");
-	vt->sync_stop = true;
+	vt_set_sync_stop(vt, true);
 	size_t k = vt_write(vt, out, n);
 	CHECK(k == strlen("\033[?2026hab\033[?2026l"));
-	CHECK(vt->sync_ended);
+	CHECK(vt_sync_stopped(vt));
 	CHECK_STR(row(vt, 0), "ab");
 	CHECK(!(vt->mode & MODE_SYNC));
 	size_t k2 = vt_write(vt, out + k, n - k);
 	CHECK(k2 == strlen("cd\033[?2026hef\033[?2026l"));
 	CHECK_STR(row(vt, 0), "abcdef");
 	CHECK(vt_write(vt, out + k + k2, n - k - k2) == n - k - k2);
-	CHECK(!vt->sync_ended);
+	CHECK(!vt_sync_stopped(vt));
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	/* a reset while it is reset, and RIS, do not stop; nor a reset with
 	 * another mode after it in one sequence before its end */
@@ -6061,7 +6092,7 @@ static void test_vt46_sync_stop(void)
 	for (size_t i = 0; i < sizeof told / sizeof *told; i++) {
 		vt = mk(10, 4, 10);
 		w(vt, "a\r\nb\r\nc\r\nd");
-		vt->sync_stop = true;
+		vt_set_sync_stop(vt, true);
 		n = strlen(told[i].out);
 		CHECK(vt_write(vt, told[i].out, n) == n - 1);
 		CHECK_STR(evlog, told[i].want);
@@ -6099,7 +6130,7 @@ static void test_vt46_random(void)
 		struct vt_callbacks cbw = { .write = fuzz_write, .title = fuzz_title, .ud = &sw };
 		struct vt_callbacks cbs = { .write = fuzz_write, .title = fuzz_title, .ud = &ss };
 		struct vt *whole = vt_new(cols, rows, 50, &cbw), *stop = vt_new(cols, rows, 50, &cbs);
-		stop->sync_stop = true;
+		vt_set_sync_stop(stop, true);
 		vt_write(whole, buf, n);
 		const char *why = NULL;
 		for (size_t i = 0; i < n && !why;) {
@@ -6134,22 +6165,22 @@ static void test_vt46_random(void)
 static void test_vt45_sync_n(void)
 {
 	struct vt *vt = mk(10, 3, 0);
-	CHECK(vt->sync_n == 0);
+	CHECK(vt_sync_n(vt) == 0);
 	w(vt, "\033[?2026h");
-	CHECK(vt->sync_n == 1);
+	CHECK(vt_sync_n(vt) == 1);
 	w(vt, "\033[?2026h\033[?2026;2026h\033[!p");
-	CHECK(vt->sync_n == 1 && (vt->mode & MODE_SYNC));
+	CHECK(vt_sync_n(vt) == 1 && (vt->mode & MODE_SYNC));
 	vt_resize(vt, 8, 2);
-	CHECK(vt->sync_n == 1 && (vt->mode & MODE_SYNC));
+	CHECK(vt_sync_n(vt) == 1 && (vt->mode & MODE_SYNC));
 	w(vt, "\033[?2026l\033[?2026l\033[?2026h");
-	CHECK(vt->sync_n == 2);
+	CHECK(vt_sync_n(vt) == 2);
 	w(vt, "\033c");
-	CHECK(vt->sync_n == 2 && !(vt->mode & MODE_SYNC));
+	CHECK(vt_sync_n(vt) == 2 && !(vt->mode & MODE_SYNC));
 	w(vt, "\033[?2026h");
-	CHECK(vt->sync_n == 3);
+	CHECK(vt_sync_n(vt) == 3);
 	/* ended by the display: that mode alone, and nothing counted */
 	unsigned mode = vt->mode;
-	CHECK(vt_sync_end(vt) && vt->mode == (mode & ~MODE_SYNC) && vt->sync_n == 3);
+	CHECK(vt_sync_end(vt) && vt->mode == (mode & ~MODE_SYNC) && vt_sync_n(vt) == 3);
 	CHECK(!vt_sync_end(vt));
 	vt_free(vt);
 }
@@ -6160,7 +6191,8 @@ static void test_vt45_sync_n(void)
 static void test_vt21_sync_off(void)
 {
 	struct vt *vt = mk(10, 3, 0);
-	vt->sync_off = vt->sync_stop = true;
+	vt_set_sync_off(vt, true);
+	vt_set_sync_stop(vt, true);
 	replybuf[0] = 0;
 	w(vt, "\033[?2026h\033[?2026$p");
 	CHECK(!(vt->mode & MODE_SYNC) && vt->sync_n == 0);
@@ -6462,6 +6494,7 @@ int main(void)
 	test_vt46_sync_stop();
 	test_vt39_told();
 	test_vt44_marks();
+	test_vt48_asked();
 	/* the slow ones last: a change they and others catch is caught sooner
 	 * (tests/mutants.py ends a test at its first FAIL line) */
 	test_vt46_random();

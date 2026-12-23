@@ -5,7 +5,6 @@ is one small change, by its text, to a module make check tests headless:
 them, with the tests of that module, which must fail:
 
     vt.c                        test_vt, test_resize, fuzz_regress
-    vt.h                        test_vt
     paste.c                     test_paste, test_sel, test_shell
     input.c, sel.c,             test_input, test_sel, test_shell,
     shell.c, util.c, box.c,     test_util, test_box, test_look
@@ -52,7 +51,6 @@ REGRESS = sorted(os.path.join(SRC, 'tests/fuzz-regress', f)
                  for f in os.listdir(os.path.join(SRC, 'tests/fuzz-regress')))
 TESTS = {
     'vt.c': ['test_vt', 'test_resize', 'fuzz_regress'],
-    'vt.h': ['test_vt'],  # the marks what draws takes inline (VT44)
     'paste.c': ['test_paste', 'test_sel', 'test_shell'],
     'input.c': ['test_input'],
     'sel.c': ['test_sel'],

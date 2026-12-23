@@ -15,9 +15,11 @@ from mutants import SRC, modules_for, mutate, place, ui_env, ui_selected  # noqa
 
 MAKEFILE = open(os.path.join(SRC, 'Makefile'), encoding='utf-8').read()
 CASES = [
-    ({'version.h'}, {'vt.c', 'vt.h', 'input.c', 'sel.c', 'paste.c', 'draw.c', 'util.c'}),
-    ({'vt.h'}, {'vt.c', 'vt.h', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h', 'draw.c',
-                'util.c'}),
+    ({'version.h'}, {'vt.c', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h', 'draw.c',
+                     'util.c'}),
+    ({'vt.h'}, {'vt.c', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h', 'draw.c', 'util.c'}),
+    ({'vt_priv.h'}, {'vt.c', 'input.c', 'sel.c', 'paste.c', 'look.c', 'look.h', 'draw.c',
+                     'util.c'}),
     ({'paste.c'}, {'paste.c', 'sel.c', 'shell.c', 'draw.c'}),
     ({'look.h'}, {'look.c', 'look.h', 'draw.c'}),
     ({'draw.h'}, {'draw.c'}),
