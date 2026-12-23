@@ -169,6 +169,18 @@ static struct key_out key(struct kb *k, int evdev, unsigned mods)
 	return o;
 }
 
+/* the same with AltGr */
+static struct key_out key_altgr(struct kb *k, int evdev, unsigned mods)
+{
+	struct key_out o;
+	hold(k, mods, 0);
+	xkb_state_update_mask(k->st,
+			      xkb_state_serialize_mods(k->st, XKB_STATE_MODS_DEPRESSED) |
+			      1u << xkb_keymap_mod_get_index(k->km, "Mod5"), 0, 0, 0, 0, 0);
+	input_key(k->st, NULL, vt, (xkb_keycode_t)evdev + 8, &o);
+	return o;
+}
+
 enum { S = VT_MOD_SHIFT, A = VT_MOD_ALT, C = VT_MOD_CTRL };
 
 /* INPUT3 */
@@ -1361,13 +1373,25 @@ static void test_mok(void)
 	kb_free(&k);
 	/* AltGr is no modifier (INPUT1): de's @ alone, with Ctrl in the form */
 	k = kb_new("de", NULL);
-	{
-		xkb_mod_mask_t ag = 1u << xkb_keymap_mod_get_index(k.km, "Mod5");
-		struct key_out o;
-		xkb_state_update_mask(k.st, 0, 0, 0, 0, 0, 0);
-		xkb_state_update_mask(k.st, ag, 0, 0, 0, 0, 0);
-		input_key(k.st, NULL, vt, KEY_Q + 8, &o);
-		CHECK_SEND(o, "@");
+	CHECK_SEND(key_altgr(&k, KEY_Q, 0), "@");
+	kb_free(&k);
+	/* ch, the README's lines for Emacs: ; and = with Shift, # with AltGr, $ and <
+	 * without; + with Shift as on us (INPUT34) */
+	k = kb_new("ch", NULL);
+	mode("\033[>4;1m");
+	CHECK_SEND(key(&k, KEY_COMMA, C | S), "\033[27;6;59~");
+	CHECK_SEND(key(&k, KEY_0, C | S), "\033[27;6;61~");
+	CHECK_SEND(key_altgr(&k, KEY_3, C), "\033[27;5;35~");
+	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "\033[27;5;36~");
+	CHECK_SEND(key(&k, KEY_102ND, C), "\033[27;5;60~");
+	CHECK_SEND(key(&k, KEY_1, C | S), "\033[27;6;43~");
+	/* there [ ] \ and @ come with AltGr, and their controls with it as before */
+	for (int level = 0; level < 2; level++) {
+		mode(level ? "\033[>4;1m" : "\033[>4m");
+		CHECK_SEND(key_altgr(&k, KEY_LEFTBRACE, C), "\033");
+		CHECK_SEND(key_altgr(&k, KEY_RIGHTBRACE, C), "\x1d");
+		CHECK_SEND(key_altgr(&k, KEY_102ND, C), "\x1c");
+		CHECK_SEND(key_altgr(&k, KEY_2, C), "\0");
 	}
 	kb_free(&k);
 	/* Tab with Shift where the keymap has no ISO_Left_Tab: CSI Z (INPUT34) */

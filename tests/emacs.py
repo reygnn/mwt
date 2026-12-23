@@ -19,6 +19,10 @@ INIT = r"""
 (define-key input-decode-map "\e[27;4;13~" [M-S-return])
 (define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
 (define-key input-decode-map "\e[27;6;59~" [?\C-\;])
+(define-key input-decode-map "\e[27;6;61~" [?\C-=])
+(define-key input-decode-map "\e[27;5;35~" [?\C-#])
+(define-key input-decode-map "\e[27;5;36~" [?\C-$])
+(define-key input-decode-map "\e[27;5;60~" [?\C-<])
 """
 PROBE = r"""
 (defvar probe-out (getenv "PROBE_OUT"))
@@ -63,9 +67,11 @@ CASES = [
     ("ctrl+Up", "C-<up>", "INPUT3"),
     ("shift+F5", "S-<f5>", "INPUT3"),
 ]
-# on de, the second group, with the README's line for C-; there
-CASES_DE = [
+# on ch, the second group, with the README's lines for it; C-+ needs none there
+CASES_CH = [
     ("ctrl+shift+comma", "C-;", "INPUT34"),
+    ("ctrl+shift+0", "C-=", "INPUT34"),
+    ("ctrl+shift+1", "C-+", "INPUT34"),
 ]
 
 
@@ -87,7 +93,7 @@ def main():
         f.write(PROBE)
     out = os.path.join(mwtlib.DIR, "emacs.out")
     open(out, "w").close()
-    mouse = Mouse("us,de")  # its keyboard is the one the keys come from
+    mouse = Mouse("us,ch")  # its keyboard is the one the keys come from
     with Window("emacs", "-nw", "--no-site-file", "--no-splash", "--init-directory=" + initdir,
                 "-l", probe, "-f", "probe-loop", app_id="emacs", env={"PROBE_OUT": out}):
         for _ in range(200):
@@ -98,9 +104,9 @@ def main():
         check(bool(got) and ">4;1m" in got[0], "Emacs asks for modifyOtherKeys",
               got[0] if got else "nothing")
         n = len(got)
-        for key, want, rule in CASES + [("group 1", None, None)] + CASES_DE:
+        for key, want, rule in CASES + [("group 1", None, None)] + CASES_CH:
             if want is None:
-                check(mouse.send(*key.split()) == "ok", "vinput takes de")
+                check(mouse.send(*key.split()) == "ok", "vinput takes ch")
                 continue
             mouse.send("key", key)
             for _ in range(60):

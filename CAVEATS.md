@@ -233,9 +233,11 @@ them.
 With modifyOtherKeys at level 1 Alt counts in the form, where xterm 414 with
 `metaSendsEscape` leaves it out. Emacs' table has no `CSI 27;4;13~` (Alt+Shift+Enter) and
 `CSI 27;8;13~` (Ctrl+Alt+Shift+Enter) and types them as text without the README's lines.
-Where a character needs Shift on the layout, the form has Shift in it, as in xterm:
-Ctrl+; on `de` is `CSI 27;6;59~`, Emacs knows `;` only as `CSI 27;5;59~` from `us`. So do
-`C-+`, `C-#`, `C-<` and the umlauts on `de`.
+Where a character needs Shift on the layout, the form has Shift in it, as in xterm, and
+where it does not, not: Ctrl+; on `ch` is `CSI 27;6;59~`, Emacs knows `;` only as
+`CSI 27;5;59~` from `us`. So it is with `C-=`, `C-#`, `C-$` and `C-<` on `ch`; the README
+has lines for the five. It has none for the umlauts, nor for `C-+`, which Emacs knows from
+`ch` as from `us`, but not from `de`.
 
 
 ## Bell

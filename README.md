@@ -35,12 +35,17 @@ makes it one. Keys such as `C-;`, `C-.`, `C-%` and `C-RET` reach it through
 modifyOtherKeys, which Emacs asks for only from xterm 216 on; mwt does not claim
 that version. `(setq xterm-extra-capabilities '(modifyOtherKeys))` there turns it on.
 Emacs does not know every form mwt sends: Alt+Shift+Enter and Ctrl+Alt+Shift+Enter, and
-Ctrl with a character that needs Shift on the layout, as `;` on `de`, come as text
-without lines such as these in `init.el`:
+Ctrl with a character that needs Shift on the layout and not on `us`, or the other way
+round, come as text without lines such as these in `init.el`, the last five for the
+Swiss layout (`ch`):
 
     (define-key input-decode-map "\e[27;4;13~" [M-S-return])
     (define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
     (define-key input-decode-map "\e[27;6;59~" [?\C-\;])
+    (define-key input-decode-map "\e[27;6;61~" [?\C-=])
+    (define-key input-decode-map "\e[27;5;35~" [?\C-#])
+    (define-key input-decode-map "\e[27;5;36~" [?\C-$])
+    (define-key input-decode-map "\e[27;5;60~" [?\C-<])
 
 Vim asks for modifyOtherKeys only from terminals whose `TERM` begins with `xterm`;
 `set keyprotocol^=mwt:mok2` in the `vimrc` makes it ask mwt too, for keys such as
