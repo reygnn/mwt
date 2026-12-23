@@ -2,7 +2,7 @@
  * (https://vt100.net/emu/dec_ansi_parser), fed with decoded UTF-8.
  * Implements the subset of xterm's ctlseqs that current software uses. */
 #define _XOPEN_SOURCE 700
-#include "vt.h"
+#include "vt_priv.h"
 #include "compose.h"
 #include "version.h"
 
@@ -2920,4 +2920,141 @@ size_t vt_key(const struct vt *vt, enum vt_key key, unsigned mods, char *buf, si
 		return 0;
 	memcpy(buf, tmp, (size_t)n);
 	return (size_t)n;
+}
+
+/* ---- what the other modules ask, and the marks they take ----------------
+ * Out of line, as struct vt is not theirs to see (CHECK8): a frame asks for each
+ * row, not for each cell. */
+
+int vt_cols(const struct vt *vt) /* VT48 */
+{
+	return vt->cols;
+}
+
+int vt_rows(const struct vt *vt)
+{
+	return vt->rows;
+}
+
+unsigned vt_mode(const struct vt *vt)
+{
+	return vt->mode;
+}
+
+int vt_cursor_x(const struct vt *vt)
+{
+	return vt->c.x;
+}
+
+int vt_cursor_y(const struct vt *vt)
+{
+	return vt->c.y;
+}
+
+enum cursor_style vt_cursor_style(const struct vt *vt)
+{
+	return vt->cursor_style;
+}
+
+int vt_view(const struct vt *vt)
+{
+	return vt->view;
+}
+
+int vt_history(const struct vt *vt)
+{
+	return vt->hist_count;
+}
+
+int64_t vt_view_abs(const struct vt *vt, int r) /* VT32 */
+{
+	return (int64_t)vt->scrolled - vt->view + r;
+}
+
+int64_t vt_screen_abs(const struct vt *vt)
+{
+	return (int64_t)vt->scrolled;
+}
+
+uint32_t vt_ul_color(const struct vt *vt, unsigned k) /* VT40 */
+{
+	return vt->ul_col[k - 1];
+}
+
+unsigned vt_ul_moved(const struct vt *vt) /* VT42 */
+{
+	return vt->ul_moved;
+}
+
+void vt_allow_checksum(struct vt *vt, bool on) /* VT29 */
+{
+	vt->allow_checksum = on;
+}
+
+void vt_set_sync_stop(struct vt *vt, bool on) /* VT46 */
+{
+	vt->sync_stop = on;
+}
+
+void vt_set_sync_off(struct vt *vt, bool on) /* VT21, VT23 */
+{
+	vt->sync_off = on;
+}
+
+unsigned vt_sync_n(const struct vt *vt) /* VT45 */
+{
+	return vt->sync_n;
+}
+
+bool vt_sync_stopped(const struct vt *vt) /* VT46 */
+{
+	return vt->sync_ended;
+}
+
+bool vt_sync_end(struct vt *vt) /* VT45 */
+{
+	bool was = vt->mode & MODE_SYNC;
+	vt->mode &= ~MODE_SYNC;
+	return was;
+}
+
+void vt_mark(struct vt *vt, int r) /* VT44, and those after it */
+{
+	if (r >= 0 && r < vt->rows)
+		vt->dirty[r] = true;
+}
+
+void vt_mark_rows(struct vt *vt, int a, int b)
+{
+	for (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)
+		vt->dirty[r] = true;
+}
+
+bool vt_marked(const struct vt *vt, int r)
+{
+	return r >= 0 && r < vt->rows && vt->dirty[r];
+}
+
+int vt_marked_rows(const struct vt *vt, int a, int b)
+{
+	int n = 0;
+	for (int r = a < 0 ? 0 : a; r <= b && r < vt->rows; r++)
+		n += vt->dirty[r];
+	return n;
+}
+
+void vt_drawn(struct vt *vt, int r)
+{
+	if (r >= 0 && r < vt->rows)
+		vt->dirty[r] = false;
+}
+
+struct vt_shift vt_shift(const struct vt *vt)
+{
+	return (struct vt_shift){ vt->shift_top, vt->shift_bot, vt->shift_n };
+}
+
+void vt_shift_taken(struct vt *vt)
+{
+	vt->shift_n = 0;
 }

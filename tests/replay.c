@@ -24,7 +24,7 @@
  * usage: replay [-r] [-q] [-s SUMS [-u]] file...
  * exit:  0 all passed, 1 a check failed, 2 usage or I/O error */
 #define _XOPEN_SOURCE 700
-#include "vt.h"
+#include "vt_priv.h"
 
 #include <locale.h>
 #include <stdio.h>

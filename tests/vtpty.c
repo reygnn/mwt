@@ -18,7 +18,7 @@
  * What the VT core answers (DSR, DA) goes to the program, as in mwt. */
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE
-#include "vt.h"
+#include "vt_priv.h"
 
 #include <errno.h>
 #include <locale.h>

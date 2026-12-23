@@ -50,10 +50,6 @@
 #include "util.h"
 #include "vt.h"
 
-/* the VT core's own: the marks through vt_mark() and the functions beside it
- * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
-#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
-
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
@@ -155,7 +151,7 @@ static struct {
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
-	/* synchronized output (MWT2): timerfd that ends it, the vt.sync_n it
+	/* synchronized output (MWT2): timerfd that ends it, the vt_sync_n() it
 	 * was armed for */
 	int sync_fd;
 	unsigned sync_armed;
@@ -283,8 +279,8 @@ static void pty_puts(const char *s)
 /* user input: snap the view back to the live screen */
 static void send_input(const char *s, size_t n)
 {
-	if (t.vt->view) {
-		vt_scroll_view(t.vt, -t.vt->view);
+	if (vt_view(t.vt)) {
+		vt_scroll_view(t.vt, -vt_view(t.vt));
 		t.need_redraw = true;
 	}
 	pty_write(s, n);
@@ -565,7 +561,7 @@ static void select_all(void)
 
 static void paste_text(const char *s, size_t n)
 {
-	bool br = t.vt->mode & MODE_BRACKETED;
+	bool br = vt_mode(t.vt) & MODE_BRACKETED;
 	/* Counted as UTF-8, where a byte that was none takes two, and with what
 	 * still waits for the program: pasting again into one that does not read
 	 * would grow without end. mwt's own selection comes here without passing
@@ -911,7 +907,7 @@ static void draw(void)
 	if (t.last && (t.last->w != t.width || t.last->h != t.height ||
 		       t.shown_cw != t.cw || t.shown_ch != t.ch))
 		sync_end();
-	if ((t.vt->mode & MODE_SYNC) && t.last) {
+	if ((vt_mode(t.vt) & MODE_SYNC) && t.last) {
 		if (t.acked) {
 			wl_surface_commit(t.surface);
 			t.acked = false;
@@ -979,14 +975,14 @@ static void stop_repeat(void)
 /* After output: its timer runs from the first DECSET of 2026 (UTIL20) */
 static void sync_output(void)
 {
-	switch (sync_timer(t.vt->mode & MODE_SYNC, t.vt->sync_n, &t.sync_armed)) {
+	switch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {
 	case SYNC_ARM: {
 		struct itimerspec its = { .it_value = {
 			SYNC_HOLD_MS / 1000, SYNC_HOLD_MS % 1000 * 1000000L } };
 		/* sync_off keeps 2026 from being set without a timerfd */
 		if (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {
 			/* no timer: no hold, rather than one without end (MWT2) */
-			t.vt->sync_off = true;
+			vt_set_sync_off(t.vt, true);
 			sync_end();
 		}
 		break;
@@ -1024,8 +1020,8 @@ static void send_min_size(void)
  * window leaves a strip beside the cells. */
 static void tell_size(void)
 {
-	struct winsize ws = { t.vt->rows, t.vt->cols,
-			      MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535) };
+	struct winsize ws = { vt_rows(t.vt), vt_cols(t.vt),
+			      MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535) };
 	if (t.pty >= 0)
 		ioctl(t.pty, TIOCSWINSZ, &ws);
 }
@@ -1042,10 +1038,10 @@ static void update_grid(void)
 {
 	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
 	int rows = MIN(MAX(1, (t.height - 2 * t.pad) / t.ch), VT_MAX_ROWS);
-	if (cols != t.vt->cols || rows != t.vt->rows) {
+	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
 		if (!draw_resize(&t.draw, t.vt, &t.sel, &t.clicks, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
-				cols, rows, t.vt->cols, t.vt->rows);
+				cols, rows, vt_cols(t.vt), vt_rows(t.vt));
 		tell_size();
 	} else if (t.cells_new) {
 		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
@@ -1178,10 +1174,10 @@ static void handle_key(xkb_keycode_t code, bool repeat)
 	case DO_COPY: copy_clipboard(); break;
 	case DO_PASTE: paste(false); break;
 	case DO_PASTE_PRIMARY: paste(true); break;
-	case DO_VIEW_PAGE_UP: view(t.vt->rows - 1); break;
-	case DO_VIEW_PAGE_DOWN: view(-(t.vt->rows - 1)); break;
-	case DO_VIEW_TOP: view(t.vt->hist_count); break;
-	case DO_VIEW_BOTTOM: view(-t.vt->view); break;
+	case DO_VIEW_PAGE_UP: view(vt_rows(t.vt) - 1); break;
+	case DO_VIEW_PAGE_DOWN: view(-(vt_rows(t.vt) - 1)); break;
+	case DO_VIEW_TOP: view(vt_history(t.vt)); break;
+	case DO_VIEW_BOTTOM: view(-vt_view(t.vt)); break;
 	case DO_ZOOM_IN: zoom(1, repeat); break;
 	case DO_ZOOM_OUT: zoom(-1, repeat); break;
 	case DO_ZOOM_RESET: zoom(0, repeat); break;
@@ -1225,7 +1221,7 @@ static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
 	t.focused = true;
 	t.bell_asked = false;
 	t.need_redraw = true;
-	if (t.vt->mode & MODE_FOCUS)
+	if (vt_mode(t.vt) & MODE_FOCUS)
 		pty_puts("\033[I");
 }
 
@@ -1241,7 +1237,7 @@ static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl
 		return;
 	t.focused = false;
 	t.need_redraw = true;
-	if (t.vt->mode & MODE_FOCUS)
+	if (vt_mode(t.vt) & MODE_FOCUS)
 		pty_puts("\033[O");
 }
 
@@ -1292,19 +1288,19 @@ static const struct wl_keyboard_listener kb_listener = {
 
 static bool mouse_mode(void)
 {
-	return input_mouse_mode(t.vt->mode, input_mods(t.xkb_state));
+	return input_mouse_mode(vt_mode(t.vt), input_mods(t.xkb_state));
 }
 
 static void mouse_report(int code, bool press)
 {
 	char buf[40];
-	pty_write(buf, input_mouse(t.vt->mode, code, input_mods(t.xkb_state), press,
+	pty_write(buf, input_mouse(vt_mode(t.vt), code, input_mods(t.xkb_state), press,
 				   t.mcol, t.mrow, buf, sizeof buf));
 }
 
 static void pointer_cell(int *col, int *row)
 {
-	input_cell(t.px, t.py, t.pad, t.cw, t.ch, t.vt->cols, t.vt->rows, col, row);
+	input_cell(t.px, t.py, t.pad, t.cw, t.ch, vt_cols(t.vt), vt_rows(t.vt), col, row);
 }
 
 static void drag_timer(bool on)
@@ -1323,7 +1319,7 @@ static int drag_dir(void)
 {
 	if (!t.sel.dragging)
 		return 0;
-	return input_drag_scroll(t.py, t.pad, t.ch, t.vt->rows, t.height);
+	return input_drag_scroll(t.py, t.pad, t.ch, vt_rows(t.vt), t.height);
 }
 
 /* A tick: a row further and the selection's end with it, while the drag is
@@ -1333,10 +1329,10 @@ static int drag_dir(void)
  * the selection (SEL20), the view is at the end of the history. */
 static void drag_tick(void)
 {
-	int dir = drag_dir(), view = t.vt->view;
+	int dir = drag_dir(), view = vt_view(t.vt);
 	if (dir)
 		vt_scroll_view(t.vt, dir);
-	if (t.vt->view == view) {
+	if (vt_view(t.vt) == view) {
 		drag_timer(false);
 		return;
 	}
@@ -1376,12 +1372,12 @@ static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t 
 	t.py = wl_fixed_to_double(y);
 	int col, row;
 	pointer_cell(&col, &row);
-	bool moved = input_moved(t.vt->mode, col, row, t.mcol, t.mrow);
+	bool moved = input_moved(vt_mode(t.vt), col, row, t.mcol, t.mrow);
 	t.mcol = col;
 	t.mrow = row;
 
 	if (input_move(&t.buttons, mouse_mode())) {
-		int code = input_motion(t.vt->mode, t.buttons.held & t.buttons.program, moved);
+		int code = input_motion(vt_mode(t.vt), t.buttons.held & t.buttons.program, moved);
 		if (code >= 0)
 			mouse_report(code, true);
 		return;
@@ -1407,7 +1403,7 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 	bool to_program = input_button(&t.buttons, b, press, mouse_mode());
 	if (to_program) {
 		char buf[40];
-		pty_write(buf, input_button_report(t.vt->mode, code, input_mods(t.xkb_state),
+		pty_write(buf, input_button_report(vt_mode(t.vt), code, input_mods(t.xkb_state),
 						   press, t.mcol, t.mrow, buf, sizeof buf));
 		return;
 	}
@@ -1449,7 +1445,7 @@ static void wheel_step(uint32_t a, bool positive)
 {
 	bool sideways = a == WL_POINTER_AXIS_HORIZONTAL_SCROLL;
 	unsigned mods = input_mods(t.xkb_state);
-	switch (input_wheel(t.vt->mode, mods, sideways)) {
+	switch (input_wheel(vt_mode(t.vt), mods, sideways)) {
 	case WHEEL_REPORT:
 		mouse_report(input_wheel_code(sideways, positive), true);
 		if (sideways) /* buttons 6 and 7 come up again, as in xterm; 4 and 5 not */
@@ -1464,7 +1460,7 @@ static void wheel_step(uint32_t a, bool positive)
 		break;
 	case WHEEL_SCROLL: {
 		/* Shift: a page at a time */
-		int n = mods & VT_MOD_SHIFT ? t.vt->rows - 1 : wheel_lines;
+		int n = mods & VT_MOD_SHIFT ? vt_rows(t.vt) - 1 : wheel_lines;
 		vt_scroll_view(t.vt, positive ? -n : n);
 		t.need_redraw = true;
 		break;
@@ -1794,8 +1790,8 @@ static void spawn(char **argv)
 	if (term != term_name)
 		fprintf(stderr, "mwt: no terminfo for '%s', using %s "
 			"(run 'tic -x mwt.info')\n", term_name, term);
-	if (!child_spawn(&t.child, &t.pty, argv, term, t.vt->cols, t.vt->rows,
-			 MIN(t.vt->cols * t.cw, 65535), MIN(t.vt->rows * t.ch, 65535)))
+	if (!child_spawn(&t.child, &t.pty, argv, term, vt_cols(t.vt), vt_rows(t.vt),
+			 MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535)))
 		die_errno("cannot start the shell");
 }
 
@@ -1824,7 +1820,7 @@ static void got_output(void *ud, const char *s, size_t n)
 		size_t k = vt_write(t.vt, s, n);
 		s += k;
 		n -= k;
-		if (!t.vt->sync_ended)
+		if (!vt_sync_stopped(t.vt))
 			continue; /* all of it taken */
 		if (sync_newer(s, n)) /* a later picture is whole too (UTIL21) */
 			continue;
@@ -1959,8 +1955,8 @@ done:;
 	t.vt = vt_new(t.init_cols, t.init_rows, histsize, &cb);
 	if (!t.vt)
 		die("out of memory");
-	t.vt->allow_checksum = allow_checksum;
-	t.vt->sync_stop = true; /* each picture the program finishes (VT46) */
+	vt_allow_checksum(t.vt, allow_checksum);
+	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
 	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage, .scroll = draw_scroll };
 #ifdef MWT_CHECK_REDRAW
 	t.draw.cb.way = draw_way;
@@ -1978,7 +1974,7 @@ done:;
 	t.repeat_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.drag_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.sync_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-	t.vt->sync_off = t.sync_fd < 0; /* without it there is no 2026 (MWT2) */
+	vt_set_sync_off(t.vt, t.sync_fd < 0); /* without it there is no 2026 (MWT2) */
 	t.resize_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	t.repeat_rate = REPEAT_RATE_DEFAULT;
 	t.repeat_delay = REPEAT_DELAY_DEFAULT;

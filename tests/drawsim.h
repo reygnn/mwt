@@ -251,7 +251,7 @@ static bool sim_grid(struct sim *s)
 {
 	int cols, rows;
 	sim_fit(s, &cols, &rows);
-	if (cols == s->vt->cols && rows == s->vt->rows)
+	if (cols == vt_cols(s->vt) && rows == vt_rows(s->vt))
 		return true;
 	sim_drawing = true;
 	bool ok = draw_resize(&s->d, s->vt, &s->sel, &s->clicks, cols, rows);
@@ -504,7 +504,7 @@ static void sim_tell(const struct sim *s, size_t at, int op, int bits, const uin
 	if (op == SIM_FRAME) {
 		fprintf(sim_told, "  -> %s, picture %d, %dx%d, grid %dx%d, damage %d, ways so far:",
 			frame == SIM_DRAWN ? "drawn" : frame == SIM_NOTHING ? "nothing new" : "no picture",
-			s->last, s->w, s->h, s->vt->cols, s->vt->rows, s->ndamage);
+			s->last, s->w, s->h, vt_cols(s->vt), vt_rows(s->vt), s->ndamage);
 		for (int w = 0; w < WAY_COUNT; w++)
 			if (s->ways[w])
 				fprintf(sim_told, " %s %u", way[w], s->ways[w]);
@@ -564,15 +564,15 @@ static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 		} else if (op == SIM_PRESS) {
 			SIM_ARGS(2);
 			time += bits & 1 ? 1 : 1000;
-			sim_press(s, a[0] % s->vt->rows, a[1] % s->vt->cols, time);
+			sim_press(s, a[0] % vt_rows(s->vt), a[1] % vt_cols(s->vt), time);
 		} else if (op == SIM_DRAG) {
 			SIM_ARGS(2);
-			sim_drag(s, a[0] % s->vt->rows, a[1] % s->vt->cols);
+			sim_drag(s, a[0] % vt_rows(s->vt), a[1] % vt_cols(s->vt));
 		} else if (op == SIM_LET_GO) {
 			sim_let_go(s);
 		} else if (op == SIM_EXTEND) {
 			SIM_ARGS(2);
-			sim_extend(s, a[0] % s->vt->rows, a[1] % s->vt->cols);
+			sim_extend(s, a[0] % vt_rows(s->vt), a[1] % vt_cols(s->vt));
 		} else if (op == SIM_ALL) {
 			sim_all(s);
 		} else if (op == SIM_VIEW) {

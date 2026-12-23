@@ -1,7 +1,7 @@
 /* vtdump.c - feeds stdin to the VT core and prints its state as JSON, for
  * tests/terminfo.py and tests/xterm.py. Usage: vtdump cols rows < bytes */
 #define _XOPEN_SOURCE 700
-#include "vt.h"
+#include "vt_priv.h"
 
 #include <locale.h>
 #include <stdio.h>

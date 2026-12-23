@@ -514,11 +514,11 @@ static void test_sync_newer_core(void)
 			n += piece[i].n;
 		}
 		struct vt *vt = vt_new(10, 3, 0, NULL);
-		vt->sync_stop = true;
+		vt_set_sync_stop(vt, true);
 		bool stopped = false;
 		for (size_t at = 0; at < n && !stopped;) {
 			at += vt_write(vt, buf + at, n - at);
-			stopped = vt->sync_ended;
+			stopped = vt_sync_stopped(vt);
 		}
 		vt_free(vt);
 		bool seen = sync_newer(buf, n);

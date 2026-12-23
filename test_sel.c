@@ -9,6 +9,7 @@
 
 #include "paste.h"
 #include "sel.h"
+#include "vt_priv.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))

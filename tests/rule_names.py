@@ -23,7 +23,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 TERMINAL = re.compile(r'VT(52|\d{3})')  # RULES.md 1.2: no rule's number has three digits
 FILES = [f for p in ('*.c', '*.h', '*.md', 'Makefile', 'TODO', 'docs/*.md', 'tests/*.*',
                      '.github/workflows/*.yml') for f in sorted(glob.glob(p))]
-ALONE = ('vt.c', 'vt.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'draw.c', 'mwt.c')
+ALONE = ('vt.c', 'vt.h', 'vt_priv.h', 'test_vt.c', 'test_resize.c', 'sel.c', 'test_sel.c', 'draw.c', 'mwt.c')
 
 
 def read(name):

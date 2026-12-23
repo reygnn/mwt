@@ -67,7 +67,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		taken[w] += s.ways[w];
 	if (s.failed[0]) {
 		fprintf(stderr, "fuzz_draw: %s (window %dx%d, cells %dx%d, padding %d, grid %dx%d)\n",
-			s.failed, s.w, s.h, s.in.cw, s.in.ch, s.in.pad, s.vt->cols, s.vt->rows);
+			s.failed, s.w, s.h, s.in.cw, s.in.ch, s.in.pad, vt_cols(s.vt), vt_rows(s.vt));
 		abort();
 	}
 	sim_free(&s);

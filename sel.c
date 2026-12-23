@@ -6,10 +6,6 @@
 #include "paste.h"
 #include "sel.h"
 
-/* the VT core's own: the marks through vt_mark() and the functions beside it
- * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
-#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
-
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -36,7 +32,7 @@ static int cell_class(const struct vt *vt, int64_t abs, int col)
  * screen's, as the history above it is the main screen's (SEL2) */
 static int64_t first_row(const struct vt *vt)
 {
-	return vt->mode & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt);
+	return vt_mode(vt) & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt);
 }
 
 /* How many cells row abs has before it goes on in the next; 0 where its line
@@ -69,7 +65,7 @@ static void grow_on(const struct vt *vt, int64_t *row, int *col, int k)
 	for (;; (*row)++, *col = 0) {
 		int w = goes_on(vt, *row);
 		bool joined = *col < w;
-		int end = joined ? w : vt->cols;
+		int end = joined ? w : vt_cols(vt);
 		while (*col < end - 1 && cell_class(vt, *row, *col + 1) == k)
 			(*col)++;
 		if (!joined || *col < w - 1 || cell_class(vt, *row + 1, 0) != k)
@@ -98,7 +94,7 @@ void sel_fit(const struct vt *vt, struct sel *s)
 		int k = cell_class(vt, s->ra, s->ca);
 		/* a begin past its row, as a cut end that became the begin
 		 * (SEL19), has none to grow over */
-		if (k != 2 && s->ca < vt->cols)
+		if (k != 2 && s->ca < vt_cols(vt))
 			grow_back(vt, &s->ra, &s->ca, k);
 		k = cell_class(vt, s->rb, s->cb);
 		if (k != 2)
@@ -177,7 +173,7 @@ void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 	/* SEL9: by where the view is. Cut to the screen's rows for the cast:
 	 * that no row past them is marked is vt_mark_rows()'s (VT44). */
 	int64_t top = vt_view_abs(vt, 0);
-	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt->rows - 1);
+	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt_rows(vt) - 1);
 	if (lo <= hi)
 		vt_mark_rows(vt, (int)lo, (int)hi);
 }
@@ -396,7 +392,7 @@ bool sel_overwritten(const struct sel *s, const struct vt *vt)
 bool sel_all(const struct vt *vt, struct sel *s)
 {
 	int64_t first = first_row(vt);
-	for (int64_t a = vt_screen_abs(vt) + vt->rows - 1; a >= first; a--) {
+	for (int64_t a = vt_screen_abs(vt) + vt_rows(vt) - 1; a >= first; a--) {
 		int n;
 		const struct cell *l = vt_abs_line(vt, a, &n);
 		for (int c = 0; l && c < n; c++) {

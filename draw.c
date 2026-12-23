@@ -5,10 +5,6 @@
 #include "draw.h"
 #include "util.h"
 
-/* the VT core's own: the marks through vt_mark() and the functions beside it
- * (VT44), how lines are counted through vt_view_abs() and vt_screen_abs() (CHECK8) */
-#pragma GCC poison dirty shift_n shift_top shift_bot scrolled
-
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -89,15 +85,14 @@ static void blit_flat(struct draw_buf *b, const struct glyph *g, int ox, int oy,
 	}
 }
 
-/* What is drawn over a cell of row r beside the cell itself: the cursor, the
- * selection */
+/* What is drawn over a cell of row r beside the cell itself: the cursor, in
+ * column cur_x of the row or -1 for none, and the selection */
 /* inlined: called for each cell drawn, out of line it cost 2 % of a frame */
 __attribute__((always_inline))
-static inline unsigned cell_marks(const struct draw_in *in, int col, int span, bool cur_row, int64_t abs, bool sel,
+static inline unsigned cell_marks(const struct draw_in *in, int col, int span, int cur_x, int64_t abs, bool sel,
 				  int64_t ba, int bc, int64_t ea, int ec)
 {
-	const struct vt *vt = in->vt;
-	bool cur = cur_row && (vt->c.x == col || (span == 2 && vt->c.x == col + 1));
+	bool cur = cur_x == col || (span == 2 && cur_x == col + 1);
 	unsigned flags = cur ? LOOK_CURSOR | (in->focused ? LOOK_FOCUSED : 0) : 0;
 	if (sel && sel_covers(ba, bc, ea, ec, abs, col, span))
 		flags |= LOOK_SELECTED;
@@ -149,15 +144,15 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
 	m->sel_hi = INT64_MIN;
 	if (sel)
 		span_on(ba, bc, ea, ec, abs, &m->sel_lo, &m->sel_hi);
-	m->ul_moved = vt->ul_moved;
-	bool cur_row = look_cursor_shown(vt) && r == vt->c.y;
-	m->cur_x = cur_row ? vt->c.x : -1;
-	m->cur = cur_row ? (unsigned)vt->cursor_style << 1 | in->focused : 0;
+	m->ul_moved = vt_ul_moved(vt);
+	bool cur_row = look_cursor_shown(vt) && r == vt_cursor_y(vt);
+	m->cur_x = cur_row ? vt_cursor_x(vt) : -1;
+	m->cur = cur_row ? (unsigned)vt_cursor_style(vt) << 1 | in->focused : 0;
 	return l;
 }
 
 /* Whether row r is drawn in the picture shown already: its rows moved up by
- * vt.shift_n first, as draw_shift() moves them. A row drawn from the same
+ * vt_shift() first, as draw_shift() moves them. A row drawn from the same
  * cells and marks is the same in each pixel. A row the buffer cuts is cut
  * the same way while its size stays, and a move takes none (UTIL5). The
  * marks found stay in next_marks for the row once drawn (shown_drawn()).
@@ -165,7 +160,7 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
 static bool row_shown(struct draw *d, const struct draw_in *in, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
 {
 	const struct vt *vt = in->vt;
-	if (!d->pic || d->pic_cols != vt->cols || d->pic_rows != vt->rows)
+	if (!d->pic || d->pic_cols != vt_cols(vt) || d->pic_rows != vt_rows(vt))
 		return false;
 	struct row_marks *m = &d->next_marks[r];
 	const struct cell *l = row_marks(in, m, r, sel, ba, bc, ea, ec);
@@ -209,13 +204,13 @@ static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool ke
  * every row is drawn (DRAW5) */
 static void shown_reset(struct draw *d, const struct vt *vt)
 {
-	if (d->pic_cols != vt->cols || d->pic_rows != vt->rows) {
+	if (d->pic_cols != vt_cols(vt) || d->pic_rows != vt_rows(vt)) {
 		free(d->pic_mem);
 		free(d->pic);
 		free(d->next_marks);
 		free(d->next_ok);
-		size_t rows = (size_t)vt->rows;
-		d->pic_mem = malloc(rows * vt->cols * sizeof *d->pic_mem);
+		size_t rows = (size_t)vt_rows(vt);
+		d->pic_mem = malloc(rows * vt_cols(vt) * sizeof *d->pic_mem);
 		d->pic = calloc(rows, sizeof *d->pic);
 		d->next_marks = calloc(rows, sizeof *d->next_marks);
 		d->next_ok = calloc(rows, sizeof *d->next_ok);
@@ -232,13 +227,13 @@ static void shown_reset(struct draw *d, const struct vt *vt)
 			return;
 		}
 		for (size_t r = 0; r < rows; r++)
-			d->pic[r].c = d->pic_mem + r * vt->cols;
-		d->pic_cols = vt->cols;
-		d->pic_rows = vt->rows;
+			d->pic[r].c = d->pic_mem + r * vt_cols(vt);
+		d->pic_cols = vt_cols(vt);
+		d->pic_rows = vt_rows(vt);
 	}
-	for (int r = 0; r < vt->rows; r++)
+	for (int r = 0; r < vt_rows(vt); r++)
 		d->pic[r].ok = false;
-	memset(d->next_ok, 0, (size_t)vt->rows);
+	memset(d->next_ok, 0, (size_t)vt_rows(vt));
 }
 
 /* The grid is new: the next frame draws it whole. No vt_mark_all(): a new
@@ -270,7 +265,7 @@ bool draw_resize(struct draw *d, struct vt *vt, struct sel *sel, struct clicks *
  * room of those that went takes the rows that came, not drawn. */
 static void shown_shift(struct draw *d, const struct vt *vt, int top, int bot, int n)
 {
-	if (!d->pic || d->pic_rows != vt->rows)
+	if (!d->pic || d->pic_rows != vt_rows(vt))
 		return;
 	int len = bot - top + 1;
 	n = MIN(n, len);
@@ -292,7 +287,10 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 	const struct cell *l = vt_view_line(vt, r, &len);
 	int64_t abs = vt_view_abs(vt, r);
 	int y0 = in->pad + r * in->ch;
-	bool cur_row = look_cursor_shown(vt) && r == vt->c.y;
+	/* asked once, not for each cell */
+	int cols = vt_cols(vt);
+	int cur_x = look_cursor_shown(vt) && r == vt_cursor_y(vt) ? vt_cursor_x(vt) : -1;
+	enum cursor_style style = vt_cursor_style(vt);
 	static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 
 	/* Backgrounds first, a run of cells of one color at a time, then what goes on
@@ -301,18 +299,18 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 	uint32_t run_bg = 0;
 	bool lost = false;
 	for (int pass = 0; pass < 2; pass++) {
-		for (int col = 0; col < vt->cols; col++) {
+		for (int col = 0; col < cols; col++) {
 			struct cell c = l && col < len ? l[col] : blankc;
 			/* a right half follows its left half within len (RESIZE.md
 			 * I5), which takes it along: the loop never stops on one */
 			int span = c.attr & ATTR_WIDE ? 2 : 1;
 			int x0 = in->pad + col * in->cw;
-			unsigned flags = cell_marks(in, col, span, cur_row, abs, sel, ba, bc, ea, ec);
+			unsigned flags = cell_marks(in, col, span, cur_x, abs, sel, ba, bc, ea, ec);
 			bool cur = flags & LOOK_CURSOR;
 			if (pass == 0) /* the selection's are kept */
 				flags |= LOOK_BG_ONLY;
 			struct look lk;
-			look_cell(&lk, c, vt_underline(vt, c), flags, vt->cursor_style, in->palette, in->col);
+			look_cell(&lk, c, vt_underline(vt, c), flags, style, in->palette, in->col);
 			if (pass == 1 && !lk.ink && !cur) {
 				col += span - 1;
 				continue;
@@ -348,7 +346,7 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 					blit_flat(b, g, ox, oy, fg, bg);
 				else if (g->w)
 					blit(b, g, x0, y0 + in->ascent, MAX(in->pad, x0 - in->cw),
-					     MIN(in->pad + vt->cols * in->cw, x0 + (span + 1) * in->cw),
+					     MIN(in->pad + cols * in->cw, x0 + (span + 1) * in->cw),
 					     y0, y0 + in->ch, fg);
 				glyph_x1 = MAX(glyph_x1, ox + g->w);
 			}
@@ -397,7 +395,7 @@ static bool buffer_scroll(struct draw *d, const struct draw_in *in, struct draw_
  * whole grid with the picture, the rows of a scroll region copied. */
 static void shift_pixels(struct draw *d, const struct draw_in *in, struct draw_buf *b, int y0, int y1, int px)
 {
-	if (y0 == in->pad && y1 == in->pad + in->vt->rows * in->ch && buffer_scroll(d, in, b, px))
+	if (y0 == in->pad && y1 == in->pad + vt_rows(in->vt) * in->ch && buffer_scroll(d, in, b, px))
 		return;
 	memmove(b->data + (size_t)y0 * b->w, b->data + (size_t)(y0 + px) * b->w,
 		(size_t)(y1 - y0 - px) * b->w * sizeof *b->data);
@@ -405,7 +403,7 @@ static void shift_pixels(struct draw *d, const struct draw_in *in, struct draw_b
 }
 
 /* Whether draw_shift() moves the whole picture for the block the VT core moved
- * (vt.shift_n) in a buffer h pixels tall, and draws the rows outside it anew:
+ * (vt_shift()) in a buffer h pixels tall, and draws the rows outside it anew:
  * some of the block stays, few rows lie outside it (move_whole()), and the
  * grid fits the buffer. */
 static bool shift_whole(const struct draw_in *in, int h)
@@ -414,12 +412,12 @@ static bool shift_whole(const struct draw_in *in, int h)
 	struct vt_shift s = vt_shift(vt);
 	int y0, y1, px;
 	return s.n && vt_marked_rows(vt, s.top, s.bot) < s.bot - s.top + 1 &&
-	       move_whole(vt->rows, s.top, s.bot, s.n) &&
-	       shift_span(in->pad, in->ch, 0, vt->rows - 1, s.n, h, &y0, &y1, &px);
+	       move_whole(vt_rows(vt), s.top, s.bot, s.n) &&
+	       shift_span(in->pad, in->ch, 0, vt_rows(vt) - 1, s.n, h, &y0, &y1, &px);
 }
 
 /* Whether this frame draws the grid of row r of the picture as the last frame
- * left it: the row it is after the move (vt.shift_n) is marked, or it leaves
+ * left it: the row it is after the move (vt_shift()) is marked, or it leaves
  * the block at the top, or it lies outside a block that moves the whole
  * picture (whole). Should draw_shift() not move after all, it draws the whole
  * block. */
@@ -458,14 +456,14 @@ static void buffer_catch_up(struct draw *d, const struct draw_in *in, struct dra
 	/* the rows outside the block draw_shift() draws anew, which it marks
 	 * only after this */
 	bool whole = shift_whole(in, to->h);
-	int gx0 = MIN(in->pad, to->w), gx1 = MIN(in->pad + vt->cols * in->cw, to->w);
+	int gx0 = MIN(in->pad, to->w), gx1 = MIN(in->pad + vt_cols(vt) * in->cw, to->w);
 	for (int y = 0; y < to->h; y++) {
 		if (!d->differ[y])
 			continue;
 		uint32_t *dp = to->data + (size_t)y * to->w;
 		const uint32_t *sp = from->data + (size_t)y * to->w;
 		int r = y >= in->pad ? (y - in->pad) / in->ch : -1;
-		if (r >= 0 && r < vt->rows && drawn_anew(vt, r, whole)) {
+		if (r >= 0 && r < vt_rows(vt) && drawn_anew(vt, r, whole)) {
 			memcpy(dp, sp, gx0 * sizeof *dp);
 			memcpy(dp + gx1, sp + gx1, (to->w - gx1) * sizeof *dp);
 		} else {
@@ -509,7 +507,7 @@ bool draw_check(const struct draw_in *in, const struct draw_buf *b,
 	ref.h = b->h;
 	fill_rect(&ref, 0, 0, b->w, b->h, in->col->bg);
 	mix_only = true;
-	for (int r = 0; r < in->vt->rows; r++)
+	for (int r = 0; r < vt_rows(in->vt); r++)
 		draw_row(in, &ref, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec);
 	mix_only = false;
 	for (size_t i = 0; i < b->size / sizeof *b->data; i++)
@@ -522,7 +520,7 @@ bool draw_check(const struct draw_in *in, const struct draw_buf *b,
 }
 #endif
 
-/* The rows the VT core moved up as a block since the last frame (vt.shift_n):
+/* The rows the VT core moved up as a block since the last frame (vt_shift()):
  * their pixels move, and only the rows it marked are drawn. A block with few rows
  * outside it that keeps many (move_whole()) moves the whole picture, which a pool
  * does without a copy, and those rows are drawn anew where they belong. In
@@ -548,13 +546,13 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf
 		return;
 	}
 	if (whole) {
-		if (top > 0 || bot < vt->rows - 1)
+		if (top > 0 || bot < vt_rows(vt) - 1)
 			way(d, WAY_WHOLE);
-		shift_span(in->pad, in->ch, 0, vt->rows - 1, n, b->h, &y0, &y1, &px);
+		shift_span(in->pad, in->ch, 0, vt_rows(vt) - 1, n, b->h, &y0, &y1, &px);
 		vt_mark_rows(vt, 0, top - 1);
-		vt_mark_rows(vt, bot + 1, vt->rows - 1);
+		vt_mark_rows(vt, bot + 1, vt_rows(vt) - 1);
 		top = 0;
-		bot = vt->rows - 1;
+		bot = vt_rows(vt) - 1;
 	} else if (!shift_span(in->pad, in->ch, top, bot, n, b->h, &y0, &y1, &px)) {
 		vt_mark_rows(vt, top, bot);
 		way(d, WAY_TOO_TALL);
@@ -579,9 +577,9 @@ static void cursor_drawn(struct draw *d, const struct draw_in *in)
 {
 	const struct vt *vt = in->vt;
 	d->last_shown = look_cursor_shown(vt);
-	d->last_cx = vt->c.x;
-	d->last_cy = vt->c.y;
-	d->last_style = vt->cursor_style;
+	d->last_cx = vt_cursor_x(vt);
+	d->last_cy = vt_cursor_y(vt);
+	d->last_style = vt_cursor_style(vt);
 	d->last_focused = in->focused;
 }
 
@@ -595,16 +593,16 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	struct vt_shift s = vt_shift(vt);
 	/* or has another shape, or the focus came or went: the cursor may have
 	 * been in another row then, and be back where it was drawn (DRAW3) */
-	if (shown != d->last_shown || vt->c.x != d->last_cx || vt->c.y != d->last_cy || s.n ||
-	    vt->cursor_style != d->last_style || in->focused != d->last_focused) {
+	if (shown != d->last_shown || vt_cursor_x(vt) != d->last_cx || vt_cursor_y(vt) != d->last_cy || s.n ||
+	    vt_cursor_style(vt) != d->last_style || in->focused != d->last_focused) {
 		/* the cursor drawn last moved with its row, if that moved */
 		int y = d->last_cy;
 		bool moved = s.n && y >= s.top && y <= s.bot;
 		y -= moved ? s.n : 0;
-		if (d->last_shown && y < vt->rows && (!moved || y >= s.top))
+		if (d->last_shown && y < vt_rows(vt) && (!moved || y >= s.top))
 			vt_mark(vt, y);
 		if (shown)
-			vt_mark(vt, vt->c.y);
+			vt_mark(vt, vt_cursor_y(vt));
 	}
 
 	const struct sel *sel = in->sel;
@@ -614,10 +612,10 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	/* A row written again as it was, or marked for a mark that is where it
 	 * was, is in the picture already. A frame that draws it all anew draws
 	 * every row. */
-	if (d->next_ok && d->pic_rows == vt->rows)
-		memset(d->next_ok, 0, (size_t)vt->rows);
+	if (d->next_ok && d->pic_rows == vt_rows(vt))
+		memset(d->next_ok, 0, (size_t)vt_rows(vt));
 	if (last && last->w == w && last->h == h)
-		for (int r = 0; r < vt->rows; r++)
+		for (int r = 0; r < vt_rows(vt); r++)
 			if (vt_marked(vt, r) &&
 			    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {
 				vt_drawn(vt, r);
@@ -626,7 +624,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	/* Nothing new, as for a title alone: no commit. One a configure waits
 	 * for still goes out. */
 	if (last && last->w == w && last->h == h && !acked &&
-	    !vt_marked_rows(vt, 0, vt->rows - 1)) {
+	    !vt_marked_rows(vt, 0, vt_rows(vt) - 1)) {
 		way(d, WAY_NONE);
 		return false;
 	}
@@ -662,8 +660,8 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 	if (vt_shift(vt).n) /* asked anew: a full redraw has taken it */
 		draw_shift(d, in, b, last);
 
-	bool keep = d->pic_cols == vt->cols && d->pic_rows == vt->rows;
-	for (int r = 0; r < vt->rows; r++) {
+	bool keep = d->pic_cols == vt_cols(vt) && d->pic_rows == vt_rows(vt);
+	for (int r = 0; r < vt_rows(vt); r++) {
 		if (!vt_marked(vt, r))
 			continue;
 		int r1 = r;
