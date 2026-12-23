@@ -81,7 +81,7 @@ bool draw_resize(struct draw *d, struct vt *vt, struct sel *sel, struct clicks *
 
 /* Picture i, 0 or 1, is made anew: w x h pixels at the start of the pool_h pixel
  * rows at pool, which is the caller's memory. Its next frame draws it whole. The
- * memory it had before is the caller's to free from here on (DRAW9). */
+ * drawing does not use the memory it had before again (DRAW9). */
 void draw_picture_new(struct draw *d, int i, uint32_t *pool, int pool_h, int w, int h);
 
 /* The picture shown, 0 or 1: the one of the last draw_frame(). -1 before

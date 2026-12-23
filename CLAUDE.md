@@ -8,7 +8,9 @@ CLAUDE.md.
 
 The host has no sway, grim, wtype or clang; what needs them runs in Podman. The tests
 under sway need the image's sway (Arch); sway 1.9 takes vinput's devices off the seat at
-any `swaymsg seat` command, which they no longer work around. Tests that
+any `swaymsg seat` command, which they no longer work around (five checks of
+`tests/mouse.py` fail), and sends a leave and an enter for each `wtype` call, which ends
+a dead key (one of `tests/keyboard.py`). Tests that
 use mwc's `vinput` need `MWC_DIR`, which defaults to `../mwc`, beside mwt:
 `MWC_DIR=~/data/C-Projects/mwc make evil`. What runs in a container takes mwc's sources
 at the commit `tests/mwc.commit` names, out of that repository, whatever is checked out
