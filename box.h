@@ -51,8 +51,8 @@ bool box_block(uint32_t cp);
  * weight of their name, with the gap split over both ends, the odd pixel behind
  * the dash, so that a row of them keeps its rhythm. A dash keeps a pixel.
  *
- * In a cell narrower than two pixels a dash some of the dashes of ┄ and ┈ run
- * together.
+ * Where a cell has less than two pixels for each dash, some of the dashes of ┄
+ * and ┈ run together.
  *
  * BOX8. A rounded corner is the center lines of its two arms joined by a quarter
  * circle as large as the cell allows, of one radius for all four corners; each
