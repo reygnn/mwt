@@ -1,5 +1,8 @@
-/* util.h - small pieces of mwt.c without Wayland: the -g argument, the
- * standard fds. test_util checks them. */
+/* util.h - small pieces of mwt.c without Wayland, which test_util checks: the
+ * command line, sizes, the buffers and their pool, the start, and the timer of
+ * synchronized output.
+ *
+ * The rules of util.c are here, UTIL1 to UTIL21 (RULES.md 1.2). */
 #ifndef UTIL_H
 #define UTIL_H
 
@@ -7,101 +10,152 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { GEOM_OK, GEOM_SYNTAX, GEOM_RANGE };
-
-/* COLSxROWS, each from 1 to its max, into cols and rows on GEOM_OK. As strtol
- * reads them: a sign and leading blanks are taken (UTIL1). */
-int parse_geometry(const char *s, int max_cols, int max_rows, int *cols, int *rows);
-
-
-/* The window's size for a grid of cols x rows, cells of cw x ch and pad on
- * each side (UTIL3). */
-void snap_size(int cols, int rows, int cw, int ch, int pad, int *w, int *h);
-
-/* cols and rows made to fit configure_bounds of bw x bh pixels (0: no bound),
- * with cells of cw x ch and pad on each side; one cell at least, never more
- * than it was (UTIL4). KWin and mutter send bounds, sway does not. */
-void fit_bounds(int *cols, int *rows, int bw, int bh, int pad, int cw, int ch);
-
-/* The pixel rows of cell rows top to bot, below pad and ch high, in *y0 to *y1
- * (not included), and in *px how far n of them move them: false where they do
- * not all lie in a buffer h rows high. A grid that did not shrink with its
- * window, vt_resize() out of memory, is taller than the buffer (UTIL5). */
-bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y1, int *px);
-
-/* Rows top to bot of a grid of rows moved up by n as a block: whether the whole
- * grid moves with them, its picture started further on in the pool, and the rows
- * outside the block are drawn anew where they belong, rather than the rows the
- * block keeps copied. So when the block keeps five times as many rows as there
- * are outside it: emacs, vim and less scroll a region above a line or two of
- * their own, and a row drawn costs about what five rows copied in both buffers
- * do. A page down keeps two rows, and copies them (UTIL6). */
-bool move_whole(int rows, int top, int bot, int n);
-
-/* The pixel rows of the wl_shm pool for a picture of w x h: h for each of
- * `pictures`, room to scroll in (scroll_start()), or as many as the 2 GiB of a
- * pool hold. 0 where not one picture fits, or there is none (UTIL7). */
-int pool_rows(int w, int h, int pictures);
-
-/* Scrolling without a copy: a picture of h pixel rows at row off of a pool of
- * pool_h moves up by px when it starts px rows further on. The row it starts at
- * then: at the pool's end 0 again, where rows px to h of it are to be copied
- * (*copy) (UTIL8). */
-int scroll_start(int off, int px, int h, int pool_h, bool *copy);
-
-/* How much of s fits in max bytes without cutting a UTF-8 sequence: -T and -a
- * go out in one Wayland message, whose size field is 16 bits (UTIL9). */
-size_t utf8_clip(const char *s, size_t max);
-
-/* Each of fds 0 to 2 that is closed opened on /dev/null, so that nothing mwt
- * opens later takes its place: a message for stderr would go into the pty or
- * the Wayland socket. False when /dev/null cannot be opened (UTIL10). */
-bool stdio_fill(void);
-
-/* XDG_ACTIVATION_TOKEN and DESKTOP_STARTUP_ID taken out of the environment: a
- * token mwt was started with is for its window, which does not use it, and the
- * shell would hand it on, stale, to what it starts (UTIL11). */
-void start_token_drop(void);
-
-/* UTIL16: the environment's locale, with its LC_CTYPE C.UTF-8 where that is
- * not UTF-8. False when it is not UTF-8 still: the VT core then knows no
- * widths, and VT2 does not hold. */
-bool utf8_locale(void);
-
-
-/* UTIL17: an app-id for -a holds no blank, colon or control: a Wayland
- * app-id is a reverse-DNS name without them. */
-bool app_id_ok(const char *s);
-
-
-/* UTIL18: the mouse pointer's size from XCURSOR_SIZE (NULL when it is not
- * set): the number it holds, as strtol() reads all of it, from 1 on and at
- * most POINTER_SIZE_MAX, which a larger one gives; anything else gives
- * POINTER_SIZE_DEFAULT. No theme has more. */
-#define POINTER_SIZE_DEFAULT 24
-#define POINTER_SIZE_MAX 256
-int pointer_size(const char *xcursor_size);
-
-/* The buffer a frame is drawn into, 0 or 1, or -1 for none until a release:
- * last the one shown last, -1 before any; busy, which the compositor holds;
- * sized, which have the size of the frame; acked, a configure answered and not
- * yet committed (UTIL19). */
-int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
+/* ---- the command line --------------------------------------------------- */
 
 /* mwt's options for getopt; -e ends them, the rest is the command. */
 #define MWT_OPTS "+f:a:T:g:mehv"
 
-/* UTIL20: what the timer of synchronized output does after output: armed
- * anew where the mode is set and set more times (n, vt.sync_n) than when it
- * was armed last (*armed, which takes n then), kept where it is set and was
- * armed for this time, off where it is reset. */
+/* UTIL1. -g takes COLSxROWS, each from 1 to its maximum, and nothing after it.
+ * As strtol() reads a number: a sign and blanks before it are taken. */
+enum { GEOM_OK, GEOM_SYNTAX, GEOM_RANGE };
+int parse_geometry(const char *s, int max_cols, int max_rows, int *cols, int *rows);
+
+/* How much of s fits in max bytes: -T and -a go out in one Wayland message,
+ * whose size field is 16 bits.
+ *
+ * UTIL9. A text is cut to a number of bytes without cutting a UTF-8 sequence. */
+size_t utf8_clip(const char *s, size_t max);
+
+/* UTIL17. An app-id holds no blank, colon or control: -a with one does not start
+ * mwt, as a Wayland app-id is a reverse-DNS name without them. */
+bool app_id_ok(const char *s);
+
+/* ---- sizes --------------------------------------------------------------- */
+
+/* UTIL3. The window's size for a grid is its cells, cw x ch, and the padding on
+ * each side. */
+void snap_size(int cols, int rows, int cw, int ch, int pad, int *w, int *h);
+
+/* UTIL4. A grid is made to fit the bounds a compositor sends, bw x bh pixels,
+ * with the padding on each side: never larger than it was, one cell at least. A
+ * bound of 0 is none.
+ *
+ * KWin and mutter send bounds, sway does not. */
+void fit_bounds(int *cols, int *rows, int bw, int bh, int pad, int cw, int ch);
+
+/* UTIL18. The mouse pointer's size is the number XCURSOR_SIZE holds, as strtol()
+ * reads all of it, from 1 on, and 256 for a larger one; without it (NULL), or
+ * with anything else, 24.
+ *
+ * No theme has more than 256. */
+#define POINTER_SIZE_DEFAULT 24
+#define POINTER_SIZE_MAX 256
+int pointer_size(const char *xcursor_size);
+
+/* ---- the window's buffers ------------------------------------------------ */
+
+/* The buffer a frame is drawn into, 0 or 1, or -1 for none until a release:
+ * last the one shown last, -1 before any; busy, which the compositor holds;
+ * sized, which have the size of the frame; acked, a configure answered and not
+ * yet committed.
+ *
+ * UTIL19. Of the window's two buffers a frame is drawn into the one shown last
+ * where the compositor has let go of it, else into a free one, the first before
+ * any was shown. With both held and a configure answered but not yet committed,
+ * it goes into the one not shown where that is not of the new size: it is made
+ * anew at it, and the compositor keeps the memory it holds. Waiting for its
+ * release would stall each resize: sway holds the buffer shown until that
+ * commit, or its 200 ms timeout. Else into none, until a release. */
+int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
+
+/* The pixel rows of the wl_shm pool for `pictures` pictures of w x h, 0 for
+ * none.
+ *
+ * UTIL7. The pool has the pixel rows of its pictures and room to scroll in, or
+ * the rows that fit in INT32_MAX bytes at 4 a pixel, whichever is less. None
+ * where not one picture fits, or the width or height is not positive. */
+int pool_rows(int w, int h, int pictures);
+
+/* The row of a pool of pool_h a picture of h pixel rows, now at row off, starts
+ * at once it moved up by px; *copy where rows px to h of it are to be copied
+ * there.
+ *
+ * UTIL8. A picture scrolls without a copy by starting further on in the pool. At
+ * the pool's end it starts at 0 again, and that is a copy. */
+int scroll_start(int off, int px, int h, int pool_h, bool *copy);
+
+/* UTIL5. The pixel rows of cell rows top to bot, *y0 to *y1 (not included), and
+ * how far n cell rows move them, *px, by the padding and the cell's height. None
+ * (false) where they do not all lie in the buffer, h rows high.
+ *
+ * A grid that did not shrink with its window, vt_resize() out of memory, is
+ * taller than the buffer. */
+bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y1, int *px);
+
+/* Whether rows top to bot of a grid of rows, moved up by n as a block, take the
+ * whole grid with them: its picture is started further on in the pool, and the
+ * rows outside the block are drawn anew where they belong, rather than the rows
+ * the block keeps copied.
+ *
+ * UTIL6. A block moved up takes the whole grid with it when it keeps five times
+ * as many rows as lie outside it, or more.
+ *
+ * A row drawn costs about what five rows copied in both buffers do. emacs, vim
+ * and less scroll a region above a line or two of their own; a page down keeps
+ * two rows, and copies them. */
+bool move_whole(int rows, int top, int bot, int n);
+
+/* ---- the start ----------------------------------------------------------- */
+
+/* False when /dev/null cannot be opened.
+ *
+ * UTIL10. Each of the descriptors 0 to 2 that is closed is opened on /dev/null,
+ * and nothing else is left open.
+ *
+ * Else what mwt opens later would take its place, and a message for stderr would
+ * go into the pty or the Wayland socket. */
+bool stdio_fill(void);
+
+/* UTIL11. XDG_ACTIVATION_TOKEN and DESKTOP_STARTUP_ID leave the environment
+ * before the shell starts: a token mwt was started with is for its window, which
+ * does not use it, and the shell would hand it on, stale, to what it starts. */
+void start_token_drop(void);
+
+/* False where mwt cannot start.
+ *
+ * UTIL16. Of the environment's locale mwt takes LC_CTYPE alone, C.UTF-8 where
+ * that is not UTF-8; every other category stays C. So a decimal comma (de_DE,
+ * fr_FR) is not fontconfig's: it reads the size in a font's pattern with
+ * strtod(), and size=14.5 would end at the point. Where LC_CTYPE is not UTF-8
+ * still, mwt does not start: in the C locale wcwidth() knows no width beyond
+ * ASCII, and 258 440 of 1 022 137 cells measured held a character without one
+ * (VT2). */
+bool utf8_locale(void);
+
+/* ---- synchronized output ------------------------------------------------- */
+
+/* set: 2026 is set; n: vt.sync_n; *armed: the n it was armed for last, which
+ * takes n then.
+ *
+ * UTIL20. After output the timer of synchronized output (MWT2) is armed anew
+ * where 2026 is set and sync_n (VT45) has counted on since it was armed last,
+ * kept where it has not, and off where 2026 is reset. So it runs from the first
+ * DECSET of 2026 and starts anew after a reset, also both within one read. */
 #define SYNC_HOLD_MS 1000
 enum sync_timer { SYNC_KEEP, SYNC_ARM, SYNC_OFF };
 enum sync_timer sync_timer(bool set, unsigned n, unsigned *armed);
 
-/* UTIL21: whether the n bytes at s, the rest of what came at once after the
- * reset that ended a picture, hold a newer whole one: a set of 2026, and a
- * reset after it with no RIS between, as the VT core takes one. */
+/* Whether the n bytes at s hold a newer whole picture.
+ *
+ * UTIL21. What came at once after the reset that ended a picture (VT46) holds a
+ * newer whole one where it sets 2026 and resets it after that, each written as
+ * ESC [ ? 2026 h and ESC [ ? 2026 l; a reset before such a set ends nothing, as
+ * a program may send one before each set, and neither does one after a RIS
+ * between, as RIS resets 2026 itself: ESC c, also with C0 controls but CAN and
+ * SUB, or DEL, between the two, which the VT core takes so (VT7); another ESC
+ * there begins anew, so that a run of them costs no more than its length. A set
+ * or reset among other parameters or split over two reads is not seen: the
+ * picture is drawn then, one more than needed, never one less. */
 bool sync_newer(const char *s, size_t n);
 
 #endif

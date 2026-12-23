@@ -187,7 +187,7 @@ static double seg(double px, double py, double ax, double ay, double bx, double 
 }
 
 /* A rounded corner with its arms toward dx and dy (1 right or down, -1 left or
- * up): the centre lines of the straight ones, joined by a quarter circle as
+ * up): the center lines of the straight ones, joined by a quarter circle as
  * large as the cell allows on every side, so it leaves the cell where they do
  * (BOX8). */
 static void arc(const struct canvas *c, int t, int dx, int dy)
@@ -195,7 +195,7 @@ static void arc(const struct canvas *c, int t, int dx, int dy)
 	double cx = mid(c->w, t) + t / 2.0, cy = mid(c->h, t) + t / 2.0;
 	/* the same for all four corners: on an even width ╭ and ╮ differed */
 	double r = MIN(MIN(c->w - cx, cx), MIN(c->h - cy, cy));
-	double ox = cx + dx * r, oy = cy + dy * r; /* the circle's centre */
+	double ox = cx + dx * r, oy = cy + dy * r; /* the circle's center */
 	double ex = dx > 0 ? c->w : 0, ey = dy > 0 ? c->h : 0;
 	for (int y = 0; y < c->h; y++)
 		for (int x = 0; x < c->w; x++) {

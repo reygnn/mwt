@@ -21,7 +21,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | `test_vt`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_shell`, `test_util`, `test_box`, `test_draw`, `test_resize` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress` and the scenes in `tests/fuzz-draw-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`), that `compose.h` is what Unicode gives (`tests/compose.py`, which writes it), that no rule is named that RULES.md and RESIZE.md do not have (RULES.md CHECK1, `tests/rule_names.py`), which modules `make mutants` takes for a change, that a UI mutant runs its own mwt and where a mutant has its place (`tests/mutants_select.py`), what `tests/container.sh` hands to the container and which of mwc's sources each script that runs one mounts: the commit asked for, whole, readable by others and gone after, or with `MWC_COMMIT=worktree` `MWC_DIR` as it is and left so (`tests/container_env.sh`), and the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (`tests/buildflags.sh`), headless |
+| `make check` | `test_vt`, `test_look`, `test_input`, `test_paste`, `test_sel`, `test_shell`, `test_util`, `test_box`, `test_draw`, `test_resize` and the kept fuzz findings in `tests/fuzz-regress` and `tests/fuzz-sel-regress` and the scenes in `tests/fuzz-draw-regress`, under ASan and UBSan, mwt's command line (`tests/args.sh`), that `compose.h` is what Unicode gives (`tests/compose.py`, which writes it), that no rule is named that RULES.md, RESIZE.md and the headers do not have, and none stands twice (RULES.md CHECK1, `tests/rule_names.py`), which modules `make mutants` takes for a change, that a UI mutant runs its own mwt and where a mutant has its place (`tests/mutants_select.py`), what `tests/container.sh` hands to the container and which of mwc's sources each script that runs one mounts: the commit asked for, whole, readable by others and gone after, or with `MWC_COMMIT=worktree` `MWC_DIR` as it is and left so (`tests/container_env.sh`), and the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (`tests/buildflags.sh`), headless |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer on the VT core, `FUZZ_TIME` seconds (600); `FUZZ=sel` on the selection over it (`tests/fuzz_sel.c`): the same however output falls into reads, no text it did not hold, at sizes and with resizes from the input, no run over five seconds; `FUZZ=draw` on the drawing (`tests/fuzz_draw.c`): scenes of output, frames, pictures held and let go of, configures, grids, cells, selections and the view, each frame and what a compositor shows of it against a full redraw (RULES.md CHECK12); clang on the host or the `make evil` container |
@@ -36,13 +36,13 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make pixel` | what mwt draws, by screenshot, and synchronized output (mode 2026), what waits within its hold made ten seconds (`tests/slowtimer.c`), under headless sway |
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
-| `make emacs` | what Emacs reads for keys with the README's lines, modifyOtherKeys among them (RULES.md INPUT34), under headless sway; needs emacs |
-| `make vim` | what Vim, with the README's line, and Neovim read for keys at modifyOtherKeys level 2 (RULES.md INPUT35), under headless sway; needs vim and nvim |
+| `make emacs` | what Emacs reads for keys with the README's lines, modifyOtherKeys among them (input.h INPUT34), under headless sway; needs emacs |
+| `make vim` | what Vim, with the README's line, and Neovim read for keys at modifyOtherKeys level 2 (input.h INPUT35), under headless sway; needs vim and nvim |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md) |
 | `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, the unit tests but `test_input` and the kept fuzz findings under MemorySanitizer (`msan`), and the mutants of the modules changed since `main` (about 16 minutes with all of them, `ALL=1`; the shard of headless, redraw and esctest is the longest): the timing cases first and alone, then the rest in four containers at once (`EVIL_JOBS=1` for one, in order), each section with its time; `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
-| `make fonts` | fallback faces, styles, box drawing, a `.ttc` and glyphs out of memory (`font_oom`, `font_ftmem`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts; a font's size in a locale with a decimal comma (`tests/comma.py`, RULES.md UTIL16), there as its fontconfig (2.17) reads such a size wrong where 2.18 does not |
+| `make fonts` | fallback faces, styles, box drawing, a `.ttc` and glyphs out of memory (`font_oom`, `font_ftmem`, `font_cache`, `font_lookup`, `font_style`, `font_ttc`, `font_fallback`) in an image with more fonts; a font's size in a locale with a decimal comma (`tests/comma.py`, util.h UTIL16), there as its fontconfig (2.17) reads such a size wrong where 2.18 does not |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, on ASCII, seq, SGR, a scrolling region, CJK, the alternate screen scrolling and IL and DL in turn, at four code offsets as RESIZE.md M1 says (`tests/bench.py`); about half a minute; fails for a load slower by `LIMIT` (3) % or more |
 | `make irefs` | the instructions the VT core runs for `make bench`'s loads, `BASE` (`main`) against the working tree, counted by valgrind's cachegrind in the `make evil` container: the same count or a lower one says a loss is not more work; about a minute; measures only |
@@ -81,7 +81,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up |
 | `util.c` | `-g`, the first size within the compositor's bounds, cutting `-T` and `-a`, the token mwt was started with, the mouse pointer's size, the size of a buffer's pool, where a scroll starts the picture in it and when the whole picture moves, the timer of synchronized output and whether a read holds a newer whole picture (`sync_newer()`) |
-| `look.c` | what a cell looks like: the palette, its colours, reverse, the selection, dim, readable text and the contrast of colours, its style and lines, the cursor's shape and colour on it; no Wayland, no FreeType |
+| `look.c` | what a cell looks like: the palette, its colors, reverse, the selection, dim, readable text and the contrast of colors, its style and lines, the cursor's shape and color on it; no Wayland, no FreeType |
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
@@ -118,10 +118,13 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
 
 ## Rules
 
-- Code never guesses. What the headless modules promise is in `docs/RULES.md`,
-  what `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
+- Code never guesses. What the headless modules promise is in `docs/RULES.md` or
+  their headers (RULES.md 2; `tests/rule_names.py -l` lists it all), what
+  `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
   test and in a mutant. A test holds only what a rule says; where none says what
   is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
+- US spelling in code, comments and documents: color, gray, center, behavior. Names
+  that others gave stay, as Wayland's `cancelled`.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
   it.
 - A fuzz finding stays in `tests/fuzz-regress` (`tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) after its fix.

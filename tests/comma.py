@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RULES.md UTIL16: of the locale mwt takes LC_CTYPE alone, so a font's size
+"""util.h UTIL16: of the locale mwt takes LC_CTYPE alone, so a font's size
 with a point is read as under C.UTF-8 where the locale has a decimal comma.
 fontconfig before 2.18 reads the size in a pattern with strtod(): with all of
 the locale size=14.5 ended at the point and mwt did not start, pixelsize=19.5

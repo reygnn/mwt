@@ -19,25 +19,18 @@ mwt's own errors exit with 125, as those of env and timeout do, and so does a
 compositor that goes away or a protocol error; a command may end with 125 too.
 
 mwt ends when the shell ends, also while jobs it left in the background keep the pty
-open. It learns of the end through a pidfd; without one (Linux before 5.3, or a seccomp
-filter that denies it) it asks every 250 ms. SIGCHLD is set back to its default, so that
-the kernel does not reap the shell where what started mwt left it ignored.
+open.
 
 When the window closes, the shell gets SIGHUP. mwt waits two seconds for it and then
 exits. A shell that ignores the signal (nohup) or takes longer to clean up runs on
 without a terminal; mwt does not kill it.
 
-A program that makes mwt its tracer (`PTRACE_TRACEME`, as some do to keep a debugger
-away) and is mwt's own child, as with `mwt -e`, stops at the first signal it gets, a
-resize being one, and stands until the window is closed: mwt is no debugger and does
-not let it go on. Once mwt has ended it gets the SIGHUP as any other. Under a shell the
-shell is its tracer, not mwt.
+A program that keeps debuggers away with `PTRACE_TRACEME` and is started with `mwt -e`
+stops at the first signal, a resize being one, and stands until the window is closed.
+Started from a shell it does not.
 
-Output that floods the window, as `yes` or `cat` of a large file, is read in pieces with
-a pause of 50 µs between short reads. That halves the CPU mwt takes, and such a flood
-ends 25 to 35 % later than without the pause. An echo of typed input waits once. A frame
-callback that has just come is drawn before the pty is read again: in a flood the
-picture keeps up, and the output waits that much longer.
+Output that floods the window, as `yes` or `cat` of a large file, ends 25 to 35 % later
+than it could: mwt pauses between short reads, which halves the CPU it takes.
 
 A token mwt was started with (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`) is
 taken out of the shell's environment and not used: the compositor decides
@@ -214,7 +207,7 @@ bytes too, at a whole character, as each goes out in one Wayland message.
 The application keypad mode (ESC =, ESC >, CSI ? 66 h and l) is kept and reported by
 DECRQM but does not change the keys. With NumLock the digits send digits and Enter sends
 `\r`; without it xkb gives KP_Home, KP_Up and so on, which send
-the normal cursor and tilde sequences. This is xterm's behaviour with its default mode
+the normal cursor and tilde sequences. This is xterm's behavior with its default mode
 1035. If the mode took effect, the keypad would send ESC O q instead of 1 as soon as a
 curses program starts (`smkx` in `mwt.info` turns it on), and without `ka1`, `kent` and
 the like in the terminfo no program would understand it. `kb2` in `mwt.info` is the
@@ -256,7 +249,7 @@ The cursor never blinks: the blinking styles of DECSCUSR (1, 3, 5) are drawn ste
 and DECRQM reports mode 12 as permanently reset.
 
 Of SGR, blinking (5, 6) is ignored. In a selection and under a block cursor the
-underline has the text's color (RULES.md LOOK11).
+underline has the text's color (LOOK11).
 
 A cell has 16 bits for the underline's color, the number of one of up to 65535 a
 terminal keeps; a cell of 20 bytes with the color itself made the VT core 13 to 17 %
@@ -341,7 +334,7 @@ xkbcommon state for every Ctrl on those keys.
 mwt has no input method: it does not bind `zwp_text_input_manager_v3`, so fcitx5 and
 IBus do not reach it, and Chinese, Japanese and Korean can be pasted but not typed.
 Dead keys and Compose are xkbcommon's and work, with the table of the locale the
-environment names (RULES.md INPUT38). Left out
+environment names (INPUT38). Left out
 on purpose: mwt is made for German and English, and a preedit string is text in the
 grid that is not the program's.
 
@@ -398,7 +391,7 @@ and the slant is lost. A family that is not monospaced gets a warning on stderr.
 goes to fontconfig in points and in pixels, so that it picks the optical size. The cell
 is as wide as `M`, loaded as the glyphs are.
 
-A glyph of the font may reach a cell into its neighbours, as an italic does. It is cut
+A glyph of the font may reach a cell into its neighbors, as an italic does. It is cut
 at its row, not at its cell.
 
 At most 16 fallback faces are open; a new one takes the place of the one used longest

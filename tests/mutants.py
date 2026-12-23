@@ -14,7 +14,7 @@ them, with the tests of that module, which must fail:
 
 A change to vt.c breaks one rule of docs/RESIZE.md (RESIZE.md A7), or one row
 of its 2.9, or one of the VT core's in docs/RULES.md 2.9; a change to another
-module one of docs/RULES.md. Its name begins with the rule, or with several
+module one of docs/RULES.md or of its header. Its name begins with the rule, or with several
 joined by "/".
 
 A change has its place by its text ("old"): where that is in the file as

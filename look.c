@@ -1,4 +1,4 @@
-/* look.c - what a cell looks like (RULES.md 2.10) */
+/* look.c - see look.h */
 #include <math.h>
 
 #include "look.h"
@@ -6,7 +6,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* LOOK1: xterm's cube and greys */
+/* LOOK1: xterm's cube and grays */
 void look_palette(uint32_t pal[256], const uint32_t sixteen[16])
 {
 	static const uint8_t lv[6] = { 0, 95, 135, 175, 215, 255 };

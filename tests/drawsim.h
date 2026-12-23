@@ -10,7 +10,7 @@
  * new to draw. The comparison of the picture sees only the memory:
  * a right picture with too little damage, or one the compositor reads at the
  * wrong place of its pool, shows in the screen alone. Before the first frame
- * and after each new size the screen holds a colour no picture has, or
+ * and after each new size the screen holds a color no picture has, or
  * damage that lacks would not show where the old pixels happen to fit.
  *
  * Only what a compositor can do: a picture is held from its commit until it

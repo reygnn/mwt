@@ -851,7 +851,7 @@ static void test_rep(void)
 		int rows = 1 + (int)(fuzz_rand() % (round % 2 ? 6 : 3));
 		struct vt *a = mk(cols, rows, 20), *b = mk(cols, rows, 20);
 		char s[64];
-		/* the fill: text, wide ones, colours, moves, insert mode and autowrap */
+		/* the fill: text, wide ones, colors, moves, insert mode and autowrap */
 		for (int i = (int)(fuzz_rand() % (unsigned)(2 * cols * rows + 1)); i > 0; i--) {
 			switch (fuzz_rand() % 10) {
 			case 0:
@@ -1205,7 +1205,7 @@ static void test_shift(void)
 /* Cases RESIZE.md states explicitly: each as the code did it already, held
  * here so the text and the code stay one. */
 /* REP cut short leaves the screen as every copy would: cells, joins and the
- * cursor, from any row and column, in a region, in colours, with wide glyphs
+ * cursor, from any row and column, in a region, in colors, with wide glyphs
  * and insert mode; only the history has fewer rows (RESIZE.md W1). The cut
  * once stopped at one screenful: 2x4, yy CR LF, red, a and REP 15 left the
  * first row as it was. */
@@ -1519,7 +1519,7 @@ static void test_hist_unjoined(void)
 	CHECK(!same_state(vt, b));
 	vt_free(vt);
 	vt_free(b);
-	/* a row erased in a colour keeps its cells to the last column */
+	/* a row erased in a color keeps its cells to the last column */
 	vt = mk(6, 2, 10);
 	w(vt, "\033[41m\033[2K\033[m\033[6G\xe6\xbc\xa2\r\n\033[2J");
 	vt_abs_line(vt, vt_abs_first(vt), &len);
@@ -2696,7 +2696,7 @@ static void test_resize_back(void)
 	}
 
 	/* Shorter and taller again leaves a full screen and its history as they
-	 * were, cell for cell: lines that wrap, wide glyphs and colours, against a
+	 * were, cell for cell: lines that wrap, wide glyphs and colors, against a
 	 * second terminal that was never resized. */
 	fuzz_state = 0x9e3779b97f4a7c15ULL;
 	int bad = 0;
@@ -2941,7 +2941,7 @@ static void test_ascii_runs(void)
 	CHECK((vt->pri[0]->c[1].attr & (ATTR_DECGFX | ATTR_BOLD)) == (ATTR_DECGFX | ATTR_BOLD));
 	w(vt, "\033[1;1H\033(0q\033[b\033(B");
 	CHECK(vt->pri[0]->c[1].cp == 0x2500 && (vt->pri[0]->c[1].attr & ATTR_DECGFX));
-	/* attributes and colour from the template, on every cell of the run */
+	/* attributes and color from the template, on every cell of the run */
 	w(vt, "\033[2;1H\033[1;31mabc\033[0m");
 	CHECK(vt->pri[1]->c[0].fg == 1 && vt->pri[1]->c[2].fg == 1 && (vt->pri[1]->c[2].attr & ATTR_BOLD));
 	vt_free(vt);
@@ -3205,8 +3205,8 @@ static void test_wrap_row(void)
 	/* The cell a wide glyph did not fit in is not the line's, which goes on
 	 * after the nine before it, in the history too; put in before it, it moves
 	 * along as the wrap does (J4). That is so for a cell that is no text: a blank of
-	 * what the row's end was erased in, in a colour too (RESIZE.md J2). With
-	 * text there, a blank that shows before that colour as well, the cell is
+	 * what the row's end was erased in, in a color too (RESIZE.md J2). With
+	 * text there, a blank that shows before that color as well, the cell is
 	 * the line's as before. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghi\xe6\xbc\xa2");
@@ -3371,7 +3371,7 @@ static void test_joins(void)
 
 	/* J3b. A wider window leaves a join short of its row, and blanks behind
 	 * it (R4). What is written there ends the line in its row; what an
-	 * erase or a shift leaves there, blanks in any colour, does not (I2). */
+	 * erase or a shift leaves there, blanks in any color, does not (I2). */
 	static const struct { const char *seq; int wraps; } gap[] = {
 		{ "", 10 },
 		{ "\033[1;13H\033[2X", 10 },             /* ECH, default */
@@ -3461,7 +3461,7 @@ static void test_joins(void)
 	vt_free(vt);
 	/* A wider window pads its rows with default blanks, blanks an erase
 	 * left: a join holds with them behind it, and with the cell erased in a
-	 * colour that a wide glyph did not fit in (R3, I2). */
+	 * color that a wide glyph did not fit in (R3, I2). */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47haaaaaaaaa\xe6\xbc\xa2");
 	CHECK(vt_resize(vt, 20, 4) && vt->alt[0]->wrap == 9);
@@ -3475,7 +3475,7 @@ static void test_joins(void)
 	vt_free(vt);
 
 	/* I2 and I3 (fuzz_broken()) after every piece of output and every
-	 * resize, for streams of text, wide glyphs, colours, erases, shifts,
+	 * resize, for streams of text, wide glyphs, colors, erases, shifts,
 	 * cursor addresses, rows that move, scroll regions, both screens and a
 	 * reset. */
 	static const char *const frags[] = {
@@ -3783,7 +3783,7 @@ static void test_height(void)
 	CHECK_STR(row(vt, 1), "l2");
 	CHECK_STR(row(vt, 2), "x");
 	vt_free(vt);
-	/* a row erased in a colour is an end as text is, and so is a row a
+	/* a row erased in a color is an end as text is, and so is a row a
 	 * line goes on from */
 	vt = mk(10, 6, 10);
 	w(vt, "r1\r\nr2\033[5;1H\033[41m\033[K\033[m\033[3;1H");
@@ -4579,7 +4579,7 @@ static void test_vt47_marks(void)
 		{ "Mu\xcc\x88ller", "M\xc3\xbcller" },
 		{ "e\xcc\x82\xcc\x81x", "\xe1\xba\xbfx" },           /* two marks, ế */
 		{ "\xc3\xaa\xcc\x81x", "\xe1\xba\xbfx" },            /* ê and one */
-		{ "u\033[1;31m\033[K\xcc\x88x", "\xc3\xbcx" },      /* colours between */
+		{ "u\033[1;31m\033[K\xcc\x88x", "\xc3\xbcx" },      /* colors between */
 		{ "q\xcc\x88x", "qx" },                           /* no such letter */
 		{ "u\xe2\x80\x8d\xcc\x88x", "\xc3\xbcx" },          /* over a ZWJ, dropped */
 		{ "\xcc\x88x", "x" },                             /* none before it */
@@ -4602,7 +4602,7 @@ static void test_vt47_marks(void)
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
-	/* the base's colours and attributes, not those since; drawn and changed */
+	/* the base's colors and attributes, not those since; drawn and changed */
 	struct vt *vt = mk(10, 3, 0);
 	w(vt, "\033[4;31mu\033[m");
 	vt_changed_start(vt);
@@ -4857,7 +4857,7 @@ static void test_vt18_rows(void)
 	}
 }
 
-/* 58 with the colour R G B, k packed as a byte each */
+/* 58 with the color R G B, k packed as a byte each */
 static void ul_rgb(struct vt *vt, uint32_t k)
 {
 	char s[48];
@@ -4865,13 +4865,13 @@ static void ul_rgb(struct vt *vt, uint32_t k)
 	w(vt, s);
 }
 
-/* VT40: a terminal keeps 65535 colours of underlines as they were sent; full,
- * the colours no cell holds go at most once in 4096 new ones, and without
+/* VT40: a terminal keeps 65535 colors of underlines as they were sent; full,
+ * the colors no cell holds go at most once in 4096 new ones, and without
  * room or memory the one before stays */
 static void test_vt40_underline_colors(void)
 {
-	/* each cell of a screen in another colour: all of them as sent; the
-	 * last colour only the cursor's */
+	/* each cell of a screen in another color: all of them as sent; the
+	 * last color only the cursor's */
 	struct vt *vt = mk(256, 256, 0);
 	w(vt, "\033[4m");
 	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
@@ -4885,15 +4885,15 @@ static void test_vt40_underline_colors(void)
 		bad += vt_underline(vt, c) != (COL_RGB | k);
 	}
 	CHECK(!bad);
-	/* full, and each colour held, by a cell or the cursor: a new one is not
+	/* full, and each color held, by a cell or the cursor: a new one is not
 	 * taken, a kept one is */
 	ul_rgb(vt, 0x10000);
 	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | VT_UL_MAX));
-	/* VT42: that cleaned up, with every colour held: none moved */
+	/* VT42: that cleaned up, with every color held: none moved */
 	CHECK(vt->ul_new == 0 && vt->ul_moved == 0);
 	ul_rgb(vt, 5);
 	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 5));
-	/* the cells erased, the next clean-up comes with the 4096th new colour
+	/* the cells erased, the next clean-up comes with the 4096th new color
 	 * since the last; until then the one before stays */
 	w(vt, "\033[2J");
 	for (uint32_t k = 0x10001; k < 0x10001 + 4095; k++)
@@ -4907,9 +4907,9 @@ static void test_vt40_underline_colors(void)
 	CHECK(vt->line[0]->c[0].cp == 'y' && vt_underline(vt, vt->line[0]->c[0]) == (COL_RGB | 0x20000));
 	vt_free(vt);
 
-	/* VT42: only the last colours go, each kept one keeps its number, and
-	 * that counts too: the next new colour takes a number let go, so a cell
-	 * written as before stands for another colour */
+	/* VT42: only the last colors go, each kept one keeps its number, and
+	 * that counts too: the next new color takes a number let go, so a cell
+	 * written as before stands for another color */
 	vt = mk(256, 256, 0);
 	w(vt, "\033[4m");
 	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
@@ -4939,7 +4939,7 @@ static void test_vt40_underline_colors(void)
 	w(vt, "\033[?47h\033[H\033[58;5;3mc\033[?47l");       /* c on the alternate screen */
 	w(vt, "\033[58:2::1:2:3m\0337\033[0m");                /* the saved cursor's */
 	w(vt, "\033[58:2::4:5:6m");
-	for (uint32_t k = 0x100; k < 0x100 + VT_UL_MAX + 4096; k++) /* colours no cell holds */
+	for (uint32_t k = 0x100; k < 0x100 + VT_UL_MAX + 4096; k++) /* colors no cell holds */
 		ul_rgb(vt, k);
 	uint32_t last = COL_RGB | (0x100 + VT_UL_MAX + 4095);
 	CHECK(vt_underline(vt, vt->c.tmpl) == last);
@@ -4955,7 +4955,7 @@ static void test_vt40_underline_colors(void)
 	vt_free(vt);
 
 	/* out of memory: the one before stays, and the next 58 takes it; the
-	 * first colour and one past 16 */
+	 * first color and one past 16 */
 	for (int before = 0; before <= 16; before += 16) {
 		int fails = 0;
 		for (long n = 0;; n++) {
@@ -4986,12 +4986,12 @@ static void test_vt40_underline_colors(void)
 	}
 }
 
-/* VT40 at random, and what W1 says of a cell's colours. Each colour
+/* VT40 at random, and what W1 says of a cell's colors. Each color
  * 58 gets here, 38 gets in the same SGR, and 59 comes with 39. So a cell's
- * underline has its text's colour wherever the cell ends up, on either
+ * underline has its text's color wherever the cell ends up, on either
  * screen or in the history, after scrolls, erases, resizes and clean-ups,
- * and so have the cursor's templates: no cell may keep another colour's
- * number, lose its own, or keep one past the colours kept. */
+ * and so have the cursor's templates: no cell may keep another color's
+ * number, lose its own, or keep one past the colors kept. */
 static long ulr_bad;
 
 static void ulr_cell(const struct vt *vt, struct cell c, const char *where)
@@ -5022,7 +5022,7 @@ static void ulr_check(const struct vt *vt)
 	ulr_cell(vt, vt->saved_alt.tmpl, "saved cursor of the alternate screen");
 }
 
-/* the SGR that gives the text the colour col, and the underline with ul */
+/* the SGR that gives the text the color col, and the underline with ul */
 static int ulr_sgr(char *o, uint32_t col, bool ul)
 {
 	if (col == COL_DEFAULT_FG)
@@ -5042,19 +5042,19 @@ static int ulr_sgr(char *o, uint32_t col, bool ul)
 	return (int)(s - o);
 }
 
-/* a colour no other call gave: odd times n is each of 2^24 once */
+/* a color no other call gave: odd times n is each of 2^24 once */
 static uint32_t ulr_next;
 static uint32_t ulr_new(void)
 {
 	return COL_RGB | (ulr_next++ * 2654435761u & 0xffffff);
 }
 
-/* what the streams had: clean-ups, colours not taken, colours found again */
+/* what the streams had: clean-ups, colors not taken, colors found again */
 static long ulr_cleaned, ulr_left, ulr_found;
 
-/* n colours never sent and held by no cell, one 58 after the other; the
+/* n colors never sent and held by no cell, one 58 after the other; the
  * cursor's own is back after them. As many as there is room for fill the
- * table, so that the next colour not kept finds none. */
+ * table, so that the next color not kept finds none. */
 static void ulr_burst(struct vt *vt, int n)
 {
 	uint32_t own = vt_underline(vt, vt->c.tmpl);
@@ -5079,7 +5079,7 @@ static void ulr_burst(struct vt *vt, int n)
 	}
 }
 
-/* 58 and 38 with col, a colour never sent, the palette's, or the one the
+/* 58 and 38 with col, a color never sent, the palette's, or the one the
  * cell held has */
 static void ulr_color(struct vt *vt, uint32_t col, struct cell held)
 {
@@ -5090,7 +5090,7 @@ static void ulr_color(struct vt *vt, uint32_t col, struct cell held)
 	bool cleaned = vt->ul_new < was_new; /* counted from the last clean-up */
 	if (vt_underline(vt, vt->c.tmpl) != col) {
 		/* not taken: there was no room, and the one before stays; the
-		 * text's colour back to it */
+		 * text's color back to it */
 		ulr_left++;
 		if (was_n != VT_UL_MAX || vt->ul_n != VT_UL_MAX || vt->c.tmpl.ul != was)
 			ulr_bad++;
@@ -5121,8 +5121,8 @@ static void test_vt40_random(void)
 		int hist = big ? 120 : (int)(fuzz_rand() % 80);
 		struct vt *vt = mk(cols, rows, hist);
 		if (big) {
-			/* The last round: more cells than colours. Each cell of the
-			 * history and of both screens is written in a colour of its
+			/* The last round: more cells than colors. Each cell of the
+			 * history and of both screens is written in a color of its
 			 * own, as long as there is room for one. */
 			for (int i = 0; i < (hist + 2 * rows) * cols && !ulr_bad; i++) {
 				if (i == (hist + rows) * cols)
@@ -5141,7 +5141,7 @@ static void test_vt40_random(void)
 			if (big && k >= 72 && k < 78)
 				k = 99; /* nothing that lets go of a screen or the history at once */
 			/* In one round of seven a full table, so that the next new
-			 * colour brings a clean-up with few colours held. In the last
+			 * color brings a clean-up with few colors held. In the last
 			 * round as many new ones more as bring one with most held. */
 			if (big ? op % 500 == 250 : op == 750 && round % 7 == 3)
 				ulr_burst(vt, VT_UL_MAX - vt->ul_n + (big ? 4096 : 0));
@@ -5179,7 +5179,7 @@ static void test_vt40_random(void)
 			} else if (k < 86) {
 				o += sprintf(o, "\r\n");
 			}
-			/* text in the cursor's colours, at times a wide character */
+			/* text in the cursor's colors, at times a wide character */
 			for (int i = (int)(fuzz_rand() % 4); i > 0; i--)
 				enc(&o, fuzz_rand() % 9 ? 'a' + fuzz_rand() % 26 : 0x4e00 + fuzz_rand() % 64);
 			vt_write(vt, buf, (size_t)(o - buf));
@@ -5194,11 +5194,11 @@ static void test_vt40_random(void)
 	/* and the streams had what the rule is about */
 	CHECK(ulr_cleaned >= 15 && ulr_left > 5000 && ulr_found > 1000 && resized > 50 && most_kept == VT_UL_MAX);
 	if (getenv("VT_TEST_STATS"))
-		fprintf(stderr, "underline colours: %ld clean-ups, %ld colours not taken, %ld found again, %ld resizes\n",
+		fprintf(stderr, "underline colors: %ld clean-ups, %ld colors not taken, %ld found again, %ld resizes\n",
 			ulr_cleaned, ulr_left, ulr_found, resized);
 }
 
-/* VT19: SGR's attributes and the colours 0 to 15 */
+/* VT19: SGR's attributes and the colors 0 to 15 */
 static void test_vt19_sgr(void)
 {
 	struct vt *vt = mk(10, 2, 0);
@@ -5265,7 +5265,7 @@ static void test_vt19_sgr(void)
 	vt_free(vt);
 }
 
-/* VT20: the colours of 38, 48 and 58 */
+/* VT20: the colors of 38, 48 and 58 */
 static void test_vt20_colors(void)
 {
 	struct vt *vt = mk(10, 2, 0);
@@ -5284,14 +5284,14 @@ static void test_vt20_colors(void)
 		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD | ATTR_UNDERLINE }, /* another kind: no value */
 		{ "38;7;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "38;5;255;48;2;255;255;255", 255, COL_RGB | 0xffffff, 0 },
-		{ "38;5;256;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* past 255: no colour */
+		{ "38;5;256;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* past 255: no color */
 		{ "38;5;3;38;5;300", 3, COL_DEFAULT_BG, 0 },                  /* the one before stays */
 		{ "48;2;300;0;0;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "48;2;0;0;256", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
 		{ "38:5:300;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "48:2:1:2:256;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "48:2:9:256:2:3", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
-		{ "48:2:256:1:2:3", COL_DEFAULT_FG, COL_RGB | 0x010203, 0 },  /* the colour space */
+		{ "48:2:256:1:2:3", COL_DEFAULT_FG, COL_RGB | 0x010203, 0 },  /* the color space */
 		{ "38:7:1;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* with colons: goes on */
 		{ "38:5;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
@@ -5313,7 +5313,7 @@ static void test_vt20_colors(void)
 			CHECK(!"VT20");
 		}
 	}
-	/* 58 is the underline's colour, kept as it was sent (VT40); taken or
+	/* 58 is the underline's color, kept as it was sent (VT40); taken or
 	 * left as 38 and 48 are, ended by 59 and by SGR 0, and no part of the
 	 * foreground or the background */
 	static const struct { const char *in; uint32_t ul; } ul[] = {
@@ -5344,7 +5344,7 @@ static void test_vt20_colors(void)
 	CHECK(!vt->c.tmpl.ul);
 	vt_free(vt);
 
-	/* A cell keeps the form and the colour it was written with, both halves
+	/* A cell keeps the form and the color it was written with, both halves
 	 * of a wide character, each of a run of ASCII and of REP; what an erase
 	 * leaves has neither; DECSC and DECRC take both along. */
 	vt = mk(12, 3, 0);

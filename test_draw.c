@@ -565,7 +565,7 @@ static void test_grid(void)
 	sim_drag(&s, 3, 5);
 	sim_let_go(&s);
 	CHECK(frame() == SIM_DRAWN && s.sel.active);
-	/* row 2's cells after its text: the selection's colour, then none */
+	/* row 2's cells after its text: the selection's color, then none */
 	uint32_t bg = 0xff000000 | s.col.bg;
 	bool on = true, off = true;
 	for (int c = 6; c < 10; c++)
@@ -674,7 +674,7 @@ static void test_lost(void)
 }
 
 /* DRAW1: what a cell looks like goes through the frames as through a full
- * redraw: wide characters, underlines and their colours, strike, reverse, dim,
+ * redraw: wide characters, underlines and their colors, strike, reverse, dim,
  * glyphs that lean out of their cells; the view scrolled back and forth */
 static void test_cells(void)
 {
@@ -710,8 +710,8 @@ static void test_cells(void)
 	CHECK(frame() == SIM_DRAWN);
 	end();
 
-	/* DRAW3: the same number for another colour of underline (VT42): two
-	 * colours no cell holds, then red, the cell's, the third. 65532 more
+	/* DRAW3: the same number for another color of underline (VT42): two
+	 * colors no cell holds, then red, the cell's, the third. 65532 more
 	 * fill the table; green, the next, makes room: red is the first now,
 	 * and green takes the third. The cell is as it was, its row is not. */
 	start(20, 4, 0);
@@ -733,7 +733,7 @@ static void test_cells(void)
 	end();
 }
 
-/* DRAW8: a pixel of the text's colour on its background by a glyph's coverage */
+/* DRAW8: a pixel of the text's color on its background by a glyph's coverage */
 static uint32_t mix(uint32_t bg, uint32_t fg, unsigned a)
 {
 	uint32_t out = 0xff000000;
@@ -814,7 +814,7 @@ static void test_row(void)
 	end();
 
 	start(20, 4, 0);
-	/* a glyph that fills its cell, one inside it, in colours; bold and
+	/* a glyph that fills its cell, one inside it, in colors; bold and
 	 * italic are the font's */
 	say("\033[?25l\033[1;3HH\033[1;6H\033[31;42mA\033[0m\033[1;9H\033[3mH\033[0m\033[1;12H\033[1mA");
 	say("\033[0m");
@@ -858,7 +858,7 @@ static void test_row(void)
 	CHECK(px(PAD, PAD + CH - 1) != (0xff000000 | bg));
 	end();
 
-	/* the lines: an underline in the text's colour and in its own, each
+	/* the lines: an underline in the text's color and in its own, each
 	 * form, the crossed-out line */
 	start(20, 4, 0);
 	say("\033[?25l\033[1;3H\033[4m \033[0m\033[1;6H\033[4;58;2;10;200;30m \033[0m");

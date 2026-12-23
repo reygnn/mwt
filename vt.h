@@ -13,8 +13,8 @@
 #define COL_IS_RGB(c)  ((c) & COL_RGB)
 /* only for vt_callbacks.color: the cursor's color, OSC 12 */
 #define COL_CURSOR     258u
-/* The most colours of underlines a terminal keeps (VT40): cell.ul is 1 to
- * this, or 0 for the text's colour */
+/* The most colors of underlines a terminal keeps (VT40): cell.ul is 1 to
+ * this, or 0 for the text's color */
 #define VT_UL_MAX      65535
 
 enum {
@@ -50,7 +50,7 @@ struct cell {
 	uint32_t cp;
 	uint32_t fg, bg;
 	uint16_t attr;
-	uint16_t ul; /* the underline's colour, vt_underline() (VT40) */
+	uint16_t ul; /* the underline's color, vt_underline() (VT40) */
 };
 
 /* A row of a screen: what is the row's own, then its cells, vt.cols of them. */
@@ -228,13 +228,13 @@ struct vt {
 	int64_t fell_lo, fell_hi;
 	bool chg_switched;
 
-	/* The colours of underlines (VT40): cell.ul k is ul_col[k - 1], of
-	 * ul_n; ul_hash finds a colour's k, ul_hcap slots, 0 for none. ul_new:
-	 * colours not kept that 58 brought since the last clean-up. */
+	/* The colors of underlines (VT40): cell.ul k is ul_col[k - 1], of
+	 * ul_n; ul_hash finds a color's k, ul_hcap slots, 0 for none. ul_new:
+	 * colors not kept that 58 brought since the last clean-up. */
 	uint32_t *ul_col;
 	uint16_t *ul_hash;
 	int ul_n, ul_cap, ul_hcap, ul_new;
-	unsigned ul_moved;         /* clean-ups that let a colour go (VT42) */
+	unsigned ul_moved;         /* clean-ups that let a color go (VT42) */
 
 	unsigned sync_n;          /* times 2026 went from reset to set (VT45) */
 	bool sync_stop;           /* vt_write() stops after a reset of 2026 (VT46) */
@@ -261,7 +261,7 @@ void vt_reset(struct vt *vt);
 /* line as shown at screen row r with the current view offset;
  * *len receives the number of valid cells (may be < cols for history) */
 const struct cell *vt_view_line(const struct vt *vt, int r, int *len);
-/* The colour of a cell's underline as 58 gave it: a palette index or COL_RGB
+/* The color of a cell's underline as 58 gave it: a palette index or COL_RGB
  * with R G B; COL_DEFAULT_FG for the text's (VT20, VT40). */
 static inline uint32_t vt_underline(const struct vt *vt, struct cell c)
 {

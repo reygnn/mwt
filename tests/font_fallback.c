@@ -1,6 +1,6 @@
 /* tests/font_fallback.c - glyphs of fallback faces, fitted to their cells,
  * monospaced faces first (CAVEATS.md, Fonts). Each is drawn inside its one or two cells: one too large
- * smaller and centred, one that fits at its own size; the faces keep their size
+ * smaller and centered, one that fits at its own size; the faces keep their size
  * after a glyph was drawn smaller, and the font's own faces are not fitted.
  * A monospaced face that has a character draws it, also where a proportional
  * face opened before has it too. font.c is built in so that this file can ask
@@ -149,14 +149,14 @@ static void fit_at(double pt)
 					if (abs(2 * g->left - (W - g->w)) > 1 ||
 					    (down && abs(2 * y - (f->ch - g->h)) > 1))
 						FAIL("%g pt: U+%04X drawn smaller at %d,%d, %dx%d, "
-						     "not centred in %dx%d\n", pt, (unsigned)cp, g->left,
+						     "not centered in %dx%d\n", pt, (unsigned)cp, g->left,
 						     y, g->w, g->h, W, f->ch);
 				} else if (g->w != rw || g->h != rh) {
 					FAIL("%g pt: U+%04X fits at %dx%d, drawn %dx%d\n", pt,
 					     (unsigned)cp, rw, rh, g->w, g->h);
 				} else {
 					/* where a monospaced font would put it: its advance
-					 * centred, the ink kept in the cells */
+					 * centered, the ink kept in the cells */
 					int left = clamp(rr.left + (rr.adv > 0 ? (W - rr.adv) / 2 : 0), 0, W - rw);
 					int top = clamp(rr.top, rh + f->ascent - f->ch, f->ascent);
 					if (g->left != left || g->top != top)
@@ -187,7 +187,7 @@ static void fit_at(double pt)
 	}
 	font_close(f);
 	all_tall += tall;
-	printf("%g pt: %d glyphs, %d drawn smaller (%d too tall), %d centred by their "
+	printf("%g pt: %d glyphs, %d drawn smaller (%d too tall), %d centered by their "
 	       "advance\n", pt, checked, shrunk, tall, moved);
 }
 

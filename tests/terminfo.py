@@ -220,7 +220,7 @@ def check_sync():
 
 
 def check_smulx():
-    """Su says the underline has forms and a colour; Smulx sets the form: 0
+    """Su says the underline has forms and a color; Smulx sets the form: 0
     none, 1 a line, 2 double, 3 curly, 4 dotted, 5 dashed."""
     yes(CAPS["Su"], "Su is not set")
     for n in range(1, 6):
@@ -233,13 +233,13 @@ def check_smulx():
 
 
 def check_setulc():
-    """Setulc takes the colour as one number, R G B a byte each, kept as it is.
+    """Setulc takes the color as one number, R G B a byte each, kept as it is.
     ol ends it."""
     s = Screen(S("smul") + S("Setulc", 0xff8107) + b"x" + S("ol") + b"y" + S("Setulc", 0x010203) + S("sgr0") + b"z")
     eq(s.ul(0, 0), s.rgbflag | 0xff8107)
     eq((s.ul(0, 1), s.ul(0, 2)), (s.defaultfg, s.defaultfg))
     eq(s.fg(0, 0), s.defaultfg)
-    yes(s.attr(0, 1, "underline"), "ol ends the underline, not its colour alone")
+    yes(s.attr(0, 1, "underline"), "ol ends the underline, not its color alone")
 
 
 def check_clear():

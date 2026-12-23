@@ -575,9 +575,9 @@ static void set_size(struct face *fc, double px)
 
 /* A glyph of a fallback face in its cells, w wide (CAVEATS.md, Fonts): a
  * proportional font draws ① or a hanja wider than the grid, and
- * taller than its row. One too large is drawn smaller and centred, across, and
+ * taller than its row. One too large is drawn smaller and centered, across, and
  * down only where it was too tall: a letter a little too wide keeps its
- * baseline, in line with the others of its word. One that fits is centred by
+ * baseline, in line with the others of its word. One that fits is centered by
  * its advance, as a monospaced font would place it. Either is moved into the
  * cells where it sticks out. NULL for none, with *oom as load() says it. */
 static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embolden, int w,

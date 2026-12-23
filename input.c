@@ -11,8 +11,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
 
-/* As setlocale(LC_CTYPE, "") reads the environment, not the locale mwt sets:
- * the tables are libX11's, there where the glibc locale is not (INPUT38). */
+/* as setlocale(LC_CTYPE, "") reads the environment (INPUT38) */
 const char *input_compose_locale(void)
 {
 	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
@@ -24,7 +23,7 @@ const char *input_compose_locale(void)
 	return "C";
 }
 
-/* effective: held, latched and locked alike (INPUT1) */
+/* effective, that is all three (INPUT1) */
 static bool mod_active(struct xkb_state *st, const char *name)
 {
 	return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;
@@ -148,8 +147,6 @@ static bool ascii_elsewhere(struct xkb_keymap *km, xkb_keycode_t code, int level
 	return false;
 }
 
-/* Without Ctrl+C a Russian or Greek layout would interrupt nothing. Keys without
- * a Latin place keep what they are, like the German umlauts. */
 xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym,
 			      bool shift)
 {
@@ -205,9 +202,8 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 	return sym;
 }
 
-/* The control Ctrl makes of a Latin letter or of @ [ \ ] ^ _ ` { | } ~ / ?, as
- * xkbcommon does on QWERTY, and DEL for ? as mwt has it (key_bytes): what
- * input_ctrl_latin() gives in place of a key's own. (INPUT10, INPUT11) */
+/* The control of what input_ctrl_latin() gives in place of a key's own, as
+ * xkbcommon makes it on QWERTY, but for ? (INPUT10, INPUT11) */
 static char ctrl_char(xkb_keysym_t latin)
 {
 	if (latin == XKB_KEY_slash)
@@ -248,10 +244,8 @@ static enum key_do shortcut(xkb_keysym_t latin)
 	return DO_NONE;
 }
 
-/* Shift alone: the scrollback and the primary selection. The alternate screen
- * has no scrollback, these go to the program there; Home and End also go to one
- * that takes the mouse (not by input_mouse_mode: Shift always turns that off).
- * (INPUT8) */
+/* Shift alone (INPUT8). The mouse is not asked for by input_mouse_mode(): Shift
+ * always turns that off. */
 static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 {
 	switch (sym) {
@@ -271,8 +265,7 @@ static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 	return DO_NONE;
 }
 
-/* Ctrl+Shift: the font's size, with st's keys. They are no character's, so
- * no layout moves them. (INPUT37) */
+/* Ctrl+Shift (INPUT37) */
 static enum key_do zoom_key(xkb_keysym_t sym)
 {
 	switch (sym) {
@@ -283,10 +276,8 @@ static enum key_do zoom_key(xkb_keysym_t sym)
 	return DO_NONE;
 }
 
-/* With NumLock a keypad key is a digit, and Shift turns it back into its cursor
- * key. That Shift does not paste or scroll, as xterm, whose Shift+Insert and
- * Shift+PgUp are the keys of their own; the key still goes out with Shift. xkb
- * counts Shift as used without NumLock too, where it changes nothing. (INPUT9) */
+/* The Shift of INPUT9. NumLock is asked for as well: xkb counts Shift as used
+ * without it too, where it changes nothing. */
 static bool keypad_shift(struct xkb_state *st, xkb_keycode_t code, xkb_keysym_t sym)
 {
 	struct xkb_keymap *km = xkb_state_get_keymap(st);
@@ -311,11 +302,8 @@ static void send_mok(struct key_out *out, unsigned mods, uint32_t cp)
 	out->n = (size_t)n;
 }
 
-/* The code of Enter, Tab, Backspace and Escape in that form, what each sends
- * alone (Backspace DEL, as mwt has it); 0 for another key. Tab is also
- * Shift+Tab's. Level 1 takes Enter and Tab with Ctrl or Shift, level 2 the four
- * with any, but Shift+Tab with Shift alone: that stays CSI Z. (INPUT34,
- * INPUT35) */
+/* The code of Enter, Tab, Backspace and Escape in that form; 0 for another key
+ * and where the key goes out as without it. (INPUT34, INPUT35) */
 static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 {
 	static const uint32_t code[VT_KEY_COUNT] = {
@@ -327,8 +315,6 @@ static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 	/* Shift+Tab also where the keymap has no ISO_Left_Tab, as vt_key() */
 	if (key == VT_KEY_TAB && (mods & VT_MOD_SHIFT))
 		key = VT_KEY_BACKTAB;
-	/* Ctrl+Backspace with Ctrl alone as without it, as xterm: vim would
-	 * insert ^_ for its form */
 	if (level == 2)
 		return (key == VT_KEY_BACKTAB && mods == VT_MOD_SHIFT) ||
 		       (key == VT_KEY_BACKSPACE && mods == VT_MOD_CTRL) ? 0 : code[key];
@@ -355,9 +341,8 @@ static xkb_keysym_t ctrl_fallback(struct xkb_state *st, xkb_keycode_t code)
 	return XKB_KEY_NoSymbol;
 }
 
-/* Shift alone puts a character into the form at level 2 only from @ to ~ and
- * Space, as xterm: the others say with Shift nothing their character does not
- * (INPUT35) */
+/* Whether Shift alone puts cp into the form at level 2 (INPUT35): the others
+ * say with Shift nothing their character does not. */
 static bool mok_shift_alone(unsigned mods, uint32_t cp)
 {
 	return mods != VT_MOD_SHIFT || cp == ' ' || (cp >= 0x40 && cp <= 0x7e);
@@ -386,8 +371,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		if (out->act != DO_NONE)
 			return false;
 	}
-	/* the zoom, in the alternate screen too; with Alt the key is the
-	 * program's (INPUT37) */
+	/* INPUT37 */
 	if (ctrl && shift && !alt && !keypad_shift(st, code, sym)) {
 		out->act = zoom_key(sym);
 		if (out->act != DO_NONE)
@@ -395,8 +379,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	}
 
 	enum vt_key key = input_vt_key(sym);
-	/* Shift+F1 to F12, as kf13 to kf24 of xterm's terminfo and of mwt.info;
-	 * xterm itself sends CSI 25 ~ and on for them (INPUT4) */
+	/* INPUT4 */
 	if (sym >= XKB_KEY_F13 && sym <= XKB_KEY_F24) {
 		key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));
 		kmods |= VT_MOD_SHIFT;
@@ -499,8 +482,7 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	return fed;
 }
 
-/* Without the reset that dead key would still change a letter typed much later,
- * and would swallow a Ctrl+C. (INPUT13) */
+/* the reset ends what a dead key began (INPUT13) */
 void input_key(struct xkb_state *st, struct xkb_compose_state *compose,
 	       const struct vt *vt, xkb_keycode_t code, struct key_out *out)
 {
@@ -576,7 +558,7 @@ bool input_moved(unsigned vt_mode, int col, int row, int ocol, int orow)
 size_t input_button_report(unsigned vt_mode, int code, unsigned mods, bool press,
 			   int col, int row, char *buf, size_t cap)
 {
-	/* INPUT22: the program may have turned the mouse off while it was held */
+	/* INPUT22 */
 	if (!(vt_mode & MODE_MOUSE))
 		return 0;
 	return input_mouse(vt_mode, code, mods, press, col, row, buf, cap);
@@ -621,9 +603,7 @@ void input_cell(double px, double py, int pad, int cw, int ch, int cols, int row
 	*row = y < 0 ? 0 : MIN(y / ch, rows - 1);
 }
 
-/* (INPUT33) the window's outermost rows of pixels count with padding 0 too,
- * where the text reaches the edge: a pointer stopped by the screen's edge is
- * still past it */
+/* py < 1 and height - 1: the window's outermost rows, for padding 0 (INPUT33) */
 int input_drag_scroll(double py, int pad, int ch, int rows, int height)
 {
 	if (py < 1 || py < pad)

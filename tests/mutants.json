@@ -10,7 +10,7 @@
   "new": "l->c[x + i] = cell[i % w == 0 ? 0 : 1], l->c[x + i].attr &= ~ATTR_TEXT;"
  },
  {
-  "name": "W1 a wide character's right half has no underline colour (put)",
+  "name": "W1 a wide character's right half has no underline color (put)",
   "old": "\t\tl[c->x + 1].cp = 0;\n",
   "new": "\t\tl[c->x + 1].cp = 0;\n\t\tl[c->x + 1].ul = 0;\n"
  },
@@ -556,7 +556,7 @@
  },
  {
   "file": "input.c",
-  "name": "INPUT12 input_key a cancelled sequence types the key",
+  "name": "INPUT12 input_key a canceled sequence types the key",
   "old": "\t\t\txkb_compose_state_reset(compose);\n\t\t\treturn true;",
   "new": "\t\t\txkb_compose_state_reset(compose);\n\t\t\tbreak;"
  },
@@ -3366,7 +3366,7 @@
   "new": "\t\t*ip = *ok ? end - 1 : n;"
  },
  {
-  "name": "VT20 the colour space is read as red",
+  "name": "VT20 the color space is read as red",
   "old": "p + (cnt >= 5 ? j + 2 : j + 1)",
   "new": "p + j + 1"
  },
@@ -3386,7 +3386,7 @@
   "new": "\t\t*ip = need ? i + 1 + need : n;"
  },
  {
-  "name": "VT20 an empty value gives no colour",
+  "name": "VT20 an empty value gives no color",
   "old": "\tif (kind == 5 && v[0] <= 255) {",
   "new": "\tif (kind == 5 && v[0] && v[0] <= 255) {"
  },
@@ -3416,22 +3416,22 @@
   "new": "\t\tcase 58: {\n\t\t\tcol = sgr_color(vt, &i, &ok);\n\t\t\tint k = ul_number(vt, col);\n\t\t\tif (k) /* the one before stays (VT40) */\n\t\t\t\tt->ul = (uint16_t)k;"
  },
  {
-  "name": "VT20 59 leaves the underline's colour",
+  "name": "VT20 59 leaves the underline's color",
   "old": "case 59: t->ul = 0; break;",
   "new": "case 59: break;"
  },
  {
-  "name": "VT20 SGR 0 leaves the underline's colour",
+  "name": "VT20 SGR 0 leaves the underline's color",
   "old": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tt->ul = 0;\n\t\t\tbreak;",
   "new": "\t\t\tt->bg = COL_DEFAULT_BG;\n\t\t\tbreak;"
  },
  {
-  "name": "VT20 SGR without a value leaves the underline's colour",
+  "name": "VT20 SGR without a value leaves the underline's color",
   "old": "\t\tt->bg = COL_DEFAULT_BG;\n\t\tt->ul = 0;\n\t\treturn;",
   "new": "\t\tt->bg = COL_DEFAULT_BG;\n\t\treturn;"
  },
  {
-  "name": "VT40 a colour kept is taken anew",
+  "name": "VT40 a color kept is taken anew",
   "old": "\t\tif (vt->ul_hash[h])\n\t\t\treturn vt->ul_hash[h];",
   "new": "\t\tif (0)\n\t\t\treturn vt->ul_hash[h];"
  },
@@ -3441,12 +3441,12 @@
   "new": "\tif (vt->ul_n == VT_UL_MAX)"
  },
  {
-  "name": "VT40 a clean-up one colour early",
+  "name": "VT40 a clean-up one color early",
   "old": "#define UL_CLEAN 4096",
   "new": "#define UL_CLEAN 4095"
  },
  {
-  "name": "VT40 a clean-up one colour late",
+  "name": "VT40 a clean-up one color late",
   "old": "#define UL_CLEAN 4096",
   "new": "#define UL_CLEAN 4097"
  },
@@ -3471,12 +3471,12 @@
   "new": "\tstruct row **s[2] = { vt->alt, vt->alt };"
  },
  {
-  "name": "VT40 the saved cursor's colour is not looked at",
+  "name": "VT40 the saved cursor's color is not looked at",
   "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
   "new": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_alt.tmpl, &vt->saved_alt.tmpl };"
  },
  {
-  "name": "VT40 the cursor's colour is not looked at",
+  "name": "VT40 the cursor's color is not looked at",
   "old": "\tstruct cell *tm[3] = { &vt->c.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };",
   "new": "\tstruct cell *tm[3] = { &vt->saved_alt.tmpl, &vt->saved_pri.tmpl, &vt->saved_alt.tmpl };"
  },
@@ -3486,17 +3486,17 @@
   "new": "\tvt->ul_n = n;"
  },
  {
-  "name": "VT40 a clean-up keeps no colour",
+  "name": "VT40 a clean-up keeps no color",
   "old": "\t\tbool held = mark[k >> 3] & 1 << (k & 7);",
   "new": "\t\tbool held = false;"
  },
  {
-  "name": "VT40 out of memory the colour is taken",
+  "name": "VT40 out of memory the color is taken",
   "old": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn 0;",
   "new": "\tif (vt->ul_n == vt->ul_cap && !ul_grow(vt))\n\t\treturn vt->ul_n;"
  },
  {
-  "name": "VT20 an erase keeps the underline's colour",
+  "name": "VT20 an erase keeps the underline's color",
   "old": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, 0 };",
   "new": "\treturn (struct cell){ ' ', COL_DEFAULT_FG, vt->c.tmpl.bg, 0, vt->c.tmpl.ul };"
  },
@@ -3676,7 +3676,7 @@
   "new": "\t} else if (cp == 0x100) {"
  },
  {
-  "name": "VT30 OSC 4 answers a colour that is set",
+  "name": "VT30 OSC 4 answers a color that is set",
   "old": "\t\t\tif (strcmp(spec, \"?\") || !osc_number(n, 255, &idx))",
   "new": "\t\t\tif (!osc_number(n, 255, &idx))"
  },
@@ -4051,7 +4051,7 @@
   "new": "static const uint8_t lv[6] = { 0, 51, 102, 153, 204, 255 };"
  },
  {
-  "name": "LOOK1 the greys from 0",
+  "name": "LOOK1 the grays from 0",
   "file": "look.c",
   "old": "\t\tuint32_t v = 8 + i * 10;",
   "new": "\t\tuint32_t v = i * 10;"
@@ -4081,7 +4081,7 @@
   "new": "\tif (selected && !(c.attr & ATTR_REVERSE)) {\n\t\tfg = col->sel_fg;\n\t\tbg = col->sel_bg;\n\t}"
  },
  {
-  "name": "LOOK4 the cursor's own colour on every cell",
+  "name": "LOOK4 the cursor's own color on every cell",
   "file": "look.h",
   "old": "\tout->cursor_color = cur ? look_cursor_rgb(col->cursor, fg, bg, col) : 0;",
   "new": "\tout->cursor_color = cur ? col->cursor : 0;"
@@ -4093,7 +4093,7 @@
   "new": "\tbool block = cur && shape == CURSOR_BLOCK;"
  },
  {
-  "name": "LOOK4 the block keeps the text's colour",
+  "name": "LOOK4 the block keeps the text's color",
   "file": "look.h",
   "old": "\t\tout->cursor = LOOK_BLOCK;\n\t\tfg = bg;",
   "new": "\t\tout->cursor = LOOK_BLOCK;"
@@ -4123,7 +4123,7 @@
   "new": "\t\tif (!selected && !box_block(c.cp))"
  },
  {
-  "name": "LOOK5 the colours of the first question kept",
+  "name": "LOOK5 the colors of the first question kept",
   "file": "look.h",
   "old": "\tif (!have || fg != last_fg || bg != last_bg || col->fg != last_tfg ||\n\t    col->bg != last_tbg || col->min_contrast != last_min) {",
   "new": "\tif (!have || fg != last_fg || bg != last_bg) {"
@@ -4225,7 +4225,7 @@
   "new": "#define LINE 2"
  },
  {
-  "name": "LOOK11 its colour is read as a palette entry",
+  "name": "LOOK11 its color is read as a palette entry",
   "file": "look.h",
   "old": "\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))",
   "new": "\t\tout->ul = pal[ul & 0xff];\n\t\tif (!box_block(c.cp))"
@@ -4237,31 +4237,31 @@
   "new": "\tout->ul_form = UL_LINE;"
  },
  {
-  "name": "LOOK11 the underline has the text's colour always",
+  "name": "LOOK11 the underline has the text's color always",
   "file": "look.h",
   "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
   "new": "\tif (0) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
  },
  {
-  "name": "LOOK11 a selection leaves the underline its colour",
+  "name": "LOOK11 a selection leaves the underline its color",
   "file": "look.h",
   "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
   "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
  },
  {
-  "name": "LOOK11 a block cursor leaves the underline its colour",
+  "name": "LOOK11 a block cursor leaves the underline its color",
   "file": "look.h",
   "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
   "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
  },
  {
-  "name": "LOOK11 its colour is worked out for the background alone",
+  "name": "LOOK11 its color is worked out for the background alone",
   "file": "look.h",
   "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
   "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
  },
  {
-  "name": "LOOK11 the underline's colour is not made readable",
+  "name": "LOOK11 the underline's color is not made readable",
   "file": "look.h",
   "old": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);",
   "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (0)\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
@@ -4273,13 +4273,13 @@
   "new": "\tif (out->underline && ul != COL_DEFAULT_FG && !selected && !block && !(flags & LOOK_BG_ONLY)) {\n\t\tout->ul = look_rgb(ul, pal, col);\n\t\tif (1)\n\t\t\tout->ul = look_legible(out->ul, bg, col);"
  },
  {
-  "name": "LOOK11 dim mixes a colour of its own too",
+  "name": "LOOK11 dim mixes a color of its own too",
   "file": "look.h",
   "old": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);\n\t}",
   "new": "\t\tif (!box_block(c.cp))\n\t\t\tout->ul = look_legible(out->ul, bg, col);\n\t\tif (c.attr & ATTR_DIM)\n\t\t\tout->ul = look_mix(bg, out->ul, DIM_ALPHA);\n\t}"
  },
  {
-  "name": "LOOK11 without a colour the underline is black",
+  "name": "LOOK11 without a color the underline is black",
   "file": "look.h",
   "old": "\tout->ul = fg;",
   "new": "\tout->ul = 0;"
@@ -4915,8 +4915,8 @@
   "new": "\t\tfor (int i = 0; i < n; i++)\n\t\t\tpush_hist(vt, vt->line[i]);\n\t\tif (vt->bot < vt->rows - 1)\n\t\t\trenumber_below(vt, n);"
  },
  {
-  "name": "VT42 a clean-up that moved colours is not counted",
-  "old": "\tvt->ul_moved++; /* a number stands for another colour now (VT42) */\n",
+  "name": "VT42 a clean-up that moved colors is not counted",
+  "old": "\tvt->ul_moved++; /* a number stands for another color now (VT42) */\n",
   "new": ""
  },
  {
@@ -4925,7 +4925,7 @@
   "new": "\tif (n == vt->ul_n) {\n\t\tvt->ul_moved++;\n\t\tul_rehash(vt);"
  },
  {
-  "name": "VT42 a clean-up that only let colours go is not counted",
+  "name": "VT42 a clean-up that only let colors go is not counted",
   "old": "\tint n = 0;\n\tto[0] = 0;\n\tfor (int k = 1; k <= vt->ul_n; k++) {\n\t\tbool held = mark[k >> 3] & 1 << (k & 7);\n\t\tif (held)\n\t\t\tvt->ul_col[n] = vt->ul_col[k - 1];\n\t\tto[k] = held ? (uint16_t)++n : 0;\n\t}",
   "new": "\tint n = 0;\n\tbool moved = false;\n\tto[0] = 0;\n\tfor (int k = 1; k <= vt->ul_n; k++) {\n\t\tbool held = mark[k >> 3] & 1 << (k & 7);\n\t\tif (held)\n\t\t\tvt->ul_col[n] = vt->ul_col[k - 1];\n\t\tto[k] = held ? (uint16_t)++n : 0;\n\t\tmoved |= held && n != k;\n\t}\n\tif (!moved && n != vt->ul_n)\n\t\tvt->ul_moved--; /* the count below only where a kept one moved */"
  },
@@ -5995,7 +5995,7 @@
  },
  {
   "file": "draw.c",
-  "name": "DRAW3 the underline colours' numbers taken as they were",
+  "name": "DRAW3 the underline colors' numbers taken as they were",
   "old": "\tm->ul_moved = vt->ul_moved;\n",
   "new": ""
  },
@@ -6277,19 +6277,19 @@
  },
  {
   "file": "draw.c",
-  "name": "DRAW8 the table of mixes kept for another colour",
+  "name": "DRAW8 the table of mixes kept for another color",
   "old": "if (!have || lut_fg != fg || lut_bg != bg) {",
   "new": "if (!have || lut_bg != bg) {"
  },
  {
   "file": "draw.c",
   "name": "DRAW8 no underline",
-  "old": "\t\t\tif (lk.underline) { /* its form and colour (LOOK11) */\n",
+  "old": "\t\t\tif (lk.underline) { /* its form and color (LOOK11) */\n",
   "new": "\t\t\tif (0) {\n"
  },
  {
   "file": "draw.c",
-  "name": "DRAW8 the underline in the text's colour",
+  "name": "DRAW8 the underline in the text's color",
   "old": "ur.w, ur.h, lk.ul);",
   "new": "ur.w, ur.h, fg);"
  },
@@ -6331,7 +6331,7 @@
  },
  {
   "file": "draw.c",
-  "name": "DRAW8 the cursor's lines in the text's colour",
+  "name": "DRAW8 the cursor's lines in the text's color",
   "old": "rc[i].w, rc[i].h, lk.cursor_color);",
   "new": "rc[i].w, rc[i].h, fg);"
  },
@@ -6349,7 +6349,7 @@
  },
  {
   "file": "draw.c",
-  "name": "DRAW8 the cells after a line's last in the text's colour",
+  "name": "DRAW8 the cells after a line's last in the text's color",
   "old": "static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };",
   "new": "static const struct cell blankc = { ' ', COL_DEFAULT_FG, COL_DEFAULT_FG, 0, 0 };"
  },
@@ -6361,7 +6361,7 @@
  },
  {
   "file": "draw.c",
-  "name": "DRAW8 a wide character's background in its first cell, after cells of its colour",
+  "name": "DRAW8 a wide character's background in its first cell, after cells of its color",
   "old": "\t\t\t\t\trun_w += span * in->cw;\n",
   "new": "\t\t\t\t\trun_w += in->cw;\n"
  },

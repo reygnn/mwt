@@ -149,7 +149,7 @@ def test_attributes(win):
 
 
 def test_underline_forms(win):
-    """The underline's forms and its color (RULES.md VT19, VT20, LOOK11). Dots, dashes
+    """The underline's forms and its color (RULES.md VT19, VT20, look.h LOOK11). Dots, dashes
     and the wave count their pixels from the grid's edge, so they are compared with
     that, not with the cell's."""
     win.feed(RESET
@@ -303,13 +303,13 @@ def test_cursor(win):
                    px((x0 + x1) // 2, (y0 + y1) // 2) == FG)
         check(outline, "on a reverse cell the outline too")
     settle()
-    # Text under the block keeps the minimum contrast: grey on the light cursor
+    # Text under the block keeps the minimum contrast: gray on the light cursor
     # would be 2.5, it is drawn in the background color instead.
-    grey = 0x8a8a8a
+    gray = 0x8a8a8a
     win.feed(b"\033[2 q\033c\033[38;2;0;0;0;48;2;138;138;138mX\033[m\033[1;1H")
     g = Grid(settle(), 80, 24)
     got = g.colors(0, 0)
-    check(CURSOR in got and BG in got and grey not in got,
+    check(CURSOR in got and BG in got and gray not in got,
           "text under the block cursor in a color that stands out", str(sorted(got)[:6]))
 
 
@@ -530,7 +530,7 @@ UNDER_RED, UNDER_GREEN = 0xff0000, 0x00ff00
 
 def test_same_rows():
     """Output that writes the screen again as it was draws nothing: no row is
-    drawn anew and no frame goes out, with colours, italics, a coloured curly
+    drawn anew and no frame goes out, with colors, italics, a colored curly
     underline, a wide character and the cursor shown. One row written
     otherwise is drawn alone."""
     log = os.path.join(mwtlib.DIR, "same.log")
@@ -560,7 +560,7 @@ def test_same_rows():
         check(CURSOR in moved.colors(19, 9) and CURSOR not in moved.colors(4, 9),
               "the cursor moved along its row is drawn where it is")
 
-        # The same number for another colour of underline (VT40): two colours
+        # The same number for another color of underline (VT40): two colors
         # no cell holds, then red, the cell's, the third. 65532 more fill the
         # table; green, the next, makes room: red is the first now, the last
         # of those the cursor's template holds the second, and green takes
@@ -574,7 +574,7 @@ def test_same_rows():
         c = Grid(mwtlib.until(lambda: (lambda i: i if i != red else None)(mwtlib.shot()), 5.0)
                  or red, 80, 24).colors(0, 0)
         check(UNDER_GREEN in c and UNDER_RED not in c,
-              "the same number for another colour draws the row anew",
+              "the same number for another color draws the row anew",
               " ".join(map(hex6, sorted(c))))
     redraw_ok(log, "the same rows")
 
@@ -1347,7 +1347,7 @@ def slow_env():
 
 
 def test_sync(mouse):
-    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, UTIL20): set, the
+    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, util.h UTIL20): set, the
     picture shown stays, also for the view scrolled back, a selection and the
     focus, until it is reset; mwt resets it a second after the first set, a set
     while it is set gives no more time, and a new size of the window or of the
@@ -1509,7 +1509,7 @@ time.sleep(100)
 
 def test_sync_frames():
     """Synchronized output, a picture after a picture (RULES.md MWT2, VT46,
-    UTIL21): at 100 a second, the reset and the next set in one write(), also
+    util.h UTIL21): at 100 a second, the reset and the next set in one write(), also
     with the reset twice, or whole pictures through a buffer of 8192 bytes,
     so that reads end inside them, also with a reset before each set.
     Each reset shows its picture where a frame is free: many go out, and none

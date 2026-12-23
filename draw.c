@@ -106,7 +106,7 @@ static inline unsigned cell_marks(const struct draw_in *in, int col, int span, b
 
 /* What draw_row() draws a row from beside its cells: the cursor, the
  * columns of the selection on it, as sel_covers() takes them,
- * and what the numbers of underline colours stand for (VT42). The size
+ * and what the numbers of underline colors stand for (VT42). The size
  * changes only with a full redraw. */
 struct row_marks {
 	int64_t sel_lo, sel_hi;
@@ -352,7 +352,7 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 					     y0, y0 + in->ch, fg);
 				glyph_x1 = MAX(glyph_x1, ox + g->w);
 			}
-			if (lk.underline) { /* its form and colour (LOOK11) */
+			if (lk.underline) { /* its form and color (LOOK11) */
 				struct look_rect ur;
 				for (int i = 0; look_underline_rect(lk.ul_form, i, x0 - in->pad, span * in->cw,
 								    in->ascent, in->ch, &ur); i++)

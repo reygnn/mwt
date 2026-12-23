@@ -30,7 +30,7 @@
  * between writes, DECSTBM bottom not clamped, OSC 4 index not checked, ICH not
  * raising the row's count of written cells, the main screen's cursor row not
  * moved by a resize behind the alternate screen), each caught by its file; so is
- * a sixth, the underline's colour (VT20) lost at the start of each write, and a
+ * a sixth, the underline's color (VT20) lost at the start of each write, and a
  * seventh, a wide glyph's right half cut off a line into the history (I5), and
  * an eighth, a move not told before a stop at a reset of 2026 (VT46). The
  * ninth was a bug: DECRC above the region in origin mode, and CPR with row -3
