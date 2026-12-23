@@ -1297,7 +1297,7 @@ def test_contrast():
 def test_size_given():
     """A floating window takes the size a configure gives, not one of whole
     cells: a size of mwt's own would come back from sway as a configure,
-    read with another in between (CAVEATS.md). What the cells leave at the
+    read with another in between. What the cells leave at the
     right and bottom stays background."""
     tlog = os.path.join(mwtlib.DIR, "given-wayland.log")
     with Window(geometry="30x8", env={"WAYLAND_DEBUG": "client"}, stderr=tlog) as win:

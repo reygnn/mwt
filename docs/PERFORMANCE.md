@@ -182,3 +182,7 @@ until 2026-12-12, its start counted too (mwt 14 ms).
 - PSS counts the wl_shm pools, shared with sway, at half; GPU memory is not counted.
 - A headless output and an integrated GPU: Alacritty and kitty may do better with a
   dedicated one.
+- A word selected by a double click and still held is grown anew, whole, at each move of
+  the pointer and after each turn of output read (RULES.md SEL22). One over a whole history
+  of 1000 lines at 400 columns, as `base64 -w0` writes, costs about 2.5 ms each time
+  (2026-12-18); a common word, and one that is let go, nothing to speak of.

@@ -64,7 +64,24 @@ enum vt_key input_vt_key(xkb_keysym_t sym);
  * keymap has ASCII there.
  *
  * Without it Ctrl+C would interrupt nothing on a Russian or Greek layout, nor
- * Ctrl+\ raise SIGQUIT. */
+ * Ctrl+\ raise SIGQUIT.
+ *
+ * With a Latin layout beside the active one xkbcommon gives for Ctrl what that
+ * one has on the key: ESC and GS for the keys of [ and ] beside us, the letter
+ * and + beside de. Beside us that holds for Latin layouts too: Ctrl+Shift on
+ * the key of § on fr,us is Ctrl+? there.
+ *
+ * Caps Lock still counts on a key a layout without Latin letters has ASCII on,
+ * as xkbcommon takes that one. On us(chr) and il(biblical) Caps Lock moves it
+ * to a level without ASCII, and Ctrl sends the character there as text,
+ * Ctrl+Shift the control of the first level: Ctrl+Caps Lock on the key of ` on
+ * us(chr) sends Ꮚ, not NUL, and so on the number row of both and on the keys of
+ * [ and ] on il(biblical). On kz(ext) both levels of the key of \ are ASCII and
+ * Caps Lock swaps them: Ctrl sends 0x1F, Ctrl+Shift 0x1C. With xkeyboard-config
+ * 2.41 (Ubuntu 24.04) Ctrl+Shift+Caps Lock on the key of \ sends nothing on
+ * dz(ber) and six variants of ma(tifinagh); 2.49 sends 0x1C. Left so on
+ * purpose: mwt is made for German and English, and a fix needs a second
+ * xkbcommon state for every Ctrl on those keys. */
 xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym,
 			      bool shift);
 
@@ -121,7 +138,8 @@ struct key_out {
 };
 
 /* A press of code in st, through compose when it is not NULL. The modes of vt
- * decide the bytes of special keys and which shortcuts apply.
+ * decide the bytes of special keys and which shortcuts apply. The keys mwt takes
+ * for itself, INPUT7 to INPUT9 and INPUT37, are at enum key_do.
  *
  * INPUT4. F13 to F24 are F1 to F12 with Shift.
  *
@@ -160,6 +178,10 @@ struct key_out {
  * has Tab with Shift. The rest as without it. As xterm, but for Alt, which
  * xterm with metaSendsEscape leaves out of m: Emacs reads Ctrl+Alt+; as
  * CSI 27 ; 7 ; 59 ~.
+ *
+ * The other way round, xterm puts Escape with Ctrl+Alt (CSI 27;5;27~) or
+ * Alt+Shift and Ctrl+Alt+Shift+Space (CSI 27;6;32~) into the form, where mwt
+ * sends ESC ESC and ESC NUL, as without it.
  *
  * INPUT35. At level 2 every key with Shift, Alt or Ctrl that gives a character
  * goes out so, the controls of INPUT10 too, c the character Ctrl makes the

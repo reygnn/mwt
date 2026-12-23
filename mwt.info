@@ -2,7 +2,9 @@
 # it, so it is neither a capability nor in sgr. No kIC:
 # Shift+Insert pastes the primary selection. No kPRV6, kNXT6 or kHOM6:
 # Ctrl+Shift+PgUp, PgDn and Home are the zoom (the keypad's under NumLock
-# still send them, as Shift+KP0 its kIC).
+# still send them, as Shift+KP0 its kIC). kb2 is the keypad's 5 without
+# NumLock, ESC O E under smkx as cursor keys go; xterm's entries have the
+# keypad mode's ESC O u, and ka1 to kc3, which mwt has not.
 # install with: tic -x mwt.info
 mwt|mwt minimal wayland terminal,
 	am, bce, hs, mir, msgr, npc, xenl,

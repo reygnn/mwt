@@ -1938,7 +1938,7 @@ static unsigned private_bit(int m)
 	return 0;
 }
 
-/* ANSI modes: IRM (4) alone; there is no newline mode (LNM, 20), CAVEATS.md */
+/* ANSI modes: IRM (4) alone; there is no newline mode (LNM, 20), COMPAT.md */
 static unsigned ansi_bit(int m)
 {
 	return m == 4 ? MODE_INSERT : 0;
@@ -2129,6 +2129,8 @@ static void csi_gt(struct vt *vt, uint32_t f)
 	 * requests of these */
 	if (arg(vt, 0, 0) != 0)
 		return;
+	/* a VT220, as DA says, with a version below xterm's: esctest wants 41 and
+	 * 314 or more, and programs like vim would take mwt for xterm */
 	if (f == 'c')
 		reply(vt, "\033[>1;10;0c");
 	else if (f == 'q')
