@@ -159,9 +159,10 @@ unsigned vt_mode(const struct vt *vt);
 int vt_cursor_x(const struct vt *vt);
 int vt_cursor_y(const struct vt *vt);
 enum cursor_style vt_cursor_style(const struct vt *vt);
-/* the rows the view is scrolled back, 0 at the screen, and the most it can be:
- * those the history holds (VT32) */
+/* the rows the view is scrolled back, 0 at the screen (VT32) */
 int vt_view(const struct vt *vt);
+/* the rows the history holds: as far back as the view goes, but on the
+ * alternate screen, where it stays at 0 and the history is kept */
 int vt_history(const struct vt *vt);
 
 /* DECRQCRA is answered, which lets programs read the screen (VT29); not

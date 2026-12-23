@@ -542,7 +542,7 @@ The view and the display:
   the screen, wherever the view is, with a wrap pending the last column, and
   `vt_cursor_style()` its shape. `vt_view()` gives the rows the view is
   scrolled back, 0 at the screen, and `vt_history()` those the history holds,
-  the most it can be (VT32).
+  also on the alternate screen, where the view does not go to them (VT32).
 - **VT34.** `vt_new()` clamps its size to 1 to 4096 columns and 1 to 2048
   rows, and a negative history to none; out of memory it gives NULL and has
   nothing allocated. The terminal is as after `RIS`.

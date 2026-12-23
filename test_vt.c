@@ -2853,6 +2853,12 @@ static void test_vt48_asked(void)
 	CHECK(vt_cursor_x(vt) == 3 && vt_cursor_y(vt) == 3);
 	vt_scroll_view(vt, vt_history(vt)); /* as far as it goes (VT32) */
 	CHECK(vt_view(vt) == 5);
+	/* the alternate screen: the history is there, the view does not go to it */
+	w(vt, "\033[?1049h");
+	vt_scroll_view(vt, vt_history(vt));
+	CHECK(vt_history(vt) == 5 && vt_view(vt) == 0);
+	w(vt, "\033[?1049l");
+	CHECK(vt_history(vt) == 5 && vt_view(vt) == 0);
 	CHECK(vt_resize(vt, 12, 3) && vt_cols(vt) == 12 && vt_rows(vt) == 3);
 	vt_free(vt);
 

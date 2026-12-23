@@ -93,7 +93,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/fuzz_draw.c`, `tests/drawsim.h` | libFuzzer harness for `draw.c` in the window `test_draw` draws in; `-DFUZZ_STANDALONE` makes `fuzz_draw_regress`, with `-v` it says each command of a scene; `tests/fuzz_draw.dict` has the commands |
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
-Every module but the VT core itself has it through the functions in `vt.h` (RULES.md
+Every other module gets at the terminal through the functions in `vt.h` (RULES.md
 VT32, VT44, VT48): `struct vt` is defined in `vt_priv.h` alone, which only `vt.c` and
 tests include (CHECK8).
 

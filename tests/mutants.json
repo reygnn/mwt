@@ -3851,7 +3851,7 @@
   "new": "unsigned vt_mode(const struct vt *vt)\n{\n\treturn vt->mode & ~MODE_MOUSE_SGR;"
  },
  {
-  "name": "VT48 vt_cursor_x is a column behind with a wrap pending",
+  "name": "VT48 vt_cursor_x is a column too far with a wrap pending",
   "old": "int vt_cursor_x(const struct vt *vt)\n{\n\treturn vt->c.x;",
   "new": "int vt_cursor_x(const struct vt *vt)\n{\n\treturn vt->c.x + vt->c.wrapnext;"
  },
@@ -3874,6 +3874,11 @@
   "name": "VT48 vt_history gives the view",
   "old": "int vt_history(const struct vt *vt)\n{\n\treturn vt->hist_count;",
   "new": "int vt_history(const struct vt *vt)\n{\n\treturn vt->view;"
+ },
+ {
+  "name": "VT48 vt_history is none on the alternate screen",
+  "old": "int vt_history(const struct vt *vt)\n{\n\treturn vt->hist_count;",
+  "new": "int vt_history(const struct vt *vt)\n{\n\treturn vt->mode & MODE_ALTSCREEN ? 0 : vt->hist_count;"
  },
  {
   "name": "VT29 vt_allow_checksum allows nothing",
