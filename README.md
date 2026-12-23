@@ -37,7 +37,7 @@ that version. `(setq xterm-extra-capabilities '(modifyOtherKeys))` there turns i
 Emacs does not know every form mwt sends: Alt+Shift+Enter and Ctrl+Alt+Shift+Enter, and
 Ctrl with a character that needs Shift on the layout and not on `us`, or the other way
 round, come as text without lines such as these in `init.el`, the last five for the
-Swiss layout (`ch`):
+Swiss layout (`ch`), and all of those but `C-$` for `de` too:
 
     (define-key input-decode-map "\e[27;4;13~" [M-S-return])
     (define-key input-decode-map "\e[27;8;13~" [C-M-S-return])
