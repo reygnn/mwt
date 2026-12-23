@@ -110,7 +110,8 @@ copies nothing, as nothing is selected. In top, whose numbers change every secon
 select and paste with the middle button.
 
 A paste over 64 MiB is dropped whole, with a message on stderr; what still waits for a
-program that does not read counts too. Of the controls only tab, CR and LF are pasted, LF
+program that does not read counts too. So is one there is no memory or no pipe for
+(RULES.md MWT3). Of the controls only tab, CR and LF are pasted, LF
 as CR.
 
 The clipboard and the primary selection are offered and taken as UTF-8 only. X11's
