@@ -58,7 +58,9 @@ CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make analyze`, `make
 `make terminfo`, `make replay` and `make xterm` with GCC, the build and `make check` again with clang,
 and the sections `headless` and `redraw` of `make evil` in its image, with docker
 (`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt,
-at the commit of `tests/mwc.commit`.
+at the commit of `tests/mwc.commit`. A branch pushed as `evil/NAME` also runs the rest of
+`make evil`, `make mutants-ui`, `make fonts`, `make oldwayland` and `make irefs`, with podman
+(`.github/workflows/evil.yml`); `make bench` and `make gles` stay at home.
 
 `tests/vt100` and `tests/esctest` are fetched, not kept: the first has no clear license,
 esctest is GPL. The containers have no network, so fetch on the host first with

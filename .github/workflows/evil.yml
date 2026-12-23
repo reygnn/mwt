@@ -1,0 +1,67 @@
+# evil: what check.yml leaves to the developer's machine and what needs no GPU: the
+# rest of make evil with ALL=1, make mutants-ui, make fonts, make oldwayland and
+# make irefs. A branch pushed as evil/NAME runs all of it, and so does a start by
+# hand, which GitHub offers once this file is on main.
+#
+# With podman, as at home, not docker as check.yml: evil.sh asks for podman's
+# mark of a container before it kills what it finds by name.
+#
+# A runner has four cores that others use too. The timing cases there are a hint:
+# their job may fail without failing the run. make bench is left out for that, and
+# make irefs counts instructions in its place, with the image's GCC. make gles
+# needs a GPU and stays at home.
+name: evil
+on:
+  push:
+    branches: ["evil/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evil-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evil:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    continue-on-error: ${{ matrix.name == 'timing' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: timing, run: tests/container.sh timing }
+          - { name: check and mutants, run: ALL=1 MUTANTS_JOBS=4 tests/container.sh check mutants }
+          - { name: test, run: tests/container.sh test test_san width }
+          - { name: evil 1 of 2, run: tests/container.sh evil_san=0/2 }
+          - { name: evil 2 of 2, run: tests/container.sh evil_san=1/2 }
+          - { name: evil under mwc and msan, run: tests/container.sh evil_mwc msan }
+          # two at once: each has a sway of its own
+          - { name: mutants-ui, run: ALL=1 MUTANTS_JOBS=2 tests/container.sh mutants-ui }
+          - { name: fonts, run: tests/fonts.sh }
+          - { name: oldwayland, run: tests/oldwayland.sh }
+          - { name: irefs, run: BASE=origin/main tests/irefs.sh }
+    steps:
+      # the whole history: irefs builds main beside the branch
+      - uses: actions/checkout@v4
+        with:
+          path: mwt
+          fetch-depth: 0
+      - name: mwc's commit
+        id: mwc
+        run: echo "commit=$(cat mwt/tests/mwc.commit)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: reygnn/mwc
+          path: mwc
+          ref: ${{ steps.mwc.outputs.commit }}
+      # as in check.yml: the containers have the runner's kernel
+      - name: Sanitizers and ASLR
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: podman
+        run: podman --version || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
+      - name: ${{ matrix.name }}
+        working-directory: mwt
+        env:
+          MWC_DIR: ${{ github.workspace }}/mwc
+        run: ${{ matrix.run }}
