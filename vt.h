@@ -45,7 +45,10 @@ enum ul_form { UL_LINE, UL_DOUBLE, UL_CURLY, UL_DOTTED, UL_DASHED };
 
 /* What the modules take from a cell (RULES.md VT1, VT2): cp is 0 in a right
  * half and nowhere else, a blank is U+0020; no cell holds a control, DEL or a
- * C1 control, nor, in a UTF-8 locale, a character without width. */
+ * C1 control, nor, in a UTF-8 locale, a character without width.
+ *
+ * 16 bytes: with the underline's color itself in it, 20 of them, the VT core was
+ * 13 to 17 % slower, so it has the color's number (VT40). */
 struct cell {
 	uint32_t cp;
 	uint32_t fg, bg;

@@ -1,6 +1,9 @@
 #!/bin/bash
 # Container side of `make fonts`: tests/fallback.py with a plain build, for the
-# timings, and with sanitizers, for what the fallback faces allocate and free.
+# timings, and with sanitizers, for what the fallback faces allocate and free;
+# font.c out of memory, its cache, lookup, styles and a .ttc (font_*.c); and a
+# font's size in a locale with a decimal comma (tests/comma.py, util.h UTIL16), here
+# as this image's fontconfig (2.17) reads such a size wrong where 2.18 does not.
 set -u
 fail=0
 mkdir -p ~/w

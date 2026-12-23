@@ -295,7 +295,7 @@ terminfo: vtdump
 
 # What bash, fish, zsh and less -X draw after a resize, on a pty behind the VT core:
 # no window and no compositor. Needs python3, ncurses (tic) and the programs; one
-# that is missing is left out. Four minutes.
+# that is missing is left out. Six minutes.
 vtpty: tests/vtpty.c vt.c vt.h compose.h $(VERSION_H)
 	$(CC) $(TEST_CFLAGS) -I. -o $@ tests/vtpty.c vt.c
 

@@ -6,10 +6,10 @@
  * and so is another glyph of its face. FreeType out of memory in FT_Load_Glyph
  * or FT_Render_Glyph once cached the glyph empty for good. The face and what
  * the autohinter measures of it once are loaded first, with the glyph at the
- * other width: FreeType does not say when memory failed there (CAVEATS.md,
- * Fonts). Then the same for the fallback face that has the glyph, each
- * allocation of its FT_New_Face and its FcFontRenderPrepare failed once (both
- * taken by --wrap): that once gave the glyph of the next font that has it, and
+ * other width: FreeType does not say when memory failed there, and the face's
+ * glyphs may then look otherwise until the font is opened anew. Then the same
+ * for the fallback face that has the glyph, each allocation of its FT_New_Face
+ * and its FcFontRenderPrepare failed once (both taken by --wrap): that once gave the glyph of the next font that has it, and
  * kept it. Asked again, a second later by font.c's clock, set here: a face is
  * not loaded within one of a failure. Needs fallback faces, one too large for
  * its cells among them; make fonts runs it. */

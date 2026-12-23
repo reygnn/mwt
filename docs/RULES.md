@@ -788,35 +788,24 @@ None.
 ## 5. Results
 
 - **MEAS1.** What a drag copies, 20 columns, the primary selection. xterm
-  390, foot 1.16.2, kitty 0.32.2, Alacritty 0.13.2, each measured; mwt by
-  `sel_text()` before SEL8 (2026-12-01). `␠` is a blank, `␠17` seventeen of them, `/` a
-  newline. B20 is 20 blanks the program wrote.
+  390, foot 1.16.2, kitty 0.32.2, Alacritty 0.13.2, each measured
+  (2026-12-01). mwt copies what Alacritty does in all fifteen (SEL8). `␠` is a blank,
+  `␠17` seventeen of them, `/` a newline. B20 is 20 blanks the program wrote.
 
-  | | written, and selected | mwt | xterm | foot | kitty | Alacritty |
-  |---|---|---|---|---|---|---|
-  | A | `abc x`: to the blank before `x` | `abc` | `abc␠` | `abc␠` | `abc␠` | `abc␠` |
-  | B | `abc`: to ten cells past it | `abc` | `abc/` | `abc` | `abc` | `abc` |
-  | C | `abc␠␠␠`, newline: past the blanks | `abc` | `abc␠␠␠/` | `abc␠␠␠` | `abc␠␠␠` | `abc` |
-  | D | 17 `a`, `bc␠`, `xyz`: the first row | to the blank | the same | the same | the same | the same |
-  | E | `abc`, B20, `x`: to the second cell of the second row | `abc␠17` | `abc␠19` | `abc␠19` | `abc␠19` | `abc␠19` |
-  | F | D's line: from column 15 to `y` | `aabc␠xy` | the same | the same | the same | the same |
-  | G | E's line: all | `abc␠20x` | `abc␠20x/` | `abc␠20x` | `abc␠20x` | `abc␠20x` |
-  | H | `abc␠␠␠`, newline, `de`: all | `abc/de` | `abc␠␠␠/de` | `abc␠␠␠/de` | `abc␠␠␠/de` | `abc/de` |
-  | I | `abc`, B20, newline, `de`: all | `abc␠17/de` | `abc␠20/de` | `abc␠20/de` | `abc␠20/de` | `abc␠17/de` |
-  | J | `abc`, B20: the first row | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` |
-  | K | `abc`, B20: both rows | `abc␠17` | `abc␠20/` | `abc␠20` | `abc␠20` | `abc␠17` |
-  | L | E's line: the first row | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` |
-  | M | E's line: to column 10 | `abc` | `abc␠8` | `abc␠8` | `abc␠8` | `abc␠8` |
-  | N | `abc`, B20: to column 10 | `abc` | `abc␠8` | `abc␠8` | `abc␠8` | `abc␠8` |
-  | O | `abc␠␠␠`: to the second blank | `abc` | `abc␠␠` | `abc␠␠` | `abc␠␠` | `abc` |
-
-  mwt is not as Alacritty in A, E, M and N, and there it is not as any of
-  the four. With SEL8 it is as Alacritty in all fifteen. With the blanks
-  taken by the line instead it is not as Alacritty in I, J, K and N, and in
-  J and N not as any of the four.
-
-  150 random texts and ranges, Alacritty against `sel_text()`: in 55
-  Alacritty selects nothing and mwt copies nothing but blanks and newlines.
-  Of the other 95 mwt before SEL8 copied other blanks in 19, with SEL8 in none. In
-  6, with or without SEL8, mwt ends in a newline Alacritty does not have:
-  the range ends in an empty row. That is SEL6's, not SEL8's.
+  | | written, and selected | xterm | foot | kitty | Alacritty |
+  |---|---|---|---|---|---|
+  | A | `abc x`: to the blank before `x` | `abc␠` | `abc␠` | `abc␠` | `abc␠` |
+  | B | `abc`: to ten cells past it | `abc/` | `abc` | `abc` | `abc` |
+  | C | `abc␠␠␠`, newline: past the blanks | `abc␠␠␠/` | `abc␠␠␠` | `abc␠␠␠` | `abc` |
+  | D | 17 `a`, `bc␠`, `xyz`: the first row | with the blank | with the blank | with the blank | with the blank |
+  | E | `abc`, B20, `x`: to the second cell of the second row | `abc␠19` | `abc␠19` | `abc␠19` | `abc␠19` |
+  | F | D's line: from column 15 to `y` | `aabc␠xy` | `aabc␠xy` | `aabc␠xy` | `aabc␠xy` |
+  | G | E's line: all | `abc␠20x/` | `abc␠20x` | `abc␠20x` | `abc␠20x` |
+  | H | `abc␠␠␠`, newline, `de`: all | `abc␠␠␠/de` | `abc␠␠␠/de` | `abc␠␠␠/de` | `abc/de` |
+  | I | `abc`, B20, newline, `de`: all | `abc␠20/de` | `abc␠20/de` | `abc␠20/de` | `abc␠17/de` |
+  | J | `abc`, B20: the first row | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` |
+  | K | `abc`, B20: both rows | `abc␠20/` | `abc␠20` | `abc␠20` | `abc␠17` |
+  | L | E's line: the first row | `abc␠17` | `abc␠17` | `abc␠17` | `abc␠17` |
+  | M | E's line: to column 10 | `abc␠8` | `abc␠8` | `abc␠8` | `abc␠8` |
+  | N | `abc`, B20: to column 10 | `abc␠8` | `abc␠8` | `abc␠8` | `abc␠8` |
+  | O | `abc␠␠␠`: to the second blank | `abc␠␠` | `abc␠␠` | `abc␠␠` | `abc` |

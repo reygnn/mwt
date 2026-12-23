@@ -13,7 +13,8 @@ the compositor shows are not in it, tests/pixel.py's partial redraws see those.
 The check says nothing of a way to a picture that no scene took: the build says
 each on stderr the first time a window takes it (draw_way() in mwt.c), and each of
 WANT must have been taken once the scenes that take them whatever the seed are
-through (each_way, selection_ends_with_move).
+through (each_way, selection_ends_with_move). One step makes the window smaller with
+the pointer while output comes.
 Run with `make redraw`, or in `make evil`, through tests/headless.sh."""
 import os
 import random
