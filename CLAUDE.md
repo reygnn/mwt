@@ -8,7 +8,9 @@ CLAUDE.md.
 
 The host has no sway, grim, wtype or clang; what needs them runs in Podman. The tests
 under sway need the image's sway (Arch); sway 1.9 takes vinput's devices off the seat at
-any `swaymsg seat` command, which they no longer work around. Tests that
+any `swaymsg seat` command, which they no longer work around (five checks of
+`tests/mouse.py` fail), and sends a leave and an enter for each `wtype` call, which ends
+a dead key (one of `tests/keyboard.py`). Tests that
 use mwc's `vinput` need `MWC_DIR`, which defaults to `../mwc`, beside mwt:
 `MWC_DIR=~/data/C-Projects/mwc make evil`. What runs in a container takes mwc's sources
 at the commit `tests/mwc.commit` names, out of that repository, whatever is checked out
@@ -75,7 +77,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill the cell; no FreeType |
 | `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffer it is drawn in, its pool and wl_buffer, and the commit |
-| `draw.c`, `draw.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland |
+| `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
@@ -94,8 +96,9 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
-VT32, VT44, VT48): `struct vt` is defined in `vt_priv.h` alone, which only `vt.c` and
-tests include (CHECK8).
+VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9):
+`struct vt` and `struct draw` are defined in `vt_priv.h` and `draw_priv.h` alone, which
+only `vt.c`, `draw.c` and tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the

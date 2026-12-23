@@ -6158,7 +6158,7 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the rows drawn are not kept as shown",
-  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, i, kept, in->sel->active, ba, bc, ea, ec);\n",
+  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, k, kept, in->sel->active, ba, bc, ea, ec);\n",
   "new": ""
  },
  {
@@ -6170,8 +6170,8 @@
  {
   "file": "draw.c",
   "name": "DRAW4 the callback's no is not heeded",
-  "old": "\tif (!d->cb.scroll(d->cb.ud, b, off))\n\t\treturn false;",
-  "new": "\td->cb.scroll(d->cb.ud, b, off);"
+  "old": "\tif (!d->cb.scroll(d->cb.ud, (int)(b - d->bufs), off))\n\t\treturn false;",
+  "new": "\td->cb.scroll(d->cb.ud, (int)(b - d->bufs), off);"
  },
  {
   "file": "draw.c",
@@ -6230,8 +6230,8 @@
  {
   "file": "draw.c",
   "name": "DRAW6 a grid new at a drawn size is drawn in its rows only",
-  "old": "\tbool full = d->grid_new || fresh;",
-  "new": "\tbool full = fresh;"
+  "old": "\tbool full = d->grid_new || b->fresh;",
+  "new": "\tbool full = b->fresh;"
  },
  {
   "file": "draw.c",
@@ -6502,6 +6502,48 @@
   "name": "DRAW8 a blank with a glyph",
   "old": "\t\t\tif (lk.glyph) {",
   "new": "\t\t\tif (true) {"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 a picture made anew is not drawn whole",
+  "old": ".fresh = true };",
+  "new": ".fresh = false };"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 a picture made anew stays so",
+  "old": "\tb->fresh = false;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 the picture drawn is not the one shown",
+  "old": "\td->shown = i;\n",
+  "new": "\tif (d->shown < 0)\n\t\td->shown = i;\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 a picture is shown before any was drawn",
+  "old": "\td->shown = -1;\n",
+  "new": ""
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 a frame begun is the one shown",
+  "old": "\tstruct draw_span *sp = &d->sp;\n",
+  "new": "\tstruct draw_span *sp = &d->sp;\n\td->shown = d->shown < 0 ? 0 : d->shown;\n"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW9 draw_new without the memory goes on",
+  "old": "\tif (!d)\n\t\treturn NULL;\n\td->cb = *cb;",
+  "new": "\td->cb = *cb;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW4 the callback is asked for the other picture",
+  "old": "(int)(b - d->bufs), off)",
+  "new": "1 - (int)(b - d->bufs), off)"
  },
  {
   "name": "R1 a row a line goes on from gets no join",

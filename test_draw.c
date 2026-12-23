@@ -151,7 +151,7 @@ static void fill(int rows)
 /* a pixel of the picture shown */
 static uint32_t px(int x, int y)
 {
-	const struct draw_buf *b = &s.d.bufs[s.last];
+	const struct draw_buf *b = &s.d->bufs[s.last];
 	return b->data[(size_t)y * b->w + x];
 }
 
@@ -171,6 +171,7 @@ static void both(void)
 static void test_frames(void)
 {
 	start(20, 8, 0);
+	CHECK(draw_shown(s.d) == -1); /* DRAW9 */
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	CHECK(px(0, 0) == (0xff000000 | s.col.bg));
@@ -274,7 +275,7 @@ static void test_scroll(void)
 	say("\r\nnine");
 	CHECK(frame() == SIM_DRAWN && s.start[s.last] == CH);
 	CHECK(took(WAY_SCROLL) == 1);
-	CHECK(s.d.bufs[s.last].data == s.d.bufs[s.last].pool_data + (size_t)CH * s.w);
+	CHECK(s.d->bufs[s.last].data == s.d->bufs[s.last].pool_data + (size_t)CH * s.w);
 	/* the rows that moved are told, and the row drawn */
 	CHECK(s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 6, 7));
 	say("\r\nten");
@@ -288,7 +289,7 @@ static void test_scroll(void)
 	}
 	CHECK(took(WAY_SCROLL_COPY) >= 2);
 	CHECK(took(WAY_SCROLL) > 20);
-	CHECK(s.start[0] <= s.d.bufs[0].pool_h - s.h && s.start[1] <= s.d.bufs[1].pool_h - s.h);
+	CHECK(s.start[0] <= s.d->bufs[0].pool_h - s.h && s.start[1] <= s.d->bufs[1].pool_h - s.h);
 	/* the callback says no: nothing moved on, the rows copied */
 	s.no_scroll = true;
 	int at[2] = { s.start[0], s.start[1] };
@@ -301,8 +302,8 @@ static void test_scroll(void)
 	CHECK(!took(WAY_SCROLL_COPY));
 	CHECK(took(WAY_REGION) >= 3);
 	CHECK(s.start[0] == at[0] && s.start[1] == at[1]);
-	CHECK(s.d.bufs[0].data == s.d.bufs[0].pool_data + (size_t)at[0] * s.w);
-	CHECK(s.d.bufs[1].data == s.d.bufs[1].pool_data + (size_t)at[1] * s.w);
+	CHECK(s.d->bufs[0].data == s.d->bufs[0].pool_data + (size_t)at[0] * s.w);
+	CHECK(s.d->bufs[1].data == s.d->bufs[1].pool_data + (size_t)at[1] * s.w);
 	s.no_scroll = false;
 	say("\r\non");
 	CHECK(frame() == SIM_DRAWN);
@@ -979,10 +980,19 @@ static void test_nomem(void)
 	}
 	CHECK(failed >= 5); /* the rows shown (four) and the rows that differ, at least */
 
+	/* DRAW9: nor for the drawing itself */
+	countdown = 0;
+	sim_drawing = true;
+	struct draw *none = draw_new(&(struct draw_callbacks){ 0 });
+	sim_drawing = false;
+	countdown = -1;
+	CHECK(!none);
+	draw_free(none); /* as free() */
+
 	all_fail = true;
 	nomem_scene();
 	/* nothing kept: each frame after the first, of the size, copies or draws all */
-	CHECK(!s.d.pic && !s.d.differ && right(__LINE__));
+	CHECK(!s.d->pic && !s.d->differ && right(__LINE__));
 	say("\033[1;1Hw");
 	taken();
 	CHECK(frame() == SIM_DRAWN && took(WAY_CATCH_UP) == 0 && s.ndamage >= 1);
@@ -991,7 +1001,7 @@ static void test_nomem(void)
 	all_fail = false;
 	/* with memory again it is kept from the next full frame on */
 	sim_cells(&s, CW, CH, ASCENT);
-	CHECK(frame() == SIM_DRAWN && s.d.pic && s.d.differ);
+	CHECK(frame() == SIM_DRAWN && s.d->pic && s.d->differ);
 	say("\rw");
 	frame();
 	say("\rw");

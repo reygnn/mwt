@@ -59,7 +59,7 @@ mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h
 
 mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
-draw.o: draw.c draw.h font.h look.h sel.h util.h vt.h box.h
+draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
 box.o: box.c box.h
 look.o: look.c look.h vt.h box.h
@@ -139,7 +139,7 @@ test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 # and what a compositor would show of it against a full redraw, a row's pixels,
 # every way a frame comes to its picture; each allocation of draw.c fails
 # through --wrap.
-test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
 
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -233,7 +233,7 @@ fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
 		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/util.o tests/fuzz_draw.c \
-		tests/drawsim.h draw.c draw.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h \
+		tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h \
 		box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -O1 -lm
 
@@ -264,7 +264,7 @@ fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h vt_priv.h compose.h paste.c pas
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
-fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
 		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c util.c -lm

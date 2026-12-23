@@ -61,8 +61,12 @@ struct pcursor {
 	int hx, hy; /* hotspot */
 };
 
-/* What the compositor has of a picture, draw.bufs[] at the same index */
+/* What mwt has of a picture that the drawing knows by the same number: its
+ * memory, and what the compositor has of it */
 struct buffer {
+	void *mem;
+	size_t size;              /* of mem, the pool's */
+	int w, h;                 /* the picture's */
 	struct wl_buffer *wb;
 	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
 	bool busy;
@@ -108,9 +112,8 @@ static struct {
 	struct xdg_toplevel *toplevel;
 	struct zxdg_toplevel_decoration_v1 *deco;
 	struct wl_callback *frame_cb;
-	struct draw draw;
-	struct buffer bufs[2];
-	struct draw_buf *last; /* of draw.bufs: the one shown */
+	struct draw *draw;
+	struct buffer bufs[2]; /* its pictures, draw_shown() of them the one shown */
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
@@ -155,7 +158,7 @@ static struct {
 	 * was armed for */
 	int sync_fd;
 	unsigned sync_armed;
-	int shown_cw, shown_ch; /* the cells of t.last's picture */
+	int shown_cw, shown_ch; /* the cells of the picture shown */
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
@@ -325,7 +328,7 @@ static const struct xdg_activation_token_v1_listener bell_token_listener = { bel
 static void vt_bell(void *ud)
 {
 	(void)ud;
-	if (t.focused || t.bell_asked || !t.activation || !t.last)
+	if (t.focused || t.bell_asked || !t.activation || draw_shown(t.draw) < 0)
 		return;
 	struct xdg_activation_token_v1 *tok = xdg_activation_v1_get_activation_token(t.activation);
 	if (!tok) /* out of memory: the next BEL asks */
@@ -360,7 +363,7 @@ static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 	bool went;
 	if (sel_rows_moved(t.vt, &t.sel, &t.clicks, lo, hi, n, &went) == SEL_ENDS) {
 		if (went)
-			way(&t.draw, WAY_SEL_ENDS);
+			draw_took(t.draw, WAY_SEL_ENDS);
 		sel_clear();
 	}
 }
@@ -761,13 +764,13 @@ static bool buffer_fits(int w, int h)
 	return pool_rows(w, h, 1) > 0;
 }
 
-static void buffer_free(struct buffer *b, const struct draw_buf *p)
+static void buffer_free(struct buffer *b)
 {
 	if (!b->wb)
 		return;
 	wl_buffer_destroy(b->wb);
 	wl_shm_pool_destroy(b->pool);
-	munmap(p->pool_data, (size_t)p->pool_h * p->w * 4);
+	munmap(b->mem, b->size);
 }
 
 /* Once until a buffer is made again: a failing one fails each frame. */
@@ -784,7 +787,6 @@ static void buffer_failed(int w, int h, const char *what)
 static bool buffer_init(int i, int w, int h, int pictures)
 {
 	struct buffer *b = &t.bufs[i];
-	struct draw_buf *p = &t.draw.bufs[i];
 	int pool_h = pool_rows(w, h, pictures);
 	if (!pool_h) {
 		static bool told;
@@ -827,11 +829,10 @@ static bool buffer_init(int i, int w, int h, int pictures)
 		return false;
 	}
 	buffer_told = false;
-	buffer_free(b, p);
+	buffer_free(b);
 	wl_buffer_add_listener(wb, &buffer_listener, b);
-	*b = (struct buffer){ .wb = wb, .pool = pool };
-	*p = (struct draw_buf){ .pool_data = data, .pool_h = pool_h, .data = data, .w = w, .h = h,
-				.size = (size_t)w * h * 4 };
+	*b = (struct buffer){ .mem = data, .size = size, .w = w, .h = h, .wb = wb, .pool = pool };
+	draw_picture_new(t.draw, i, data, pool_h, w, h);
 	return true;
 }
 
@@ -843,15 +844,15 @@ static void frame_done(void *d, struct wl_callback *cb, uint32_t time)
 }
 static const struct wl_callback_listener frame_listener = { frame_done };
 
-/* draw_callbacks.scroll: p's wl_buffer from pixel row off of its pool on. The
- * old one was released, or p would not be drawn in. False without the memory
- * for a wl_buffer, the old one kept. */
-static bool draw_scroll(void *ud, const struct draw_buf *p, int off)
+/* draw_callbacks.scroll: picture i's wl_buffer from pixel row off of its pool on.
+ * The old one was released, or the picture would not be drawn in. False without
+ * the memory for a wl_buffer, the old one kept. */
+static bool draw_scroll(void *ud, int i, int off)
 {
 	(void)ud;
-	struct buffer *b = &t.bufs[p - t.draw.bufs];
-	struct wl_buffer *wb = wl_shm_pool_create_buffer(b->pool, off * p->w * 4, p->w, p->h,
-							 p->w * 4, WL_SHM_FORMAT_XRGB8888);
+	struct buffer *b = &t.bufs[i];
+	struct wl_buffer *wb = wl_shm_pool_create_buffer(b->pool, off * b->w * 4, b->w, b->h,
+							 b->w * 4, WL_SHM_FORMAT_XRGB8888);
 	if (!wb)
 		return false;
 	wl_buffer_destroy(b->wb);
@@ -904,48 +905,45 @@ static void draw(void)
 	 * it anew before this.
 	 * A configure acked still gets its commit, of the picture shown. Before
 	 * the first picture there is none to keep. (MWT2) */
-	if (t.last && (t.last->w != t.width || t.last->h != t.height ||
-		       t.shown_cw != t.cw || t.shown_ch != t.ch))
+	int last = draw_shown(t.draw);
+	if (last >= 0 && (t.bufs[last].w != t.width || t.bufs[last].h != t.height ||
+			  t.shown_cw != t.cw || t.shown_ch != t.ch))
 		sync_end();
-	if ((vt_mode(t.vt) & MODE_SYNC) && t.last) {
+	if ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {
 		if (t.acked) {
 			wl_surface_commit(t.surface);
 			t.acked = false;
 		}
 		return;
 	}
-	struct draw *d = &t.draw;
 	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = &t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
 		.col = &t.col, .focused = t.focused };
 	int W = t.width, H = t.height;
-	struct draw_span sp;
-	if (!draw_begin(d, in, t.last, W, H, t.acked, &sp)) {
+	if (!draw_begin(t.draw, in, W, H, t.acked)) {
 		t.need_redraw = false;
 		return;
 	}
 
 	/* UTIL19: with both held for a configure, one made anew */
 	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
-	bool sized[2] = { d->bufs[0].w == W && d->bufs[0].h == H,
-			  d->bufs[1].w == W && d->bufs[1].h == H };
-	int bi = frame_buffer(t.last ? (int)(t.last - d->bufs) : -1, busy, sized, t.acked);
+	bool sized[2] = { t.bufs[0].w == W && t.bufs[0].h == H,
+			  t.bufs[1].w == W && t.bufs[1].h == H };
+	int bi = frame_buffer(last, busy, sized, t.acked);
 	if (bi < 0)
 		return; /* both held by the compositor; retry on release */
-	struct draw_buf *b = &d->bufs[bi];
-	bool fresh = b->w != W || b->h != H;
-	if (fresh && !buffer_init(bi, W, H, POOL_PICTURES)) {
+	if (!sized[bi] && !buffer_init(bi, W, H, POOL_PICTURES)) {
 		/* nothing shown yet: the window would never appear, the
 		 * shell would run unseen */
-		if (!t.last)
+		if (last < 0)
 			die("no buffer for the first frame");
 		return;
 	}
-	draw_frame(d, in, b, t.last, fresh, &sp);
+	draw_frame(t.draw, in, bi);
 
 #ifdef MWT_CHECK_REDRAW
 	int x, y;
-	if (!draw_check(in, b, &sp, &x, &y))
+	if (!draw_check(t.draw, in, &x, &y))
 		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
 #endif
 	wl_surface_attach(t.surface, t.bufs[bi].wb, 0, 0);
@@ -956,7 +954,6 @@ static void draw(void)
 		wl_callback_add_listener(t.frame_cb, &frame_listener, NULL);
 	wl_surface_commit(t.surface);
 	t.bufs[bi].busy = true;
-	t.last = b;
 	t.shown_cw = t.cw; /* the cells of the picture shown (MWT2) */
 	t.shown_ch = t.ch;
 	t.need_redraw = false;
@@ -1039,7 +1036,7 @@ static void update_grid(void)
 	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
 	int rows = MIN(MAX(1, (t.height - 2 * t.pad) / t.ch), VT_MAX_ROWS);
 	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
-		if (!draw_resize(&t.draw, t.vt, &t.sel, &t.clicks, cols, rows))
+		if (!draw_resize(t.draw, t.vt, &t.sel, &t.clicks, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
 				cols, rows, vt_cols(t.vt), vt_rows(t.vt));
 		tell_size();
@@ -1081,7 +1078,7 @@ static void zoom(int delta, bool later)
 	t.font_pt = pt;
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
 	send_cells();
-	draw_cells_new(&t.draw, t.vt);
+	draw_cells_new(t.draw, t.vt);
 	t.cells_new = true;
 	t.need_redraw = true;
 	if (!t.configured)
@@ -1957,10 +1954,13 @@ done:;
 		die("out of memory");
 	vt_allow_checksum(t.vt, allow_checksum);
 	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
-	t.draw.cb = (struct draw_callbacks){ .damage = draw_damage, .scroll = draw_scroll };
+	struct draw_callbacks dcb = { .damage = draw_damage, .scroll = draw_scroll };
 #ifdef MWT_CHECK_REDRAW
-	t.draw.cb.way = draw_way;
+	dcb.way = draw_way;
 #endif
+	t.draw = draw_new(&dcb);
+	if (!t.draw)
+		die("out of memory");
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */
