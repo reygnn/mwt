@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o vt.o draw.o font.o box.o look.o input.o paste.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o vt.o draw.o font.o box.o look.o input.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,10 +54,10 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
-mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
-mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
+mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
@@ -65,6 +65,7 @@ box.o: box.c box.h
 look.o: look.c look.h vt.h box.h
 input.o: input.c input.h vt.h
 paste.o: paste.c paste.h
+clip.o: clip.c clip.h clip_priv.h paste.h
 sel.o: sel.c sel.h vt.h paste.h
 shell.o: shell.c shell.h paste.h
 util.o: util.c util.h
@@ -114,6 +115,11 @@ test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input
 test_paste: build/t/test_paste.o build/t/paste.o test_paste.c paste.c paste.h
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=realloc
 
+# Copies and pastes on their way through real pipes; allocations, pipe2 and fcntl
+# fail through --wrap.
+test_clip: build/t/test_clip.o build/t/clip.o build/t/paste.o test_clip.c clip.c clip.h clip_priv.h paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=strdup,--wrap=pipe2,--wrap=fcntl
+
 # The selection over lines the VT core holds; each allocation fails once through
 # --wrap.
 test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -145,7 +151,7 @@ test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
-# The unit tests (test_vt, test_look, test_input, test_paste, test_sel,
+# The unit tests (test_vt, test_look, test_input, test_paste, test_clip, test_sel,
 # test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
 # that no rule is named that is not there (tests/rule_names.py), that no module
 # looks into another (tests/private.sh), that compose.h is
@@ -158,11 +164,12 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
+check: test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
 	./test_vt
 	./test_look
 	./test_input
 	./test_paste
+	./test_clip
 	./test_sel
 	./test_shell
 	./test_util
@@ -425,7 +432,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

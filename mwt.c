@@ -44,6 +44,7 @@
 #include "look.h"
 #include "font.h"
 #include "input.h"
+#include "clip.h"
 #include "paste.h"
 #include "sel.h"
 #include "shell.h"
@@ -75,15 +76,6 @@ struct buffer {
  * text has scrolled by: a scroll moves the picture on in it and copies only at
  * its end. With 2 that is one copy a screen; 3 to 8 measured the same. */
 #define POOL_PICTURES 2
-
-/* a clipboard transfer to one reader, fed from the event loop */
-struct xfer {
-	int fd;
-	char *data;
-	size_t len, off;
-};
-#define MAX_XFERS 16
-
 
 static struct {
 	/* globals */
@@ -176,15 +168,11 @@ static struct {
 	struct zwp_primary_selection_source_v1 *prim_src;
 	struct wl_data_offer *clip_offer, *dnd_offer;
 	struct zwp_primary_selection_offer_v1 *prim_offer;
-	int paste_fd;
-	char *paste_buf;
-	size_t paste_len, paste_cap;
-	struct xfer xfers[MAX_XFERS];
-	int nxfers;
+	struct clip *clip; /* the texts sent to readers and the paste under way */
 
 	struct wl_surface *ptr_surface; /* the surface the pointer is on */
 
-} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1, .paste_fd = -1, .child = { .fd = -1, .status = -1 } };
+} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1, .child = { .fd = -1, .status = -1 } };
 
 static void ptr_let_go(struct wl_pointer *p, uint32_t serial);
 static void pointer_cell(int *col, int *row);
@@ -260,14 +248,6 @@ static void *lacking(void *proxy, const char *what)
 #define REPEAT_RATE_DEFAULT 25  /* per second */
 #define REPEAT_DELAY_DEFAULT 600 /* ms */
 
-/* The raw paste is done with: up to PASTE_MAX, it is not kept for the next. */
-static void paste_free(void)
-{
-	free(t.paste_buf);
-	t.paste_buf = NULL;
-	t.paste_len = t.paste_cap = 0;
-}
-
 static void pty_write(const char *s, size_t n)
 {
 	if (!out_write(&t.out, t.pty, s, n))
@@ -293,13 +273,9 @@ static void send_input(const char *s, size_t n)
  * read: the rest of the paste goes first (out_drop). */
 static void drop_paste_for_signal(unsigned char c)
 {
-	if (!shell_signal_drops(&t.out, t.paste_fd >= 0, t.pty, c))
+	if (!shell_signal_drops(&t.out, clip_receiving(t.clip), t.pty, c))
 		return;
-	if (t.paste_fd >= 0) {
-		close(t.paste_fd);
-		t.paste_fd = -1;
-		paste_free();
-	}
+	clip_drop(t.clip);
 	out_drop(&t.out, t.pty);
 }
 
@@ -410,61 +386,6 @@ static void sel_clear(void)
 
 /* ---- clipboard and primary selection ---------------------------------- */
 
-/* slots stay in age order, oldest first */
-static void xfer_drop(int i)
-{
-	close(t.xfers[i].fd);
-	free(t.xfers[i].data);
-	t.nxfers--;
-	memmove(&t.xfers[i], &t.xfers[i + 1], (t.nxfers - i) * sizeof t.xfers[0]);
-}
-
-/* write what the pipe takes now; false once the transfer is over */
-static bool xfer_step(struct xfer *x)
-{
-	while (x->off < x->len) {
-		ssize_t n = write(x->fd, x->data + x->off, x->len - x->off);
-		/* The descriptor is the reader's, made O_NONBLOCK here: a pipe
-		 * then never waits, and no signal interrupts it. That it is a
-		 * pipe, mwt cannot know. */
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n < 0)
-			return errno == EAGAIN; /* EPIPE: the reader went away */
-		x->off += n;
-	}
-	return false;
-}
-
-static void xfers_run(void)
-{
-	for (int i = t.nxfers - 1; i >= 0; i--)
-		if (!xfer_step(&t.xfers[i]))
-			xfer_drop(i);
-}
-
-/*
- * Never write to a reader's pipe blocking: a reader that stops reading would
- * stop mwt with it. Each reader gets its own copy, so a new selection does not
- * change a transfer under way, and the rest goes out from the event loop. When
- * all slots hang on readers that do not read, the oldest is cut off.
- */
-static void send_text(const char *text, int fd)
-{
-	char *data = strdup(text ? text : ""); /* every type mwt offers is UTF-8 */
-	if (!data || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
-		free(data);
-		close(fd);
-		return;
-	}
-	if (t.nxfers == MAX_XFERS)
-		xfer_drop(0);
-	struct xfer *x = &t.xfers[t.nxfers++];
-	*x = (struct xfer){ fd, data, strlen(data), 0 };
-	if (!xfer_step(x))
-		xfer_drop(t.nxfers - 1);
-}
-
 /* an offer's rank before any of its types is known, and of a type not in mimes */
 #define MIME_NONE MIME_COUNT
 
@@ -472,7 +393,7 @@ static void ds_target(void *d, struct wl_data_source *s, const char *m) { (void)
 static void ds_send(void *d, struct wl_data_source *s, const char *m, int fd)
 {
 	(void)d; (void)s; (void)m;
-	send_text(t.clip_text, fd);
+	clip_send(t.clip, t.clip_text, fd);
 }
 static void ds_cancelled(void *d, struct wl_data_source *s)
 {
@@ -490,7 +411,7 @@ static const struct wl_data_source_listener ds_listener = {
 static void ps_send(void *d, struct zwp_primary_selection_source_v1 *s, const char *m, int fd)
 {
 	(void)d; (void)s; (void)m;
-	send_text(t.prim_text, fd);
+	clip_send(t.clip, t.prim_text, fd);
 }
 static void ps_cancelled(void *d, struct zwp_primary_selection_source_v1 *s)
 {
@@ -688,21 +609,14 @@ static void paste(bool primary)
 		(t.clip_offer ? wl_data_offer_get_user_data(t.clip_offer) : NULL);
 	if (!rank || *rank >= (int)LEN(mimes))
 		return;
-	/* Only our end: a source that writes in a plain loop would stop at a full pipe,
-	 * and the paste would end there without a word. */
-	int fds[2];
-	if (pipe2(fds, O_CLOEXEC) < 0)
+	int fd = clip_receive(t.clip);
+	if (fd < 0)
 		return;
-	fcntl(fds[0], F_SETFL, O_NONBLOCK);
 	if (primary)
-		zwp_primary_selection_offer_v1_receive(t.prim_offer, mimes[*rank], fds[1]);
+		zwp_primary_selection_offer_v1_receive(t.prim_offer, mimes[*rank], fd);
 	else
-		wl_data_offer_receive(t.clip_offer, mimes[*rank], fds[1]);
-	close(fds[1]);
-	if (t.paste_fd >= 0)
-		close(t.paste_fd);
-	t.paste_fd = fds[0];
-	t.paste_len = 0;
+		wl_data_offer_receive(t.clip_offer, mimes[*rank], fd);
+	close(fd); /* the source has its own */
 	wl_display_flush(t.display);
 }
 
@@ -710,17 +624,11 @@ static void paste(bool primary)
  * loop, so keys still get through, and past PASTE_MAX the paste goes whole. */
 static void read_paste(void)
 {
-	int r = paste_read(t.paste_fd, &t.paste_buf, &t.paste_len, &t.paste_cap, PASTE_MAX,
-			   PASTE_TURN_MAX);
+	char *buf;
+	size_t len;
+	int r = clip_take(t.clip, PASTE_MAX, PASTE_TURN_MAX, &buf, &len);
 	if (r == PASTE_MORE)
 		return;
-	close(t.paste_fd);
-	t.paste_fd = -1;
-	char *buf = NULL;
-	size_t len = 0;
-	if (r == PASTE_OK)
-		r = paste_decode(t.paste_buf, t.paste_len, PASTE_MAX, &buf, &len);
-	paste_free();
 	if (r == PASTE_NOMEM) {
 		notice("paste dropped: out of memory");
 		return;
@@ -1959,7 +1867,8 @@ done:;
 	dcb.way = draw_way;
 #endif
 	t.draw = draw_new(&dcb);
-	if (!t.draw)
+	t.clip = clip_new();
+	if (!t.draw || !t.clip)
 		die("out of memory");
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -2037,23 +1946,21 @@ done:;
 		if (!wl_out && send_title())
 			wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
 
-		struct pollfd fds[8 + MAX_XFERS] = {
+		enum { CLIP = 7 }; /* the first of the clipboard's */
+		struct pollfd fds[CLIP + CLIP_FDS_MAX] = {
 			{ wlfd, POLLIN | (wl_out ? POLLOUT : 0), 0 },
 			{ t.pty, POLLIN | (t.out.len ? POLLOUT : 0), 0 },
 			{ t.repeat_fd, POLLIN, 0 },
-			{ t.paste_fd, POLLIN, 0 },
 			{ t.child.fd, POLLIN, 0 },
 			{ t.drag_fd, POLLIN, 0 },
 			{ t.resize_fd, POLLIN, 0 },
 			{ t.sync_fd, POLLIN, 0 },
 		};
-		int nx = t.nxfers;
-		for (int i = 0; i < nx; i++)
-			fds[8 + i] = (struct pollfd){ t.xfers[i].fd, POLLOUT, 0 };
+		int nfds = CLIP + clip_fds(t.clip, fds + CLIP);
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
 		 * child is asked for four times a second instead. */
-		if (poll(fds, 8 + nx, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
+		if (poll(fds, nfds, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
 			wl_display_cancel_read(t.display);
 			/* a signal with a handler, as make profile's sampler has:
 			 * poll() is not restarted, SA_RESTART or not */
@@ -2109,37 +2016,36 @@ done:;
 				for (uint64_t i = 0; i < MIN(n, REPEAT_BURST_MAX); i++)
 					handle_key(t.repeat_key, true);
 		}
-		if (t.paste_fd >= 0 && (fds[3].revents & (POLLIN | POLLHUP | POLLERR)))
+		if (fds[CLIP].revents & (POLLIN | POLLHUP | POLLERR))
 			read_paste();
-		if (fds[4].revents & POLLIN) {
+		if (fds[3].revents & POLLIN) {
 			t.running = false; /* the pty may stay open, held by jobs */
 			t.shell_ended = true;
 		}
-		if (fds[5].revents & POLLIN) {
+		if (fds[4].revents & POLLIN) {
 			uint64_t n; /* ticks missed are not made up: a row a tick */
 			if (read(t.drag_fd, &n, sizeof n) == sizeof n)
 				drag_tick();
 		}
-		if (fds[6].revents & POLLIN) {
+		if (fds[5].revents & POLLIN) {
 			uint64_t n;
 			if (read(t.resize_fd, &n, sizeof n) == sizeof n)
 				update_grid();
 		}
-		if (fds[7].revents & POLLIN) {
+		if (fds[6].revents & POLLIN) {
 			uint64_t n;
 			if (read(t.sync_fd, &n, sizeof n) == sizeof n)
 				sync_end(); /* its time is up (MWT2) */
 		}
-		/* slots may have moved during dispatch, so try them all */
-		for (int i = 0; i < nx; i++)
-			if (fds[8 + i].revents) {
-				xfers_run();
+		/* others may be under way since the poll, so all are tried */
+		for (int i = CLIP + 1; i < nfds; i++)
+			if (fds[i].revents) {
+				clip_send_more(t.clip);
 				break;
 			}
 	}
 
-	while (t.nxfers)
-		xfer_drop(0);
+	clip_free(t.clip);
 	wl_registry_destroy(t.registry);
 	wl_display_disconnect(t.display); /* the window goes first */
 	/* The pty's end can come before the pidfd's: a shell that is about to end

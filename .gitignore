@@ -26,6 +26,7 @@
 *-protocol.c
 /test_input
 /test_paste
+/test_clip
 /test_sel
 /test_shell
 /test_util

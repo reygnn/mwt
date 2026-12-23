@@ -3997,6 +3997,168 @@
   "new": "\t\tif (want > turn - got)\n\t\t\twant = turn - got;\n\t\tssize_t n = read(fd, *buf + *len, want);"
  },
  {
+  "file": "clip.c",
+  "name": "CLIP1 the last byte is not sent",
+  "old": "while (x->off < x->len) {",
+  "new": "while (x->off + 1 < x->len) {"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP1 no end after the text",
+  "old": "\tif (!send_step(x))\n\t\tsend_drop(c, c->nsends - 1);",
+  "new": "\tsend_step(x);"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP1 no end after a text that took turns",
+  "old": "\t\tif (!send_step(&c->sends[i]))\n\t\t\tsend_drop(c, i);",
+  "new": "\t\tsend_step(&c->sends[i]);"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP1 what went out is sent again",
+  "old": "\t\tx->off += (size_t)n;",
+  "new": "\t\tx->off = (size_t)n;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP2 a reader that does not read is waited for",
+  "old": "fcntl(fd, F_GETFL) | O_NONBLOCK)",
+  "new": "fcntl(fd, F_GETFL))"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP2 a reader that does not read keeps the others from their text",
+  "old": "\t\tif (!send_step(&c->sends[i]))\n\t\t\tsend_drop(c, i);",
+  "new": "\t{\n\t\tif (send_step(&c->sends[i]))\n\t\t\tbreak;\n\t\tsend_drop(c, i);\n\t}"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP3 the newest is cut off",
+  "old": "CLIP3 */\n\t\tsend_drop(c, 0);",
+  "new": "CLIP3 */\n\t\tsend_drop(c, c->nsends - 1);"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP3 one served leaves the others out of their order",
+  "old": "\tmemmove(&c->sends[i], &c->sends[i + 1], (size_t)(c->nsends - i) * sizeof c->sends[0]);",
+  "new": "\tc->sends[i] = c->sends[c->nsends];"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP3 one fewer is served",
+  "old": "if (c->nsends == CLIP_SENDS_MAX)",
+  "new": "if (c->nsends == CLIP_SENDS_MAX - 1)"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP4 a reader gone is kept",
+  "old": "return errno == EAGAIN;",
+  "new": "return true;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP4 a full pipe is taken for a reader gone",
+  "old": "return errno == EAGAIN;",
+  "new": "return false;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP5 no memory for the text",
+  "old": "if (!data || fcntl(",
+  "new": "if (fcntl("
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP5 without the memory the reader waits for good",
+  "old": "\t\tfree(data);\n\t\tclose(fd);\n",
+  "new": "\t\tfree(data);\n"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP5 a descriptor that would wait is written to",
+  "old": "| O_NONBLOCK) < 0)",
+  "new": "| O_NONBLOCK) < -1)"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP6 the source's end does not wait",
+  "old": "pipe2(fds, O_CLOEXEC)",
+  "new": "pipe2(fds, O_CLOEXEC | O_NONBLOCK)"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP6 our end waits",
+  "old": "\tfcntl(fds[0], F_SETFL, O_NONBLOCK); /* not fds[1] (CLIP6) */\n",
+  "new": ""
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP6 without a pipe the paste under way goes",
+  "old": "O_CLOEXEC) < 0)\n\t\treturn -1;",
+  "new": "O_CLOEXEC) < 0) {\n\t\tclip_drop(c);\n\t\treturn -1;\n\t}"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP7 the paste before is not let go",
+  "old": "\tclip_drop(c); /* CLIP7 */\n",
+  "new": "\tclose(c->fd);\n"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 with no paste under way one ends",
+  "old": "\tif (c->fd < 0)\n\t\treturn PASTE_MORE;\n",
+  "new": ""
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 a paste that ended is under way still",
+  "old": "\tclip_drop(c);\n\treturn r;",
+  "new": "\treturn r;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 what was read is kept",
+  "old": "\tfree(c->buf);\n\tc->buf = NULL;\n\tc->len = c->cap = 0;",
+  "new": "\tc->len = 0;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 a paste read is not decoded",
+  "old": "\t\tr = paste_decode(c->buf, c->len, max, out, len);",
+  "new": "\t\t*out = c->buf, *len = c->len, c->buf = NULL;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 the turn is not heeded",
+  "old": "&c->cap, max, turn)",
+  "new": "&c->cap, max, turn + max)"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP8 a paste there was no memory for is taken for one that ended",
+  "old": "\tif (r == PASTE_OK)\n",
+  "new": "\tif (r != PASTE_TOO_LARGE)\n"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP9 the paste's is polled for writing",
+  "old": "{ c->fd, POLLIN, 0 }",
+  "new": "{ c->fd, POLLOUT, 0 }"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP9 a reader's is polled for reading",
+  "old": "POLLOUT, 0 }",
+  "new": "POLLIN, 0 }"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP9 the last reader is left out",
+  "old": "return 1 + c->nsends;",
+  "new": "return c->nsends;"
+ },
+ {
   "file": "shell.c",
   "name": "SHELL9 shell_read cuts the read that passes max",
   "old": "ssize_t n = read(fd, turn->buf, turn->cap);",

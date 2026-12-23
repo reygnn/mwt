@@ -1395,7 +1395,7 @@ stalled_pipes() {
 	kill "$sp" 2>/dev/null
 	wait "$sp" 2>/dev/null
 }
-# All 16 of mwt's transfers (MAX_XFERS) held by readers that do not read: the
+# All 16 of mwt's transfers (CLIP_SENDS_MAX) held by readers that do not read: the
 # 17th cuts the oldest off, and only that one.
 stalled_slots() {
 	start_mwt

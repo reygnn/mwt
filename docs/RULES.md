@@ -83,7 +83,7 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`BOX` in `box.h`, `INPUT` in `input.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`,
+`BOX` in `box.h`, `CLIP` in `clip.h`, `INPUT` in `input.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`,
 `SHELL` in `shell.h`, `UTIL` in `util.h`.
 
 ### 2.6 sel: the selection
@@ -763,12 +763,12 @@ one of the frame before.
   sizes and with resizes the input says, and that a selection that is done
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
-  `X.c` includes and the tests that look inside: `vt.h` names `struct vt` and
-  `draw.h` `struct draw`, and neither says what is in it, so that code of
-  another module that reads or sets a field does not build. Of the VT core it
+  `X.c` includes and the tests that look inside: `vt.h` names `struct vt`,
+  `draw.h` `struct draw` and `clip.h` `struct clip`, and none says what is in
+  it, so that code of another module that reads or sets a field does not build. Of the VT core it
   takes the marks as VT44 says, the lines as VT32 and the rest as VT48, of the
-  drawing what DRAW3, DRAW6 and DRAW9 say, and what the two keep can change
-  without it. `tests/private.sh` checks at every `make check` that no other module
+  drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes under way what
+  the `CLIP` rules say, and what the three keep can change without it. `tests/private.sh` checks at every `make check` that no other module
   includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
