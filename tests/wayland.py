@@ -4,7 +4,10 @@ sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; the protocol versions
 mwt needs; libwayland without memory for an object; a frame that is due while
-the compositor holds both buffers (tests/holdrelease.c). A font's size in a locale
+the compositor holds both buffers (tests/holdrelease.c, RULES.md DRAW3);
+synchronized output with a configure, its hold made ten seconds, before the first
+picture and without a timer (MWT2). The programs in tests/ that stand between mwt
+and the compositor for that say in their heads what they do. A font's size in a locale
 with a decimal comma is tests/comma.py's, in make fonts. The first size within
 the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
 tests/headless.sh."""
