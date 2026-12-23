@@ -650,8 +650,9 @@ Keys (`vt_key()`):
 
 ### 2.12 draw: the window's pictures
 
-`draw.h`, `draw.c`, `test_draw.c`; `tests/drawsim.h` is the window the test
-draws in: two pictures, what a compositor holds of them and shows.
+`draw.h`, `draw_priv.h`, `draw.c`, `test_draw.c`; `tests/drawsim.h` is the
+window the test draws in: two pictures, what a compositor holds of them and
+shows.
 
 A **picture** is the window's pixels in memory, in a pool that has room to
 scroll in (UTIL7). A **frame** draws one: `draw_begin()`, then the caller
@@ -728,6 +729,12 @@ one of the frame before.
   the cursor: a block by the cell's colors (LOOK4), another shape as its
   lines in the cursor's color (LOOK10, LOOK14), with the focus `draw_in`
   says. The padding keeps the theme's background.
+- **DRAW9.** The two pictures are the drawing's, 0 and 1, and their memory the
+  caller's. `draw_picture_new()` says that one was made anew, in which memory and
+  of which size: its next frame draws it whole, also where it is the one shown.
+  `draw_shown()` gives the one shown, that of the last `draw_frame()`, and -1
+  before any; a frame begun and not drawn leaves it. Without the memory
+  `draw_new()` gives NULL.
 
 
 ## 3. What the tests check
@@ -757,10 +764,11 @@ one of the frame before.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
   `X.c` includes and the tests that look inside: `vt.h` names `struct vt` and
-  does not say what is in it, so that code of another module that reads or
-  sets a field does not build. It takes the marks as VT44 says, the lines as
-  VT32 and the rest as VT48, and what the VT core keeps can change without
-  it. `tests/private.sh` checks at every `make check` that no other module
+  `draw.h` `struct draw`, and neither says what is in it, so that code of
+  another module that reads or sets a field does not build. Of the VT core it
+  takes the marks as VT44 says, the lines as VT32 and the rest as VT48, of the
+  drawing what DRAW3, DRAW6 and DRAW9 say, and what the two keep can change
+  without it. `tests/private.sh` checks at every `make check` that no other module
   includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is

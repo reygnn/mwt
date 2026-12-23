@@ -445,8 +445,8 @@
  {
   "file": "mwt.c",
   "name": "pixel a scroll's buffer a row off in its pool",
-  "old": "wl_shm_pool_create_buffer(b->pool, off * p->w * 4,",
-  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * p->w * 4,",
+  "old": "wl_shm_pool_create_buffer(b->pool, off * b->w * 4,",
+  "new": "wl_shm_pool_create_buffer(b->pool, (off ? off - 1 : 0) * b->w * 4,",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -661,7 +661,7 @@
  {
   "file": "mwt.c",
   "name": "zoom: a grid that stays is not drawn in the new cells",
-  "old": "\tdraw_cells_new(&t.draw, t.vt);\n",
+  "old": "\tdraw_cells_new(t.draw, t.vt);\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -751,7 +751,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds nothing",
-  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {",
   "new": "\tif (false) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -760,8 +760,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a selection is drawn past synchronized output",
-  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
-  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last && !t.sel.active) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {",
+  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0 && !t.sel.active) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -787,8 +787,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a new size leaves synchronized output",
-  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height ||\n",
-  "new": "\tif (t.last && (\n",
+  "old": "\tif (last >= 0 && (t.bufs[last].w != t.width || t.bufs[last].h != t.height ||\n",
+  "new": "\tif (last >= 0 && (\n",
   "run": [
    "tests/headless.sh tests/pixel.py",
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
@@ -797,8 +797,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 a size with the pointer leaves synchronized output",
-  "old": "\tif (t.last && (t.last->w != t.width || t.last->h != t.height ||\n",
-  "new": "\tif (t.last && (((t.last->w != t.width || t.last->h != t.height) && !t.cfg_resizing) ||\n",
+  "old": "\tif (last >= 0 && (t.bufs[last].w != t.width || t.bufs[last].h != t.height ||\n",
+  "new": "\tif (last >= 0 && (((t.bufs[last].w != t.width || t.bufs[last].h != t.height) && !t.cfg_resizing) ||\n",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -887,8 +887,8 @@
  {
   "file": "mwt.c",
   "name": "MWT2 the focus gone is drawn past synchronized output",
-  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
-  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last && t.focused) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {",
+  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0 && t.focused) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -896,7 +896,7 @@
  {
   "file": "mwt.c",
   "name": "MWT2 synchronized output holds before the first picture",
-  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && t.last) {",
+  "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {",
   "new": "\tif (vt_mode(t.vt) & MODE_SYNC) {",
   "run": [
    "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"

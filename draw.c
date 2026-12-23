@@ -2,11 +2,38 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "draw.h"
+#include "draw_priv.h"
 #include "util.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+#ifdef MWT_CHECK_REDRAW
+#define way(d, w) ((d)->cb.way((d)->cb.ud, w))
+#else
+#define way(d, w) ((void)0)
+#endif
+
+struct draw *draw_new(const struct draw_callbacks *cb)
+{
+	struct draw *d = calloc(1, sizeof *d);
+	if (!d)
+		return NULL;
+	d->cb = *cb;
+	d->shown = -1;
+	return d;
+}
+
+void draw_picture_new(struct draw *d, int i, uint32_t *pool, int pool_h, int w, int h) /* DRAW9 */
+{
+	d->bufs[i] = (struct draw_buf){ .pool_data = pool, .pool_h = pool_h, .data = pool, .w = w,
+					.h = h, .size = (size_t)w * h * sizeof *pool, .fresh = true };
+}
+
+int draw_shown(const struct draw *d) /* DRAW9 */
+{
+	return d->shown;
+}
 
 /* Red and blue in one word, 16 bits each, and green on its own. A lane holds at
  * most 255 * 255, and for those (x + 1 + (x >> 8)) >> 8 is exactly x / 255, so this
@@ -200,30 +227,41 @@ static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool ke
 	p->ok = true;
 }
 
+static void shown_free(struct draw *d)
+{
+	free(d->pic_mem);
+	free(d->pic);
+	free(d->next_marks);
+	free(d->next_ok);
+	d->pic_mem = NULL;
+	d->pic = NULL;
+	d->next_marks = NULL;
+	d->next_ok = NULL;
+	d->pic_cols = d->pic_rows = 0;
+}
+
+void draw_free(struct draw *d)
+{
+	if (!d)
+		return;
+	shown_free(d);
+	free(d->differ);
+	free(d);
+}
+
 /* Room for the rows of a grid, all of them not drawn; without the memory
  * every row is drawn (DRAW5) */
 static void shown_reset(struct draw *d, const struct vt *vt)
 {
 	if (d->pic_cols != vt_cols(vt) || d->pic_rows != vt_rows(vt)) {
-		free(d->pic_mem);
-		free(d->pic);
-		free(d->next_marks);
-		free(d->next_ok);
+		shown_free(d);
 		size_t rows = (size_t)vt_rows(vt);
 		d->pic_mem = malloc(rows * vt_cols(vt) * sizeof *d->pic_mem);
 		d->pic = calloc(rows, sizeof *d->pic);
 		d->next_marks = calloc(rows, sizeof *d->next_marks);
 		d->next_ok = calloc(rows, sizeof *d->next_ok);
 		if (!d->pic_mem || !d->pic || !d->next_marks || !d->next_ok) {
-			free(d->pic_mem);
-			free(d->pic);
-			free(d->next_marks);
-			free(d->next_ok);
-			d->pic_mem = NULL;
-			d->pic = NULL;
-			d->next_marks = NULL;
-			d->next_ok = NULL;
-			d->pic_cols = d->pic_rows = 0;
+			shown_free(d);
 			return;
 		}
 		for (size_t r = 0; r < rows; r++)
@@ -379,7 +417,7 @@ static bool buffer_scroll(struct draw *d, const struct draw_in *in, struct draw_
 {
 	bool copy;
 	int off = scroll_start((int)((b->data - b->pool_data) / b->w), px, b->h, b->pool_h, &copy);
-	if (!d->cb.scroll(d->cb.ud, b, off))
+	if (!d->cb.scroll(d->cb.ud, (int)(b - d->bufs), off))
 		return false;
 	uint32_t *to = b->pool_data + (size_t)off * b->w;
 	if (copy)
@@ -492,9 +530,15 @@ static void buffers_differ_rows(struct draw *d, int y, int n)
 }
 
 #ifdef MWT_CHECK_REDRAW
-bool draw_check(const struct draw_in *in, const struct draw_buf *b,
-		const struct draw_span *sp, int *x, int *y)
+void draw_took(struct draw *d, enum way w)
 {
+	way(d, w);
+}
+
+bool draw_check_buf(const struct draw *d, const struct draw_in *in, const struct draw_buf *b,
+		    int *x, int *y)
+{
+	const struct draw_span *sp = &d->sp;
 	static struct draw_buf ref;
 	if (ref.size != b->size) {
 		free(ref.data);
@@ -517,6 +561,11 @@ bool draw_check(const struct draw_in *in, const struct draw_buf *b,
 			return false;
 		}
 	return true;
+}
+
+bool draw_check(const struct draw *d, const struct draw_in *in, int *x, int *y)
+{
+	return draw_check_buf(d, in, &d->bufs[d->shown], x, y);
 }
 #endif
 
@@ -570,6 +619,12 @@ static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf
 	d->lag_px = px;
 }
 
+/* NULL before the first frame */
+static const struct draw_buf *buf_shown(const struct draw *d)
+{
+	return d->shown >= 0 ? &d->bufs[d->shown] : NULL;
+}
+
 /* The cursor as a frame drew it. A frame begun and not drawn leaves the one
  * of the frame before: its row goes by the picture's rows, which a move
  * that still waits has not changed (DRAW3). */
@@ -583,10 +638,11 @@ static void cursor_drawn(struct draw *d, const struct draw_in *in)
 	d->last_focused = in->focused;
 }
 
-bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf *last,
-		int w, int h, bool acked, struct draw_span *sp)
+bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool acked)
 {
 	struct vt *vt = in->vt;
+	const struct draw_buf *last = buf_shown(d);
+	struct draw_span *sp = &d->sp;
 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(in->vt);
@@ -631,10 +687,12 @@ bool draw_begin(struct draw *d, const struct draw_in *in, const struct draw_buf 
 	return true;
 }
 
-void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
-		const struct draw_buf *last, bool fresh, const struct draw_span *sp)
+void draw_frame(struct draw *d, const struct draw_in *in, int i)
 {
 	struct vt *vt = in->vt;
+	struct draw_buf *b = &d->bufs[i];
+	const struct draw_buf *last = buf_shown(d);
+	const struct draw_span *sp = &d->sp;
 	int W = b->w, H = b->h;
 	int64_t ba = sp->ba, ea = sp->ea;
 	int bc = sp->bc, ec = sp->ec;
@@ -642,7 +700,7 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of
 	 * that size. */
-	bool full = d->grid_new || fresh;
+	bool full = d->grid_new || b->fresh;
 	if (b != last) {
 		if (last && last->w == W && last->h == H && !full)
 			buffer_catch_up(d, in, b, last);
@@ -667,11 +725,11 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 		int r1 = r;
 		while (vt_marked(vt, r1 + 1))
 			r1++;
-		for (int i = r; i <= r1; i++) {
-			bool kept = draw_row(in, b, i, in->sel->active, ba, bc, ea, ec);
-			vt_drawn(vt, i);
+		for (int k = r; k <= r1; k++) {
+			bool kept = draw_row(in, b, k, in->sel->active, ba, bc, ea, ec);
+			vt_drawn(vt, k);
 			if (keep)
-				shown_drawn(d, in, i, kept, in->sel->active, ba, bc, ea, ec);
+				shown_drawn(d, in, k, kept, in->sel->active, ba, bc, ea, ec);
 		}
 		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
 		if (!full)
@@ -682,4 +740,6 @@ void draw_frame(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 		d->cb.damage(d->cb.ud, 0, 0, W, H);
 	cursor_drawn(d, in);
 	d->grid_new = false;
+	b->fresh = false;
+	d->shown = i;
 }

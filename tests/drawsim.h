@@ -29,7 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "draw.h"
+#include "draw_priv.h"
 #include "util.h"
 
 /* no picture has it: each pixel drawn has its top byte set */
@@ -51,14 +51,15 @@ struct sim {
 	struct vt *vt;
 	struct sel sel;
 	struct clicks clicks;
-	struct draw d;
+	struct draw *d;
 	struct draw_in in;
 	struct font font;
 	uint32_t palette[256];
 	struct look_colors col;
 	int w, h;          /* the window's size, as the last configure gave it */
 	bool acked;        /* a configure not yet committed */
-	int last;          /* the picture shown, -1 before any */
+	int last;          /* the picture shown, -1 before any: as draw_shown() has it */
+	uint32_t *pool[2]; /* the pictures' memory */
 	bool busy[2];      /* held by the compositor */
 	int start[2];      /* the pixel row of its pool the compositor reads each from */
 	int pictures;      /* the pictures a pool has room for */
@@ -143,12 +144,12 @@ static void sim_damage(void *ud, int x, int y, int w, int h)
 	s->ndamage++;
 }
 
-static bool sim_scroll(void *ud, const struct draw_buf *b, int off)
+static bool sim_scroll(void *ud, int i, int off)
 {
 	struct sim *s = ud;
 	if (s->no_scroll)
 		return false;
-	s->start[b - s->d.bufs] = off;
+	s->start[i] = off;
 	return true;
 }
 
@@ -221,8 +222,10 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 	s->in = (struct draw_in){ .sel = &s->sel, .font = &s->font, .cw = cw, .ch = ch,
 				  .ascent = ascent, .pad = pad, .palette = s->palette,
 				  .col = &s->col, .focused = true };
-	s->d.cb = (struct draw_callbacks){ .damage = sim_damage, .scroll = sim_scroll,
-					   .way = sim_way, .ud = s };
+	s->d = draw_new(&(struct draw_callbacks){ .damage = sim_damage, .scroll = sim_scroll,
+						  .way = sim_way, .ud = s });
+	if (!s->d)
+		abort();
 	struct vt_callbacks cb = { .write = sim_reply, .moved = sim_moved,
 				   .renumber = sim_renumber, .ud = s };
 	int cols, rows;
@@ -234,12 +237,8 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 static void sim_free(struct sim *s)
 {
 	for (int i = 0; i < 2; i++)
-		free(s->d.bufs[i].pool_data);
-	free(s->d.differ);
-	free(s->d.pic);
-	free(s->d.pic_mem);
-	free(s->d.next_marks);
-	free(s->d.next_ok);
+		free(s->pool[i]);
+	draw_free(s->d);
 	free(s->screen);
 	vt_free(s->vt);
 }
@@ -254,7 +253,7 @@ static bool sim_grid(struct sim *s)
 	if (cols == vt_cols(s->vt) && rows == vt_rows(s->vt))
 		return true;
 	sim_drawing = true;
-	bool ok = draw_resize(&s->d, s->vt, &s->sel, &s->clicks, cols, rows);
+	bool ok = draw_resize(s->d, s->vt, &s->sel, &s->clicks, cols, rows);
 	sim_drawing = false;
 	return ok;
 }
@@ -275,7 +274,7 @@ static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 	s->in.ch = ch;
 	s->in.ascent = ascent;
 	sim_drawing = true;
-	draw_cells_new(&s->d, s->vt);
+	draw_cells_new(s->d, s->vt);
 	sim_drawing = false;
 }
 
@@ -357,9 +356,9 @@ static bool sim_picture(struct sim *s, int i, int w, int h)
 		abort();
 	for (size_t k = 0; k < n; k++)
 		p[k] = SIM_POISON;
-	free(s->d.bufs[i].pool_data);
-	s->d.bufs[i] = (struct draw_buf){ .pool_data = p, .pool_h = pool_h, .data = p, .w = w, .h = h,
-					  .size = (size_t)w * h * 4 };
+	free(s->pool[i]);
+	s->pool[i] = p;
+	draw_picture_new(s->d, i, p, pool_h, w, h);
 	s->start[i] = 0;
 	return true;
 }
@@ -371,22 +370,23 @@ enum { SIM_NOTHING, SIM_NO_PICTURE, SIM_DRAWN };
  * s->failed says what a check found. */
 static int sim_frame(struct sim *s)
 {
-	struct draw *d = &s->d;
+	struct draw *d = s->d;
 	const struct draw_buf *last = s->last >= 0 ? &d->bufs[s->last] : NULL;
-	struct draw_span sp;
 	sim_drawing = true;
-	bool begun = draw_begin(d, &s->in, last, s->w, s->h, s->acked, &sp);
+	bool begun = draw_begin(d, &s->in, s->w, s->h, s->acked);
 	sim_drawing = false;
 	int x = 0, y = 0;
+	if (draw_shown(d) != s->last)
+		sim_fail(s, "a frame begun changed the picture shown", draw_shown(d), s->last);
 	if (!begun) {
 		/* no frame: the picture shown and the screen are right as they are */
 		struct draw_buf scr = { .data = s->screen, .w = s->sw, .h = s->sh,
 					.size = last ? last->size : 0 };
 		if (!last)
 			sim_fail(s, "no frame, and no picture is shown", 0, 0);
-		else if (!draw_check(&s->in, last, &sp, &x, &y))
+		else if (!draw_check(d, &s->in, &x, &y))
 			sim_fail(s, "no frame, and the picture shown differs from a full redraw", x, y);
-		else if (!draw_check(&s->in, &scr, &sp, &x, &y))
+		else if (!draw_check_buf(d, &s->in, &scr, &x, &y))
 			sim_fail(s, "no frame, and what the compositor shows differs from a full redraw", x, y);
 		return SIM_NOTHING;
 	}
@@ -395,16 +395,17 @@ static int sim_frame(struct sim *s)
 	int bi = frame_buffer(s->last, s->busy, sized, s->acked);
 	if (bi < 0)
 		return SIM_NO_PICTURE;
-	struct draw_buf *b = &d->bufs[bi];
-	bool fresh = b->w != s->w || b->h != s->h;
-	if (fresh && !sim_picture(s, bi, s->w, s->h))
+	const struct draw_buf *b = &d->bufs[bi];
+	if (!sized[bi] && !sim_picture(s, bi, s->w, s->h))
 		return SIM_NO_PICTURE;
 	s->ndamage = 0;
 	sim_drawing = true;
-	draw_frame(d, &s->in, b, last, fresh, &sp);
+	draw_frame(d, &s->in, bi);
 	sim_drawing = false;
+	if (draw_shown(d) != bi)
+		sim_fail(s, "the picture drawn is not the one shown", bi, draw_shown(d));
 
-	if (!draw_check(&s->in, b, &sp, &x, &y))
+	if (!draw_check(d, &s->in, &x, &y))
 		sim_fail(s, "the picture differs from a full redraw", x, y);
 	/* the commit: what the compositor takes of the picture */
 	if (s->sw != b->w || s->sh != b->h) {
@@ -434,7 +435,7 @@ static int sim_frame(struct sim *s)
 			       (size_t)(x1 - x0) * 4);
 	}
 	struct draw_buf scr = { .data = s->screen, .w = b->w, .h = b->h, .size = b->size };
-	if (!draw_check(&s->in, &scr, &sp, &x, &y))
+	if (!draw_check_buf(d, &s->in, &scr, &x, &y))
 		sim_fail(s, "what the compositor shows differs from a full redraw", x, y);
 	s->busy[bi] = true;
 	s->last = bi;
