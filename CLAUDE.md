@@ -81,7 +81,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up |
 | `util.c` | `-g`, the first size within the compositor's bounds, cutting `-T` and `-a`, the token mwt was started with, the mouse pointer's size, the size of a buffer's pool, where a scroll starts the picture in it and when the whole picture moves, the timer of synchronized output and whether a read holds a newer whole picture (`sync_newer()`) |
-| `look.c` | what a cell looks like: the palette, its colours, reverse, the selection, dim, readable text and the contrast of colours, its style and lines, the cursor's shape and colour on it; no Wayland, no FreeType |
+| `look.c` | what a cell looks like: the palette, its colors, reverse, the selection, dim, readable text and the contrast of colors, its style and lines, the cursor's shape and color on it; no Wayland, no FreeType |
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
@@ -123,6 +123,8 @@ pixel` and `tests/redraw.py` with it, which asks for every way.
   `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
   test and in a mutant. A test holds only what a rule says; where none says what
   is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
+- US spelling in code, comments and documents: color, gray, center, behavior. Names
+  that others gave stay, as Wayland's `cancelled`.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
   it.
 - A fuzz finding stays in `tests/fuzz-regress` (`tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) after its fix.

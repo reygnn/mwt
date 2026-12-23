@@ -736,7 +736,7 @@ static void read_paste(void)
 
 /* ---- rendering -------------------------------------------------------- */
 
-/* The colours of config.h */
+/* The colors of config.h */
 static void load_colors(void)
 {
 	t.col = (struct look_colors){ .fg = color_fg, .bg = color_bg,

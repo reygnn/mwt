@@ -1438,7 +1438,7 @@ int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX])
 
 /* A combining mark goes into the character before the cursor, where the two make
  * one letter: u and U+0308 are ü, as a Mac writes file names. Dropped otherwise
- * (VT47). By the cursor's place and not by what was printed last, so a colour
+ * (VT47). By the cursor's place and not by what was printed last, so a color
  * begun between the two does not part them, as grep does. */
 static void put_mark(struct vt *vt, uint32_t mark)
 {
@@ -1530,7 +1530,7 @@ static bool put(struct vt *vt, uint32_t cp)
 		shift_right(vt, row, c->x, w);
 	else
 		fix_wide(vt, row, c->x, c->x + w - 1);
-	/* written, with the cursor's colours and attributes (RESIZE.md W1) */
+	/* written, with the cursor's colors and attributes (RESIZE.md W1) */
 	struct cell *l = row->c;
 	uint16_t base = (c->tmpl.attr & ~(ATTR_WIDE | ATTR_WDUMMY)) | gfx | ATTR_TEXT;
 	l[c->x] = c->tmpl;
@@ -1658,7 +1658,7 @@ static int arg(const struct vt *vt, int i, int def)
 	return i < vt->nparams && vt->params[i] ? vt->params[i] : def;
 }
 
-/* The colour of 5;N or 2;R;G;B from v, the values after the kind; none past
+/* The color of 5;N or 2;R;G;B from v, the values after the kind; none past
  * 255 (VT20) */
 static bool sgr_value(int kind, const int *v, uint32_t *col)
 {
@@ -1711,12 +1711,12 @@ static void sgr_underline(struct cell *t, int form)
 		t->attr |= ATTR_UNDERLINE | form << ATTR_UL_SHIFT;
 }
 
-/* VT40: a clean-up at most once in this many colours not kept, so that a
+/* VT40: a clean-up at most once in this many colors not kept, so that a
  * program that sends new ones without end costs a look at every cell only
  * that often */
 #define UL_CLEAN 4096
 
-/* VT40: the slot of ul_hash that holds a colour, or the empty one where it
+/* VT40: the slot of ul_hash that holds a color, or the empty one where it
  * would go */
 static unsigned ul_slot(const struct vt *vt, uint32_t col)
 {
@@ -1733,8 +1733,8 @@ static void ul_rehash(struct vt *vt)
 		vt->ul_hash[ul_slot(vt, vt->ul_col[i])] = (uint16_t)(i + 1);
 }
 
-/* VT40: room for twice as many colours; false out of memory, and the
- * colours are as they were */
+/* VT40: room for twice as many colors; false out of memory, and the
+ * colors are as they were */
 static bool ul_grow(struct vt *vt)
 {
 	int cap = vt->ul_cap ? vt->ul_cap * 2 : 16;
@@ -1753,9 +1753,9 @@ static bool ul_grow(struct vt *vt)
 	return true;
 }
 
-/* VT40: each cell that holds a colour, of both screens, the history's lines
- * and the cursor's templates: with mark, the colours they hold are marked;
- * with to, each takes the colour's new number. Not a history slot's cells
+/* VT40: each cell that holds a color, of both screens, the history's lines
+ * and the cursor's templates: with mark, the colors they hold are marked;
+ * with to, each takes the color's new number. Not a history slot's cells
  * past its line: nothing reads them, a line put there is copied over them,
  * and an empty line's one cell was never set. */
 static void ul_walk(struct vt *vt, uint8_t *mark, const uint16_t *to)
@@ -1788,7 +1788,7 @@ static void ul_walk(struct vt *vt, uint8_t *mark, const uint16_t *to)
 	}
 }
 
-/* VT40: the colours no cell holds go, the others keep their order; true
+/* VT40: the colors no cell holds go, the others keep their order; true
  * when one went */
 static bool ul_clean(struct vt *vt)
 {
@@ -1810,15 +1810,15 @@ static bool ul_clean(struct vt *vt)
 	}
 	vt->ul_n = n;
 	ul_walk(vt, NULL, to);
-	vt->ul_moved++; /* a number stands for another colour now (VT42) */
+	vt->ul_moved++; /* a number stands for another color now (VT42) */
 	ul_rehash(vt);
 	return true;
 }
 
-/* VT40: the number of a colour not kept, or 0 when it is not taken */
+/* VT40: the number of a color not kept, or 0 when it is not taken */
 static int ul_add(struct vt *vt, uint32_t col);
 
-/* VT40: the number a cell keeps for the colour of 58, or 0 when it is not
+/* VT40: the number a cell keeps for the color of 58, or 0 when it is not
  * taken */
 static int ul_number(struct vt *vt, uint32_t col)
 {

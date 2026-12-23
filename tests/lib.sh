@@ -179,7 +179,7 @@ shift_click() { v hold shift; v click "${1:-left}"; v release shift; }
 
 # window_rect [app_id]: "width height" of the window in sway's tree, or nothing;
 # window_title [app_id] its title; window_size <w> <h> and window_place <x> <y>
-# set them; pixel <x> <y> the colour there, in hex
+# set them; pixel <x> <y> the color there, in hex
 window_rect() { swaymsg -t get_tree 2>/dev/null | python3 tests/swaytree.py size "${1:-mwt}"; }
 window_title() { swaymsg -t get_tree 2>/dev/null | python3 tests/swaytree.py title "${1:-mwt}"; }
 window_size() { swaymsg -q "[app_id=\"mwt\"] resize set $1 $2"; }

@@ -207,7 +207,7 @@ bytes too, at a whole character, as each goes out in one Wayland message.
 The application keypad mode (ESC =, ESC >, CSI ? 66 h and l) is kept and reported by
 DECRQM but does not change the keys. With NumLock the digits send digits and Enter sends
 `\r`; without it xkb gives KP_Home, KP_Up and so on, which send
-the normal cursor and tilde sequences. This is xterm's behaviour with its default mode
+the normal cursor and tilde sequences. This is xterm's behavior with its default mode
 1035. If the mode took effect, the keypad would send ESC O q instead of 1 as soon as a
 curses program starts (`smkx` in `mwt.info` turns it on), and without `ka1`, `kent` and
 the like in the terminfo no program would understand it. `kb2` in `mwt.info` is the
@@ -391,7 +391,7 @@ and the slant is lost. A family that is not monospaced gets a warning on stderr.
 goes to fontconfig in points and in pixels, so that it picks the optical size. The cell
 is as wide as `M`, loaded as the glyphs are.
 
-A glyph of the font may reach a cell into its neighbours, as an italic does. It is cut
+A glyph of the font may reach a cell into its neighbors, as an italic does. It is cut
 at its row, not at its cell.
 
 At most 16 fallback faces are open; a new one takes the place of the one used longest

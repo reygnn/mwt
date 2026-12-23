@@ -71,7 +71,7 @@ They hold after every operation and after every resize.
 ### 2.1 Writing
 
 - **W1.** A printed character makes its cell, or its two cells, written, with
-  the cursor's colours and attributes. So does each repetition of `REP`. Its
+  the cursor's colors and attributes. So does each repetition of `REP`. Its
   count is cut to two screenfuls and a row of copies, which makes every row
   of the region new from any row the cursor starts in: the screen ends as
   with all the copies, cells, joins and the cursor, and the history gets
@@ -85,7 +85,7 @@ They hold after every operation and after every resize.
 ### 2.2 Erasing
 
 - **E1.** An erase of the cells `[a, b)` of a row makes them blanks that are
-  not written, in `B`: the cursor's background colour as `SGR` set it.
+  not written, in `B`: the cursor's background color as `SGR` set it.
   Reverse and the other attributes do not count. So for `EL`, `ED`, `ECH`,
   the blanks `ICH` puts in and `DCH` brings in at the end of the row, and
   every row made new: by scrolling, `IL`, `DL`, `SU`, `SD`, `RI`, `RIS`. So

@@ -1,5 +1,5 @@
 /* test_box.c - box drawing and block elements at many cell sizes: lines that
- * reach the edges in the middle, at their weight, so that neighbours join;
+ * reach the edges in the middle, at their weight, so that neighbors join;
  * double lines that meet as they should; blocks that tile. No font: make check */
 #include <math.h>
 #include <stdio.h>
@@ -528,7 +528,7 @@ static void test_dashes(void)
 			box_draw(d[i].cp, w, h, 1, false, a);
 			int n = runs(w, h, d[i].down, t, &thick);
 			/* each gap split over both ends of its dash: the cell's first
-			 * and last gaps alike, so the rhythm sits centred in the cell */
+			 * and last gaps alike, so the rhythm sits centered in the cell */
 			int len = d[i].down ? h : w, lead = -1, trail = 0;
 			for (int k = 0; k < len; k++) {
 				bool ink = a[d[i].down ? k * w + (w - t) / 2 : ((h - t) / 2) * w + k] == 255;

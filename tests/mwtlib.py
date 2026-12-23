@@ -121,7 +121,7 @@ def shot(app_id="mwt"):
 
 
 def pixel(x, y):
-    """The colour on the screen at x, y, as sway shows it now."""
+    """The color on the screen at x, y, as sway shows it now."""
     return Image(subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} 1x1", "-"],
                                 capture_output=True, check=True).stdout).px(0, 0)
 

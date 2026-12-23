@@ -82,7 +82,7 @@ int main(int argc, char **argv)
 	       ATTR_BOLD, ATTR_DIM, ATTR_ITALIC, ATTR_UNDERLINE,
 	       ATTR_REVERSE, ATTR_INVISIBLE, ATTR_STRIKE, ATTR_WIDE, ATTR_WDUMMY);
 	printf("\"defaultfg\":%u,\"defaultbg\":%u,\"rgbflag\":%u,", COL_DEFAULT_FG, COL_DEFAULT_BG, COL_RGB);
-	/* where the underline's form is in attr; its colour as vt_underline() gives it */
+	/* where the underline's form is in attr; its color as vt_underline() gives it */
 	printf("\"ulshift\":%d,\"cells\":[", ATTR_UL_SHIFT);
 	for (int r = 0; r < vt->rows; r++) {
 		printf("%s[", r ? "," : "");

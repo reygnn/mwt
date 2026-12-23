@@ -133,7 +133,7 @@ Keys:
   0x1F, Space and `2` send NUL, as xkbcommon gives them. Alt still applies.
 - **INPUT11.** Ctrl+`?` sends DEL. `?` without Ctrl is `?`.
 - **INPUT12.** With neither Ctrl nor Alt a key goes through compose: while a
-  sequence is open nothing is sent, a sequence that is cancelled sends nothing,
+  sequence is open nothing is sent, a sequence that is canceled sends nothing,
   one that is complete sends its text.
 - **INPUT13.** A key that does not go through compose ends what a dead key
   began. One that does leaves it.
@@ -443,8 +443,8 @@ Printing:
   mark is dropped. It is dropped too where there is no such letter or cell,
   so also a second mark in another order than Unicode's: e, U+0302 and U+0323
   give ê, where NFC gives ệ,
-  and on a DEC graphic. The letter keeps the colours and attributes of its
-  base, and the cursor stays. So a colour between base and mark, as `grep`
+  and on a DEC graphic. The letter keeps the colors and attributes of its
+  base, and the cursor stays. So a color between base and mark, as `grep`
   puts there, does not part them, and neither does a cursor that went and
   came back: foot 1.16.2 and kitty 0.32.2 go by the cell too; xterm 390 goes
   by what was written last and not after a move. A letter whose parts all came
@@ -520,35 +520,35 @@ Attributes:
   sub-parameter, as kitty wrote them down and Vim, Neovim and Emacs send them,
   `4:2` a double one, `4:3` a curly, `4:4` a dotted and `4:5` a dashed one;
   `4:0` ends underline, `4:` with any other number is a line. 30 to 37 and 40
-  to 47 are the colours 0 to 7 of the foreground and the background, 90 to 97
-  and 100 to 107 the colours 8 to 15, 39 and 49 the default ones. Any other
+  to 47 are the colors 0 to 7 of the foreground and the background, 90 to 97
+  and 100 to 107 the colors 8 to 15, 39 and 49 the default ones. Any other
   value does nothing, blink (5, 6) too, and so do sub-parameters SGR does not
   read.
-- **VT20.** 38 and 48 take a colour: `5;N` the palette's N, `2;R;G;B` the
-  colour R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a colour
+- **VT20.** 38 and 48 take a color: `5;N` the palette's N, `2;R;G;B` the
+  color R G B, and with colons `5:N`, `2:R:G:B` and `2:S:R:G:B`, S a color
   space that is passed over. 58 takes one too, the underline's, which 59 ends,
   and SGR 0, kept as it was sent (VT40). Without one the underline has the
-  text's colour (LOOK11). After 38, 48 or 58 come the kind and the values
+  text's color (LOOK11). After 38, 48 or 58 come the kind and the values
   it takes, one for 5, three for 2 and none for another, and the SGR goes on
-  after them; with colons they are its sub-parameters. The colour is taken
+  after them; with colons they are its sub-parameters. The color is taken
   only with all its values there and none past 255; otherwise the one before
   stays, as in xterm (kitty takes the value modulo 256, foot 255). An empty
-  value is 0, as everywhere in CSI; a missing one leaves the colour. xterm
-  reads both the other way with semicolons, `38;5` as colour 0 and `38;5;` as
+  value is 0, as everywhere in CSI; a missing one leaves the color. xterm
+  reads both the other way with semicolons, `38;5` as color 0 and `38;5;` as
   none; with colons as mwt.
-- **VT40.** A terminal keeps up to 65535 colours of underlines, each as 58
-  sent it; a cell holds one by its number. When 58 brings a colour not kept
-  and there is no room, the colours no cell holds go: the cells of both
+- **VT40.** A terminal keeps up to 65535 colors of underlines, each as 58
+  sent it; a cell holds one by its number. When 58 brings a color not kept
+  and there is no room, the colors no cell holds go: the cells of both
   screens and of the history's lines count, and the templates of the cursor
-  and of both saved cursors; the others keep their colours. That is done at
-  most once in 4096 colours not kept, so that a program that sends new ones
+  and of both saved cursors; the others keep their colors. That is done at
+  most once in 4096 colors not kept, so that a program that sends new ones
   without end makes the terminal look at all its cells only that often. With
-  no room after it, or no memory for more, the colour is not taken and the
+  no room after it, or no memory for more, the color is not taken and the
   one before stays, as for a value past 255 (VT20).
-- **VT42.** `ul_moved` counts the clean-ups of VT40 that let a colour go,
-  also where every kept one keeps its number, as the next new colour takes
+- **VT42.** `ul_moved` counts the clean-ups of VT40 that let a color go,
+  also where every kept one keeps its number, as the next new color takes
   a number let go; one that kept all counts nothing. While it stays, a number
-  stands for the colour it stood for, so that what a cell looked like can be
+  stands for the color it stood for, so that what a cell looked like can be
   told by its number.
 
 Modes:
@@ -605,7 +605,7 @@ Modes:
 Cursors and resets:
 
 - **VT24.** `DECSC`, `SCOSC` and setting 1048 save the cursor: its place and a
-  pending wrap, its colours and attributes, G0 and G1 and which is in use,
+  pending wrap, its colors and attributes, G0 and G1 and which is in use,
   and origin mode. Each screen has its own. `DECRC`, `SCORC` and resetting
   1048 bring back the one of the screen shown, into the screen; with none
   saved the cursor goes home, as in a new terminal. Where that brings origin
@@ -647,12 +647,12 @@ Replies, through `vt_callbacks.write`:
   margin and in the region, and kept on the screen; Pg is passed over, and
   with fewer than three parameters the first ones are the rectangle's. One
   with no cells sums to 0.
-- **VT30.** `OSC 4`, `OSC 10`, `OSC 11` and `OSC 12` ask for colours with `?`,
+- **VT30.** `OSC 4`, `OSC 10`, `OSC 11` and `OSC 12` ask for colors with `?`,
   and are answered with what `vt_callbacks.color` gives, as
   `OSC Ps ; rgb:RRRR/GGGG/BBBB` with each byte doubled, ended as the
   question was, with BEL or ST. `OSC 4` takes pairs of an index from 0 to 255
   and `?`; a pair with another is passed over. `OSC 10` to `OSC 12` take a
-  list whose next entry is the next number, up to 12. A colour that is not
+  list whose next entry is the next number, up to 12. A color that is not
   `?` is not set. A string cut by VT9, or no callback, is not answered.
 - **VT31.** `OSC 0` and `OSC 2` give the window title, what follows their
   first `;` as VT9 kept it, to `vt_callbacks.title`. `OSC 133 ; A` marks the
@@ -822,8 +822,8 @@ one of the frame before.
   row, and the cursor be back on its cell before the frame. A marked row that
   the picture shown has as it is now is not drawn: the same cells, the cursor
   on the same column in the same shape and with the same focus, the same
-  columns selected, and the numbers of its underlines' colours standing for
-  the same colours (VT42). A row drawn with a glyph the font lost, which it
+  columns selected, and the numbers of its underlines' colors standing for
+  the same colors (VT42). A row drawn with a glyph the font lost, which it
   could not make for want of memory or of the fallback fonts' order and did
   not keep, is not taken as in the picture: marked again, it is drawn, though
   its cells and marks are the same. Until it is marked again it stays as it
@@ -857,19 +857,19 @@ one of the frame before.
 - **DRAW8.** A row's pixels are its cells', each `cw` wide, a wide character
   two, and `ch` high, from the padding on: the cell's background (LOOK2,
   LOOK3), cells past a line's end, as a line of the history can have,
-  blank in the default colours. On it
+  blank in the default colors. On it
   the glyph the font gives for the character and the style, its baseline
-  `ascent` below the cell's top, each pixel the text's colour and the
-  background mixed by the glyph's coverage: 255 the colour, 0 the
+  `ascent` below the cell's top, each pixel the text's color and the
+  background mixed by the glyph's coverage: 255 the color, 0 the
   background, between them each channel's
-  `(colour * a + background * (255 - a)) / 255`, cut off. A glyph is drawn
+  `(color * a + background * (255 - a)) / 255`, cut off. A glyph is drawn
   in its row only, in the grid's columns only, and no further than a cell
   beyond its own on either side: an italic leans into the next cell, a glyph
   far too wide would cover the text beside it. Where one leans into the next
   cell, that cell's glyph is mixed over its pixels. Then the underline in its
-  form and colour (LOOK11), the crossed-out line in the text's (LOOK10), and
-  the cursor: a block by the cell's colours (LOOK4), another shape as its
-  lines in the cursor's colour (LOOK10, LOOK14), with the focus `draw_in`
+  form and color (LOOK11), the crossed-out line in the text's (LOOK10), and
+  the cursor: a block by the cell's colors (LOOK4), another shape as its
+  lines in the cursor's color (LOOK10, LOOK14), with the focus `draw_in`
   says. The padding keeps the theme's background.
 
 

@@ -72,10 +72,10 @@ reported upstream. The remedy, in the vimrc:
     let &t_fe = "\e[?1004h"
     let &t_fd = "\e[?1004l"
 
-less with `-R` loses the colour of a line that wraps when it scrolls back: `b`, `u`
+less with `-R` loses the color of a line that wraps when it scrolls back: `b`, `u`
 or `g` draw the rows of the line above the screen from the top with `ESC [ H ESC M`,
 and those after the line's first row without its SGR, only with the reset behind
-them. `r` draws them in colour. The bytes are the same in every terminal. Seen with
+them. `r` draws them in color. The bytes are the same in every terminal. Seen with
 less 710 on the VT core, without any resize, at 60x20, 80x24 and 100x30; less 590
 did not. Not found reported upstream.
 

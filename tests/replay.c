@@ -584,7 +584,7 @@ static void report(const char *name, const char *buf, size_t len)
 					if (params[k] == 2 && fin == 'l') cnt[R_VT52]++;
 				} else if (!priv && fin == 'm') {
 					/* the 5 of 38;5;n and the values of 38;2;r;g;b,
-					 * 48 and 58 likewise, are colours, not blink */
+					 * 48 and 58 likewise, are colors, not blink */
 					int p = params[k];
 					if (sub[k])
 						continue;

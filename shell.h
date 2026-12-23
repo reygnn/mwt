@@ -51,11 +51,12 @@ bool out_write(struct out *o, int fd, const char *s, size_t n);
 
 /* A reply to the program; false when out of memory.
  *
- * SHELL5. A reply is dropped while more than max bytes of replies wait: a
- * program that asks and does not read is not waiting for the answer. Only
- * replies count, as behind a large paste the program may well read on, and
- * never more than waits in all: one that has gone out still counts while as
- * many bytes wait behind it. */
+ * SHELL5. A reply is dropped while more than max bytes of replies wait. Only
+ * replies count, and never more than waits in all: one that has gone out still
+ * counts while as many bytes wait behind it.
+ *
+ * A program that asks and does not read is not waiting for the answer; behind a
+ * large paste it may well read on. */
 bool out_reply(struct out *o, int fd, const char *s, size_t n, size_t max);
 
 /* SHELL7. A character raises a signal when the pty has ISIG and it is its INTR,
@@ -79,11 +80,15 @@ void out_drop(struct out *o, int fd);
  *
  * SHELL9. A turn reads until max bytes have come or for ms milliseconds,
  * whichever comes first, but always once; the read that passes max is taken
- * whole. It ends when stop_fd is readable: frames and keys wait no longer.
+ * whole. It ends when stop_fd is readable.
+ *
+ * So frames and keys wait no longer than that.
  *
  * SHELL10. A read shorter than SHELL_SHORT_READ waits pause_us before the next,
- * and no other does: the pty passes output on as it comes, and yes gave 16 B a
- * read, read() most of the CPU. */
+ * and no other does.
+ *
+ * The pty passes output on as it comes: yes gave 16 B a read, and read() took
+ * most of the CPU. */
 struct shell_turn {
 	char *buf;
 	size_t cap, max;
@@ -145,14 +150,16 @@ bool child_gone(struct child *c);
 void child_wait(struct child *c, int ms);
 
 /* SHELL19. Hanging up closes the pty, sends SIGHUP and waits ms, and c->hung
- * says whether the child was still running. There is no SIGKILL: what ignores
- * SIGHUP (nohup) or takes longer has a reason. */
+ * says whether the child was still running. There is no SIGKILL.
+ *
+ * What ignores SIGHUP (nohup) or takes longer has a reason. */
 void child_hangup(struct child *c, int *pty, int ms);
 
 /* SHELL20. mwt's exit code is the child's; 128 and the signal for one a signal
- * ended; 0 when the hangup ended it or its status is not known: closing the
- * window is how a terminal ends, not a failure, and a launcher that runs mwt as
- * a systemd unit would mark every closed window failed. */
+ * ended; 0 when the hangup ended it or its status is not known.
+ *
+ * Closing the window is how a terminal ends, not a failure: a launcher that runs
+ * mwt as a systemd unit would mark every closed window failed. */
 int child_exit_code(const struct child *c);
 
 #endif

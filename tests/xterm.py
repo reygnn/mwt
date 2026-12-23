@@ -5,7 +5,7 @@ The other tests hold vt.c to RULES.md and RESIZE.md, and so say nothing of a
 rule that is wrong or of a case no rule has. This asks a terminal that was not
 written from them. A case is up to 40 pieces of output out of the sequences mwt
 has (PIECES); it goes to the VT core (vtdump) and to an xterm under Xvfb, and
-the screen's characters, attributes and colours, the cursor with its pending
+the screen's characters, attributes and colors, the cursor with its pending
 wrap, the region, the modes, the character sets, the tab stops and the answers
 to the queries among the pieces must come out the same. xterm tells them itself: DECCIR, DECTABSR, DECRQSS, DECRQM, and for
 each cell DECRQCRA with the code point as it is and XTREPORTSGR.
@@ -174,7 +174,7 @@ def mwt_state(out):
          "modes": sorted(modes), "cells": []}
     bits = d["attrbits"]
 
-    def colour(c, default):
+    def color(c, default):
         if c == default:
             return None
         return (c >> 16 & 255, c >> 8 & 255, c & 255) if c & d["rgbflag"] else c
@@ -183,8 +183,8 @@ def mwt_state(out):
             a = {n for n in NAMES.values() if attr & bits.get(n, 0)}
             if "underline" in a and attr >> d["ulshift"] == 1:
                 a = a - {"underline"} | {"double"}
-            s["cells"].append((cp, (frozenset(a), colour(fg, d["defaultfg"]),
-                                            colour(bg, d["defaultbg"]))))
+            s["cells"].append((cp, (frozenset(a), color(fg, d["defaultfg"]),
+                                            color(bg, d["defaultbg"]))))
     return s
 
 
@@ -196,7 +196,7 @@ def n(rng, most):
                       [str(rng.randint(1, most)) for _ in range(10)])
 
 
-def colour(rng):
+def color(rng):
     c = rng.randrange(256)
     return rng.choice([f"3{c % 8}", f"4{c % 8}", f"9{c % 8}", f"10{c % 8}", "39", "49",
                        f"38;5;{c}", f"48;5;{c}", f"38;2;{c};7;9", f"48;2;9;{c};7",
@@ -219,7 +219,7 @@ PIECES = {
     "line": (4, lambda g: "".join(g.choice("lmnopqrst") for _ in range(g.randint(COLS - 2, COLS + 3)))),
     "wide": (5, lambda g: "".join(g.choice(WIDE) for _ in range(g.randint(1, 4)))),
     "latin": (2, lambda g: g.choice("äöüß€é│")),
-    # a letter and a mark, or two, at times a colour between (RULES.md VT47)
+    # a letter and a mark, or two, at times a color between (RULES.md VT47)
     "apart": (3, lambda g: g.choice([
         g.choice("aouAOUeEnyc"), g.choice("aeo") + "\u0302"]) + g.choice(["", "", "", "\033[1m"]) +
         g.choice("\u0300\u0301\u0303\u0308\u0327")),
@@ -255,7 +255,7 @@ PIECES = {
     "47": (1, lambda g: g.choice(["\033[?47h", "\033[?47l"])),
     "SGR": (8, lambda g: "\033[" + ";".join(g.choice(
         ["", "0", "1", "2", "3", "4", "7", "8", "9", "21", "22", "23", "24", "27", "28", "29",
-         colour(g), colour(g), colour(g)]) for _ in range(g.randint(1, 3))) + "m"),
+         color(g), color(g), color(g)]) for _ in range(g.randint(1, 3))) + "m"),
     "SCS": (3, lambda g: "\033" + g.choice("()") + g.choice("0B")),
     "SO SI": (2, lambda g: g.choice("\016\017")),
     "DECSTR": (1, one("\033[!p")), "RIS": (1, one("\033c")),
@@ -285,7 +285,7 @@ def asked(mode, ours, theirs):
 # last group the one the case goes on without; what each difference begins with;
 # and why, with the place it is written.
 BACK = r"\b(DECRC|SCORC|1048|1049)\b"
-COLOUR = r"(?:\d+|\(\d+, \d+, \d+\))"  # a colour as cell differences print it
+COLOR = r"(?:\d+|\(\d+, \d+, \d+\))"  # a color as cell differences print it
 KNOWN = [
     # mwt means it
     (r"\b(SGR)\b", r"cell .*: mwt .*\b(underline|double)\b.*, xterm .*\bdouble\b.*\bunderline\b",
@@ -310,7 +310,7 @@ KNOWN = [
     (r"\b(DECAWM)\b.*\bwide\b", r"cell",
      "without autowrap a wide character goes over the last two cells (RESIZE.md W2)"),
     (r"\b(DECAWM)\b.*\bapart$", r"cell .*column (19|20): mwt '.'|pending wrap: mwt False",
-     "without autowrap, at the edge, a mark after a colour could be either character's (RULES.md VT47)"),
+     "without autowrap, at the edge, a mark after a color could be either character's (RULES.md VT47)"),
     (r"\b(47|1047|1049)\b.*\b(1049)\b", r"cell .*, xterm ' '|pending wrap: mwt True",
      "1049 on the alternate screen does not erase it (RULES.md VT22)"),
     (r"\b(RIS)\b.*\b(?:47|1047|1049)\b.*" + BACK,
@@ -326,7 +326,7 @@ KNOWN = [
     # xterm 390 is wrong
     (r"\bDECOM\b.*\bDECSTBM\b.*" + BACK, r"cursor: mwt \(\d+, (\d+)\), .*, region \1-",
      "xterm leaves a cursor that comes back above the region there (RULES.md VT24)"),
-    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg %s)?, xterm \1(?: bg %s)?$" % (COLOUR, COLOUR),
+    (BACK + r".*\bSGR\b", r"cell .*: mwt (.*?)(?: bg %s)?, xterm \1(?: bg %s)?$" % (COLOR, COLOR),
      "xterm saves sgr_foreground with DECSC but not sgr_background, and SGR 7 and 27 "
      "take the background from it anew (xterm 390 and 414)"),
     (r"\b(colon), REP$", r"cursor|cell|pending wrap",
@@ -390,7 +390,7 @@ def written(pieces):
 
 def shown(cells):
     """The cells as they look: of a blank the lines and the background alone,
-    where xterm keeps the colour of the text and more in a cell erased. Behind a
+    where xterm keeps the color of the text and more in a cell erased. Behind a
     wide character is its right half, and nowhere else: in a row that came in by
     scrolling xterm 390 leaves one behind where the character is written over."""
     out = []

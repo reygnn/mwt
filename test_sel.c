@@ -348,7 +348,7 @@ static void test_text_wider(void)
 	l0 = line(vt, 0);
 	TEXT(vt, sel_of(SEL_LINE, l0, 0, l0 + 1, 0), "0123456789foo");
 	vt_free(vt);
-	/* and so do blanks in a colour an erase or a shift put behind it (I2) */
+	/* and so do blanks in a color an erase or a shift put behind it (I2) */
 	vt = mk(10, 4, 10);
 	w(vt, "\033[?47h0123456789abcdefghij");
 	CHECK(vt_resize(vt, 20, 4));

@@ -152,7 +152,7 @@ Escape). Those numbers are gone.
 On 2026-12-07 mwt's full rose when the look of a cell became a call into `look.c` for
 each cell and pass; since then it is inline again: full 4.08 to 3.82 ms CPU a frame in
 `make profile`. Against the build of 2026-11-28 in one run of `make terms`, full was
-still 30.4 against 28.9 %: the underline of its own colour and form and the rest of
+still 30.4 against 28.9 %: the underline of its own color and form and the rest of
 `look.c`.
 
 Ctrl+C from `vinput` while `yes` runs, until it has stopped, median of 5; and PSS after the
