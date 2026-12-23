@@ -163,6 +163,42 @@
  },
  {
   "file": "mwt.c",
+  "name": "MWT3 a paste without a pipe: nothing said",
+  "old": "\t\tnotice(\"paste dropped: no pipe: %s\", strerror(errno));\n",
+  "new": "",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT3 a paste without a pipe: asked for all the same",
+  "old": "\t\tnotice(\"paste dropped: no pipe: %s\", strerror(errno));\n\t\treturn;\n",
+  "new": "\t\tnotice(\"paste dropped: no pipe: %s\", strerror(errno));\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT3 a paste without the memory: nothing said",
+  "old": "\tif (!buf) {\n\t\tnotice(\"paste dropped: out of memory\");\n",
+  "new": "\tif (!buf) {\n",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
+  "name": "MWT3 a paste without the memory goes on",
+  "old": "\t\tnotice(\"paste dropped: out of memory\");\n\t\treturn;\n\t}\n\tsend_input(",
+  "new": "\t\tnotice(\"paste dropped: out of memory\");\n\t}\n\tsend_input(",
+  "run": [
+   "SWAY_WAYLAND_DEBUG=1 tests/headless.sh tests/wayland.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "wayland no memory for the clipboard's manager: nothing said",
   "old": "lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),\n\t\t\t\t\"clipboard\")",
   "new": "wl_registry_bind(r, name, &wl_data_device_manager_interface, 3)",

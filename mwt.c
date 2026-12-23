@@ -495,8 +495,10 @@ static void paste_text(const char *s, size_t n)
 		return;
 	}
 	char *buf = malloc(n + 12);
-	if (!buf)
+	if (!buf) {
+		notice("paste dropped: out of memory");
 		return;
+	}
 	send_input(buf, paste_filter(s, n, br, buf));
 	free(buf);
 }
@@ -610,8 +612,10 @@ static void paste(bool primary)
 	if (!rank || *rank >= (int)LEN(mimes))
 		return;
 	int fd = clip_receive(t.clip);
-	if (fd < 0)
+	if (fd < 0) {
+		notice("paste dropped: no pipe: %s", strerror(errno));
 		return;
+	}
 	if (primary)
 		zwp_primary_selection_offer_v1_receive(t.prim_offer, mimes[*rank], fd);
 	else

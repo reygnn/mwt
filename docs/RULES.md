@@ -647,6 +647,11 @@ Keys (`vt_key()`):
   after the read with the first set it cannot time on where the timerfd
   cannot be set (in that read the set was taken, and ends at its end). The title and the bell are not held: they go out as they
   come, as neither is part of the picture.
+- **MWT3.** A paste that cannot go to the program is dropped whole, and stderr
+  says why: larger than 64 MiB, or that much waiting for the program with it, no
+  memory, or no pipe to read it through. mwt goes on, and the next one is as
+  any. Where the clipboard has no text mwt takes (PASTE12) there is no paste,
+  and nothing is said.
 
 ### 2.12 draw: the window's pictures
 

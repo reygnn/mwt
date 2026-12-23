@@ -460,6 +460,52 @@ def test_no_memory_later(mouse):
         win.close()
 
 
+def test_paste_dropped(mouse):
+    """MWT3: a paste there is no pipe for, or no memory, is dropped, and stderr says
+    so; the next one goes through (tests/failpaste.c). The first is another's
+    text, which needs a pipe, the second mwt's own, which goes to the program with
+    no pipe between."""
+    so = preload("failpaste")
+    if not so:
+        return
+    flag, err, got = (os.path.join(mwtlib.DIR, f"paste.{x}") for x in ("fail", "err", "in"))
+
+    def has(path, what):
+        def there():
+            with open(path, "rb") as f:
+                return what in f.read()
+        return mwtlib.until(there)
+
+    def fail(what):
+        with open(flag, "w") as f:
+            f.write(what)
+    subprocess.run(["wl-copy", "von-anderswo"], check=True)
+    win = Window(env=preload_env(so, FAIL_PASTE=flag, FAIL_PASTE_SIZE="20000"), stderr=err, keep_input=got)
+    mwtlib.until(lambda: (node("mwt") or {}).get("focused"))
+    for what, said in (("pipe", b"mwt: paste dropped: no pipe: "), ("malloc", b"mwt: paste dropped: out of memory\n")):
+        if what == "malloc":  # all that is there, more than FAIL_PASTE_SIZE of it
+            win.feed(b"".join(b"%078d\r\n" % i for i in range(500)) + b"\033]2;voll\a")
+            mwtlib.until(lambda: (node("mwt") or {}).get("name") == "voll")
+            mouse.send("key", "ctrl+shift+a")
+            mouse.send("key", "ctrl+shift+c")
+        fail(what)
+        mouse.send("key", "ctrl+shift+v")
+        told = has(err, said)
+        mouse.send("key", "x")  # comes next: nothing of the paste went before it
+        alone = has(got, b"x")
+        with open(got, "rb") as f:
+            before = f.read()
+        os.unlink(flag)
+        check(told and alone and before.endswith(b"x") and len(before) == 1 and win.proc.poll() is None,
+              f"a paste without {'a pipe' if what == 'pipe' else 'the memory'}: dropped, and stderr says so",
+              f"said: {bool(told)}, the program got {before[:40]!r}, mwt ended with {win.proc.poll()}")
+        mouse.send("key", "ctrl+shift+v")
+        check(has(got, b"von-anderswo" if what == "pipe" else b"%078d\r%078d" % (498, 499)), "and the next one goes through")
+        with open(got, "w"):
+            pass  # empty again; the program appends
+    win.close()
+
+
 def test_drawing_no_memory():
     """Without memory, while mwt runs, for a pool or a buffer of a new size:
     the old one stays, mwt says so and goes on drawing in it, and a size after
@@ -977,6 +1023,7 @@ def main():
     test_min_versions()
     test_no_memory(mouse)
     test_no_memory_later(mouse)
+    test_paste_dropped(mouse)
     test_drawing_no_memory()
     test_frame_begun_not_drawn()
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
