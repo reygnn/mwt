@@ -15,7 +15,8 @@
 # redraw (redraw). mwc's sources come along for its vinput.
 #
 # The cases that measure time or flood the machine (make evil's timing, evil
-# and mutants), make fonts and make gles stay on the developer's machine.
+# and mutants) and make fonts stay on the developer's machine or go to evil.yml, for
+# a branch pushed as evil/NAME. make gles needs a GPU, and stays.
 name: check
 on: [push, pull_request]
 jobs:
