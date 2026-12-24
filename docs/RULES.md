@@ -777,13 +777,14 @@ one of the frame before.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
   `X.c` includes and the tests that look inside: `vt.h` names `struct vt`,
-  `draw.h` `struct draw`, `clip.h` `struct clip` and `sel.h` `struct sel`, and
-  none says what is in it, so that code of another module that reads or sets a field does not build. Of the VT core it
-  takes the marks as VT44 says, the lines as VT32 and the rest as VT48, of the
-  drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes under way what
-  the `CLIP` rules say, of the selection what the `SEL` rules say, and what
-  they keep can change without it. `tests/private.sh` checks at every `make check` that no other module
-  includes such a header.
+  `draw.h` `struct draw`, `clip.h` `struct clip`, `sel.h` `struct sel` and
+  `shell.h` `struct out` and `struct child`, and none says what is in it, so
+  that code of another module that reads or sets a field does not build. Of the
+  VT core it takes the marks as VT44 says, the lines as VT32 and the rest as
+  VT48, of the drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes
+  under way, the selection and the shell what the `CLIP`, `SEL` and `SHELL`
+  rules say, and what they keep can change without it. `tests/private.sh`
+  checks at every `make check` that no other module includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)

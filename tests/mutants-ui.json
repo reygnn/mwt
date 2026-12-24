@@ -443,10 +443,10 @@
   ]
  },
  {
-  "file": "mwt.c",
+  "file": "shell.c",
   "name": "the rest of a paste goes after the Ctrl+C",
-  "old": "\tclip_drop(t.clip);\n\tout_drop(&t.out, t.pty);",
-  "new": "\tclip_drop(t.clip);\n\tsize_t keep_n = t.out.len;\n\tchar *keep = malloc(keep_n ? keep_n : 1);\n\tmemcpy(keep, t.out.buf + t.out.off, keep_n);\n\tout_drop(&t.out, t.pty);\n\t(void)!write(t.pty, &c, 1);\n\tout_write(&t.out, t.pty, keep, keep_n);\n\tfree(keep);",
+  "old": "\tout_empty(o);\n\ttcflush(fd, TCOFLUSH);\n\ttcsetattr(fd, TCSAFLUSH, &tm);\n",
+  "new": "\tsize_t keep_n = o->len;\n\tchar *keep = malloc(keep_n);\n\tmemcpy(keep, o->buf + o->off, keep_n);\n\tout_empty(o);\n\ttcflush(fd, TCOFLUSH);\n\ttcsetattr(fd, TCSAFLUSH, &tm);\n\t(void)!write(fd, &tm.c_cc[VINTR], 1);\n\tout_write(o, fd, keep, keep_n);\n\tfree(keep);\n\treturn;\n",
   "run": [
    "tests/run.sh"
   ]
@@ -454,7 +454,7 @@
  {
   "file": "mwt.c",
   "name": "the exit code is always 0",
-  "old": "return t.failed ? EXIT_MWT : child_exit_code(&t.child);",
+  "old": "return t.failed ? EXIT_MWT : child_exit_code(t.child);",
   "new": "return t.failed ? EXIT_MWT : 0;",
   "run": [
    "tests/run.sh"

@@ -131,8 +131,8 @@ static struct {
 	/* terminal */
 	struct vt *vt;
 	int pty;
-	struct child child; /* a pidfd: the shell can end while jobs keep the pty open */
-	struct out out;     /* what waits for the pty */
+	struct child *child; /* its pidfd: the shell can end while jobs keep the pty open */
+	struct out *out;     /* what waits for the pty */
 
 	/* keyboard */
 	struct xkb_context *xkb;
@@ -171,7 +171,7 @@ static struct {
 
 	struct wl_surface *ptr_surface; /* the surface the pointer is on */
 
-} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1, .child = { .fd = -1, .status = -1 } };
+} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
 
 static void ptr_let_go(struct wl_pointer *p, uint32_t serial);
 static void pointer_cell(int *col, int *row);
@@ -249,7 +249,7 @@ static void *lacking(void *proxy, const char *what)
 
 static void pty_write(const char *s, size_t n)
 {
-	if (!out_write(&t.out, t.pty, s, n))
+	if (!out_write(t.out, t.pty, s, n))
 		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
 }
 
@@ -272,16 +272,16 @@ static void send_input(const char *s, size_t n)
  * read: the rest of the paste goes first (out_drop). */
 static void drop_paste_for_signal(unsigned char c)
 {
-	if (!shell_signal_drops(&t.out, clip_receiving(t.clip), t.pty, c))
+	if (!shell_signal_drops(t.out, clip_receiving(t.clip), t.pty, c))
 		return;
 	clip_drop(t.clip);
-	out_drop(&t.out, t.pty);
+	out_drop(t.out, t.pty);
 }
 
 static void vt_reply(void *ud, const char *s, size_t n)
 {
 	(void)ud;
-	if (!out_reply(&t.out, t.pty, s, n, REPLY_BACKLOG_MAX))
+	if (!out_reply(t.out, t.pty, s, n, REPLY_BACKLOG_MAX))
 		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
 }
 
@@ -482,7 +482,7 @@ static void paste_text(const char *s, size_t n)
 	 * still waits for the program: pasting again into one that does not read
 	 * would grow without end. mwt's own selection comes here without passing
 	 * read_paste; a paste larger by itself is caught here as well. */
-	if (t.out.len + n > PASTE_MAX) {
+	if (out_waiting(t.out) + n > PASTE_MAX) {
 		notice("paste dropped: %d MiB would wait for the program", PASTE_MAX_MIB);
 		return;
 	}
@@ -1691,7 +1691,7 @@ static void spawn(char **argv)
 	if (term != term_name)
 		fprintf(stderr, "mwt: no terminfo for '%s', using %s "
 			"(run 'tic -x mwt.info')\n", term_name, term);
-	if (!child_spawn(&t.child, &t.pty, argv, term, vt_cols(t.vt), vt_rows(t.vt),
+	if (!child_spawn(t.child, &t.pty, argv, term, vt_cols(t.vt), vt_rows(t.vt),
 			 MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535)))
 		die_errno("cannot start the shell");
 }
@@ -1865,7 +1865,9 @@ done:;
 	t.draw = draw_new(&dcb);
 	t.clip = clip_new();
 	t.sel = sel_new();
-	if (!t.draw || !t.clip || !t.sel)
+	t.out = out_new();
+	t.child = child_new();
+	if (!t.draw || !t.clip || !t.sel || !t.out || !t.child)
 		die("out of memory");
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -1946,9 +1948,9 @@ done:;
 		enum { CLIP = 7 }; /* the first of the clipboard's */
 		struct pollfd fds[CLIP + CLIP_FDS_MAX] = {
 			{ wlfd, POLLIN | (wl_out ? POLLOUT : 0), 0 },
-			{ t.pty, POLLIN | (t.out.len ? POLLOUT : 0), 0 },
+			{ t.pty, POLLIN | (out_waiting(t.out) ? POLLOUT : 0), 0 },
 			{ t.repeat_fd, POLLIN, 0 },
-			{ t.child.fd, POLLIN, 0 },
+			{ child_fd(t.child), POLLIN, 0 },
 			{ t.drag_fd, POLLIN, 0 },
 			{ t.resize_fd, POLLIN, 0 },
 			{ t.sync_fd, POLLIN, 0 },
@@ -1957,7 +1959,7 @@ done:;
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
 		 * child is asked for four times a second instead. */
-		if (poll(fds, nfds, t.child.fd >= 0 ? -1 : CHILD_POLL_MS) < 0) {
+		if (poll(fds, nfds, child_fd(t.child) >= 0 ? -1 : CHILD_POLL_MS) < 0) {
 			wl_display_cancel_read(t.display);
 			/* a signal with a handler, as make profile's sampler has:
 			 * poll() is not restarted, SA_RESTART or not */
@@ -1967,7 +1969,7 @@ done:;
 			t.failed = true;
 			break;
 		}
-		if (t.child.fd < 0 && child_gone(&t.child)) {
+		if (child_fd(t.child) < 0 && child_gone(t.child)) {
 			t.running = false;
 			t.shell_ended = true;
 		}
@@ -2006,7 +2008,7 @@ done:;
 		if (fds[1].revents & (POLLIN | POLLHUP | POLLERR))
 			read_pty();
 		if (fds[1].revents & POLLOUT)
-			out_flush(&t.out, t.pty);
+			out_flush(t.out, t.pty);
 		if (fds[2].revents & POLLIN) {
 			uint64_t n = 0;
 			if (read(t.repeat_fd, &n, sizeof n) == sizeof n && t.repeat_key)
@@ -2048,7 +2050,7 @@ done:;
 	/* The pty's end can come before the pidfd's: a shell that is about to end
 	 * is reaped rather than taken for one mwt hung up. */
 	if (t.shell_ended)
-		child_wait(&t.child, HANGUP_GRACE_MS);
-	child_hangup(&t.child, &t.pty, HANGUP_GRACE_MS);
-	return t.failed ? EXIT_MWT : child_exit_code(&t.child);
+		child_wait(t.child, HANGUP_GRACE_MS);
+	child_hangup(t.child, &t.pty, HANGUP_GRACE_MS);
+	return t.failed ? EXIT_MWT : child_exit_code(t.child);
 }

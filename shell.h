@@ -13,9 +13,6 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <sys/types.h>
-
-#include "paste.h"
 
 /* ---- what waits for the pty -------------------------------------------- */
 
@@ -23,13 +20,22 @@
  * Emptied, one larger than OUT_KEEP is given back. */
 #define OUT_KEEP (64 * 1024)
 
-/* What waits for the pty: len bytes from off. */
-struct out {
-	char *buf;
-	size_t off, len, cap;
-	size_t reply_len;         /* of those, at most this many are replies */
-	struct brackets brackets; /* the paste brackets in what went out */
-};
+/* What waits for the pty, in shell_priv.h, for shell.c and the tests that look
+ * inside (CHECK8). */
+struct out;
+
+/* SHELL21. At first nothing waits, and there is no child: it is gone, has no
+ * pidfd, and its exit code is 0. Without the memory for it out_new() and
+ * child_new() give NULL. */
+struct out *out_new(void);
+/* what waits is dropped */
+void out_free(struct out *o);
+
+/* The bytes that wait.
+ *
+ * SHELL22. What waits is what was written and has not gone out. With any the pty
+ * is to be polled for POLLOUT, and out_flush() called when it takes more. */
+size_t out_waiting(const struct out *o);
 
 /* Nothing waits any more. */
 void out_empty(struct out *o);
@@ -107,14 +113,20 @@ size_t shell_read(int fd, const struct shell_turn *turn, bool *gone);
 
 /* ---- the child ----------------------------------------------------------- */
 
-/* The shell: its pid, 0 once it is gone, and a pidfd or -1; its wait status
- * once reaped here, else -1; whether child_hangup() found it still running. */
-struct child {
-	pid_t pid;
-	int fd;
-	int status;
-	bool hung;
-};
+/* The shell, in shell_priv.h, for shell.c and the tests that look inside
+ * (CHECK8). */
+struct child;
+
+/* no child yet (SHELL21) */
+struct child *child_new(void);
+/* its pidfd closed; a child that runs goes on */
+void child_free(struct child *c);
+
+/* Its pidfd, readable once it ended, for the event loop.
+ *
+ * SHELL23. Without one (before Linux 5.3, or denied by seccomp) it is -1, and the
+ * caller asks child_gone() every now and then. */
+int child_fd(const struct child *c);
 
 /* The shell started on a new pty, whose master is *pty.
  *
