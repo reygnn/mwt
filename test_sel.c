@@ -1795,7 +1795,7 @@ static void test_rows_moved(void)
 static void test_clicks_moved(void)
 {
 	struct vt *vt = mk(10, 4, 0); /* blank: the text does not count here */
-	struct sel s;
+	struct sel s = { 0 };
 	sel_press(vt, &s, 100, 15, 3, 500);
 	sel_clicks_moved(&s.clicks, 10, 20, 2);
 	sel_press(vt, &s, 200, 13, 3, 500);
