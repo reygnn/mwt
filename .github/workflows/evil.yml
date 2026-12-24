@@ -1,7 +1,8 @@
 # evil: what check.yml leaves to the developer's machine and what needs no GPU: the
 # rest of make evil with ALL=1, make mutants-ui, make fonts, make oldwayland and
-# make irefs. A branch pushed as evil/NAME runs all of it, and so does a start by
-# hand, which GitHub offers once this file is on main.
+# make irefs. Not esctest, a report whose files are fetched. A branch pushed as
+# evil/NAME runs all of it, and so does a start by hand, which GitHub offers once
+# this file is on main.
 #
 # With podman, as at home, not docker as check.yml: evil.sh asks for podman's
 # mark of a container before it kills what it finds by name.
