@@ -675,6 +675,10 @@ paste_holds_until_return() {
 	a=0
 	[ -e "$HOME/ticks" ] && a=$(wc -l <"$HOME/ticks")
 	if [ "$a" = 0 ]; then ok "a bracketed paste runs nothing before Return"; else gap "a bracketed paste ran $a lines before Return"; fi
+	# read is not yet inserted, and bash loses a SIGINT that comes meanwhile, on a
+	# bare pty too: it shows a key typed after the paste once it is done with it
+	T 'zz'
+	poll seen 'zz' || gap "no key after a held paste"
 	local n
 	n=$(prompts)
 	C c
