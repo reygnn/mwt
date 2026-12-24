@@ -391,7 +391,7 @@
  {
   "file": "mwt.c",
   "name": "SEL22 one being dragged keeps its range after output",
-  "old": "\tsel_refit(t.vt, &t.sel); /* one being dragged, over the text as it is now (SEL22) */\n",
+  "old": "\tsel_refit(t.vt, t.sel); /* one being dragged, over the text as it is now (SEL22) */\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -400,7 +400,7 @@
  {
   "file": "mwt.c",
   "name": "SEL18 output into a selected line leaves the selection",
-  "old": "\tif (sel_overwritten(&t.sel, t.vt))\n\t\tsel_clear();\n",
+  "old": "\tif (sel_overwritten(t.sel, t.vt))\n\t\tsel_clear();\n",
   "new": "",
   "run": [
    "tests/headless.sh tests/pixel.py"
@@ -499,8 +499,8 @@
  {
   "file": "mwt.c",
   "name": "SEL19 new lines into a selection leave it",
-  "old": "\tif (sel_renumber(&t.sel, from, n))\n\t\tsel_clear();",
-  "new": "\tsel_renumber(&t.sel, from, n);",
+  "old": "\tif (sel_renumber(t.sel, from, n))\n\t\tsel_clear();",
+  "new": "\tsel_renumber(t.sel, from, n);",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]
@@ -570,8 +570,17 @@
  },
  {
   "file": "mwt.c",
+  "name": "SEL20 a resize leaves the selection and the press before",
+  "old": "\t\tsel_resized(t.vt, t.sel); /* also where the old grid stays (SEL20) */\n",
+  "new": "",
+  "run": [
+   "tests/headless.sh tests/mouse.py"
+  ]
+ },
+ {
+  "file": "mwt.c",
   "name": "the drag's timer goes on after the release",
-  "old": "\tif (!t.sel.dragging)\n\t\treturn 0;\n\treturn input_drag_scroll(",
+  "old": "\tif (!sel_dragging(t.sel))\n\t\treturn 0;\n\treturn input_drag_scroll(",
   "new": "\treturn input_drag_scroll(",
   "run": [
    "tests/headless.sh tests/mouse.py"
@@ -598,7 +607,7 @@
  {
   "file": "mwt.c",
   "name": "a tick scrolls without the selection's end",
-  "old": "\tsel_drag(t.vt, &t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);\n\tt.need_redraw = true;\n}",
+  "old": "\tsel_drag(t.vt, t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);\n\tt.need_redraw = true;\n}",
   "new": "\tt.need_redraw = true;\n}",
   "run": [
    "tests/headless.sh tests/mouse.py"
@@ -797,7 +806,7 @@
   "file": "mwt.c",
   "name": "MWT2 a selection is drawn past synchronized output",
   "old": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {",
-  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0 && !t.sel.active) {",
+  "new": "\tif ((vt_mode(t.vt) & MODE_SYNC) && last >= 0 && !sel_active(t.sel)) {",
   "run": [
    "tests/headless.sh tests/pixel.py"
   ]

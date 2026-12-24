@@ -4,10 +4,38 @@
 #include <string.h>
 
 #include "paste.h"
-#include "sel.h"
+#include "sel_priv.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+struct sel *sel_new(void) /* SEL24 */
+{
+	return calloc(1, sizeof(struct sel));
+}
+
+void sel_free(struct sel *s)
+{
+	free(s);
+}
+
+bool sel_active(const struct sel *s)
+{
+	return s->active;
+}
+
+bool sel_dragging(const struct sel *s)
+{
+	return s->dragging;
+}
+
+bool sel_range(const struct sel *s, struct sel_range *r)
+{
+	*r = (struct sel_range){ 0 };
+	if (s->active) /* SEL1 */
+		*r = (struct sel_range){ .ba = s->ra, .bc = s->ca, .ea = s->rb, .ec = s->cb };
+	return s->active;
+}
 
 /* SEL4: a word character */
 static bool is_word(uint32_t cp)
@@ -184,9 +212,10 @@ void sel_mark(struct vt *vt, const struct sel *s)
 		sel_mark_lines(vt, s->ra, s->rb);
 }
 
-void sel_press(const struct vt *vt, struct sel *s, struct clicks *c, uint32_t time,
-	       int64_t abs, int col, uint32_t double_ms)
+void sel_press(const struct vt *vt, struct sel *s, uint32_t time, int64_t abs, int col,
+	       uint32_t double_ms)
 {
+	struct clicks *c = &s->clicks;
 	/* unsigned: the millisecond clock may wrap between two clicks (SEL11) */
 	if (time - c->time < double_ms && abs == c->abs && col == c->col)
 		c->count = c->count % 3 + 1;
@@ -243,6 +272,22 @@ bool sel_drag(struct vt *vt, struct sel *s, int64_t abs, int col)
 	return true;
 }
 
+/* SEL25 */
+bool sel_let_go(struct sel *s)
+{
+	s->dragging = false;
+	return s->active;
+}
+
+/* SEL25 */
+bool sel_end(struct vt *vt, struct sel *s)
+{
+	bool was = s->active || s->dragging;
+	sel_mark(vt, s);
+	s->active = s->dragging = false;
+	return was;
+}
+
 /* SEL22 */
 void sel_refit(struct vt *vt, struct sel *s)
 {
@@ -272,6 +317,7 @@ bool sel_renumber(struct sel *s, int64_t from, int64_t n)
 	sel_renumber_line(&s->ea, from, n);
 	sel_renumber_line(&s->ra, from, n);
 	sel_renumber_line(&s->rb, from, n);
+	sel_renumber_line(&s->clicks.abs, from, n); /* SEL11 */
 	return split;
 }
 
@@ -315,11 +361,12 @@ void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 }
 
 /* SEL20: a resize lays the history out anew, cuts the screens' rows and
- * moves rows, so neither keeps its text */
-void sel_resized(struct sel *s, struct clicks *c)
+ * moves rows, so neither keeps its text. The rows marked are the old grid's,
+ * should there have been no memory for another: a new one has all marked. */
+void sel_resized(struct vt *vt, struct sel *s)
 {
-	s->dragging = s->active = false;
-	c->abs = INT64_MIN;
+	sel_end(vt, s);
+	s->clicks.abs = INT64_MIN;
 }
 
 /* SEL19 */
@@ -354,10 +401,10 @@ enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t
  * with them, so one that ends marks its lines where they were, and where
  * those that stayed went: what draws moves their pixels there. sel_moved()
  * says SEL_ENDS only of one that is active. */
-enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, struct clicks *c, int64_t lo,
-			      int64_t hi, int64_t n, bool *went)
+enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t hi, int64_t n,
+			      bool *went)
 {
-	sel_clicks_moved(c, lo, hi, n); /* a double click is on the same text (SEL11) */
+	sel_clicks_moved(&s->clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
 	sel_mark(vt, s);
 	int64_t a = s->ra, b = s->rb;
 	enum sel_moved m = sel_moved(s, vt, lo, hi, n);
@@ -389,7 +436,7 @@ bool sel_overwritten(const struct sel *s, const struct vt *vt)
 }
 
 /* SEL17: on the alternate screen from the screen's first row */
-bool sel_all(const struct vt *vt, struct sel *s)
+bool sel_all(struct vt *vt, struct sel *s)
 {
 	int64_t first = first_row(vt);
 	for (int64_t a = vt_screen_abs(vt) + vt_rows(vt) - 1; a >= first; a--) {
@@ -398,6 +445,7 @@ bool sel_all(const struct vt *vt, struct sel *s)
 		for (int c = 0; l && c < n; c++) {
 			if (l[c].cp == ' ')
 				continue;
+			sel_mark(vt, s);
 			s->mode = SEL_LINE;
 			s->aa = first;
 			s->ea = a;
@@ -405,6 +453,7 @@ bool sel_all(const struct vt *vt, struct sel *s)
 			s->dragging = false;
 			s->active = true;
 			sel_fit(vt, s);
+			sel_mark(vt, s);
 			return true;
 		}
 	}

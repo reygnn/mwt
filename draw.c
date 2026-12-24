@@ -274,29 +274,11 @@ static void shown_reset(struct draw *d, const struct vt *vt)
 	memset(d->next_ok, 0, (size_t)vt_rows(vt));
 }
 
-/* The grid is new: the next frame draws it whole. No vt_mark_all(): a new
- * grid is marked by vt_resize(). */
-static void draw_grid_new(struct draw *d)
-{
-	d->grid_new = true;
-}
-
 void draw_cells_new(struct draw *d, struct vt *vt)
 {
-	d->grid_new = true;
+	d->cells_new = true;
 	vt_mark_all(vt);
 	shown_reset(d, vt);
-}
-
-bool draw_resize(struct draw *d, struct vt *vt, struct sel *sel, struct clicks *clicks,
-		 int cols, int rows)
-{
-	bool ok = vt_resize(vt, cols, rows);
-	draw_grid_new(d);
-	/* marks the old grid's rows should the resize have failed */
-	sel_mark(vt, sel);
-	sel_resized(sel, clicks);
-	return ok;
 }
 
 /* Rows top to bot of the picture moved up by n: so do the rows shown. The
@@ -538,7 +520,7 @@ void draw_took(struct draw *d, enum way w)
 bool draw_check_buf(const struct draw *d, const struct draw_in *in, const struct draw_buf *b,
 		    int *x, int *y)
 {
-	const struct draw_span *sp = &d->sp;
+	const struct sel_range *sp = &d->sp;
 	static struct draw_buf ref;
 	if (ref.size != b->size) {
 		free(ref.data);
@@ -552,7 +534,7 @@ bool draw_check_buf(const struct draw *d, const struct draw_in *in, const struct
 	fill_rect(&ref, 0, 0, b->w, b->h, in->col->bg);
 	mix_only = true;
 	for (int r = 0; r < vt_rows(in->vt); r++)
-		draw_row(in, &ref, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec);
+		draw_row(in, &ref, r, d->sel, sp->ba, sp->bc, sp->ea, sp->ec);
 	mix_only = false;
 	for (size_t i = 0; i < b->size / sizeof *b->data; i++)
 		if (ref.data[i] != b->data[i]) {
@@ -642,7 +624,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 {
 	struct vt *vt = in->vt;
 	const struct draw_buf *last = buf_shown(d);
-	struct draw_span *sp = &d->sp;
+	struct sel_range *sp = &d->sp;
 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(in->vt);
@@ -661,10 +643,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 			vt_mark(vt, vt_cursor_y(vt));
 	}
 
-	const struct sel *sel = in->sel;
-	*sp = (struct draw_span){ 0 };
-	if (sel->active)
-		*sp = (struct draw_span){ .ba = sel->ra, .bc = sel->ca, .ea = sel->rb, .ec = sel->cb };
+	d->sel = sel_range(in->sel, sp);
 	/* A row written again as it was, or marked for a mark that is where it
 	 * was, is in the picture already. A frame that draws it all anew draws
 	 * every row. */
@@ -673,7 +652,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 	if (last && last->w == w && last->h == h)
 		for (int r = 0; r < vt_rows(vt); r++)
 			if (vt_marked(vt, r) &&
-			    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {
+			    row_shown(d, in, r, d->sel, sp->ba, sp->bc, sp->ea, sp->ec)) {
 				vt_drawn(vt, r);
 				way(d, WAY_SHOWN);
 			}
@@ -692,15 +671,17 @@ void draw_frame(struct draw *d, const struct draw_in *in, int i)
 	struct vt *vt = in->vt;
 	struct draw_buf *b = &d->bufs[i];
 	const struct draw_buf *last = buf_shown(d);
-	const struct draw_span *sp = &d->sp;
+	const struct sel_range *sp = &d->sp;
 	int W = b->w, H = b->h;
 	int64_t ba = sp->ba, ea = sp->ea;
 	int bc = sp->bc, ec = sp->ec;
 
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of
-	 * that size. */
-	bool full = d->grid_new || b->fresh;
+	 * that size (DRAW6). One that changed and is back is in the picture shown,
+	 * its rows marked by vt_resize(). */
+	bool full = d->cells_new || b->fresh || d->last_cols != vt_cols(vt) ||
+		    d->last_rows != vt_rows(vt);
 	if (b != last) {
 		if (last && last->w == W && last->h == H && !full)
 			buffer_catch_up(d, in, b, last);
@@ -726,10 +707,10 @@ void draw_frame(struct draw *d, const struct draw_in *in, int i)
 		while (vt_marked(vt, r1 + 1))
 			r1++;
 		for (int k = r; k <= r1; k++) {
-			bool kept = draw_row(in, b, k, in->sel->active, ba, bc, ea, ec);
+			bool kept = draw_row(in, b, k, d->sel, ba, bc, ea, ec);
 			vt_drawn(vt, k);
 			if (keep)
-				shown_drawn(d, in, k, kept, in->sel->active, ba, bc, ea, ec);
+				shown_drawn(d, in, k, kept, d->sel, ba, bc, ea, ec);
 		}
 		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
 		if (!full)
@@ -739,7 +720,9 @@ void draw_frame(struct draw *d, const struct draw_in *in, int i)
 	if (full)
 		d->cb.damage(d->cb.ud, 0, 0, W, H);
 	cursor_drawn(d, in);
-	d->grid_new = false;
+	d->cells_new = false;
+	d->last_cols = vt_cols(vt);
+	d->last_rows = vt_rows(vt);
 	b->fresh = false;
 	d->shown = i;
 }

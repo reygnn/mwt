@@ -160,9 +160,8 @@ static struct {
 	int mcol, mrow;
 	struct buttons buttons;
 	struct input_axis axis; /* the wheel and touchpad, a wl_pointer.frame at a time */
-	struct clicks clicks;
 
-	struct sel sel;
+	struct sel *sel; /* the selection and the clicks */
 	char *clip_text, *prim_text;
 	struct wl_data_source *clip_src;
 	struct zwp_primary_selection_source_v1 *prim_src;
@@ -325,9 +324,8 @@ static void vt_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	/* new lines came in between its lines: not what was selected (SEL19) */
-	if (sel_renumber(&t.sel, from, n))
+	if (sel_renumber(t.sel, from, n))
 		sel_clear();
-	sel_renumber_line(&t.clicks.abs, from, n);
 }
 
 /* Rows scrolled in place: a selection there goes with its text and loses the
@@ -337,7 +335,7 @@ static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
 	bool went;
-	if (sel_rows_moved(t.vt, &t.sel, &t.clicks, lo, hi, n, &went) == SEL_ENDS) {
+	if (sel_rows_moved(t.vt, t.sel, lo, hi, n, &went) == SEL_ENDS) {
 		if (went)
 			draw_took(t.draw, WAY_SEL_ENDS);
 		sel_clear();
@@ -369,19 +367,16 @@ static bool send_title(void)
 
 static char *selection_text(void)
 {
-	char *s = sel_text(t.vt, &t.sel);
-	if (!s && t.sel.active)
+	char *s = sel_text(t.vt, t.sel);
+	if (!s && sel_active(t.sel))
 		fputs("mwt: no memory for the selection\n", stderr);
 	return s;
 }
 
 static void sel_clear(void)
 {
-	if (t.sel.active || t.sel.dragging) {
-		sel_mark(t.vt, &t.sel);
-		t.sel.active = t.sel.dragging = false;
+	if (sel_end(t.vt, t.sel))
 		t.need_redraw = true;
-	}
 }
 
 /* ---- clipboard and primary selection ---------------------------------- */
@@ -474,11 +469,8 @@ static void copy_primary(void)
  * the alternate screen only that. Goes to the primary selection like a drag. */
 static void select_all(void)
 {
-	struct sel old = t.sel;
-	if (!sel_all(t.vt, &t.sel))
+	if (!sel_all(t.vt, t.sel))
 		return;
-	sel_mark(t.vt, &old);
-	sel_mark(t.vt, &t.sel);
 	t.need_redraw = true;
 	copy_primary();
 }
@@ -828,7 +820,7 @@ static void draw(void)
 		}
 		return;
 	}
-	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = &t.sel, .font = t.font,
+	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
 		.col = &t.col, .focused = t.focused };
 	int W = t.width, H = t.height;
@@ -948,9 +940,10 @@ static void update_grid(void)
 	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
 	int rows = MIN(MAX(1, (t.height - 2 * t.pad) / t.ch), VT_MAX_ROWS);
 	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
-		if (!draw_resize(t.draw, t.vt, &t.sel, &t.clicks, cols, rows))
+		if (!vt_resize(t.vt, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
 				cols, rows, vt_cols(t.vt), vt_rows(t.vt));
+		sel_resized(t.vt, t.sel); /* also where the old grid stays (SEL20) */
 		tell_size();
 	} else if (t.cells_new) {
 		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
@@ -961,7 +954,7 @@ static void update_grid(void)
 	if (t.ptr_surface && t.ptr_surface == t.surface)
 		pointer_cell(&t.mcol, &t.mrow);
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
-	 * (grid_new), a new window size draws whole (a new buffer). sway
+	 * (DRAW6), a new window size draws whole (a new buffer). sway
 	 * configures at each focus change, and that redrew every row. */
 	t.need_redraw = true;
 }
@@ -1226,7 +1219,7 @@ static void drag_timer(bool on)
  * too (ptr_leave). */
 static int drag_dir(void)
 {
-	if (!t.sel.dragging)
+	if (!sel_dragging(t.sel))
 		return 0;
 	return input_drag_scroll(t.py, t.pad, t.ch, vt_rows(t.vt), t.height);
 }
@@ -1245,7 +1238,7 @@ static void drag_tick(void)
 		drag_timer(false);
 		return;
 	}
-	sel_drag(t.vt, &t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);
+	sel_drag(t.vt, t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);
 	t.need_redraw = true;
 }
 
@@ -1291,12 +1284,12 @@ static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t 
 			mouse_report(code, true);
 		return;
 	}
-	if (!t.sel.dragging)
+	if (!sel_dragging(t.sel))
 		return;
 	if (drag_dir()) /* the timer scrolls, at its rate, however the pointer moves */
 		drag_timer(true);
 	int64_t abs = vt_view_abs(t.vt, row);
-	if (sel_drag(t.vt, &t.sel, abs, col))
+	if (sel_drag(t.vt, t.sel, abs, col))
 		t.need_redraw = true;
 }
 
@@ -1317,19 +1310,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 		return;
 	}
 	int64_t abs = vt_view_abs(t.vt, t.mrow);
-	if (b == 0 && press && t.sel.active && (input_mods(t.xkb_state) & VT_MOD_SHIFT)) {
-		sel_mark(t.vt, &t.sel);
-		sel_extend(t.vt, &t.sel, abs, t.mcol); /* Shift extends the selection */
-		sel_mark(t.vt, &t.sel);
+	if (b == 0 && press && sel_active(t.sel) && (input_mods(t.xkb_state) & VT_MOD_SHIFT)) {
+		sel_mark(t.vt, t.sel);
+		sel_extend(t.vt, t.sel, abs, t.mcol); /* Shift extends the selection */
+		sel_mark(t.vt, t.sel);
 		t.need_redraw = true;
 	} else if (b == 0 && press) {
-		sel_mark(t.vt, &t.sel);
-		sel_press(t.vt, &t.sel, &t.clicks, time, abs, t.mcol, (uint32_t)double_click_ms);
-		sel_mark(t.vt, &t.sel);
+		sel_mark(t.vt, t.sel);
+		sel_press(t.vt, t.sel, time, abs, t.mcol, (uint32_t)double_click_ms);
+		sel_mark(t.vt, t.sel);
 		t.need_redraw = true;
 	} else if (b == 0) {
-		t.sel.dragging = false;
-		if (t.sel.active)
+		if (sel_let_go(t.sel))
 			copy_primary();
 	} else if (b == 1 && press) {
 		paste(true);
@@ -1710,9 +1702,9 @@ static void output_done(void)
 {
 	/* the program wrote into a selected line or switched screens: the
 	 * selection goes, the primary selection keeps what was selected (SEL18) */
-	if (sel_overwritten(&t.sel, t.vt))
+	if (sel_overwritten(t.sel, t.vt))
 		sel_clear();
-	sel_refit(t.vt, &t.sel); /* one being dragged, over the text as it is now (SEL22) */
+	sel_refit(t.vt, t.sel); /* one being dragged, over the text as it is now (SEL22) */
 	vt_changed_start(t.vt);
 	t.need_redraw = true;
 	sync_output();
@@ -1872,7 +1864,8 @@ done:;
 #endif
 	t.draw = draw_new(&dcb);
 	t.clip = clip_new();
-	if (!t.draw || !t.clip)
+	t.sel = sel_new();
+	if (!t.draw || !t.clip || !t.sel)
 		die("out of memory");
 
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);

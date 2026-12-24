@@ -70,14 +70,9 @@ struct draw *draw_new(const struct draw_callbacks *cb);
 void draw_free(struct draw *d);
 
 /* The cells are new, as a zoom makes them: both pictures hold the old cells',
- * so all is drawn anew, a grid that stays too (DRAW6). */
+ * so all is drawn anew, a grid that stays too. A new grid needs no word: a
+ * frame sees it (DRAW6). */
 void draw_cells_new(struct draw *d, struct vt *vt);
-
-/* The grid at cols x rows, with what hangs on it: drawn whole, the selection
- * and the clicks. False without the memory: the old grid stays, the rest of
- * the window empty (DRAW6). */
-bool draw_resize(struct draw *d, struct vt *vt, struct sel *sel, struct clicks *clicks,
-		 int cols, int rows);
 
 /* Picture i, 0 or 1, is made anew: w x h pixels at the start of the pool_h pixel
  * rows at pool, which is the caller's memory. Its next frame draws it whole. The

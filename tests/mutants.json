@@ -2525,8 +2525,8 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all drags",
-  "old": "s->dragging = false;",
-  "new": "s->dragging = true;"
+  "old": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n",
+  "new": "\t\t\ts->dragging = true;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n"
  },
  {
   "file": "sel.c",
@@ -2537,8 +2537,8 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all not active",
-  "old": "s->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\treturn true;",
-  "new": "sel_fit(vt, s);\n\t\t\treturn true;"
+  "old": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n",
+  "new": "\t\t\ts->dragging = false;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n"
  },
  {
   "file": "sel.c",
@@ -5382,20 +5382,86 @@
  {
   "file": "sel.c",
   "name": "SEL20 a resize keeps one that is done",
-  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
-  "new": "\ts->dragging = false;\n\tc->abs = INT64_MIN;"
+  "old": "\tsel_end(vt, s);\n\ts->clicks.abs = INT64_MIN;",
+  "new": "\tsel_mark(vt, s);\n\ts->dragging = false;\n\ts->clicks.abs = INT64_MIN;"
  },
  {
   "file": "sel.c",
   "name": "SEL20 a resize keeps one being dragged",
-  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
-  "new": "\ts->active = false;\n\tc->abs = INT64_MIN;"
+  "old": "\tsel_end(vt, s);\n\ts->clicks.abs = INT64_MIN;",
+  "new": "\tsel_mark(vt, s);\n\ts->active = false;\n\ts->clicks.abs = INT64_MIN;"
  },
  {
   "file": "sel.c",
   "name": "SEL20 a resize keeps the press before",
-  "old": "\ts->dragging = s->active = false;\n\tc->abs = INT64_MIN;",
-  "new": "\ts->dragging = s->active = false;"
+  "old": "\tsel_end(vt, s);\n\ts->clicks.abs = INT64_MIN;",
+  "new": "\tsel_end(vt, s);"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL20 a resize without the memory leaves the selection drawn",
+  "old": "\tsel_end(vt, s);\n\ts->clicks.abs = INT64_MIN;",
+  "new": "\ts->active = s->dragging = false;\n\ts->clicks.abs = INT64_MIN;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL11 sel_renumber leaves the press before",
+  "old": "\tsel_renumber_line(&s->clicks.abs, from, n); /* SEL11 */\n",
+  "new": ""
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL24 a new selection has something selected",
+  "old": "\treturn calloc(1, sizeof(struct sel));",
+  "new": "\tstruct sel *s = calloc(1, sizeof *s);\n\tif (s)\n\t\ts->active = true;\n\treturn s;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_let_go the drag goes on",
+  "old": "\ts->dragging = false;\n\treturn s->active;",
+  "new": "\treturn s->active;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_let_go says something is selected after a click",
+  "old": "\ts->dragging = false;\n\treturn s->active;",
+  "new": "\ts->dragging = false;\n\treturn true;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_end leaves the rows as they are",
+  "old": "\tsel_mark(vt, s);\n\ts->active = s->dragging = false;\n\treturn was;",
+  "new": "\ts->active = s->dragging = false;\n\treturn was;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_end keeps one that is done",
+  "old": "\ts->active = s->dragging = false;\n\treturn was;",
+  "new": "\ts->dragging = false;\n\treturn was;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_end keeps one being dragged",
+  "old": "\ts->active = s->dragging = false;\n\treturn was;",
+  "new": "\ts->active = false;\n\treturn was;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_end says nothing of one that selected nothing yet",
+  "old": "\tbool was = s->active || s->dragging;",
+  "new": "\tbool was = s->active;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL25 sel_end forgets the press before",
+  "old": "\ts->active = s->dragging = false;\n\treturn was;",
+  "new": "\ts->clicks.abs = INT64_MIN;\n\ts->active = s->dragging = false;\n\treturn was;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL1 sel_range gives a range with nothing selected",
+  "old": "\tif (s->active) /* SEL1 */\n\t\t*r",
+  "new": "\t*r"
  },
  {
   "file": "sel.c",
@@ -5448,7 +5514,7 @@
  {
   "file": "sel.c",
   "name": "SEL21 sel_rows_moved the press before left where it was",
-  "old": "\tsel_clicks_moved(c, lo, hi, n); /* a double click is on the same text (SEL11) */\n",
+  "old": "\tsel_clicks_moved(&s->clicks, lo, hi, n); /* a double click is on the same text (SEL11) */\n",
   "new": ""
  },
  {
@@ -5568,8 +5634,20 @@
  {
   "file": "sel.c",
   "name": "SEL17 sel_all the range not made",
-  "old": "\t\t\tsel_fit(vt, s);\n\t\t\treturn true;",
-  "new": "\t\t\treturn true;"
+  "old": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n",
+  "new": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_mark(vt, s);\n"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all the rows selected before are not marked",
+  "old": "\t\t\tsel_mark(vt, s);\n\t\t\ts->mode = SEL_LINE;",
+  "new": "\t\t\ts->mode = SEL_LINE;"
+ },
+ {
+  "file": "sel.c",
+  "name": "SEL17 sel_all the rows selected now are not marked",
+  "old": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n\t\t\tsel_mark(vt, s);\n",
+  "new": "\t\t\ts->dragging = false;\n\t\t\ts->active = true;\n\t\t\tsel_fit(vt, s);\n"
  },
  {
   "file": "sel.c",
@@ -6206,7 +6284,7 @@
  {
   "file": "draw.c",
   "name": "DRAW3 rows written as they were are drawn again",
-  "old": "\t\t\tif (vt_marked(vt, r) &&\n\t\t\t    row_shown(d, in, r, in->sel->active, sp->ba, sp->bc, sp->ea, sp->ec)) {",
+  "old": "\t\t\tif (vt_marked(vt, r) &&\n\t\t\t    row_shown(d, in, r, d->sel, sp->ba, sp->bc, sp->ea, sp->ec)) {",
   "new": "\t\t\tif (false) {"
  },
  {
@@ -6302,14 +6380,14 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the cursor of a frame begun and not drawn taken for the one drawn",
-  "old": "\t*sp = (struct draw_span){ 0 };",
-  "new": "\tcursor_drawn(d, in);\n\t*sp = (struct draw_span){ 0 };"
+  "old": "\td->sel = sel_range(in->sel, sp);",
+  "new": "\tcursor_drawn(d, in);\n\td->sel = sel_range(in->sel, sp);"
  },
  {
   "file": "draw.c",
   "name": "DRAW3 the cursor a frame drew is not kept",
-  "old": "\tcursor_drawn(d, in);\n\td->grid_new = false;",
-  "new": "\td->grid_new = false;"
+  "old": "\tcursor_drawn(d, in);\n\td->cells_new = false;",
+  "new": "\td->cells_new = false;"
  },
  {
   "file": "draw.c",
@@ -6332,7 +6410,7 @@
  {
   "file": "draw.c",
   "name": "DRAW3 the rows drawn are not kept as shown",
-  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, k, kept, in->sel->active, ba, bc, ea, ec);\n",
+  "old": "\t\t\tif (keep)\n\t\t\t\tshown_drawn(d, in, k, kept, d->sel, ba, bc, ea, ec);\n",
   "new": ""
  },
  {
@@ -6404,56 +6482,44 @@
  {
   "file": "draw.c",
   "name": "DRAW6 a grid new at a drawn size is drawn in its rows only",
-  "old": "\tbool full = d->grid_new || b->fresh;",
-  "new": "\tbool full = b->fresh;"
+  "old": "\tbool full = d->cells_new || b->fresh || d->last_cols != vt_cols(vt) ||\n\t\t    d->last_rows != vt_rows(vt);",
+  "new": "\tbool full = d->cells_new || b->fresh;"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a grid of other columns is drawn in its rows only",
+  "old": "\tbool full = d->cells_new || b->fresh || d->last_cols != vt_cols(vt) ||\n\t\t    d->last_rows != vt_rows(vt);",
+  "new": "\tbool full = d->cells_new || b->fresh || d->last_rows != vt_rows(vt);"
+ },
+ {
+  "file": "draw.c",
+  "name": "DRAW6 a grid of other rows is drawn in its rows only",
+  "old": "\tbool full = d->cells_new || b->fresh || d->last_cols != vt_cols(vt) ||\n\t\t    d->last_rows != vt_rows(vt);",
+  "new": "\tbool full = d->cells_new || b->fresh || d->last_cols != vt_cols(vt);"
  },
  {
   "file": "draw.c",
   "name": "DRAW6 new cells: the rows drawn anew, the old cells' picture left beside them",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "old": "\td->cells_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
   "new": "\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}"
  },
  {
   "file": "draw.c",
   "name": "DRAW6 new cells: the rows as shown taken for the new cells'",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
-  "new": "\td->grid_new = true;\n\tvt_mark_all(vt);\n}"
+  "old": "\td->cells_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\td->cells_new = true;\n\tvt_mark_all(vt);\n}"
  },
  {
   "file": "draw.c",
   "name": "DRAW6 new cells are drawn only with the next output",
-  "old": "\td->grid_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
-  "new": "\td->grid_new = true;\n\tshown_reset(d, vt);\n}"
+  "old": "\td->cells_new = true;\n\tvt_mark_all(vt);\n\tshown_reset(d, vt);\n}",
+  "new": "\td->cells_new = true;\n\tshown_reset(d, vt);\n}"
  },
  {
   "file": "draw.c",
-  "name": "DRAW6 a resize keeps the press before",
-  "old": "\tsel_resized(sel, clicks);\n",
-  "new": "\tsel->active = sel->dragging = false;\n"
- },
- {
-  "file": "draw.c",
-  "name": "DRAW6 a resize keeps the selection",
-  "old": "\tsel_resized(sel, clicks);\n",
-  "new": ""
- },
- {
-  "file": "draw.c",
-  "name": "DRAW6 a resize without the memory leaves the selection drawn",
-  "old": "\tsel_mark(vt, sel);\n\tsel_resized(sel, clicks);",
-  "new": "\tsel_resized(sel, clicks);"
- },
- {
-  "file": "draw.c",
-  "name": "DRAW6 a resize without the memory answers that it has the grid",
-  "old": "\tsel_resized(sel, clicks);\n\treturn ok;",
-  "new": "\tsel_resized(sel, clicks);\n\treturn true;"
- },
- {
-  "file": "draw.c",
-  "name": "DRAW6 a new grid is drawn in its rows only",
-  "old": "\tbool ok = vt_resize(vt, cols, rows);\n\tdraw_grid_new(d);",
-  "new": "\tbool ok = vt_resize(vt, cols, rows);"
+  "name": "DRAW6 every frame after a new grid is drawn whole",
+  "old": "\td->last_cols = vt_cols(vt);\n\td->last_rows = vt_rows(vt);\n",
+  "new": "\tif (!d->last_cols)\n\t\td->last_cols = vt_cols(vt), d->last_rows = vt_rows(vt);\n"
  },
  {
   "file": "draw.c",
@@ -6704,8 +6770,8 @@
  {
   "file": "draw.c",
   "name": "DRAW9 a frame begun is the one shown",
-  "old": "\tstruct draw_span *sp = &d->sp;\n",
-  "new": "\tstruct draw_span *sp = &d->sp;\n\td->shown = d->shown < 0 ? 0 : d->shown;\n"
+  "old": "\tstruct sel_range *sp = &d->sp;\n",
+  "new": "\tstruct sel_range *sp = &d->sp;\n\td->shown = d->shown < 0 ? 0 : d->shown;\n"
  },
  {
   "file": "draw.c",

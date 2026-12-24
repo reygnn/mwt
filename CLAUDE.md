@@ -83,7 +83,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
-| `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
+| `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up |
 | `util.c` | what the others need and is no module's own: `-g`, the first size, `-T` and `-a`, a buffer's pool and a scroll in it, the timer of synchronized output (util.h) |
 | `look.c` | what a cell looks like: the palette, its colors, reverse, the selection, dim, readable text and the contrast of colors, its style and lines, the cursor's shape and color on it; no Wayland, no FreeType |
@@ -99,10 +99,11 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
-VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9) and at
-the copies and pastes under way through those in `clip.h`: `struct vt`, `struct draw`
-and `struct clip` are defined in `vt_priv.h`, `draw_priv.h` and `clip_priv.h` alone, which
-only `vt.c`, `draw.c`, `clip.c` and tests include (CHECK8).
+VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9), at
+the selection through those in `sel.h` and at the copies and pastes under way through
+those in `clip.h`: `struct vt`, `struct draw`, `struct sel` and `struct clip` are
+defined in `vt_priv.h`, `draw_priv.h`, `sel_priv.h` and `clip_priv.h` alone, which only
+`vt.c`, `draw.c`, `sel.c`, `clip.c` and tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the

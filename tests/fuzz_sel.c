@@ -31,7 +31,7 @@
  * tests/fuzz-sel-regress, the findings kept for good. How to keep one is in
  * tests/fuzz_vt.c. */
 #define _XOPEN_SOURCE 700
-#include "sel.h"
+#include "sel_priv.h"
 #include "vt.h"
 
 #include <limits.h>
@@ -48,7 +48,6 @@
 struct run {
 	struct vt *vt;
 	struct sel sel;
-	struct clicks clicks;
 	bool cut; /* lines of the selection went (SEL19) */
 };
 
@@ -58,7 +57,7 @@ static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
 	bool went; /* as mwt's vt_moved() */
-	enum sel_moved m = sel_rows_moved(cur->vt, &cur->sel, &cur->clicks, lo, hi, n, &went);
+	enum sel_moved m = sel_rows_moved(cur->vt, &cur->sel, lo, hi, n, &went);
 	if (m == SEL_ENDS)
 		cur->sel.active = cur->sel.dragging = false;
 	cur->cut |= m == SEL_CUT;
@@ -67,7 +66,6 @@ static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 static void on_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	sel_renumber_line(&cur->clicks.abs, from, n);
 	if (sel_renumber(&cur->sel, from, n))
 		cur->sel.active = cur->sel.dragging = false;
 }
@@ -124,13 +122,13 @@ static void same(const struct run *a, const struct run *b, const char *how)
 {
 	bool on_a = on(&a->sel), on_b = on(&b->sel);
 	if (on_a != on_b || (on_a && memcmp(&a->sel, &b->sel, sizeof a->sel)) ||
-	    memcmp(&a->clicks, &b->clicks, sizeof a->clicks)) {
+	    memcmp(&a->sel.clicks, &b->sel.clicks, sizeof a->sel.clicks)) {
 		fprintf(stderr, "fuzz_sel: one read and %s differ: selection %s/%s, "
 			"%lld.%d..%lld.%d / %lld.%d..%lld.%d, press %lld / %lld\n", how,
 			on_a ? "on" : "ended", on_b ? "on" : "ended", (long long)a->sel.ra,
 			a->sel.ca, (long long)a->sel.rb, a->sel.cb, (long long)b->sel.ra, b->sel.ca,
-			(long long)b->sel.rb, b->sel.cb, (long long)a->clicks.abs,
-			(long long)b->clicks.abs);
+			(long long)b->sel.rb, b->sel.cb, (long long)a->sel.clicks.abs,
+			(long long)b->sel.clicks.abs);
 		abort();
 	}
 	char *ta = sel_text(a->vt, &a->sel), *tb = sel_text(b->vt, &b->sel);
@@ -179,8 +177,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 /* the selection and the press before from six bytes, d[0] & 1 aside: lines
  * from five of the history's last, as far as it has them, to the screen's
  * last; mwt has no other */
-static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, struct clicks *c,
-		 int64_t *lo, int *span)
+static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, int64_t *lo, int *span)
 {
 	int top = (vt_mode(vt) & MODE_ALTSCREEN) ? 0 : -(vt_history(vt) < 5 ? vt_history(vt) : 5);
 	int64_t s0 = vt_screen_abs(vt);
@@ -192,8 +189,8 @@ static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, struct cl
 	s->ea = *lo + d[3] % *span;
 	s->ec = d[4] % (vt_cols(vt) + 1);
 	sel_fit(vt, s);
-	*c = (struct clicks){ .time = 1, .count = 1, .col = d[5] % vt_cols(vt),
-			      .abs = *lo + d[5] % *span };
+	s->clicks = (struct clicks){ .time = 1, .count = 1, .col = d[5] % vt_cols(vt),
+				     .abs = *lo + d[5] % *span };
 }
 
 /* the next round's output: up to FF FE or the end */
@@ -215,7 +212,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	struct run r[3];
 	for (int i = 0; i < 3; i++) {
 		start(&r[i], cols, rows, hist, data[0] & 1);
-		pick(r[i].vt, data, &r[i].sel, &r[i].clicks, &(int64_t){ 0 }, &(int){ 0 });
+		pick(r[i].vt, data, &r[i].sel, &(int64_t){ 0 }, &(int){ 0 });
 	}
 	data += HEAD;
 	size -= HEAD;
@@ -228,8 +225,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			for (int i = 0; i < 3; i++) {
 				cur = &r[i];
 				ok[i] = vt_resize(r[i].vt, 5 + data[0] % 76, 1 + data[1] % 30);
-				sel_resized(&r[i].sel, &r[i].clicks);
-				if (on(&r[i].sel) || r[i].clicks.abs != INT64_MIN)
+				sel_resized(r[i].vt, &r[i].sel);
+				if (on(&r[i].sel) || r[i].sel.clicks.abs != INT64_MIN)
 					abort();
 			}
 			if (!ok[0] || !ok[1] || !ok[2])
@@ -238,7 +235,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			same(&r[0], &r[2], "a byte a read");
 			/* and a press after it, which counts from there */
 			for (int i = 0; i < 3; i++) {
-				pick(r[i].vt, data + 2, &r[i].sel, &r[i].clicks, &(int64_t){ 0 }, &(int){ 0 });
+				pick(r[i].vt, data + 2, &r[i].sel, &(int64_t){ 0 }, &(int){ 0 });
 				r[i].cut = false;
 			}
 			data += NEXT;
@@ -272,8 +269,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			int64_t lo;
 			int span;
 			struct sel s = r[i].sel, ignore;
-			struct clicks c;
-			pick(r[i].vt, head, &ignore, &c, &lo, &span);
+			pick(r[i].vt, head, &ignore, &lo, &span);
 			for (int k = 0; k < 2 && on(&s); k++) {
 				free(sel_text(r[i].vt, &s));
 				sel_extend(r[i].vt, &s, lo + (k ? 0 : span - 1), k ? 0 : vt_cols(r[i].vt) - 1);
