@@ -409,8 +409,8 @@
  {
   "file": "mwt.c",
   "name": "the rest of a paste goes after the Ctrl+C",
-  "old": "\t\tpaste_free();\n\t}\n\tout_drop(&t.out, t.pty);",
-  "new": "\t\tpaste_free();\n\t}\n\tsize_t keep_n = t.out.len;\n\tchar *keep = malloc(keep_n ? keep_n : 1);\n\tmemcpy(keep, t.out.buf + t.out.off, keep_n);\n\tout_drop(&t.out, t.pty);\n\t(void)!write(t.pty, &c, 1);\n\tout_write(&t.out, t.pty, keep, keep_n);\n\tfree(keep);",
+  "old": "\tclip_drop(t.clip);\n\tout_drop(&t.out, t.pty);",
+  "new": "\tclip_drop(t.clip);\n\tsize_t keep_n = t.out.len;\n\tchar *keep = malloc(keep_n ? keep_n : 1);\n\tmemcpy(keep, t.out.buf + t.out.off, keep_n);\n\tout_drop(&t.out, t.pty);\n\t(void)!write(t.pty, &c, 1);\n\tout_write(&t.out, t.pty, keep, keep_n);\n\tfree(keep);",
   "run": [
    "tests/run.sh"
   ]

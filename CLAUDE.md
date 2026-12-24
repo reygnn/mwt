@@ -80,6 +80,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
+| `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
 | `sel.c` | the selection over the VT core's lines: words, lines, clicks, drags, its text |
 | `shell.c` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up |
 | `util.c` | what the others need and is no module's own: `-g`, the first size, `-T` and `-a`, a buffer's pool and a scroll in it, the timer of synchronized output (util.h) |
@@ -87,7 +88,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
-| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor |
+| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor |
 | `test_resize.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
@@ -96,9 +97,10 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
-VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9):
-`struct vt` and `struct draw` are defined in `vt_priv.h` and `draw_priv.h` alone, which
-only `vt.c`, `draw.c` and tests include (CHECK8).
+VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9) and at
+the copies and pastes under way through those in `clip.h`: `struct vt`, `struct draw`
+and `struct clip` are defined in `vt_priv.h`, `draw_priv.h` and `clip_priv.h` alone, which
+only `vt.c`, `draw.c`, `clip.c` and tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the

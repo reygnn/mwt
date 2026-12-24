@@ -1395,7 +1395,7 @@ stalled_pipes() {
 	kill "$sp" 2>/dev/null
 	wait "$sp" 2>/dev/null
 }
-# All 16 of mwt's transfers (MAX_XFERS) held by readers that do not read: the
+# All 16 of mwt's transfers (CLIP_SENDS_MAX) held by readers that do not read: the
 # 17th cuts the oldest off, and only that one.
 stalled_slots() {
 	start_mwt
@@ -1409,7 +1409,7 @@ stalled_slots() {
 	if poll grep -qx 'hup 0' "$DIR/stall.out"; then ok "the 17th reader that does not read cuts the oldest off"
 	else gap "17 readers that do not read: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"; fi
 	# by the prompt: a read of the screen takes a transfer too, through the
-	# primary selection, and cuts the next oldest off
+	# primary selection
 	TP 'echo responsive' && ok "and mwt goes on"
 	[ "$(grep -c '^hup' "$DIR/stall.out")" = 1 ] || gap "17 readers, cut off: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"
 	kill -0 "$sp" 2>/dev/null || gap "stallreader ended early, the checks above prove nothing"

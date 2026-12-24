@@ -6,6 +6,7 @@ them, with the tests of that module, which must fail:
 
     vt.c                        test_vt, test_resize, fuzz_regress
     paste.c                     test_paste, test_sel, test_shell
+    clip.c                      test_clip
     input.c, sel.c,             test_input, test_sel, test_shell,
     shell.c, util.c, box.c,     test_util, test_box, test_look
     look.c, look.h
@@ -52,6 +53,7 @@ REGRESS = sorted(os.path.join(SRC, 'tests/fuzz-regress', f)
 TESTS = {
     'vt.c': ['test_vt', 'test_resize', 'fuzz_regress'],
     'paste.c': ['test_paste', 'test_sel', 'test_shell'],
+    'clip.c': ['test_clip'],
     'input.c': ['test_input'],
     'sel.c': ['test_sel'],
     'shell.c': ['test_shell'],
