@@ -1409,7 +1409,7 @@ stalled_slots() {
 	if poll grep -qx 'hup 0' "$DIR/stall.out"; then ok "the 17th reader that does not read cuts the oldest off"
 	else gap "17 readers that do not read: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"; fi
 	# by the prompt: a read of the screen takes a transfer too, through the
-	# primary selection, and cuts the next oldest off
+	# primary selection
 	TP 'echo responsive' && ok "and mwt goes on"
 	[ "$(grep -c '^hup' "$DIR/stall.out")" = 1 ] || gap "17 readers, cut off: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"
 	kill -0 "$sp" 2>/dev/null || gap "stallreader ended early, the checks above prove nothing"

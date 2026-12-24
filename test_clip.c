@@ -238,6 +238,17 @@ static void test_sends_max(void)
 	for (int i = 0; i < CLIP_SENDS_MAX; i++)
 		clip_send(c, t, asks(&r[i]));
 	CHECK(c->nsends == CLIP_SENDS_MAX);
+	/* a text its pipe takes whole needs no place: none is cut off, nor by a
+	 * reader that went */
+	struct reader s;
+	clip_send(c, "kurz", asks(&s));
+	reads(&s, BIG);
+	CHECK(has(&s, "kurz") && s.end);
+	leaves(&s);
+	int fd = asks(&s);
+	leaves(&s);
+	clip_send(c, t, fd);
+	CHECK(c->nsends == CLIP_SENDS_MAX);
 	/* the fourth is served: its place is another's, and the first the oldest
 	 * still */
 	serve(c, &r[3]);
@@ -280,7 +291,7 @@ static void test_send_random(void)
 			cut[i] = false;
 			char *t = text(n[i], seed[i]);
 			int fd = asks(&r[i]);
-			if (live == CLIP_SENDS_MAX) {
+			if (live == CLIP_SENDS_MAX && n[i] > 65536) {
 				cut[order[0]] = true;
 				memmove(order, order + 1, (size_t)--live * sizeof *order);
 			}

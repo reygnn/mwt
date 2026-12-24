@@ -67,12 +67,16 @@ void clip_send(struct clip *c, const char *text, int fd)
 		close(fd);
 		return;
 	}
+	struct clip_send x = { .fd = fd, .data = data, .len = strlen(data) };
+	if (!send_step(&x)) { /* over at once: it needs no place */
+		free(data);
+		close(fd);
+		return;
+	}
 	if (c->nsends == CLIP_SENDS_MAX) /* CLIP3 */
 		send_drop(c, 0);
-	struct clip_send *x = &c->sends[c->nsends++];
-	*x = (struct clip_send){ .fd = fd, .data = data, .len = strlen(data) };
-	if (!send_step(x))
-		send_drop(c, c->nsends - 1);
+	struct clip_send *place = &c->sends[c->nsends++];
+	*place = (struct clip_send){ .fd = fd, .data = data, .len = x.len, .off = x.off };
 }
 
 int clip_receive(struct clip *c)

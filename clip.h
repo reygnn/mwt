@@ -31,8 +31,9 @@ void clip_free(struct clip *c);
  * CLIP2. No reader is waited for: what its pipe does not take now goes out with
  * clip_send_more(), and one that does not read keeps no other from its text.
  *
- * CLIP3. CLIP_SENDS_MAX readers are served at once. One more cuts off the one that
- * asked first.
+ * CLIP3. CLIP_SENDS_MAX readers wait for the rest of their text at once. One more
+ * cuts off the one that asked first. A text that goes into its pipe whole waits for
+ * nothing and cuts off none.
  *
  * CLIP4. A reader that went away is let go, and the others are served on.
  *

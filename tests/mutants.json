@@ -4005,8 +4005,8 @@
  {
   "file": "clip.c",
   "name": "CLIP1 no end after the text",
-  "old": "\tif (!send_step(x))\n\t\tsend_drop(c, c->nsends - 1);",
-  "new": "\tsend_step(x);"
+  "old": "\t\tfree(data);\n\t\tclose(fd);\n\t\treturn;\n\t}\n\tif (c->nsends",
+  "new": "\t\tfree(data);\n\t\treturn;\n\t}\n\tif (c->nsends"
  },
  {
   "file": "clip.c",
@@ -4019,6 +4019,12 @@
   "name": "CLIP1 what went out is sent again",
   "old": "\t\tx->off += (size_t)n;",
   "new": "\t\tx->off = (size_t)n;"
+ },
+ {
+  "file": "clip.c",
+  "name": "CLIP1 what went out before the reader had a place is sent again",
+  "old": ".off = x.off };",
+  "new": ".off = 0 };"
  },
  {
   "file": "clip.c",
@@ -4052,6 +4058,12 @@
  },
  {
   "file": "clip.c",
+  "name": "CLIP3 a text that needs no place cuts one off",
+  "old": "\tif (!send_step(&x)) {",
+  "new": "\tif (c->nsends == CLIP_SENDS_MAX)\n\t\tsend_drop(c, 0);\n\tif (!send_step(&x)) {"
+ },
+ {
+  "file": "clip.c",
   "name": "CLIP4 a reader gone is kept",
   "old": "return errno == EAGAIN;",
   "new": "return true;"
@@ -4071,8 +4083,8 @@
  {
   "file": "clip.c",
   "name": "CLIP5 without the memory the reader waits for good",
-  "old": "\t\tfree(data);\n\t\tclose(fd);\n",
-  "new": "\t\tfree(data);\n"
+  "old": "{ /* CLIP5 */\n\t\tfree(data);\n\t\tclose(fd);\n",
+  "new": "{ /* CLIP5 */\n\t\tfree(data);\n"
  },
  {
   "file": "clip.c",
