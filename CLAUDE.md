@@ -94,7 +94,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `test_resize.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
-| `tests/fuzz_sel.c` | libFuzzer harness for `sel.c` over the VT core, as `read_pty()` uses them; `-DFUZZ_STANDALONE` makes `fuzz_sel_regress` |
+| `tests/fuzz_sel.c`, `tests/selsame.h` | libFuzzer harness for `sel.c` over the VT core, as `read_pty()` uses them; `-DFUZZ_STANDALONE` makes `fuzz_sel_regress`; the header compares two selections, for `test_sel` too |
 | `tests/fuzz_draw.c`, `tests/drawsim.h` | libFuzzer harness for `draw.c` in the window `test_draw` draws in; `-DFUZZ_STANDALONE` makes `fuzz_draw_regress`, with `-v` it says each command of a scene; `tests/fuzz_draw.dict` has the commands |
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 

@@ -9,6 +9,7 @@
 
 #include "paste.h"
 #include "sel_priv.h"
+#include "tests/selsame.h"
 #include "vt_priv.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -1532,13 +1533,13 @@ static void test_moved(void)
 		sel_moved(&one, NULL, 10, 20, 12);
 		sel_moved(&two, NULL, 10, 20, split);
 		sel_moved(&two, NULL, 10, 20, 12 - split);
-		CHECK(!memcmp(&one, &two, sizeof one));
+		CHECK(sel_same(&one, &two));
 		one = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 11, .ac = 3, .ea = 17, .ec = 4 });
 		two = one;
 		sel_moved(&one, NULL, 10, 20, -12 + split);
 		sel_moved(&two, NULL, 10, 20, -1);
 		sel_moved(&two, NULL, 10, 20, -11 + split);
-		CHECK(!memcmp(&one, &two, sizeof one));
+		CHECK(sel_same(&one, &two));
 	}
 	s = fit(NULL, (struct sel){ .active = true, .dragging = true, .aa = 14, .ac = 5, .ea = 30, .ec = 2 });
 	CHECK(sel_moved(&s, NULL, 10, 20, 2) == SEL_STAYS && s.aa == 12 && s.ea == 30 && s.active && s.dragging);
@@ -1705,8 +1706,8 @@ static void test_split(void)
 		/* one that ended keeps the lines it had last: only that it ended counts */
 		bool on = whole.active || whole.dragging;
 		if (on != (split_sel.active || split_sel.dragging) ||
-		    (on && memcmp(&whole, &split_sel, sizeof whole)) ||
-		    memcmp(&whole.clicks, &split_sel.clicks, sizeof whole.clicks)) {
+		    (on && !sel_same(&whole, &split_sel)) ||
+		    !clicks_same(&whole.clicks, &split_sel.clicks)) {
 			if (diffs++ < 3) {
 				fprintf(stderr, "CHECK7 round %u: whole and by bytes differ\n", round);
 				if (getenv("SEL_TEST_STATS")) {
@@ -2159,7 +2160,7 @@ static void test_wraps_held(void)
 	w(vt, "\033[3;3H\033[K");
 	marks(vt);
 	sel_refit(vt, &s);
-	CHECK(!memcmp(&s, &done, sizeof s) && !marks(vt));
+	CHECK(sel_same(&s, &done) && !marks(vt));
 	s.active = false;
 	s.dragging = true;
 	sel_refit(vt, &s);

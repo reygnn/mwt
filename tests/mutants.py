@@ -116,7 +116,7 @@ def build_base(tests):
     os.makedirs(BASE + '/tests')
     os.makedirs(BASE + '/build')
     for p in glob.glob(SRC + '/*.[ch]') + [SRC + '/Makefile', SRC + '/tests/fuzz_vt.c',
-                                           SRC + '/tests/drawsim.h']:
+                                           SRC + '/tests/drawsim.h', SRC + '/tests/selsame.h']:
         shutil.copy2(p, BASE + p[len(SRC):])
     r = subprocess.run(['make', '-s'] + sorted(tests), cwd=BASE, capture_output=True, text=True)
     if r.returncode:

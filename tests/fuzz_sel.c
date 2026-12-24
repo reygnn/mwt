@@ -32,6 +32,7 @@
  * tests/fuzz_vt.c. */
 #define _XOPEN_SOURCE 700
 #include "sel_priv.h"
+#include "tests/selsame.h"
 #include "vt.h"
 
 #include <limits.h>
@@ -121,8 +122,8 @@ static bool on(const struct sel *s)
 static void same(const struct run *a, const struct run *b, const char *how)
 {
 	bool on_a = on(&a->sel), on_b = on(&b->sel);
-	if (on_a != on_b || (on_a && memcmp(&a->sel, &b->sel, sizeof a->sel)) ||
-	    memcmp(&a->sel.clicks, &b->sel.clicks, sizeof a->sel.clicks)) {
+	if (on_a != on_b || (on_a && !sel_same(&a->sel, &b->sel)) ||
+	    !clicks_same(&a->sel.clicks, &b->sel.clicks)) {
 		fprintf(stderr, "fuzz_sel: one read and %s differ: selection %s/%s, "
 			"%lld.%d..%lld.%d / %lld.%d..%lld.%d, press %lld / %lld\n", how,
 			on_a ? "on" : "ended", on_b ? "on" : "ended", (long long)a->sel.ra,

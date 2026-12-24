@@ -29,6 +29,7 @@ CASES = [
     ({'draw.h'}, {'draw.c'}),
     ({'draw_priv.h'}, {'draw.c'}),
     ({'tests/drawsim.h'}, {'draw.c'}),  # the window test_draw draws in
+    ({'tests/selsame.h'}, {'sel.c', 'paste.c'}),  # how test_sel compares
     ({'README.md'}, set()),
 ]
 bad = 0

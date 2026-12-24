@@ -122,7 +122,7 @@ test_clip: build/t/test_clip.o build/t/clip.o build/t/paste.o test_clip.c clip.c
 
 # The selection over lines the VT core holds; each allocation fails once through
 # --wrap.
-test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h sel_priv.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
+test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c tests/selsame.h sel.c sel.h sel_priv.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
@@ -235,7 +235,7 @@ fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h v
 	$(TEST_LINK) -O1
 
 fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t1/paste.o \
-		tests/fuzz_sel.c sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
+		tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
@@ -267,7 +267,7 @@ fuzz_vt: tests/fuzz_vt.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
-fuzz_sel: tests/fuzz_sel.c sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
+fuzz_sel: tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
