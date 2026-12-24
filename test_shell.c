@@ -28,7 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "shell.h"
+#include "shell_priv.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
@@ -46,6 +46,13 @@ void *__wrap_realloc(void *p, size_t n)
 		return NULL;
 	return __real_realloc(p, n);
 }
+
+/* malloc and calloc, which fail while no_memory is set */
+void *__real_malloc(size_t n);
+void *__real_calloc(size_t n, size_t sz);
+static bool no_memory;
+void *__wrap_malloc(size_t n) { return no_memory ? NULL : __real_malloc(n); }
+void *__wrap_calloc(size_t n, size_t sz) { return no_memory ? NULL : __real_calloc(n, sz); }
 
 /* kill as it is, with each signal sent noted: what no real process can show, a
  * signal to a pid that is no longer the shell's */
@@ -176,7 +183,7 @@ static size_t drain_into(int fd, char *buf, size_t size, size_t *len, size_t max
 #define drain(fd, buf, len, max) drain_into(fd, buf, sizeof buf, len, max)
 
 /* out_empty keeps a small buffer for the next write, as mwt does for good */
-static void out_free(struct out *o)
+static void out_done(struct out *o)
 {
 	out_empty(o);
 	free(o->buf);
@@ -237,7 +244,7 @@ static void test_write(void)
 	/* nothing to write, or no pty */
 	CHECK(out_write(&o, p[1], "x", 0) && o.len == 0);
 	CHECK(out_write(&o, -1, "x", 1) && o.len == 0);
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 }
@@ -268,7 +275,7 @@ static void test_write_front(void)
 	drain(p[0], got, &glen, sizeof got);
 	CHECK(glen == sizeof a + sizeof b && !memcmp(got, a, sizeof a) &&
 	      !memcmp(got + sizeof a, b, sizeof b));
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 }
@@ -309,7 +316,7 @@ static void test_write_random(void)
 		drain(p[0], got, &glen, sizeof got);
 		if (glen != slen || memcmp(got, sent, slen))
 			bad++;
-		out_free(&o);
+		out_done(&o);
 		close(p[0]);
 		close(p[1]);
 	}
@@ -331,7 +338,7 @@ static void test_write_fail(void)
 	CHECK(o.len == 0 && o.off == 0);
 	CHECK(out_write(&o, p[1], "x", 1) && o.len == 0);
 	close(p[1]);
-	out_free(&o);
+	out_done(&o);
 
 	/* out of memory: false, and what waited is as it was (SHELL3) */
 	small_pipe(p);
@@ -350,7 +357,7 @@ static void test_write_fail(void)
 	}
 	drain(p[0], got, &glen, sizeof got);
 	CHECK(glen == sizeof big && !memcmp(got, big, sizeof big));
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 }
@@ -401,7 +408,7 @@ static void test_brackets_out(void)
 	glen = 0;
 	drain(p[0], got, &glen, 4);
 	out_flush(&o, p[1]);
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 }
@@ -452,12 +459,12 @@ static void test_reply(void)
 	glen = 0;
 	drain(p[0], got, &glen, sizeof got);
 	CHECK(write(p[1], fill, sizeof fill) == (ssize_t)sizeof fill);
-	out_free(&o); /* no buffer: the reply needs one */
+	out_done(&o); /* no buffer: the reply needs one */
 	countdown = 0;
 	CHECK(!out_reply(&o, p[1], "abc", 3, 25));
 	countdown = -1;
 	CHECK(o.reply_len == 0);
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 }
@@ -493,7 +500,7 @@ static void test_reply_count(void)
 	glen = 0;
 	drain(s, got, &glen, sizeof got);
 	CHECK(glen == 1 && got[0] == 'z');
-	out_free(&o);
+	out_done(&o);
 	close(s);
 	close(m);
 }
@@ -591,7 +598,7 @@ static void test_eintr(void)
 	char got[16];
 	fcntl(p[0], F_SETFL, O_NONBLOCK);
 	CHECK(read(p[0], got, sizeof got) == 5 && !memcmp(got, "after", 5));
-	out_free(&o);
+	out_done(&o);
 	close(p[0]);
 	close(p[1]);
 
@@ -729,7 +736,7 @@ static void test_drop(void)
 	out_drop(&o, m);
 	CHECK(o.brackets.seen == 0);
 	drain(s, got, &glen, sizeof got);
-	out_free(&o);
+	out_done(&o);
 	close(s);
 	close(m);
 }
@@ -1569,6 +1576,49 @@ static void test_read_turn(void)
 	close(m);
 }
 
+/* SHELL21, SHELL22, SHELL23: as mwt has them, by the functions alone */
+static void test_new(void)
+{
+	no_memory = true;
+	struct out *o = out_new();
+	struct child *c = child_new();
+	no_memory = false;
+	CHECK(!o && !c);
+	out_free(NULL);
+	child_free(NULL);
+
+	int p[2], pty = -1;
+	small_pipe(p);
+	o = out_new();
+	CHECK(o && out_waiting(o) == 0);
+	static char big[100000];
+	memset(big, 'x', sizeof big);
+	CHECK(out_write(o, p[1], big, sizeof big));
+	size_t left = out_waiting(o), got = 0;
+	CHECK(left > 0 && left < sizeof big);
+	for (ssize_t n; (n = read(p[0], big, sizeof big)) > 0;)
+		got += (size_t)n;
+	CHECK(got + left == sizeof big); /* what did not go out waits */
+	out_free(o);                     /* with some of it still there */
+	close(p[0]);
+	close(p[1]);
+
+	c = child_new();
+	nkills = 0;
+	CHECK(c && child_fd(c) == -1 && child_gone(c) && child_exit_code(c) == 0);
+	/* the window closed before the shell was started */
+	child_hangup(c, &pty, 1000);
+	CHECK(nkills == 0 && child_exit_code(c) == 0);
+	char *argv[] = { "true", NULL };
+	CHECK(child_spawn(c, &pty, argv, "mwt", 80, 24, 0, 0));
+	int fd = child_fd(c);
+	struct pollfd pfd = { fd, POLLIN, 0 };
+	CHECK(fd >= 0 && poll(&pfd, 1, 5000) == 1);
+	child_hangup(c, &pty, 1000);
+	child_free(c);
+	CHECK(fcntl(fd, F_GETFD) < 0 && errno == EBADF);
+}
+
 int main(void)
 {
 	signal(SIGPIPE, SIG_IGN); /* as mwt */
@@ -1585,6 +1635,7 @@ int main(void)
 	unsetenv("XDG_CONFIG_HOME");
 	unsetenv("ENV");
 	unsetenv("BASH_ENV");
+	test_new();
 	test_write();
 	test_write_front();
 	test_write_random();

@@ -23,6 +23,7 @@ CASES = [
     ({'paste.c'}, {'paste.c', 'clip.c', 'sel.c', 'shell.c', 'draw.c'}),
     ({'clip.c'}, {'clip.c'}),
     ({'clip_priv.h'}, {'clip.c'}),
+    ({'shell_priv.h'}, {'shell.c', 'paste.c'}),
     ({'sel_priv.h'}, {'sel.c', 'paste.c', 'draw.c'}),
     ({'look.h'}, {'look.c', 'look.h', 'draw.c'}),
     ({'draw.h'}, {'draw.c'}),

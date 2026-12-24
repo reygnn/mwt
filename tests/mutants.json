@@ -4183,6 +4183,36 @@
   "new": "*gone = n < 0; /* EOF or EIO (SHELL11) */"
  },
  {
+  "file": "shell.c",
+  "name": "SHELL21 a new child has a pidfd",
+  "old": ".fd = -1, .status = -1, .hung = false }",
+  "new": ".fd = 0, .status = -1, .hung = false }"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL21 a new child ended with a code",
+  "old": ".fd = -1, .status = -1, .hung = false }",
+  "new": ".fd = -1, .status = 256, .hung = false }"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL21 out_free leaves what waits",
+  "old": "\tfree(o->buf);\n\tfree(o);",
+  "new": "\tfree(o);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL21 child_free leaves the pidfd open",
+  "old": "\tif (c->fd >= 0)\n\t\tclose(c->fd);\n\tfree(c);",
+  "new": "\tfree(c);"
+ },
+ {
+  "file": "shell.c",
+  "name": "SHELL22 what has gone out waits still",
+  "old": "\treturn o->len;",
+  "new": "\treturn o->off + o->len;"
+ },
+ {
   "file": "util.c",
   "name": "UTIL17 app_id_ok takes a blank",
   "old": "if ((unsigned char)*s <= ' ' || *s == ':' || *s == 0x7f)",

@@ -67,7 +67,7 @@ input.o: input.c input.h vt.h
 paste.o: paste.c paste.h
 clip.o: clip.c clip.h clip_priv.h paste.h
 sel.o: sel.c sel.h sel_priv.h vt.h paste.h
-shell.o: shell.c shell.h paste.h
+shell.o: shell.c shell.h shell_priv.h paste.h
 util.o: util.c util.h
 
 # each from its XML, made again when that changes
@@ -126,10 +126,10 @@ test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
-# by seccomp; kill, realloc, opendir, fork, login_tty, close and fcntl through --wrap, as
-# small working fakes.
-test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c shell.c shell.h paste.c paste.h
-	$(TEST_LINK) -Wl,--wrap=kill,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=login_tty,--wrap=close,--wrap=fcntl \
+# by seccomp; kill, malloc, calloc, realloc, opendir, fork, login_tty, close and fcntl
+# through --wrap, as small working fakes.
+test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c shell.c shell.h shell_priv.h paste.c paste.h
+	$(TEST_LINK) -Wl,--wrap=kill,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=login_tty,--wrap=close,--wrap=fcntl \
 		-lutil
 
 # util.c, and sync_newer() against the VT core (UTIL21).

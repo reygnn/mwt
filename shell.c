@@ -20,10 +20,28 @@
 #include <unistd.h>
 #include <utmp.h>
 
-#include "shell.h"
+#include "shell_priv.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+struct out *out_new(void) /* SHELL21 */
+{
+	return calloc(1, sizeof(struct out));
+}
+
+void out_free(struct out *o)
+{
+	if (!o)
+		return;
+	free(o->buf);
+	free(o);
+}
+
+size_t out_waiting(const struct out *o) /* SHELL22 */
+{
+	return o->len;
+}
 
 void out_empty(struct out *o)
 {
@@ -228,6 +246,28 @@ static void exec_shell(int err)
 		execl(sh[i], sh[i], (char *)NULL);
 		say(err, sh[i], strerror(errno));
 	}
+}
+
+struct child *child_new(void) /* SHELL21 */
+{
+	struct child *c = malloc(sizeof *c);
+	if (c)
+		*c = (struct child){ .pid = 0, .fd = -1, .status = -1, .hung = false };
+	return c;
+}
+
+void child_free(struct child *c)
+{
+	if (!c)
+		return;
+	if (c->fd >= 0)
+		close(c->fd);
+	free(c);
+}
+
+int child_fd(const struct child *c) /* SHELL23 */
+{
+	return c->fd;
 }
 
 bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int cols,
