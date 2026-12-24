@@ -10,8 +10,7 @@
  * go, extended, all of it; the view scrolled; the focus; a scroll callback
  * that says no. Only what a compositor can do: frame_buffer() picks the
  * picture, none is drawn in while it is held, a size comes with a configure,
- * and the grid and the cells change through draw_resize() and
- * draw_cells_new(), as in mwt.c. Windows, cells and pools are small, so that
+ * and the grid and the cells change as in mwt.c's update_grid() and zoom(). Windows, cells and pools are small, so that
  * a pool's end and a grid larger than its picture come often.
  *
  * After each frame the picture, and what a compositor shows that took only

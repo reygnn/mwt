@@ -88,7 +88,7 @@ The rules of these modules are in their headers (1.2), those of the others below
 
 ### 2.6 sel: the selection
 
-`sel.h`, `sel.c`, `test_sel.c`.
+`sel.h`, `sel_priv.h`, `sel.c`, `test_sel.c`.
 
 - **SEL1.** The range is from the anchor to the end, both included, begun at
   whichever comes first.
@@ -144,8 +144,9 @@ The rules of these modules are in their headers (1.2), those of the others below
   behind `from` moves by `n`, those of the range too, and no other.
 - **SEL17.** Select all is a line selection (SEL2) from the first row there is to
   the last row with a character that is not a blank, and no drag. On the
-  alternate screen the first row is the screen's. Without such a row nothing
-  is selected.
+  alternate screen the first row is the screen's. The rows selected before
+  and those selected then are marked (SEL10). Without such a row it changes
+  nothing.
 - **SEL18.** A selection that is done ends where output changed one of its
   lines (VT38), from its first to its last, also beside the columns selected
   and in a row only a word or a line grew over (SEL2, SEL3):
@@ -190,7 +191,8 @@ The rules of these modules are in their headers (1.2), those of the others below
   both screens, and another height moves rows between the screen and the
   history (RESIZE.md). The primary selection keeps the text it
   took. The press before goes with it: the next press counts one, also on the
-  same cell.
+  same cell. So it is where there was no memory for the new size: the old grid
+  stays, and the rows it was on are marked, to be drawn without it.
 - **SEL21.** When rows `lo` to `hi` scrolled in place (SEL19), the rows a
   selection is drawn on are marked as SEL10 says, before the move for where
   it was and after it for where it is, and no other: the VT core tells the
@@ -212,6 +214,13 @@ The rules of these modules are in their headers (1.2), those of the others below
   the one copied is the file's. One that mixes them, as ü whole and then
   U+0301, is copied whole (ǘ), and a second mark in an order Unicode does not
   decompose to is dropped (VT47).
+- **SEL24.** At first nothing is selected and there is no press before: the
+  first press counts one. Without the memory `sel_new()` gives NULL.
+- **SEL25.** Letting the button go ends the drag and keeps what it selected;
+  it says whether that is something. A click has selected nothing. Ending a
+  selection ends the drag too, marks the rows it was on (SEL10) and says
+  whether there was a selection or a drag; the press before stays, so the next
+  on its cell counts on.
 
 ### 2.9 vt: the VT core
 
@@ -706,12 +715,11 @@ one of the frame before.
 - **DRAW5.** Without the memory to know which rows the picture shown has,
   every marked row is drawn; without the memory to know which pixel rows the
   two pictures differ in, the other is copied whole. DRAW1 and DRAW2 hold.
-- **DRAW6.** `draw_resize()` gives the VT core the new grid; the next frame
-  draws the picture whole, also one of the window's size that had the old
-  grid. The selection ends and the press before goes (SEL20), the rows it
-  was on drawn without it. Without the memory the old grid stays, the
-  selection ends all the same, and it answers false. After
-  `draw_cells_new()` the next frame draws its picture whole, though grid and
+- **DRAW6.** A frame of another grid than the last frame's draws the picture
+  whole, also one of the window's size that had the old grid. It sees that
+  itself: nobody tells it of a resize. A grid that changed and is back before a
+  frame is the one of the picture shown, and its rows are drawn as they are
+  marked. After `draw_cells_new()` the next frame draws its picture whole, though grid and
   size stay and no output comes: both pictures hold the old cells'.
 - **DRAW7.** A frame writes nothing outside its picture's pool, whatever the
   grid and the window are: a grid taller or wider than the picture, as while
@@ -769,11 +777,12 @@ one of the frame before.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
   `X.c` includes and the tests that look inside: `vt.h` names `struct vt`,
-  `draw.h` `struct draw` and `clip.h` `struct clip`, and none says what is in
-  it, so that code of another module that reads or sets a field does not build. Of the VT core it
+  `draw.h` `struct draw`, `clip.h` `struct clip` and `sel.h` `struct sel`, and
+  none says what is in it, so that code of another module that reads or sets a field does not build. Of the VT core it
   takes the marks as VT44 says, the lines as VT32 and the rest as VT48, of the
   drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes under way what
-  the `CLIP` rules say, and what the three keep can change without it. `tests/private.sh` checks at every `make check` that no other module
+  the `CLIP` rules say, of the selection what the `SEL` rules say, and what
+  they keep can change without it. `tests/private.sh` checks at every `make check` that no other module
   includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
@@ -787,7 +796,7 @@ one of the frame before.
   the window of `tests/drawsim.h`, which does only what a compositor can: a
   picture is picked by UTIL19 and not drawn in while it is held, a size comes
   with a configure, the grid follows at once or later, and grid and cells
-  change through `draw_resize()` and `draw_cells_new()`. Its findings stay in
+  change as in `mwt.c`. Its findings stay in
   `tests/fuzz-draw-regress`, which `make check` plays through the same
   checks, saying the ways those scenes take.
 - **CHECK13. Against xterm.** A rule can be wrong, and a test made from it is

@@ -18,23 +18,19 @@ struct draw_buf {
 	bool fresh;               /* made anew, no frame drawn in it yet */
 };
 
-/* The selection's lines as a frame draws it, from draw_begin() */
-struct draw_span {
-	int64_t ba, ea;
-	int bc, ec;
-};
-
 struct draw {
 	struct draw_callbacks cb;
 	struct draw_buf bufs[2];
 	int shown;         /* of bufs: the one of the last frame, -1 before any */
-	struct draw_span sp;
+	struct sel_range sp; /* the selection as a frame draws it, from draw_begin(), */
+	bool sel;            /* and whether there is one */
 	uint8_t *differ;   /* per pixel row: may differ between the two buffers */
 	int differ_h;
 	/* the other buffer's pixel rows lag_y0 to lag_y1 (not included) are to move
 	 * up by lag_px before differ holds for them: what a scroll moved in the last */
 	int lag_y0, lag_y1, lag_px;
-	bool grid_new;     /* a new grid not yet drawn whole */
+	bool cells_new;    /* other cells, not yet drawn whole */
+	int last_cols, last_rows; /* the grid of the last frame drawn */
 	int last_cx, last_cy; /* the cursor as the last frame drawn had it */
 	bool last_shown, last_focused;
 	enum cursor_style last_style;

@@ -15,8 +15,8 @@
  *
  * Only what a compositor can do: a picture is held from its commit until it
  * is let go of (sim_release()), none is drawn in while held, and a new size
- * comes with a configure. The grid and the cells change through draw.c's own
- * draw_resize() and draw_cells_new(), as in mwt.c.
+ * comes with a configure. The grid changes as in mwt.c's update_grid(), and the
+ * cells through draw_cells_new().
  *
  * Built with -DMWT_CHECK_REDRAW, for draw_check() and the ways. */
 #ifndef DRAWSIM_H
@@ -49,8 +49,7 @@ struct font {
 
 struct sim {
 	struct vt *vt;
-	struct sel sel;
-	struct clicks clicks;
+	struct sel *sel;
 	struct draw *d;
 	struct draw_in in;
 	struct font font;
@@ -161,10 +160,7 @@ static void sim_way(void *ud, enum way w)
 /* as mwt.c's sel_clear() */
 static void sim_sel_clear(struct sim *s)
 {
-	if (s->sel.active || s->sel.dragging) {
-		sel_mark(s->vt, &s->sel);
-		s->sel.active = s->sel.dragging = false;
-	}
+	sel_end(s->vt, s->sel);
 }
 
 /* as mwt.c's vt_moved() and vt_renumber() */
@@ -172,7 +168,7 @@ static void sim_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	struct sim *s = ud;
 	bool went;
-	if (sel_rows_moved(s->vt, &s->sel, &s->clicks, lo, hi, n, &went) == SEL_ENDS) {
+	if (sel_rows_moved(s->vt, s->sel, lo, hi, n, &went) == SEL_ENDS) {
 		if (went)
 			s->ways[WAY_SEL_ENDS]++;
 		sim_sel_clear(s);
@@ -182,9 +178,8 @@ static void sim_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 static void sim_renumber(void *ud, int64_t from, int64_t n)
 {
 	struct sim *s = ud;
-	if (sel_renumber(&s->sel, from, n))
+	if (sel_renumber(s->sel, from, n))
 		sim_sel_clear(s);
-	sel_renumber_line(&s->clicks.abs, from, n);
 }
 
 static void sim_reply(void *ud, const char *b, size_t n)
@@ -192,8 +187,8 @@ static void sim_reply(void *ud, const char *b, size_t n)
 	(void)ud, (void)b, (void)n;
 }
 
-/* While draw.c runs: test_draw.c fails allocations only then, not the
- * window's own or the check's. */
+/* While draw.c runs and the grid is made anew: test_draw.c fails allocations
+ * only then, not the window's own or the check's. */
 static bool sim_drawing;
 
 /* the grid that fits the window, as mwt.c's update_grid() has it */
@@ -219,7 +214,10 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 				       .sel_fg = 0x101010, .sel_bg = 0x99bbee, .min_contrast = 1 };
 	memcpy(s->col.palette, sixteen, sizeof sixteen);
 	look_palette(s->palette, s->col.palette);
-	s->in = (struct draw_in){ .sel = &s->sel, .font = &s->font, .cw = cw, .ch = ch,
+	s->sel = sel_new();
+	if (!s->sel)
+		abort();
+	s->in = (struct draw_in){ .sel = s->sel, .font = &s->font, .cw = cw, .ch = ch,
 				  .ascent = ascent, .pad = pad, .palette = s->palette,
 				  .col = &s->col, .focused = true };
 	s->d = draw_new(&(struct draw_callbacks){ .damage = sim_damage, .scroll = sim_scroll,
@@ -239,6 +237,7 @@ static void sim_free(struct sim *s)
 	for (int i = 0; i < 2; i++)
 		free(s->pool[i]);
 	draw_free(s->d);
+	sel_free(s->sel);
 	free(s->screen);
 	vt_free(s->vt);
 }
@@ -253,8 +252,9 @@ static bool sim_grid(struct sim *s)
 	if (cols == vt_cols(s->vt) && rows == vt_rows(s->vt))
 		return true;
 	sim_drawing = true;
-	bool ok = draw_resize(s->d, s->vt, &s->sel, &s->clicks, cols, rows);
+	bool ok = vt_resize(s->vt, cols, rows);
 	sim_drawing = false;
+	sel_resized(s->vt, s->sel);
 	return ok;
 }
 
@@ -282,9 +282,9 @@ static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 static void sim_write(struct sim *s, const char *buf, size_t n)
 {
 	vt_write(s->vt, buf, n);
-	if (sel_overwritten(&s->sel, s->vt))
+	if (sel_overwritten(s->sel, s->vt))
 		sim_sel_clear(s);
-	sel_refit(s->vt, &s->sel);
+	sel_refit(s->vt, s->sel);
 	vt_changed_start(s->vt);
 }
 
@@ -304,39 +304,35 @@ static void sim_focus(struct sim *s, bool focused)
 static void sim_press(struct sim *s, int row, int col, uint32_t time)
 {
 	int64_t abs = vt_view_abs(s->vt, row);
-	sel_mark(s->vt, &s->sel);
-	sel_press(s->vt, &s->sel, &s->clicks, time, abs, col, 400);
-	sel_mark(s->vt, &s->sel);
+	sel_mark(s->vt, s->sel);
+	sel_press(s->vt, s->sel, time, abs, col, 400);
+	sel_mark(s->vt, s->sel);
 }
 
 static void sim_drag(struct sim *s, int row, int col)
 {
-	if (s->sel.dragging)
-		sel_drag(s->vt, &s->sel, vt_view_abs(s->vt, row), col);
+	if (sel_dragging(s->sel))
+		sel_drag(s->vt, s->sel, vt_view_abs(s->vt, row), col);
 }
 
 static void sim_let_go(struct sim *s)
 {
-	s->sel.dragging = false;
+	sel_let_go(s->sel);
 }
 
 /* Shift and the left button, and select all: as ptr_button() and select_all() */
 static void sim_extend(struct sim *s, int row, int col)
 {
-	if (!s->sel.active)
+	if (!sel_active(s->sel))
 		return;
-	sel_mark(s->vt, &s->sel);
-	sel_extend(s->vt, &s->sel, vt_view_abs(s->vt, row), col);
-	sel_mark(s->vt, &s->sel);
+	sel_mark(s->vt, s->sel);
+	sel_extend(s->vt, s->sel, vt_view_abs(s->vt, row), col);
+	sel_mark(s->vt, s->sel);
 }
 
 static void sim_all(struct sim *s)
 {
-	struct sel old = s->sel;
-	if (!sel_all(s->vt, &s->sel))
-		return;
-	sel_mark(s->vt, &old);
-	sel_mark(s->vt, &s->sel);
+	sel_all(s->vt, s->sel);
 }
 
 /* the compositor lets go of a picture it held */

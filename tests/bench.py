@@ -20,7 +20,7 @@ BASE = os.environ.get('BASE') or 'main'
 ROUNDS = int(os.environ.get('ROUNDS') or 9)
 LIMIT = float(os.environ.get('LIMIT') or 3)
 OFFSETS = (0, 16, 32, 48)
-FILES = ('vt.c', 'vt.h', 'vt_priv.h', 'compose.h', 'sel.c', 'sel.h', 'paste.c', 'paste.h', 'version.h',
+FILES = ('vt.c', 'vt.h', 'vt_priv.h', 'compose.h', 'sel.c', 'sel.h', 'sel_priv.h', 'paste.c', 'paste.h', 'version.h',
          'config.h', 'util.h', 'tests/profbench.c')
 SIZE = 4 << 20
 

@@ -535,18 +535,18 @@ static void test_grid(void)
 	CHECK(frame() == SIM_DRAWN);
 	CHECK(took(WAY_FULL) == 1);
 	say("y");
-	CHECK(frame() == SIM_DRAWN && s.sel.active);
+	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
 	CHECK(!took(WAY_FULL));
 	sim_press(&s, 6, 2, 2000);
 	sim_let_go(&s);
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 10);
-	CHECK(!s.sel.active && !s.sel.dragging); /* SEL20 */
+	CHECK(!sel_active(s.sel) && !sel_dragging(s.sel)); /* SEL20 */
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	/* the press before went with it: the next on its cell is no double click */
 	sim_press(&s, 6, 2, 2001);
 	sim_let_go(&s);
-	CHECK(!s.sel.active);
+	CHECK(!sel_active(s.sel));
 	/* the other picture catches up with it: no grid new any more */
 	say("z");
 	CHECK(frame() == SIM_DRAWN && s.ndamage == 1);
@@ -565,7 +565,7 @@ static void test_grid(void)
 	sim_press(&s, 2, 1, 9000);
 	sim_drag(&s, 3, 5);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN && s.sel.active);
+	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
 	/* row 2's cells after its text: the selection's color, then none */
 	uint32_t bg = 0xff000000 | s.col.bg;
 	bool on = true, off = true;
@@ -575,7 +575,7 @@ static void test_grid(void)
 	all_fail = true;
 	bool ok = sim_grid(&s);
 	all_fail = false;
-	CHECK(!ok && vt_cols(s.vt) == 10 && vt_rows(s.vt) == 8 && !s.sel.active);
+	CHECK(!ok && vt_cols(s.vt) == 10 && vt_rows(s.vt) == 8 && !sel_active(s.sel));
 	CHECK(frame() == SIM_DRAWN);
 	for (int c = 6; c < 10; c++)
 		off &= px(PAD + c * CW, PAD + 2 * CH + CH - 1) == bg;
@@ -597,6 +597,28 @@ static void test_grid(void)
 	CHECK(frame() == SIM_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	end();
+
+	/* fewer rows alone, or fewer columns, later than the window's size: the
+	 * pictures of that size have the old grid */
+	for (int k = 0; k < 2; k++) {
+		start(20, 8, 20);
+		fill(8);
+		both();
+		sim_configure(&s, s.w - (k ? 3 * CW : 0), s.h - (k ? 0 : 2 * CH));
+		CHECK(frame() == SIM_DRAWN);
+		say("x");
+		CHECK(frame() == SIM_DRAWN);
+		taken();
+		CHECK(sim_grid(&s) && vt_cols(s.vt) == (k ? 17 : 20) && vt_rows(s.vt) == (k ? 8 : 6));
+		CHECK(frame() == SIM_DRAWN && damaged_all());
+		CHECK(took(WAY_FULL) == 1);
+		/* one that changed and is back before a frame: the picture shown is
+		 * of it, and what it lost is drawn (sim_frame() compares) */
+		CHECK(vt_resize(s.vt, 5, 3) && vt_resize(s.vt, k ? 17 : 20, k ? 8 : 6));
+		CHECK(frame() == SIM_DRAWN && right(__LINE__));
+		CHECK(!took(WAY_FULL));
+		end();
+	}
 }
 
 /* DRAW1: a selection is drawn, goes with a block that moves, and one that
@@ -616,10 +638,10 @@ static void test_selection(void)
 	/* in a region that scrolls: it goes along */
 	say("\033[3;10r\033[10;1H\n");
 	taken();
-	CHECK(frame() == SIM_DRAWN && s.sel.active);
+	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
 	CHECK(took(WAY_REGION) == 1);
 	say("\n");
-	CHECK(frame() == SIM_DRAWN && s.sel.active);
+	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
 	/* across the region's last row: it ends, its lines that stayed moved */
 	sim_press(&s, 7, 0, 3000);
 	sim_drag(&s, 10, 4);
@@ -629,7 +651,7 @@ static void test_selection(void)
 	frame();
 	taken();
 	say("\n");
-	CHECK(!s.sel.active && s.ways[WAY_SEL_ENDS] == 1);
+	CHECK(!sel_active(s.sel) && s.ways[WAY_SEL_ENDS] == 1);
 	CHECK(frame() == SIM_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
 	CHECK(frame() == SIM_NOTHING);
@@ -637,7 +659,7 @@ static void test_selection(void)
 	sim_press(&s, 3, 1, 5000);
 	sim_press(&s, 3, 1, 5001);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN && s.sel.active && damaged_rows(0, 3, 3));
+	CHECK(frame() == SIM_DRAWN && sel_active(s.sel) && damaged_rows(0, 3, 3));
 	sim_press(&s, 3, 1, 5002);
 	sim_let_go(&s);
 	CHECK(frame() == SIM_DRAWN);
@@ -648,7 +670,7 @@ static void test_selection(void)
 	CHECK(frame() == SIM_DRAWN);
 	/* output into it ends it (SEL18) */
 	say("\033[r\033[2;1Hover");
-	CHECK(!s.sel.active);
+	CHECK(!sel_active(s.sel));
 	CHECK(frame() == SIM_DRAWN);
 	end();
 }

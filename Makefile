@@ -66,7 +66,7 @@ look.o: look.c look.h vt.h box.h
 input.o: input.c input.h vt.h
 paste.o: paste.c paste.h
 clip.o: clip.c clip.h clip_priv.h paste.h
-sel.o: sel.c sel.h vt.h paste.h
+sel.o: sel.c sel.h sel_priv.h vt.h paste.h
 shell.o: shell.c shell.h paste.h
 util.o: util.c util.h
 
@@ -122,7 +122,7 @@ test_clip: build/t/test_clip.o build/t/clip.o build/t/paste.o test_clip.c clip.c
 
 # The selection over lines the VT core holds; each allocation fails once through
 # --wrap.
-test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c sel.c sel.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
+test_sel: build/t/test_sel.o build/t/sel.o build/t/paste.o build/t/vt.o test_sel.c tests/selsame.h sel.c sel.h sel_priv.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 # The shell and its pty with real ptys, pipes and processes, close_range refused
@@ -145,7 +145,7 @@ test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 # and what a compositor would show of it against a full redraw, a row's pixels,
 # every way a frame comes to its picture; each allocation of draw.c fails
 # through --wrap.
-test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
 
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -235,12 +235,12 @@ fuzz_regress: build/t1/tests/fuzz_vt.o build/t1/vt.o tests/fuzz_vt.c vt.c vt.h v
 	$(TEST_LINK) -O1
 
 fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t1/paste.o \
-		tests/fuzz_sel.c sel.c sel.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
+		tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
 		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/util.o tests/fuzz_draw.c \
-		tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h \
+		tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h \
 		box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -O1 -lm
 
@@ -267,11 +267,11 @@ fuzz_vt: tests/fuzz_vt.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
-fuzz_sel: tests/fuzz_sel.c sel.c sel.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
+fuzz_sel: tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
-fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
 		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c util.c -lm

@@ -23,10 +23,12 @@ CASES = [
     ({'paste.c'}, {'paste.c', 'clip.c', 'sel.c', 'shell.c', 'draw.c'}),
     ({'clip.c'}, {'clip.c'}),
     ({'clip_priv.h'}, {'clip.c'}),
+    ({'sel_priv.h'}, {'sel.c', 'paste.c', 'draw.c'}),
     ({'look.h'}, {'look.c', 'look.h', 'draw.c'}),
     ({'draw.h'}, {'draw.c'}),
     ({'draw_priv.h'}, {'draw.c'}),
     ({'tests/drawsim.h'}, {'draw.c'}),  # the window test_draw draws in
+    ({'tests/selsame.h'}, {'sel.c', 'paste.c'}),  # how test_sel compares
     ({'README.md'}, set()),
 ]
 bad = 0
