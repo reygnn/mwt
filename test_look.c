@@ -446,6 +446,91 @@ static void test_underline(void)
 	CHECK(!look_underline_rect(UL_CURLY, 0, -4, 8, 12, 16, &r));
 }
 
+/* The table of RULES.md 2.10 (LOOK3 to LOOK6, LOOK11): each kind of cell with and
+ * without Reverse, Dim and a color of its own for the underline. */
+static void colors_table(float min_contrast)
+{
+	enum { FOCUS = LOOK_CURSOR | LOOK_FOCUSED, SEL = LOOK_SELECTED };
+	enum { BLOCK = CURSOR_BLOCK, UNDER = CURSOR_UNDERLINE, BAR = CURSOR_BAR };
+	enum colors { CELL, SELECTION, CURSOR };
+	static const struct {
+		const char *name;
+		uint32_t cp;
+		unsigned flags;
+		int shape;
+		enum look_cursor cursor;
+		enum colors colors;
+		bool readable, dim, own_ul;
+	} t[] = {
+		{ "text", 'a', 0, BLOCK, LOOK_NONE, CELL, 1, 1, 1 },
+		{ "before the blocks", 0x257f, 0, BLOCK, LOOK_NONE, CELL, 1, 1, 1 },
+		{ "first block", 0x2580, 0, BLOCK, LOOK_NONE, CELL, 0, 1, 1 },
+		{ "last block", 0x259f, 0, BLOCK, LOOK_NONE, CELL, 0, 1, 1 },
+		{ "after the blocks", 0x25a0, 0, BLOCK, LOOK_NONE, CELL, 1, 1, 1 },
+		{ "selected", 'a', SEL, BLOCK, LOOK_NONE, SELECTION, 0, 0, 0 },
+		{ "selected block", 0x2580, SEL, BLOCK, LOOK_NONE, SELECTION, 0, 0, 0 },
+		{ "cursor", 'a', FOCUS, BLOCK, LOOK_BLOCK, CURSOR, 1, 0, 0 },
+		{ "cursor on a block", 0x2580, FOCUS, BLOCK, LOOK_BLOCK, CURSOR, 1, 0, 0 },
+		{ "cursor, selected", 'a', FOCUS | SEL, BLOCK, LOOK_BLOCK, CURSOR, 1, 0, 0 },
+		{ "underline cursor", 'a', FOCUS, UNDER, LOOK_UNDERLINE, CELL, 1, 1, 1 },
+		{ "bar cursor", 'a', FOCUS, BAR, LOOK_BAR, CELL, 1, 1, 1 },
+		{ "bar, selected", 'a', FOCUS | SEL, BAR, LOOK_BAR, SELECTION, 0, 0, 0 },
+		{ "no focus", 'a', LOOK_CURSOR, BLOCK, LOOK_BOX, CELL, 1, 1, 1 },
+		{ "no focus, bar", 'a', LOOK_CURSOR, BAR, LOOK_BOX, CELL, 1, 1, 1 },
+		{ "no focus, selected", 'a', LOOK_CURSOR | SEL, BLOCK, LOOK_BOX, SELECTION, 0, 0, 0 },
+	};
+	/* grays too close to be readable on each other, or on the cursor's green */
+	const uint32_t own_fg = 0x6a6a6a, own_bg = 0x7a7a7a, own_ul = 0x747474;
+	const struct look_colors was = col;
+	col.min_contrast = min_contrast;
+	col.sel_fg = 0x909090;
+	col.sel_bg = 0x808080;
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++)
+		for (int bits = 0; bits < 8; bits++) {
+			bool rev = bits & 1, dim = bits & 2, ul = bits & 4;
+			uint32_t fg = rev ? own_bg : own_fg, bg = rev ? own_fg : own_bg;
+			if (t[i].flags & SEL) {
+				fg = col.sel_fg;
+				bg = col.sel_bg;
+			}
+			if (t[i].colors == CURSOR) {
+				fg = bg;
+				bg = col.cursor;
+			}
+			uint32_t text = t[i].readable ? look_legible(fg, bg, &col) : fg;
+			/* made readable it is another color, or the row tells nothing */
+			CHECK((text != fg) == (t[i].readable && min_contrast > 1));
+			if (dim && t[i].dim)
+				text = look_mix(bg, text, 140);
+			uint32_t line = !ul || !t[i].own_ul ? text :
+					t[i].readable ? look_legible(own_ul, bg, &col) : own_ul;
+			unsigned attr = ATTR_UNDERLINE | (rev ? ATTR_REVERSE : 0) |
+					(dim ? ATTR_DIM : 0);
+			struct look lk = lookul(cell(t[i].cp, COL_RGB | own_fg, COL_RGB | own_bg,
+						     (uint16_t)attr),
+						ul ? COL_RGB | own_ul : COL_DEFAULT_FG,
+						t[i].flags, (enum cursor_style)t[i].shape);
+			checks++;
+			if (lk.bg == bg && lk.fg == text && lk.ul == line && lk.cursor == t[i].cursor)
+				continue;
+			fails++;
+			fprintf(stderr, "FAIL %s:%d: %s%s%s%s, contrast %.1f: "
+				"bg %06x fg %06x ul %06x cursor %d, expected %06x %06x %06x %d\n",
+				__FILE__, __LINE__, t[i].name, rev ? ", reverse" : "",
+				dim ? ", dim" : "", ul ? ", own ul" : "", (double)min_contrast,
+				lk.bg, lk.fg, lk.ul, (int)lk.cursor, bg, text, line,
+				(int)t[i].cursor);
+		}
+	col = was;
+}
+
+/* with it off too: made readable, two colors may become the same */
+static void test_colors_table(void)
+{
+	colors_table(1);
+	colors_table(4.5f);
+}
+
 static bool near(double a, double b)
 {
 	return a > b - 0.005 && a < b + 0.005;
@@ -532,6 +617,7 @@ int main(void)
 	test_ink();
 	test_geometry();
 	test_underline();
+	test_colors_table();
 	test_contrast();
 	test_cursor_color();
 	printf("test_look: %d/%d checks passed\n", checks - fails, checks);
