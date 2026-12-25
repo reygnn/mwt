@@ -44,8 +44,8 @@ drawn, what is read from a file. How it is done inside has none.
   with its name and a full stop, as `SHELL8.`; here it is a list item of
   section 2 that begins with its name in bold and a full stop. The VT core's,
   the selection's and the drawing's stay here, since they are read together,
-  the keys', the mouse's and those of a cell's look, since they are tables, and
-  `mwt.c` has no header.
+  the keys', the mouse's, the boxes' and those of a cell's look, since they are
+  tables, and `mwt.c` has no header.
 - What a comment at the code says besides the rule is why it is done so there,
   not the rule again.
 - A rule's words may be made clearer under its name. When what holds changes,
@@ -84,8 +84,138 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`BOX` in `box.h`, `CLIP` in `clip.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`,
-`UTIL` in `util.h`.
+`CLIP` in `clip.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`, `UTIL` in `util.h`.
+
+### 2.1 box: what fills a cell and is not the font's
+
+`box.h`, `box.c`, `test_box.c`. `font.c` asks it before the font.
+
+Lines and blocks are drawn to fill the cell rather than taken from the font. Noto
+Sans Mono's │ and █ stop 1 to 3 px short, and tmux borders and htop meters came out
+dashed.
+
+#### What is drawn here
+
+- **BOX2.** Drawn here are the characters of this table, and nothing else:
+
+  | characters | what | strokes | |
+  |---|---|---|---|
+  | U+2500 to U+257F but those below | lines | by their names: light, heavy, double | BOX5, BOX6 |
+  | ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋ ╌ ╍ ╎ ╏ | dashed lines | by their names: light, heavy | BOX7 |
+  | ╭ ╮ ╯ ╰ | rounded corners | light | BOX8 |
+  | ╱ ╲ ╳ | diagonals | light | BOX8 |
+  | U+2580 to U+259F | blocks | none | BOX9 |
+  | U+23BA to U+23BD | the DEC scan lines | light | BOX10 |
+
+  The blocks are drawn in their colors as they are (LOOK5). Pixel art from ▀ and ▄
+  means its colors: one made readable would be wrong.
+- **BOX3.** A drawing fills its w * h bytes: what it does not cover is 0.
+
+#### Strokes
+
+- **BOX1.** The light stroke is the font's underline thickness, rounded; for a font
+  that has none, a tenth of the cell's width. It is a pixel at least.
+- **BOX4.** No stroke is wider than its cell. The limits are by the cell's smaller
+  side, rounded down, and a stroke is a pixel at least:
+
+  | stroke | as thick as | at most | in bold |
+  |---|---|---|---|
+  | light | BOX1 says | half the side | heavy |
+  | heavy | two light ones | the side | the same |
+  | each of the two of a double line | a light one | a third of the side | the same |
+
+#### Lines
+
+- **BOX5.** A line's arms run from the middle of the cell to its edges, each in its
+  own weight, so that neighbors join. A stroke of any weight sits in the middle by
+  one rule, so a heavy one covers a light one.
+- **BOX6.** A double line is two strokes, a stroke apart. Its strokes do not touch.
+  Where it meets another line in the cell:
+
+  | meets | as in | drawn |
+  |---|---|---|
+  | a single line, a double one across it | ╪ ╫ | both go through |
+  | a single arm, a double line across its end | ╤ ╧ ╟ ╢ | the arm ends at the near stroke |
+  | a single arm or line, a double arm that ends there | ╒ ╓ ╞ ╥ | the single one goes on to the far stroke, the double one starts at the single one |
+  | double arms | ╔ ╠ ╦ ╬ | each stroke turns into the one it faces; one that faces none goes on to the far stroke |
+
+  So the middle of ╬ is open.
+- **BOX7.** Dashed lines have so many dashes in the cell:
+
+  | dashes | across, light and heavy | down, light and heavy |
+  |---|---|---|
+  | two | ╌ ╍ | ╎ ╏ |
+  | three | ┄ ┅ | ┆ ┇ |
+  | four | ┈ ┉ | ┊ ┋ |
+
+  Each dash has an equal share of the cell. A quarter of a share, rounded down but a
+  pixel at least, is its gap. The gap is split over both ends of the dash, the odd
+  pixel behind it, so that a row of them keeps its rhythm. A dash keeps a pixel.
+  Where a cell has less than two pixels for each dash, some of the dashes of ┄ and ┈
+  run together.
+- **BOX8.** A rounded corner is the center lines of its two arms joined by a quarter
+  circle. The circle is as large as the cell allows, of one radius for all four
+  corners. Each corner leaves the cell where the straight lines do, so on a cell of
+  even size they are not mirror images. A diagonal runs from corner to corner, and
+  ╳ is both. All are as thick as the light stroke. They look thinner than straight
+  lines, being smoothed.
+- **BOX10.** The scan lines ⎺ ⎻ ⎼ ⎽ are lines 1, 3, 7 and 9 of nine across the cell,
+  and lie in it. Line 5 would be ─.
+
+#### Blocks
+
+- **BOX9.** Blocks are drawn by eighths of the cell, from its top and its left edge:
+
+  | characters | cover |
+  |---|---|
+  | ▀ | the upper half |
+  | ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ | the lower one to eight eighths |
+  | ▉ ▊ ▋ ▌ ▍ ▎ ▏ | the left seven to one eighths |
+  | ▐ | the right half |
+  | ▔ | the upper eighth |
+  | ▕ | the right eighth |
+  | ▘ ▝ ▖ ▗ | a quadrant: upper left, upper right, lower left, lower right |
+  | ▚ ▞ | upper left and lower right, upper right and lower left |
+  | ▟ ▙ ▜ ▛ | all but upper left, upper right, lower left, lower right |
+  | ░ ▒ ▓ | all of it evenly, by a quarter, a half and three quarters |
+
+  Where an eighth ends is rounded the same way for every block, so that a block and
+  its complement tile the cell.
+
+#### A character no font has
+
+- **BOX11.** A character no font has is an empty box, but one that is blank by itself
+  (BOX13). The box stands on the baseline, three quarters of the ascent high and a
+  pixel at least, in one cell or two. It is an eighth of a cell, rounded, off their
+  edges, so that two side by side are two. Its line is the light stroke; in the
+  smallest cells it is filled. It is not a font's own .notdef, which may be blank.
+- **BOX13.** These are blank by themselves: without a font for one there is nothing
+  to show.
+
+  | characters | |
+  |---|---|
+  | U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F, U+3000 | the spaces (Zs) above U+0020 |
+  | U+2028, U+2029 | the line and the paragraph separator |
+  | U+2800 | Braille without a dot |
+  | U+115F, U+3164, U+FFA0 | Hangul's fillers that take a cell |
+
+  The fourth filler, U+1160, has width 0 and is in no cell (VT10).
+
+#### A glyph of another font
+
+- **BOX12.** A glyph of another font lies in its cells, by how it fit them at the
+  font's size. One that did not is drawn smaller:
+
+  | it was | across | down |
+  |---|---|---|
+  | small enough | centered by its advance, as a monospaced font would place it | on its baseline |
+  | too wide | centered by its ink | on its baseline |
+  | too tall, maybe too wide as well | centered by its ink | centered by its ink |
+
+  One without an advance stays where the font has it. Any is moved into the cells
+  where it sticks out. A letter a little too wide keeps its baseline, in line with
+  the others of its word. A proportional font draws ① or a hanja wider than the
+  grid, and taller than its row.
 
 ### 2.2 input: keys, the mouse and the wheel
 
