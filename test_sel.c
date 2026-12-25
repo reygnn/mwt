@@ -1788,6 +1788,11 @@ static void test_rows_moved(void)
 	/* all of it went: no line of it to go along */
 	rows_moved_case(true, false, 10, 11, 2, SEL_ENDS, false, 10, 11, __LINE__);
 	rows_moved_case(true, false, 19, 20, -2, SEL_ENDS, false, 19, 20, __LINE__);
+	/* across an edge: one line of it stayed and goes along, or none did */
+	rows_moved_case(true, false, 5, 12, 2, SEL_ENDS, true, 5, 12, __LINE__);
+	rows_moved_case(true, false, 5, 11, 2, SEL_ENDS, false, 5, 11, __LINE__);
+	rows_moved_case(true, false, 18, 25, -2, SEL_ENDS, true, 18, 25, __LINE__);
+	rows_moved_case(true, false, 19, 25, -2, SEL_ENDS, false, 19, 25, __LINE__);
 	/* none: nothing marked */
 	rows_moved_case(false, false, 14, 16, 2, SEL_STAYS, false, -1, -1, __LINE__);
 }
@@ -1816,6 +1821,17 @@ static void test_clicks_moved(void)
 	sel_clicks_moved(&s.clicks, 12, 20, 2);
 	sel_press(vt, &s, 400, 11, 3, 500);
 	CHECK(s.clicks.count == 3); /* outside the lines that moved: it stays */
+	/* the first line that stayed, moved up, and the last, moved down */
+	s.clicks = (struct clicks){ 0 };
+	sel_press(vt, &s, 100, 12, 3, 500);
+	sel_clicks_moved(&s.clicks, 10, 20, 2);
+	sel_press(vt, &s, 200, 10, 3, 500);
+	CHECK(s.clicks.count == 2);
+	s.clicks = (struct clicks){ 0 };
+	sel_press(vt, &s, 100, 18, 3, 500);
+	sel_clicks_moved(&s.clicks, 10, 20, -2);
+	sel_press(vt, &s, 200, 20, 3, 500);
+	CHECK(s.clicks.count == 2);
 	vt_free(vt);
 }
 

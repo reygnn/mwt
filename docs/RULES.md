@@ -762,7 +762,9 @@ one of the frame before.
   it cannot, the rule says what the case is for (SHELL6).
 - **CHECK5. Whoever runs them.** The tests give the same answer for root
   and for any other user.
-- **CHECK6. Each case.** Where a rule lists cases, a test holds each one.
+- **CHECK6. Each case.** Where a rule lists cases, a test holds each one. Where
+  it names a limit, tests hold the value before it, the limit itself and the
+  one after.
 - **CHECK7. However output falls into reads.** What output does is the same
   whether it comes in one read or a byte at a time: `test_sel.c` writes
   random output, scrolls, regions, erases and switches both ways, as

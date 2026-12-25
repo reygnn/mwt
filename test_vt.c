@@ -1699,6 +1699,10 @@ static void test_color_queries(void)
 	replybuf[0] = 0;
 	w(vt, "\033]10;#ffffff;?\a");
 	CHECK_STR(replybuf, "\033]11;rgb:1e1e/1e1e/1e1e\a");
+	/* the last number, asked for by itself */
+	replybuf[0] = 0;
+	w(vt, "\033]12;?\a");
+	CHECK_STR(replybuf, "\033]12;rgb:0000/ffff/7f7f\a");
 	/* palette entries, pairs of index and spec */
 	replybuf[0] = 0;
 	w(vt, "\033]4;1;?;255;?\033\\");
@@ -4339,11 +4343,23 @@ static void test_vt3_utf8(void)
 		{ "\xed\xa0\x80", "\xef\xbf\xbd" },                 /* a surrogate */
 		{ "\xf4\x90\x80\x80", "\xef\xbf\xbd" },             /* past U+10FFFF */
 		{ "\xf4\x8f\xbf\xbf", "\xf4\x8f\xbf\xbf" },          /* U+10FFFF itself */
+		{ "\xed\xbf\xbf", "\xef\xbf\xbd" },                 /* the last surrogate */
+		{ "\xee\x80\x80", "\xee\x80\x80" },                 /* the first one after them */
+		{ "\xe0\x9f\xbf", "\xef\xbf\xbd" },                 /* U+07FF, overlong */
+		{ "\xe0\xa0\x80", "\xe0\xa0\x80" },                 /* U+0800, the first of three bytes */
+		{ "\xf0\x8f\xbf\xbf", "\xef\xbf\xbd" },             /* U+FFFF, overlong */
+		{ "\xf0\x90\x80\x80", "\xf0\x90\x80\x80" },          /* U+10000, the first of four */
 		{ "a\xc3\xa4" "b", "a\xc3\xa4" "b" },
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
 		struct vt *vt = mk(20, 2, 0);
 		w(vt, cases[i].in);
+		CHECK_STR(row(vt, 0), cases[i].want);
+		vt_free(vt);
+		/* a byte at a time: whole characters are read elsewhere in vt.c */
+		vt = mk(20, 2, 0);
+		for (const char *s = cases[i].in; *s; s++)
+			vt_write(vt, s, 1);
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
@@ -4687,6 +4703,10 @@ static void test_vt13_moves(void)
 		{ "\033[2;3H\033[9E", 0, 3 },         /* CNL */
 		{ "\033[4;3H\033[9F", 0, 1 },         /* CPL */
 		{ "\033[1;3H\033[F", 0, 0 },
+		{ "\033[2;3H\033[A", 2, 1 },          /* in the margin already: it stays */
+		{ "\033[4;3H\033[B", 2, 3 },
+		{ "\033[4;3H\033[E", 0, 3 },
+		{ "\033[2;3H\033[F", 0, 1 },
 		{ "\033[1;3H\033[9C", 9, 0 },         /* CUF */
 		{ "\033[1;3H\033[0C", 3, 0 },
 		{ "\033[1;3H\033[2a", 4, 0 },         /* HPR */
@@ -4878,6 +4898,10 @@ static void test_vt18_rows(void)
 		{ "\033[3;1H\033[9L", { "a", "b", "", "", "e" } },
 		{ "\033[3;1H\033[M", { "a", "b", "d", "", "e" } },
 		{ "\033[3;1H\033[9M", { "a", "b", "", "", "e" } },
+		{ "\033[2;1H\033[L", { "a", "", "b", "c", "e" } },      /* in the top margin */
+		{ "\033[2;1H\033[M", { "a", "c", "d", "", "e" } },
+		{ "\033[4;1H\033[L", { "a", "b", "c", "", "e" } },      /* in the bottom margin */
+		{ "\033[4;1H\033[M", { "a", "b", "c", "", "e" } },
 		{ "\033[1;1H\033[L", { "a", "b", "c", "d", "e" } },     /* outside: nothing */
 		{ "\033[5;1H\033[M", { "a", "b", "c", "d", "e" } },
 		{ "\033[1;1H\033[S", { "a", "c", "d", "", "e" } },
@@ -5719,6 +5743,9 @@ static void test_vt31_title(void)
 	CHECK_STR(titlebuf, "two;and more");
 	w(vt, "\033]2;\a");
 	CHECK_STR(titlebuf, "");
+	/* U+07FF, U+0800, U+FFFF, U+10000: the last and the first of each length */
+	w(vt, "\033]2;\xdf\xbf" "a\xe0\xa0\x80" "b\xef\xbf\xbf" "c\xf0\x90\x80\x80\a");
+	CHECK_STR(titlebuf, "\xdf\xbf" "a\xe0\xa0\x80" "b\xef\xbf\xbf" "c\xf0\x90\x80\x80");
 	strcpy(titlebuf, "kept");
 	w(vt, "\033]1;icon\a\033]3;x\a\033]7;file:///\a\033]8;;u\a\033]52;c;eA==\a");
 	CHECK_STR(titlebuf, "kept");
