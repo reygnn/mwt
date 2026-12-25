@@ -44,7 +44,7 @@ drawn, what is read from a file. How it is done inside has none.
   with its name and a full stop, as `SHELL8.`; here it is a list item of
   section 2 that begins with its name in bold and a full stop. The VT core's,
   the selection's and the drawing's stay here, since they are read together,
-  and `mwt.c` has no header.
+  the keys' and the mouse's, since they are tables, and `mwt.c` has no header.
 - What a comment at the code says besides the rule is why it is done so there,
   not the rule again.
 - A rule's words may be made clearer under its name. When what holds changes,
@@ -83,8 +83,275 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`BOX` in `box.h`, `CLIP` in `clip.h`, `INPUT` in `input.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`,
+`BOX` in `box.h`, `CLIP` in `clip.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`,
 `SHELL` in `shell.h`, `UTIL` in `util.h`.
+
+### 2.2 input: keys, the mouse and the wheel
+
+`input.h`, `input.c`, `test_input.c`. `mwt.c` gives it the xkb state and does
+what it answers.
+
+A key is named here by what it gives on `us`: "the key of `[`" is the one right
+of `p`, whatever the layout has there. A **Latin layout** gives Latin letters on
+at least 13 of the 26 letter keys. A **kana layout** has kana on the key of `a`.
+
+#### The keyboard's state
+
+- **INPUT1.** The modifiers of a key or a mouse report are Shift, Alt and Ctrl
+  as they are in effect: held, latched or locked.
+- **INPUT2.** When the keyboard leaves, every key counts as let go and what was
+  latched ends. Caps Lock, NumLock and the layout stay.
+- **INPUT38.** The compose table is the one of the locale the environment names
+  for `LC_CTYPE`. That is the first of `LC_ALL`, `LC_CTYPE` and `LANG` that is
+  set and not empty, else `C`. It is not the locale mwt sets (UTIL16): the tables
+  come with libX11 and are there where the glibc locale is not installed. mwt
+  then runs in `C.UTF-8`, and a user would get that one's table.
+
+#### Which key it is
+
+- **INPUT3.** The special keys are the cursor keys, Home, End, Insert, Delete,
+  PgUp, PgDn, Backspace, Enter, Tab, Shift+Tab (`ISO_Left_Tab`), Escape, the
+  keypad's Begin, Menu and F1 to F12. A keypad key that gives one of them is that
+  key. Their bytes are the VT core's (`vt_key()`), by its modes.
+- **INPUT4.** F13 to F24 are F1 to F12 with Shift. `kf13` to `kf24` are so in
+  xterm's terminfo and in `mwt.info`; xterm itself sends `CSI 25 ~` and on.
+- **INPUT5.** With Ctrl, a key whose character is not ASCII stands for the Latin
+  letter another layout of the keymap has on it. A key that gives ASCII stays
+  what it is. Beside a Latin layout, a key no layout has a Latin letter on stays
+  what it is too.
+- **INPUT6.** In a keymap without a Latin layout such a key stands for the letter
+  QWERTY has at its place. The keys of this table stand for what QWERTY has there,
+  or JIS on a kana layout. Where a place is empty the key stays what it is:
+
+  | the key of | QWERTY | with Shift | JIS | with Shift |
+  |---|---|---|---|---|
+  | `` ` `` | `` ` `` | `~` | | |
+  | `=` | | | `^` | `~` |
+  | `[` | `[` | `{` | `@` | `` ` `` |
+  | `]` | `]` | `}` | `[` | `{` |
+  | `\` | `\` | `\|` | `]` | `}` |
+  | `/` | `/` | `?` | `/` | `?` |
+  | ¥, on JIS alone | | | `\` | `\|` |
+  | ろ, on JIS alone | | | `\` | `_` |
+
+  Which of the two is by Shift alone: Caps Lock moves none of them, as on QWERTY.
+  Not at a level reached with AltGr, nor where a layout of the keymap has ASCII
+  there.
+
+Without these two Ctrl+C would interrupt nothing on a Russian or Greek layout,
+nor would Ctrl+`\` raise SIGQUIT.
+
+Beside a Latin layout xkbcommon itself gives for Ctrl what that one has on the
+key. Beside `us` the keys of `[` and `]` send ESC and GS; beside `de` they stand
+for a letter and `+`. That holds for Latin layouts too: on `fr,us` Ctrl+Shift on
+the key of `/`, which has `§` there, is Ctrl+`?`.
+
+Caps Lock still counts on a key where a layout without Latin letters has ASCII,
+since xkbcommon takes that one:
+
+| layout | the key of | Ctrl+Caps Lock | Ctrl+Shift+Caps Lock |
+|---|---|---|---|
+| `us(chr)` | `` ` `` | `Ꮚ` as text, not NUL | NUL, the first level's |
+| `us(chr)`, `il(biblical)` | the digits | their other character, as text | what Ctrl alone sends, as ESC for `3` |
+| `il(biblical)` | `[` and `]` | their other character, as text | the first level's control |
+| `kz(ext)` | `\` | 0x1F, as with Shift | 0x1C, as without |
+| `dz(ber)`, six variants of `ma(tifinagh)` | `\` | as without Caps Lock | nothing with xkeyboard-config 2.41, 0x1C with 2.49 |
+
+That is left so on purpose. mwt is made for German and English, and a fix needs a
+second xkbcommon state for every Ctrl on those keys.
+
+#### The keys mwt takes for itself
+
+- **INPUT7.** Ctrl+Shift with `a` selects all, with `c` copies, with `v` pastes
+  the clipboard. The key is found by its base letter through INPUT5. A key that
+  gives a special key is none of them.
+- **INPUT8.** With Shift and neither Ctrl nor Alt:
+
+  | key | does | goes to the program instead |
+  |---|---|---|
+  | Insert | pastes the primary selection | never |
+  | PgUp, PgDn | moves the view a page | in the alternate screen |
+  | Home, End | moves the view to the top, the bottom | in the alternate screen, and where the mouse is the program's |
+
+  The alternate screen has no history to move the view in.
+- **INPUT9.** A Shift that turns a keypad key back into its cursor key under
+  NumLock does not paste or move the view: the key goes out with Shift. That holds
+  for the keypad's keys only. As xterm, whose Shift+Insert and Shift+PgUp are the
+  keys of their own.
+- **INPUT37.** With Ctrl and Shift and without Alt, PgUp makes the font a step
+  larger, PgDn a step smaller, and Home gives the one mwt started with. That holds
+  in the alternate screen too, and where the mouse is the program's. The keypad's
+  keys count as for INPUT8, but not through the Shift of INPUT9. With Alt as well
+  they go to the program. They are st's keys, and no character's, so no layout
+  moves them.
+
+#### What a key sends
+
+- **INPUT15.** Every press has one answer, and nothing of the press before is
+  left in it.
+- **INPUT10.** With Ctrl, a key sends the control of the character it stands for
+  (INPUT5), as xkbcommon gives them:
+
+  | character | sends |
+  |---|---|
+  | `a` to `z` | 0x01 to 0x1A |
+  | Space, `2`, `@`, `` ` `` | NUL |
+  | `3`, `[`, `{` | 0x1B |
+  | `4`, `\`, `\|` | 0x1C |
+  | `5`, `]`, `}` | 0x1D |
+  | `6`, `^`, `~` | 0x1E |
+  | `7`, `/`, `_` | 0x1F |
+  | `8` | 0x7F |
+
+  Alt still applies (INPUT14).
+- **INPUT11.** Ctrl+`?` sends DEL. `?` without Ctrl is `?`.
+- **INPUT12.** With neither Ctrl nor Alt a key goes through compose. While a
+  sequence is open nothing is sent, one that is canceled sends nothing, one that
+  is complete sends its text.
+- **INPUT13.** A key that does not go through compose ends what a dead key began.
+  One that does leaves it. Else that dead key would still change a letter typed
+  much later, and would swallow a Ctrl+C.
+- **INPUT14.** Alt sends ESC before the key's bytes. A text of 64 bytes or more,
+  composed or the key's own, is not sent, and the answer says so (`DO_TOO_LONG`)
+  for the line mwt writes on stderr. It is not sent in part: that could end inside
+  a character.
+
+#### modifyOtherKeys
+
+The program sets the level (VT43). The **form** is `CSI 27 ; m ; c ~`: `m` is 1,
+plus 1 for Shift, 2 for Alt and 4 for Ctrl, as for the special keys, and `c` is a
+code point. What goes out, "as without" being what level 0 sends:
+
+| key | with | level 1 (INPUT34) | level 2 (INPUT35) |
+|---|---|---|---|
+| one that INPUT10 makes a control of | Ctrl | as without | form |
+| another character | Ctrl | form | form |
+| `?` | Ctrl | form | form |
+| any character | Alt, without Ctrl | as without | form |
+| `@` to `~`, Space | Shift alone | as without | form |
+| another, as `!`, `:`, `Ж`, `Ä` | Shift alone | as without | as without |
+| Enter, `c` 13 | Ctrl or Shift | form | form |
+| Enter | Alt alone | as without | form |
+| Tab, `c` 9 | Ctrl, without Shift | form | form |
+| Tab | Alt alone | as without | form |
+| Tab | Shift alone | `CSI Z` | `CSI Z` |
+| Tab | Shift with Ctrl or Alt | `CSI Z` | form |
+| Backspace, `c` 127 | Ctrl alone | as without | as without |
+| Backspace | any other | as without | form |
+| Escape, `c` 27 | any | as without | form |
+| another special key, the keypad | any | as without | as without |
+
+- **INPUT34.** At level 1 a key with Ctrl goes out in the form where Ctrl leaves
+  its character as it is, and Ctrl+`?` too, which is DEL without it. `c` is the
+  character with Shift and Caps Lock. Where xkbcommon takes it from a Latin layout
+  beside the active one, it is that one: on `ru,us` Ctrl on the key of `;` is
+  Ctrl+`;`. Enter and Tab go out as the table says. Shift+Tab stays `CSI Z` also
+  where the keymap has Tab with Shift.
+- **INPUT35.** At level 2 every key that gives a character goes out in the form
+  with Shift, Alt or Ctrl, but as the table says for Shift alone. So do Enter, Tab,
+  Backspace and Escape. A text compose made goes out as it is. For a key INPUT10
+  makes a control of, `c` is the character Ctrl makes the control of, in the case
+  the key has with Shift and Caps Lock. It is upper case where the key's character
+  is, or where that has no case and Shift is held:
+
+  | layout | the key of | with | `c` |
+  |---|---|---|---|
+  | `us` | `b` | Ctrl | `b` |
+  | `us` | `b` | Ctrl+Shift | `B` |
+  | `ara`, no case | `q` | Ctrl+Shift | `Q` |
+  | `tr`, `İ` there | `'` | Ctrl+Shift | `I` |
+  | `ru,us`, `х` there | `[` | Ctrl | `[`, which xkbcommon takes from `us` |
+
+  Whether a character has a case is what xkbcommon's table says, the full one from
+  1.8.0 on. Before it Caps Lock with Ctrl on `İ` of `tr` is `i`, Ctrl+Shift on `ge`
+  is `W`, and Ctrl+`q` on `us(chr)` is `q`.
+- **INPUT36.** INPUT7, INPUT8 and INPUT37 hold at every level. The special keys
+  but Enter, Tab, Backspace and Escape keep their forms, and so do the keypad's
+  keysyms (`KP_`), Enter among them, on whichever key, as xterm's.
+
+As xterm, but for these:
+
+| keys | xterm | mwt | |
+|---|---|---|---|
+| Ctrl+Alt+`;` | `m` without Alt, with `metaSendsEscape` | `CSI 27;7;59~` | Emacs reads that as Ctrl+Alt+`;` |
+| Escape with Ctrl+Alt or Alt+Shift, level 1 | the form, as `CSI 27;5;27~` | ESC ESC | as without it |
+| Ctrl+Alt+Shift+Space, level 1 | `CSI 27;6;32~` | ESC NUL | as without it |
+| Backspace, level 2 | `c` 8 | `c` 127 | 8 is xterm's `^H`; mwt's key sends 127 alone |
+
+Backspace with Ctrl alone is as xterm's: vim inserts `^_` for its form.
+
+#### The mouse's buttons and moves
+
+- **INPUT16.** The mouse goes to the program while it is its mouse and Shift is
+  not held: Shift takes it back for selecting. The SGR form alone is no mouse
+  mode, and no other modifier takes the mouse back.
+- **INPUT20.** The buttons, with xterm's codes:
+
+  | button | code |
+  |---|---|
+  | left, middle, right | 0, 1, 2 |
+  | `BTN_SIDE`, `BTN_EXTRA`, `BTN_FORWARD`, `BTN_BACK` | 128, 129, 130, 131 |
+
+  Any other is not reported. A side button does nothing but for the program.
+- **INPUT21.** Who a button's events go to is decided at its press: its release
+  goes there too, whatever happens in between. A side button the program does not
+  get is not held.
+- **INPUT22.** No button report without a mouse mode, for a press as for a
+  release: the program may have turned the mouse off while the button was held. As
+  xterm.
+- **INPUT23.** A move goes to the program while it holds a button. While no button
+  is held, it goes there when the mouse is the program's.
+- **INPUT24.** A move changes the report when the cell does. In the X10 form all
+  cells from 223 on are one, by column and by row.
+- **INPUT25.** A move to another cell is reported in mode 1003 always, in mode
+  1002 while a button is held, in mode 1000 never. Its code is 32 more than that
+  of the first button held of left, middle, right and the side buttons, as xterm
+  has it; 35 with none.
+- **INPUT26.** The cell at the pointer is the one its pixel lies in, by the
+  padding and the cell's size, and clamped to the grid.
+- **INPUT33.** A selection dragged with the pointer above the text scrolls the
+  view a row back into the history, below it a row forward, and over it not. The
+  padding is not the text, nor is what the cells leave of the window below the
+  last row, nor what is past the window. Nor is the window's outermost row of
+  pixels above and below, padding or not. With padding 0 the text reaches the
+  window's edge, and a pointer stopped by the screen's edge is still past it. In a
+  window too low for both, above wins.
+
+#### The mouse's reports
+
+- **INPUT17.** A report has its button's code with 4 added for Shift, 8 for Alt
+  and 16 for Ctrl, and the cell counted from 1. In the SGR form it is
+  `CSI < code ; column ; row`, then `M` for a press and `m` for a release.
+- **INPUT18.** In the X10 form it is `CSI M` and three bytes, each 32 more than
+  its value. A release is button 3 with the modifiers kept. A cell from 223 on,
+  counted from 0, is sent as byte 0.
+- **INPUT19.** A report is whole or not there: without room for it there is none.
+
+#### The wheel and the touchpad
+
+- **INPUT27.** A step of the wheel, sideways only where it reports:
+
+  | screen | the program has the mouse | Shift | a step |
+  |---|---|---|---|
+  | either | yes | no | a report (INPUT16) |
+  | alternate | yes | yes | nothing: the program did not ask for the keys |
+  | alternate | no | either | arrow keys: there is no history to scroll |
+  | main | yes | yes | moves the view |
+  | main | no | either | moves the view |
+
+- **INPUT28.** The wheel's codes are 64 up, 65 down, 66 left, 67 right.
+- **INPUT29.** Within a frame of the pointer the notches of an axis add up, and so
+  do its pixels. Notches count where there are any, and the pixels that came with
+  them do not. Without a notch the pixels add up over frames to steps, whole steps
+  only. A wheel's notches (`axis_discrete`) and the same move in pixels (`axis`)
+  may come in either order by the spec, so the frame is decided at its end.
+  wlroots, mutter and KWin send the notch first.
+- **INPUT30.** A frame gives at most 10 steps either way. What is past that goes.
+- **INPUT31.** When the finger leaves the touchpad, what built up goes, after that
+  frame's own steps.
+- **INPUT32.** A frame starts afresh: nothing of its values, notches or stop is
+  left for the next. There are two axes, vertical and horizontal, each on its own;
+  any other is not counted.
 
 ### 2.6 sel: the selection
 

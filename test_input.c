@@ -692,7 +692,7 @@ static void test_non_latin(void)
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x1f");
 	kb_free(&k);
 	/* beside us xkbcommon takes Ctrl on any key as us has it: Ctrl+Shift on the
-	 * key of § on fr is Ctrl+? (input.h, beside INPUT6) */
+	 * key of § on fr is Ctrl+? (RULES.md, below INPUT6) */
 	k = kb_new("fr,us", NULL);
 	CHECK(xkb_state_key_get_one_sym(k.st, KEY_SLASH + 8) == XKB_KEY_exclam);
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x7f");
@@ -716,6 +716,72 @@ static void test_non_latin(void)
 	      XKB_KEY_odiaeresis);
 	CHECK(input_ctrl_latin(k.km, KEY_A + 8, XKB_KEY_a, false) == XKB_KEY_a);
 	CHECK(input_ctrl_latin(k.km, KEY_UP + 8, XKB_KEY_Up, false) == XKB_KEY_Up);
+	kb_free(&k);
+}
+
+/* INPUT6's table, each key on a layout that has no ASCII there; the two
+ * characters are those without and with Shift */
+static void test_places(void)
+{
+	static const struct {
+		const char *layout; /* NULL: jp(kana) on jp106 */
+		int key;
+		const char *stands_for;
+	} t[] = {
+		{ "ru", KEY_GRAVE, "`~" },
+		{ "ru", KEY_LEFTBRACE, "[{" },
+		{ "ru", KEY_RIGHTBRACE, "]}" },
+		{ "ua", KEY_BACKSLASH, "\\|" },
+		{ "th", KEY_SLASH, "/?" },
+		{ NULL, KEY_EQUAL, "^~" },
+		{ NULL, KEY_LEFTBRACE, "@`" },
+		{ NULL, KEY_RIGHTBRACE, "[{" },
+		{ NULL, KEY_BACKSLASH, "]}" },
+		{ NULL, KEY_SLASH, "/?" },
+		{ NULL, KEY_YEN, "\\|" },
+		{ NULL, KEY_RO, "\\_" },
+	};
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
+		struct kb k = t[i].layout ? kb_new(t[i].layout, NULL) :
+			      kb_model("jp106", "jp", "kana");
+		xkb_keysym_t sym = sym_at(&k, t[i].key, 0);
+		CHECK(xkb_keysym_to_utf32(sym) >= 0x80);
+		for (int shift = 0; shift < 2; shift++) {
+			/* an ASCII character is its own keysym */
+			char got = (char)input_ctrl_latin(k.km, (xkb_keycode_t)t[i].key + 8, sym,
+							  shift);
+			check_bytes(__FILE__, __LINE__, t[i].stands_for, &got, 1,
+				    &t[i].stands_for[shift], 1);
+		}
+		kb_free(&k);
+	}
+}
+
+/* INPUT10's table on us: the control without and with Shift, -1 for a key that
+ * Ctrl leaves as it is */
+static void test_controls(void)
+{
+	static const struct { int key, plain, shift; } t[] = {
+		{ KEY_SPACE, 0, 0 }, { KEY_2, 0, 0 }, { KEY_GRAVE, 0, 0x1e },
+		{ KEY_3, 0x1b, -1 }, { KEY_LEFTBRACE, 0x1b, 0x1b },
+		{ KEY_4, 0x1c, -1 }, { KEY_BACKSLASH, 0x1c, 0x1c },
+		{ KEY_5, 0x1d, -1 }, { KEY_RIGHTBRACE, 0x1d, 0x1d },
+		{ KEY_6, 0x1e, 0x1e },
+		{ KEY_7, 0x1f, -1 }, { KEY_SLASH, 0x1f, 0x7f }, { KEY_MINUS, -1, 0x1f },
+		{ KEY_8, 0x7f, -1 },
+		{ KEY_1, -1, -1 }, { KEY_9, -1, -1 }, { KEY_0, -1, -1 },
+	};
+	struct kb k = kb_new("us", NULL);
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++)
+		for (int shift = 0; shift < 2; shift++) {
+			unsigned mods = shift ? C | S : C;
+			int want = shift ? t[i].shift : t[i].plain;
+			char c = (char)want;
+			if (want < 0)
+				c = (char)sym_at(&k, t[i].key, shift);
+			struct key_out o = key(&k, t[i].key, mods);
+			check_bytes(__FILE__, __LINE__, esc(&c, 1), o.buf, o.n, &c, 1);
+		}
 	kb_free(&k);
 }
 
@@ -1461,6 +1527,55 @@ static void test_mok(void)
 	kb_free(&k);
 }
 
+/* the table of RULES.md 2.2: a key with each set of modifiers at levels 1 and 2,
+ * F in the form, w as without it */
+static void test_mok_table(void)
+{
+	static const struct {
+		const char *name;
+		int key;
+		unsigned plain, shift; /* the form's c, without and with Shift */
+		const char *level[2];
+	} t[] = {
+		/* m:  2345678: S A SA C CS CA CAS */
+		{ "b", KEY_B, 'b', 'B', { "wwwwwww", "FFFFFFF" } },
+		{ "2", KEY_2, '2', '@', { "wwwwwww", "FFFFFFF" } },
+		{ "Space", KEY_SPACE, ' ', ' ', { "wwwwwww", "FFFFFFF" } },
+		{ ";", KEY_SEMICOLON, ';', ':', { "wwwFFFF", "wFFFFFF" } },
+		{ "3", KEY_3, '3', '#', { "wwwwFwF", "wFFFFFF" } },
+		{ "/", KEY_SLASH, '/', '?', { "wwwwFwF", "wFFFFFF" } },
+		{ "Enter", KEY_ENTER, 13, 13, { "FwFFFFF", "FFFFFFF" } },
+		{ "Tab", KEY_TAB, 9, 9, { "wwwFwFw", "wFFFFFF" } },
+		{ "Backspace", KEY_BACKSPACE, 127, 127, { "wwwwwww", "FFFwFFF" } },
+		{ "Escape", KEY_ESC, 27, 27, { "wwwwwww", "FFFFFFF" } },
+		{ "Up", KEY_UP, 0, 0, { "wwwwwww", "wwwwwww" } },
+		{ "keypad Enter", KEY_KPENTER, 0, 0, { "wwwwwww", "wwwwwww" } },
+		{ "keypad =", KEY_KPEQUAL, 0, 0, { "wwwwwww", "wwwwwww" } },
+	};
+	struct kb k = kb_new("us", NULL);
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++)
+		for (unsigned mods = 1; mods < 8; mods++) {
+			mode("\033[>4m");
+			struct key_out without = key(&k, t[i].key, mods);
+			CHECK(without.act == DO_SEND);
+			for (int l = 0; l < 2; l++) {
+				mode(l ? "\033[>4;2m" : "\033[>4;1m");
+				struct key_out o = key(&k, t[i].key, mods);
+				char what[64], form[32];
+				snprintf(what, sizeof what, "%s, m %u, level %d", t[i].name,
+					 1 + mods, l + 1);
+				int n = snprintf(form, sizeof form, "\033[27;%u;%u~", 1 + mods,
+						 mods & S ? t[i].shift : t[i].plain);
+				bool in_form = t[i].level[l][mods - 1] == 'F';
+				check_bytes(__FILE__, __LINE__, what, o.buf, o.n,
+					    in_form ? form : without.buf,
+					    in_form ? (size_t)n : without.n);
+			}
+		}
+	mode("\033[>4m");
+	kb_free(&k);
+}
+
 /* a composed text as it is at level 2, the keys after it in the form (INPUT35) */
 static void test_mok_compose(void)
 {
@@ -1544,8 +1659,11 @@ int main(void)
 	test_shortcuts();
 	test_zoom_keys();
 	test_non_latin();
+	test_places();
+	test_controls();
 	test_compose();
 	test_mok();
+	test_mok_table();
 	test_mok_compose();
 	test_compose_locale();
 	test_text_long();
