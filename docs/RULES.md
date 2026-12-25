@@ -921,7 +921,7 @@ counts, so a block cursor goes before the selection:
 | any other | its own | its own, readable | yes | that color, readable |
 | a block element, U+2580 to U+259F | its own | its own, as it is | yes | that color, as it is |
 | in the selection | the selection's | the selection's, as it is | no | as the text |
-| under a block cursor | the cursor's (LOOK14) | the background it had, readable | no | as the text |
+| under a block cursor | the cursor's (LOOK14) | the background without the cursor, its own or the selection's, readable | no | as the text |
 
 - **LOOK3.** Reverse swaps a cell's two colors. In the selection a cell takes the
   selection's two colors instead, reverse or not.
@@ -929,7 +929,7 @@ counts, so a block cursor goes before the selection:
 
   | the window has the keyboard | the shape set | the cursor |
   |---|---|---|
-  | yes | block | the cell in its color, the text in the cell's background |
+  | yes | block | the cell in its color, the text in the background the cell has without it |
   | yes | underline, bar | that, over the cell |
   | no | any | a box around the cell |
 
