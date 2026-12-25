@@ -59,10 +59,13 @@ struct size_asked {
 
 /* The window's size after a configure, over the one it has in *w and *h.
  *
- * UTIL23. The size a configure gives is taken as it is. One that lacks the width
- * or the height leaves both to mwt: the first time that is the size of -g's
- * grid, made to fit the bounds; later the size the window has, cut to whole
- * cells where the compositor picks sizes so.
+ * UTIL23. A configure that lacks the width or the height leaves both to mwt:
+ *
+ *   the configure gives   the window             its size
+ *   both                  any                    as given
+ *   not both              has no size yet        -g's grid, made to fit the bounds
+ *   not both              has one, on_grid       that one, cut to whole cells
+ *   not both              has one, not on_grid   that one
  *
  * mwc repeats 0 until it picks a size, and then the window's is on its grid
  * already. But it also sends 0 where a window leaves a state it came up in, with
@@ -93,13 +96,16 @@ int pointer_size(const char *xcursor_size);
  * sized, which have the size of the frame; acked, a configure answered and not
  * yet committed.
  *
- * UTIL19. Of the window's two buffers a frame is drawn into the one shown last
- * where the compositor has let go of it, else into a free one, the first before
- * any was shown. With both held and a configure answered but not yet committed,
- * it goes into the one not shown where that is not of the new size: it is made
- * anew at it, and the compositor keeps the memory it holds. Waiting for its
- * release would stall each resize: sway holds the buffer shown until that
- * commit, or its 200 ms timeout. Else into none, until a release. */
+ * UTIL19. Of the window's two buffers a frame is drawn into the first of these:
+ *
+ *   the one shown last, where it is free
+ *   a free one, the first of two
+ *   the one not shown, made anew: where acked, and it is not of the frame's size
+ *   none, until a release
+ *
+ * Made anew, as waiting would stall each resize: sway holds the buffer shown until
+ * the configure is committed, or for its timeout of 200 ms. The compositor keeps
+ * the memory it holds. */
 int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
 
 /* The pixel rows of the wl_shm pool for `pictures` pictures of w x h, 0 for
@@ -193,14 +199,17 @@ enum sync_timer sync_timer(bool set, unsigned n, unsigned *armed);
 /* Whether the n bytes at s hold a newer whole picture.
  *
  * UTIL21. What came at once after the reset that ended a picture (VT46) holds a
- * newer whole one where it sets 2026 and resets it after that, each written as
- * ESC [ ? 2026 h and ESC [ ? 2026 l; a reset before such a set ends nothing, as
- * a program may send one before each set, and neither does one after a RIS
- * between, as RIS resets 2026 itself: ESC c, also with C0 controls but CAN and
- * SUB, or DEL, between the two, which the VT core takes so (VT7); another ESC
- * there begins anew, so that a run of them costs no more than its length. A set
- * or reset among other parameters or split over two reads is not seen: the
- * picture is drawn then, one more than needed, never one less. */
+ * newer whole one where it sets 2026, ESC [ ? 2026 h, and resets it after that,
+ * ESC [ ? 2026 l.
+ *
+ * A reset without a set before it ends nothing: a program may send one before
+ * each set. Nor does one with a RIS between, which resets 2026 itself. A RIS is
+ * what the VT core takes as one (VT7): ESC c, also with DEL or C0 controls but CAN
+ * and SUB between the two. Another ESC there begins anew, so that a run of them
+ * costs no more than its length.
+ *
+ * A set or reset among other parameters or split over two reads is not seen. The
+ * picture is drawn then: one more than needed, never one less. */
 bool sync_newer(const char *s, size_t n);
 
 #endif
