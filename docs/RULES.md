@@ -44,7 +44,8 @@ drawn, what is read from a file. How it is done inside has none.
   with its name and a full stop, as `SHELL8.`; here it is a list item of
   section 2 that begins with its name in bold and a full stop. The VT core's,
   the selection's and the drawing's stay here, since they are read together,
-  the keys' and the mouse's, since they are tables, and `mwt.c` has no header.
+  the keys', the mouse's and those of a cell's look, since they are tables, and
+  `mwt.c` has no header.
 - What a comment at the code says besides the rule is why it is done so there,
   not the rule again.
 - A rule's words may be made clearer under its name. When what holds changes,
@@ -83,8 +84,8 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`BOX` in `box.h`, `CLIP` in `clip.h`, `LOOK` in `look.h`, `PASTE` in `paste.h`,
-`SHELL` in `shell.h`, `UTIL` in `util.h`.
+`BOX` in `box.h`, `CLIP` in `clip.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`,
+`UTIL` in `util.h`.
 
 ### 2.2 input: keys, the mouse and the wheel
 
@@ -882,6 +883,101 @@ Keys (`vt_key()`):
   move's, so a selection that keeps some of its lines meets these only where
   it held one. Without the callback nothing is told.
 
+
+### 2.10 look: what a cell looks like
+
+`look.h`, `look.c`, `test_look.c`. `draw.c` draws what it says.
+
+#### Colors
+
+- **LOOK1.** The palette: colors 0 to 15 are those of `config.h`. 16 to 231 are
+  the cube 16 + 36 r + 6 g + b with the levels 0, 95, 135, 175, 215 and 255. 232 to
+  255 are the grays 8 + 10 i.
+- **LOOK2.** A cell's color is the palette's, the default foreground or background,
+  or the RGB color SGR gave (VT19, VT20).
+- **LOOK12.** The contrast of two colors is WCAG's ratio, 1 to 21, the same either
+  way round.
+- **LOOK13.** Text is made **readable** where its contrast to its background is
+  below `config.h`'s `min_contrast`. It is then drawn in the theme's foreground or
+  background, whichever stands out more, and only if that is better. Text in its
+  background's color is left alone: that hides it on purpose.
+- **LOOK14.** The cursor on a cell is drawn in the first of these that stands out
+  from the cell's background, with a contrast of 1.5 or more:
+
+  1. the cursor's color;
+  2. the cell's foreground: the cell is then reversed, as xterm draws it.
+
+  Where neither does, it is whichever stands out most of these two and the theme's
+  foreground and background. The first fails on a reverse cell with the cursor in
+  the foreground's color, say.
+
+#### A cell's colors
+
+Reverse comes first. Of the rows of this table the lowest that is true of a cell
+counts, so a block cursor goes before the selection:
+
+| the cell | background | text | Dim (LOOK6) | underline with a color of its own |
+|---|---|---|---|---|
+| any other | its own | its own, readable | yes | that color, readable |
+| a block element, U+2580 to U+259F | its own | its own, as it is | yes | that color, as it is |
+| in the selection | the selection's | the selection's, as it is | no | as the text |
+| under a block cursor | the cursor's (LOOK14) | the background it had, readable | no | as the text |
+
+- **LOOK3.** Reverse swaps a cell's two colors. In the selection a cell takes the
+  selection's two colors instead, reverse or not.
+- **LOOK4.** The cursor has the color LOOK14 gives. Its shape is by the keyboard:
+
+  | the window has the keyboard | the shape set | the cursor |
+  |---|---|---|
+  | yes | block | the cell in its color, the text in the cell's background |
+  | yes | underline, bar | that, over the cell |
+  | no | any | a box around the cell |
+
+- **LOOK5.** Text is made readable (LOOK13), but not in the selection, and not for
+  the block elements, whose two colors are both pixels. Under a block cursor it
+  always is.
+- **LOOK6.** Dim text is its color mixed into the background, 140 of 255, each
+  channel rounded down. That comes after LOOK5. In the selection and under a block
+  cursor nothing is dimmed.
+- **LOOK7.** The cursor is drawn where DECTCEM shows it and the view is at the
+  screen.
+
+#### A cell's glyph and lines
+
+- **LOOK8.** A glyph is drawn for a character above U+0020. Invisible draws neither
+  the glyph nor the lines: only the background, and the cursor. Without the lines
+  as in xterm: programs hide input fields so.
+- **LOOK9.** Bold and italic choose the font's style; neither changes a color.
+  Underline and crossed out draw a line across the cell, the underline in its form
+  (LOOK11).
+- **LOOK10.** A line is a pixel thick. Each of these stays inside the cell:
+
+  | | where |
+  |---|---|
+  | underline | a line below the baseline; in the row at the smallest sizes |
+  | crossed out | two thirds of the way down to the baseline |
+  | box cursor | a frame of one line |
+  | underline cursor | two lines at the bottom of the cell |
+  | bar cursor | two lines at its left |
+
+- **LOOK11.** An underline has the form its cell says (VT19). A square is as wide as
+  a line is thick:
+
+  | form | drawn as |
+  |---|---|
+  | line | one line |
+  | double | two lines a line apart |
+  | curly | a wave of squares, down two steps and up again, three lines high |
+  | dotted | squares a square apart |
+  | dashed | dashes four squares long and four apart |
+
+  Curly, dotted and dashed count their pixels from the grid's left edge, so they go
+  on evenly from cell to cell. Double and curly lie higher where the cell has no
+  room below, and are one line in a cell less than three lines high.
+
+  The underline's color is the cell's (VT20, VT40), a palette entry as the palette
+  has it now. Without one it is the text's, dim too. Dim leaves a color of its own
+  as it is, and Reverse does not turn it, as in kitty.
 
 ### 2.11 mwt: the window
 

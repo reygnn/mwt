@@ -149,7 +149,7 @@ def test_attributes(win):
 
 
 def test_underline_forms(win):
-    """The underline's forms and its color (RULES.md VT19, VT20, look.h LOOK11). Dots, dashes
+    """The underline's forms and its color (RULES.md VT19, VT20, LOOK11). Dots, dashes
     and the wave count their pixels from the grid's edge, so they are compared with
     that, not with the cell's."""
     win.feed(RESET
