@@ -303,6 +303,60 @@ static const struct { unsigned cp; const char *rows[11]; } pictures[] = {
 		"___#_#___",
 		"___#_#___",
 	} },
+	/* a row of BOX6's table each: both go through, a double line that starts at a
+	 * single one, a single one across the end of a double arm */
+	{ 0x256a, {
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#____",
+		"#########",
+		"____#____",
+		"#########",
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#____",
+	} },
+	{ 0x255e, {
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#####",
+		"____#____",
+		"____#####",
+		"____#____",
+		"____#____",
+		"____#____",
+		"____#____",
+	} },
+	{ 0x2565, {
+		"_________",
+		"_________",
+		"_________",
+		"_________",
+		"_________",
+		"#########",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+	} },
+	{ 0x2553, {
+		"_________",
+		"_________",
+		"_________",
+		"_________",
+		"_________",
+		"___######",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+		"___#_#___",
+	} },
 };
 
 static void test_pictures(void)
@@ -317,6 +371,66 @@ static void test_pictures(void)
 		if (!same)
 			fprintf(stderr, "  U+%04X differs\n", pictures[i].cp);
 	}
+}
+
+/* the line with the arms given, 0 for none */
+static unsigned line_of(const char *arms)
+{
+	for (size_t i = 0; i < sizeof lines / sizeof *lines; i++)
+		if (!strcmp(lines[i].arms, arms))
+			return lines[i].cp;
+	return 0;
+}
+
+/* What the pictures show of one character holds for those it turns into: a line
+ * whose arms are swapped left and right, or up and down, is its mirror image,
+ * where every stroke sits in the very middle; with columns and rows swapped it is
+ * the same drawing at any size (BOX5, BOX6). */
+static void test_symmetry(void)
+{
+	static uint8_t b[MAXW * MAXW];
+	int bad = 0;
+	for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+		const char *m = lines[i].arms; /* up, right, down, left */
+		const char lr[5] = { m[0], m[3], m[2], m[1], 0 }, ud[5] = { m[2], m[1], m[0], m[3], 0 };
+		const char turned[5] = { m[3], m[2], m[1], m[0], 0 };
+		unsigned cp = lines[i].cp;
+		CHECK(line_of(lr) && line_of(ud) && line_of(turned));
+		if (!strchr(m, '2')) { /* a heavy stroke of 2 has no middle in 9 or 11 */
+			box_draw(cp, 9, 11, 1, false, a);
+			box_draw(line_of(lr), 9, 11, 1, false, b);
+			for (int k = 0; k < 99; k++)
+				bad += a[k] != b[k / 9 * 9 + 8 - k % 9];
+			box_draw(line_of(ud), 9, 11, 1, false, b);
+			for (int k = 0; k < 99; k++)
+				bad += a[k] != b[(10 - k / 9) * 9 + k % 9];
+		}
+		for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+			for (int t = 1; t <= 3; t++) {
+				int w = sizes[s][0], h = sizes[s][1];
+				box_draw(cp, w, h, t, false, a);
+				box_draw(line_of(turned), h, w, t, false, b);
+				for (int y = 0; y < h; y++)
+					for (int x = 0; x < w; x++)
+						bad += a[y * w + x] != b[x * h + y];
+			}
+	}
+	CHECK(bad == 0);
+
+	/* and the rounded corners, so also in cells wider than high (BOX8) */
+	static const unsigned arcs[][2] = { { 0x256d, 0x256d }, { 0x256e, 0x2570 }, { 0x256f, 0x256f } };
+	bad = 0;
+	for (size_t i = 0; i < sizeof arcs / sizeof *arcs; i++)
+		for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+			for (int t = 1; t <= 3; t++) {
+				int w = sizes[s][0], h = sizes[s][1];
+				box_draw(arcs[i][0], w, h, t, false, a);
+				box_draw(arcs[i][1], h, w, t, false, b);
+				for (int y = 0; y < h; y++)
+					for (int x = 0; x < w; x++)
+						bad += a[y * w + x] != b[x * h + y];
+			}
+	CHECK(bad == 0);
 }
 
 /* The first and last row (rows) or column with ink, -1 for none; with edges
@@ -385,6 +499,39 @@ static void test_halves(void)
 				}
 			}
 	CHECK(bad == 0);
+}
+
+/* BOX4's table: how thick a stroke is, by the light one and the cell's smaller
+ * side, around each of its limits; each: one stroke of a double line */
+static void test_limits(void)
+{
+	static const struct { int side, thin, light, heavy, each; } t[] = {
+		{ 8, 1, 1, 2, 1 }, { 8, 2, 2, 4, 2 }, { 8, 3, 3, 6, 2 }, { 8, 4, 4, 8, 2 },
+		{ 8, 5, 4, 8, 2 }, { 9, 2, 2, 4, 2 }, { 9, 3, 3, 6, 3 }, { 9, 4, 4, 8, 3 },
+		{ 9, 5, 4, 8, 3 }, { 10, 4, 4, 8, 3 }, { 10, 5, 5, 10, 3 }, { 10, 6, 5, 10, 3 },
+		{ 3, 1, 1, 2, 1 }, { 3, 2, 1, 2, 1 }, { 2, 1, 1, 2, 1 }, { 2, 2, 1, 2, 1 },
+		{ 1, 1, 1, 1, 1 }, { 1, 2, 1, 1, 1 },
+	};
+	/* the ink of the left column of ─ ━ ═, and of the top row of │ ┃ ║ */
+	static const unsigned across[] = { 0x2500, 0x2501, 0x2550 }, down[] = { 0x2502, 0x2503, 0x2551 };
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++)
+		for (int bold = 0; bold < 2; bold++)
+			for (int k = 0; k < 3; k++) {
+				int want = k == 2 ? 2 * t[i].each : k || bold ? t[i].heavy : t[i].light;
+				int side = t[i].side, ink = 0, ink2 = 0;
+				if (k == 2 && side < 3)
+					continue; /* no room for two strokes a stroke apart */
+				box_draw(across[k], side + 5, side, t[i].thin, bold, a);
+				for (int y = 0; y < side; y++)
+					ink += a[y * (side + 5)] == 255;
+				box_draw(down[k], side, side + 5, t[i].thin, bold, a);
+				for (int x = 0; x < side; x++)
+					ink2 += a[x] == 255;
+				CHECK(ink == want && ink2 == want);
+				if (ink != want || ink2 != want)
+					fprintf(stderr, "  U+%04X, side %d, thin %d, bold %d: %d and %d, "
+						"not %d\n", across[k], side, t[i].thin, bold, ink, ink2, want);
+			}
 }
 
 static int ink_rows(int w, int h, int col)
@@ -479,6 +626,85 @@ static void test_blocks(void)
 		CHECK(all(w, h, 128));
 		box_draw(0x2593, w, h, 1, false, a);
 		CHECK(all(w, h, 191));
+	}
+}
+
+/* where an eighth k of n ends, rounded (BOX9) */
+static int part(int n, int k)
+{
+	return (int)floor(n * k / 8.0 + 0.5);
+}
+
+/* BOX9's table: what each block covers, in eighths from the left and the top, up
+ * to two rectangles */
+static void test_block_table(void)
+{
+	static const struct { unsigned cp; int r[2][4]; } t[] = { /* x0, y0, x1, y1 */
+		{ 0x2580, { { 0, 0, 8, 4 } } },
+		{ 0x2581, { { 0, 7, 8, 8 } } }, { 0x2582, { { 0, 6, 8, 8 } } },
+		{ 0x2583, { { 0, 5, 8, 8 } } }, { 0x2584, { { 0, 4, 8, 8 } } },
+		{ 0x2585, { { 0, 3, 8, 8 } } }, { 0x2586, { { 0, 2, 8, 8 } } },
+		{ 0x2587, { { 0, 1, 8, 8 } } }, { 0x2588, { { 0, 0, 8, 8 } } },
+		{ 0x2589, { { 0, 0, 7, 8 } } }, { 0x258a, { { 0, 0, 6, 8 } } },
+		{ 0x258b, { { 0, 0, 5, 8 } } }, { 0x258c, { { 0, 0, 4, 8 } } },
+		{ 0x258d, { { 0, 0, 3, 8 } } }, { 0x258e, { { 0, 0, 2, 8 } } },
+		{ 0x258f, { { 0, 0, 1, 8 } } }, { 0x2590, { { 4, 0, 8, 8 } } },
+		{ 0x2594, { { 0, 0, 8, 1 } } }, { 0x2595, { { 7, 0, 8, 8 } } },
+		{ 0x2596, { { 0, 4, 4, 8 } } }, { 0x2597, { { 4, 4, 8, 8 } } },
+		{ 0x2598, { { 0, 0, 4, 4 } } }, { 0x259d, { { 4, 0, 8, 4 } } },
+		{ 0x259a, { { 0, 0, 4, 4 }, { 4, 4, 8, 8 } } },
+		{ 0x259e, { { 4, 0, 8, 4 }, { 0, 4, 4, 8 } } },
+		{ 0x259f, { { 4, 0, 8, 4 }, { 0, 4, 8, 8 } } },
+		{ 0x2599, { { 0, 0, 4, 4 }, { 0, 4, 8, 8 } } },
+		{ 0x259c, { { 0, 0, 8, 4 }, { 4, 4, 8, 8 } } },
+		{ 0x259b, { { 0, 0, 8, 4 }, { 0, 4, 4, 8 } } },
+	};
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
+		int bad = 0;
+		for (int w = 4; w <= 20; w++) /* every rest by 8 */
+			for (int h = 8; h <= 24; h++) {
+				box_draw(t[i].cp, w, h, 1, false, a);
+				for (int y = 0; y < h; y++)
+					for (int x = 0; x < w; x++) {
+						bool in = false;
+						for (int k = 0; k < 2; k++) {
+							const int *r = t[i].r[k];
+							in |= x >= part(w, r[0]) && x < part(w, r[2]) &&
+							      y >= part(h, r[1]) && y < part(h, r[3]);
+						}
+						bad += a[y * w + x] != (in ? 255 : 0);
+					}
+			}
+		CHECK(bad == 0);
+		if (bad)
+			fprintf(stderr, "  U+%04X: %d pixels\n", t[i].cp, bad);
+	}
+}
+
+/* BOX7: the dashes along the cell. A quarter of a share is their gap, rounded
+ * down but a pixel at least; the odd pixel is behind the dash. */
+static void test_dash_gaps(void)
+{
+	static const struct { unsigned cp; const char *px; } t[] = {
+		{ 0x254c, "######_######_" }, /* 14 across: a gap of 1 */
+		{ 0x254c, "#######_######_" },
+		{ 0x254c, "_######__######_" }, /* 16: of 2 */
+		{ 0x254c, "_#######__######_" },
+		{ 0x254c, "_#########___#########__" }, /* 24: of 3 */
+		{ 0x2504, "###_###_###_" }, { 0x2504, "_######__######__######_" },
+		{ 0x2508, "###_###_###_###_" },
+	};
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
+		int n = (int)strlen(t[i].px);
+		for (int down = 0; down < 2; down++) {
+			char got[MAXW] = "";
+			box_draw(t[i].cp + (down ? 2 : 0), down ? 9 : n, down ? n : 9, 1, false, a);
+			for (int k = 0; k < n; k++)
+				got[k] = a[down ? k * 9 + 4 : 4 * n + k] == 255 ? '#' : '_';
+			CHECK(!strcmp(got, t[i].px));
+			if (strcmp(got, t[i].px))
+				fprintf(stderr, "  U+%04X: %s, not %s\n", t[i].cp, got, t[i].px);
+		}
 	}
 }
 
@@ -687,7 +913,7 @@ static void test_scan(void)
 					last = first;
 				}
 				ok &= at[0] == 0 && at[3] == h - tt;
-				ok &= at[1] < (h - tt) / 2 && at[2] > (h - tt) / 2;
+				ok &= at[1] == (h - tt) * 2 / 8 && at[2] == (h - tt) * 6 / 8;
 				CHECK(ok);
 				if (!ok)
 					fprintf(stderr, "  scan lines at %dx%d t %d bold %d: %d %d %d %d\n", w,
@@ -853,10 +1079,14 @@ int main(void)
 	test_range();
 	test_edges();
 	test_pictures();
+	test_symmetry();
 	test_halves();
 	test_weights();
+	test_limits();
 	test_blocks();
+	test_block_table();
 	test_dashes();
+	test_dash_gaps();
 	test_arcs();
 	test_arc_weight();
 	test_missing();

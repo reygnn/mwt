@@ -278,7 +278,7 @@ rather than from a proportional one, but only as fontconfig tells them apart: No
 Mono sets no spacing and counts as proportional.
 
 Box drawing and block elements, U+2500 to U+259F, and the DEC scan lines U+23BA to
-U+23BD come from mwt and not from the font (box.h): a font's own design of them is not
+U+23BD come from mwt and not from the font (RULES.md 2.1): a font's own design of them is not
 used, nor its italic.
 
 Out of memory a glyph may be blank until its row is drawn again.
