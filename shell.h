@@ -6,8 +6,8 @@
  * every call:
  *
  * SHELL6. A call that a signal interrupted is made again: that is neither an error
- * nor the end. mwt installs no signal handler, so none is interrupted yet: the
- * rule is for the first one. */
+ * nor the end. mwt installs no signal handler, so no call is interrupted yet: the
+ * rule is there for the first handler. */
 #ifndef SHELL_H
 #define SHELL_H
 
