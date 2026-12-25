@@ -2,9 +2,10 @@
  * elements, U+2500 to U+259F, and the DEC scan lines U+23BA to U+23BD; the box
  * for a character no font has; and where a glyph of another font goes.
  *
- * The first are drawn to fill the cell rather than taken from the font: Noto Sans Mono's │ and █ stop 1 to 3 px short, and tmux borders and htop
- * meters came out dashed. No FreeType, no Wayland: font.c asks it first,
- * test_box checks the shapes headless.
+ * The first are drawn to fill the cell rather than taken from the font: Noto Sans
+ * Mono's │ and █ stop 1 to 3 px short, and tmux borders and htop meters came out
+ * dashed. No FreeType, no Wayland: font.c asks it first, test_box checks the
+ * shapes headless.
  *
  * The rules of box.c are here, BOX1 to BOX13 (RULES.md 1.2). */
 #ifndef BOX_H
