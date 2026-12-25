@@ -1,6 +1,8 @@
 /* test_box.c - box drawing and block elements at many cell sizes: lines that
  * reach the edges in the middle, at their weight, so that neighbors join;
- * double lines that meet as they should; blocks that tile. No font: make check */
+ * double lines that meet as they should; blocks that tile; the box for a
+ * character no font has, and where a glyph of another font goes. No font: make
+ * check */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -705,6 +707,145 @@ static void test_thin(void)
 	CHECK(box_thin(5, 9) == 5 && box_thin(0.2, 9) == 1 && box_thin(0, 15) == 2);
 }
 
+/* BOX11 */
+static void test_missing(void)
+{
+	static const struct { int cw, ascent; bool wide; int w, h, off; } boxes[] = {
+		{ 9, 15, false, 7, 11, 1 }, { 9, 15, true, 16, 11, 1 },
+		{ 11, 16, false, 9, 12, 1 }, { 12, 16, false, 8, 12, 2 }, /* 1.5 is 2 */
+		{ 3, 5, false, 3, 3, 0 }, { 4, 5, false, 2, 3, 1 },       /* 0.5 is 1 */
+		{ 1, 1, false, 1, 1, 0 },  /* a pixel high at least */
+		{ 5, 2, false, 3, 1, 1 }, { 5, 3, false, 3, 2, 1 },
+	};
+	for (size_t i = 0; i < sizeof boxes / sizeof *boxes; i++) {
+		int w = -7, h = -7, off = -7;
+		box_missing_size(boxes[i].cw, boxes[i].ascent, boxes[i].wide, &w, &h, &off);
+		checks++;
+		if (w != boxes[i].w || h != boxes[i].h || off != boxes[i].off) {
+			failures++;
+			fprintf(stderr, "test_box.c:%d: FAIL: cells of %d, ascent %d%s: %dx%d, %d off\n",
+				__LINE__, boxes[i].cw, boxes[i].ascent, boxes[i].wide ? ", wide" : "",
+				w, h, off);
+		}
+	}
+	/* in the middle of its cells at any size */
+	int bad = 0;
+	for (int cw = 1; cw <= 64; cw++)
+		for (int cells = 1; cells <= 2; cells++) {
+			int w, h, off;
+			box_missing_size(cw, 12, cells == 2, &w, &h, &off);
+			bad += w < 1 || off < 0 || 2 * off + w != cells * cw || (cw >= 4 && off < 1);
+		}
+	CHECK(bad == 0);
+
+	static const struct { int w, h, thin; const char *px; } drawn[] = {
+		{ 5, 4, 1, "#####"
+			   "#...#"
+			   "#...#"
+			   "#####" },
+		{ 6, 5, 2, "######"
+			   "######"
+			   "##..##"
+			   "######"
+			   "######" },
+		{ 4, 4, 2, "################" }, /* no room for a hole: filled */
+		{ 3, 2, 1, "######" },
+		{ 1, 1, 4, "#" },
+	};
+	for (size_t i = 0; i < sizeof drawn / sizeof *drawn; i++) {
+		size_t n = strlen(drawn[i].px);
+		uint8_t *fit = malloc(n); /* no byte more */
+		if (!fit)
+			abort();
+		memset(fit, 7, n);
+		box_missing(drawn[i].w, drawn[i].h, drawn[i].thin, fit);
+		int wrong = 0;
+		for (size_t k = 0; k < n; k++)
+			wrong += fit[k] != (drawn[i].px[k] == '#' ? 255 : 0);
+		CHECK(wrong == 0);
+		free(fit);
+	}
+}
+
+/* BOX13: each character there is; these by the categories of Unicode 15.0 and the
+ * names BRAILLE PATTERN BLANK and HANGUL ... FILLER, but HANGUL JUNGSEONG FILLER
+ * (U+1160), which has no width */
+static void test_blank(void)
+{
+	static const uint32_t blank[] = {
+		0x00a0, 0x115f, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+		0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x2800, 0x3000, 0x3164, 0xffa0,
+	};
+	size_t n = 0;
+	int bad = 0;
+	for (uint32_t cp = 0x21; cp <= 0x10ffff; cp++) {
+		bool want = n < sizeof blank / sizeof *blank && cp == blank[n];
+		n += want;
+		if (box_blank(cp) != want && bad++ < 5)
+			fprintf(stderr, "test_box.c:%d: U+%04X\n", __LINE__, (unsigned)cp);
+	}
+	CHECK(bad == 0 && n == sizeof blank / sizeof *blank);
+}
+
+/* BOX12: in a cell 9 wide and 18 high, the baseline 15 below its top */
+static void test_place(void)
+{
+	CHECK(box_fit(8, 17, 9, 18) == BOX_FITS);
+	CHECK(box_fit(9, 18, 9, 18) == BOX_FITS);
+	CHECK(box_fit(10, 18, 9, 18) == BOX_TOO_WIDE);
+	CHECK(box_fit(9, 19, 9, 18) == BOX_TOO_TALL);
+	CHECK(box_fit(10, 19, 9, 18) == BOX_TOO_TALL);
+
+	static const struct { const char *what; struct box_ink g; enum box_fit was; int left, top; } cases[] = {
+		{ "the cell's advance", { 5, 10, 2, 10, 9 }, BOX_FITS, 2, 10 },
+		{ "a smaller one", { 5, 10, 1, 10, 7 }, BOX_FITS, 2, 10 },
+		{ "a larger one", { 5, 10, 3, 10, 13 }, BOX_FITS, 1, 10 },
+		{ "none", { 5, 10, 2, 10, 0 }, BOX_FITS, 2, 10 },
+		{ "one of a pixel", { 1, 10, 0, 10, 1 }, BOX_FITS, 4, 10 },
+		{ "at the left edge", { 5, 10, 0, 10, 9 }, BOX_FITS, 0, 10 },
+		{ "past it", { 5, 10, -1, 10, 9 }, BOX_FITS, 0, 10 },
+		{ "at the right edge", { 5, 10, 4, 10, 9 }, BOX_FITS, 4, 10 },
+		{ "past the right one", { 5, 10, 5, 10, 9 }, BOX_FITS, 4, 10 },
+		{ "at the top", { 5, 10, 2, 15, 9 }, BOX_FITS, 2, 15 },
+		{ "above it", { 5, 10, 2, 16, 9 }, BOX_FITS, 2, 15 },
+		{ "at the bottom", { 5, 10, 2, 7, 9 }, BOX_FITS, 2, 7 },
+		{ "below it", { 5, 10, 2, 6, 9 }, BOX_FITS, 2, 7 },
+		{ "the cell full", { 9, 18, 3, 3, 12 }, BOX_FITS, 0, 15 },
+		/* by its ink, whatever the advance; on its baseline */
+		{ "was too wide", { 7, 10, 5, 9, 20 }, BOX_TOO_WIDE, 1, 9 },
+		{ "was too wide, below the row", { 7, 10, 5, 2, 20 }, BOX_TOO_WIDE, 1, 7 },
+		{ "was too tall", { 6, 16, 0, 3, 9 }, BOX_TOO_TALL, 1, 14 },
+		{ "was too tall, the cell full", { 9, 18, 0, 3, 9 }, BOX_TOO_TALL, 0, 15 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct box_ink g = cases[i].g;
+		box_place(&g, cases[i].was, 9, 18, 15);
+		checks++;
+		if (g.left != cases[i].left || g.top != cases[i].top || g.w != cases[i].g.w ||
+		    g.h != cases[i].g.h) {
+			failures++;
+			fprintf(stderr, "test_box.c:%d: FAIL: %s: at %d,%d\n", __LINE__,
+				cases[i].what, g.left, g.top);
+		}
+	}
+	/* in its cells, however small they are and wherever the font has it */
+	long outside = 0, tried = 0;
+	for (int cw = 1; cw <= 7; cw++)
+		for (int ch = 1; ch <= 7; ch++)
+			for (int ascent = 1; ascent <= ch; ascent++)
+				for (int w = 1; w <= cw; w++)
+					for (int h = 1; h <= ch; h++)
+						for (int at = 0; at < 13 * 13 * 6 * 3; at++) {
+							struct box_ink g = { w, h, at % 13 - 6, at / 13 % 13 - 6,
+									     at / 169 % 6 * 3 };
+							box_place(&g, (enum box_fit)(at / 1014), cw, ch, ascent);
+							tried++;
+							outside += g.left < 0 || g.left + w > cw || g.top > ascent ||
+								   g.top - h < ascent - ch;
+						}
+	CHECK(outside == 0 && tried > 1000000);
+}
+
 int main(void)
 {
 	test_thin();
@@ -718,6 +859,9 @@ int main(void)
 	test_dashes();
 	test_arcs();
 	test_arc_weight();
+	test_missing();
+	test_blank();
+	test_place();
 	printf("test_box: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

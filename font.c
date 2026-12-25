@@ -573,81 +573,59 @@ static void set_size(struct face *fc, double px)
 	FT_Set_Char_Size(fc->ft, 0, (FT_F26Dot6)fmax(1, lround(px * 64)), 72, 72);
 }
 
-/* A glyph of a fallback face in its cells, w wide (CAVEATS.md, Fonts): a
- * proportional font draws ① or a hanja wider than the grid, and
- * taller than its row. One too large is drawn smaller and centered, across, and
- * down only where it was too tall: a letter a little too wide keeps its
- * baseline, in line with the others of its word. One that fits is centered by
- * its advance, as a monospaced font would place it. Either is moved into the
- * cells where it sticks out. NULL for none, with *oom as load() says it. */
+static struct box_ink ink(FT_GlyphSlot s)
+{
+	return (struct box_ink){ .w = (int)s->bitmap.width, .h = (int)s->bitmap.rows,
+				 .left = s->bitmap_left, .top = s->bitmap_top,
+				 .advance = (int)lround(s->advance.x / 64.0) };
+}
+
+/* A glyph of a fallback face in its cells, w wide (CAVEATS.md, Fonts), drawn
+ * smaller where it is too large and placed as BOX12 says. NULL for none, with
+ * *oom as load() says it. */
 static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embolden, int w,
 			FT_GlyphSlot s, int *left, int *top, bool *oom)
 {
 	*oom = false;
-	int bw = (int)s->bitmap.width, bh = (int)s->bitmap.rows;
-	if (bw > w || bh > f->ch) {
-		bool tall = bh > f->ch;
+	struct box_ink g = ink(s);
+	enum box_fit was = box_fit(g.w, g.h, w, f->ch), now = was;
+	if (was != BOX_FITS) {
 		/* hinting may round the smaller size up a pixel: a few tries */
 		double px = f->size_px;
-		for (int i = 0; i < 4 && s && (bw > w || bh > f->ch); i++) {
-			px *= fmin((double)w / bw, (double)f->ch / bh) * (i ? 0.97 : 1);
+		for (int i = 0; i < 4 && s && now != BOX_FITS; i++) {
+			px *= fmin((double)w / g.w, (double)f->ch / g.h) * (i ? 0.97 : 1);
 			set_size(fc, px);
 			s = load(fc, gi, embolden, oom);
 			if (s) {
-				bw = (int)s->bitmap.width;
-				bh = (int)s->bitmap.rows;
+				g = ink(s);
+				now = box_fit(g.w, g.h, w, f->ch);
 			}
 		}
 		/* the bitmap stays in the slot: the face is shared */
 		set_size(fc, f->size_px);
 		/* U+FDFD, twelve cells wide, below a pixel high in one: nothing
 		 * rather than over the next cells */
-		if (!s || bw > w || bh > f->ch)
+		if (!s || now != BOX_FITS)
 			return NULL;
-		*left = (w - bw) / 2;
-		*top = tall ? f->ascent - (f->ch - bh) / 2 : s->bitmap_top;
-	} else {
-		int adv = (int)lround(s->advance.x / 64.0);
-		*left = s->bitmap_left + (adv > 0 ? (w - adv) / 2 : 0);
-		*top = s->bitmap_top;
 	}
-	*left = *left < 0 ? 0 : *left > w - bw ? w - bw : *left;
-	if (*top > f->ascent)
-		*top = f->ascent;
-	if (*top - bh < f->ascent - f->ch)
-		*top = f->ascent - f->ch + bh;
+	box_place(&g, was, w, f->ch, f->ascent);
+	*left = g.left;
+	*top = g.top;
 	return s;
 }
 
-/* A blank by what it is: without a font for it there is nothing to show. The
- * spaces of Unicode (Zs, U+2028 and U+2029), Braille without a dot and Hangul's
- * fillers. */
-static bool is_blank(uint32_t cp)
-{
-	return cp == 0xa0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp == 0x2028 ||
-	       cp == 0x2029 || cp == 0x202f || cp == 0x205f || cp == 0x2800 || cp == 0x3000 ||
-	       cp == 0x115f || cp == 0x3164 || cp == 0xffa0;
-}
-
-/* What stands for a character no font has: an empty box on the baseline, about
- * as high as a capital, in its one or two cells and off their edges, so that two
- * side by side are two. Drawn here and not a font's own .notdef, which may be
- * blank. In the smallest cells it is filled. False out of memory. */
+/* What stands for a character no font has (BOX11). False out of memory. */
 static bool missing(const struct font *f, bool wide, struct glyph *g)
 {
-	int cells = (wide ? 2 : 1) * f->cw, gap = (f->cw + 4) / 8;
-	int w = cells - 2 * gap, h = f->ascent * 3 / 4, t = f->box_thin;
-	if (h < 1)
-		h = 1; /* the ascent is a pixel at least (font_open_at()) */
+	int w, h, off;
+	box_missing_size(f->cw, f->ascent, wide, &w, &h, &off);
 	g->alpha = malloc((size_t)w * h);
 	if (!g->alpha)
 		return false;
-	for (int y = 0; y < h; y++)
-		for (int x = 0; x < w; x++)
-			g->alpha[y * w + x] = x < t || x >= w - t || y < t || y >= h - t ? 255 : 0;
+	box_missing(w, h, f->box_thin, g->alpha);
 	g->w = w;
 	g->h = h;
-	g->left = gap;
+	g->left = off;
 	g->top = h;
 	return true;
 }
@@ -677,7 +655,7 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 	if (!gi) {
 		if (f->sorted_tried && !(f->sorted && f->cover && f->order && f->dead))
 			return false; /* whether a font has it is not known */
-		return is_blank(cp) || missing(f, wide, g);
+		return box_blank(cp) || missing(f, wide, g); /* BOX13, BOX11 */
 	}
 	FT_GlyphSlot s = load(fc, gi, embolden, &oom);
 	if (!s || !s->bitmap.width || !s->bitmap.rows)

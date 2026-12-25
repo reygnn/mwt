@@ -335,3 +335,44 @@ void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha)
 	vertical(&c, &s, -1);
 	vertical(&c, &s, 1);
 }
+
+/* BOX11 */
+void box_missing_size(int cw, int ascent, bool wide, int *w, int *h, int *off)
+{
+	*off = (cw + 4) / 8;
+	*w = (wide ? 2 : 1) * cw - 2 * *off;
+	*h = MAX(1, ascent * 3 / 4);
+}
+
+void box_missing(int w, int h, int thin, uint8_t *alpha)
+{
+	struct canvas c = { alpha, w, h };
+	fill(&c, 0, 0, w, h, 255);
+	fill(&c, thin, thin, w - thin, h - thin, 0);
+}
+
+bool box_blank(uint32_t cp)
+{
+	/* BOX13 */
+	return cp == 0xa0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp == 0x2028 ||
+	       cp == 0x2029 || cp == 0x202f || cp == 0x205f || cp == 0x2800 || cp == 0x3000 ||
+	       cp == 0x115f || cp == 0x3164 || cp == 0xffa0;
+}
+
+enum box_fit box_fit(int w, int h, int cw, int ch)
+{
+	return h > ch ? BOX_TOO_TALL : w > cw ? BOX_TOO_WIDE : BOX_FITS;
+}
+
+/* BOX12 */
+void box_place(struct box_ink *g, enum box_fit was, int cw, int ch, int ascent)
+{
+	if (was != BOX_FITS)
+		g->left = (cw - g->w) / 2;
+	else if (g->advance > 0)
+		g->left += (cw - g->advance) / 2;
+	if (was == BOX_TOO_TALL)
+		g->top = ascent - (ch - g->h) / 2;
+	g->left = MIN(MAX(g->left, 0), cw - g->w);
+	g->top = MAX(MIN(g->top, ascent), ascent - ch + g->h);
+}
