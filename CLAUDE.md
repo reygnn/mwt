@@ -75,7 +75,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `vt.c`, `vt.h`, `vt_priv.h` | parser after Paul Williams' DEC state machine, grid, scrollback; no Wayland, so testable headless; what it keeps is in `vt_priv.h`, for `vt.c` and the tests that look inside |
 | `compose.h` | the letters a base and a mark make, for `vt.c`; written by `tests/compose.py` |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
-| `box.c` | box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill the cell; no FreeType |
+| `box.c` | what goes into a cell and is not the font's: box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill it, the box for a character no font has, where a fallback face's glyph goes; no FreeType |
 | `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffer it is drawn in, its pool and wl_buffer, and the commit |
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |

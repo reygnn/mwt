@@ -1,10 +1,12 @@
-/* box.h - box drawing and block elements, U+2500 to U+259F, and the DEC scan
- * lines U+23BA to U+23BD, drawn to fill the cell rather than taken from the
- * font: Noto Sans Mono's │ and █ stop 1 to 3 px short, and tmux borders and htop
+/* box.h - what goes into a cell and is not the font's: box drawing and block
+ * elements, U+2500 to U+259F, and the DEC scan lines U+23BA to U+23BD; the box
+ * for a character no font has; and where a glyph of another font goes.
+ *
+ * The first are drawn to fill the cell rather than taken from the font: Noto Sans Mono's │ and █ stop 1 to 3 px short, and tmux borders and htop
  * meters came out dashed. No FreeType, no Wayland: font.c asks it first,
  * test_box checks the shapes headless.
  *
- * The rules of box.c are here, BOX1 to BOX10 (RULES.md 1.2). */
+ * The rules of box.c are here, BOX1 to BOX13 (RULES.md 1.2). */
 #ifndef BOX_H
 #define BOX_H
 
@@ -69,5 +71,53 @@ bool box_block(uint32_t cp);
  * BOX10. The scan lines U+23BA to U+23BD are lines 1, 3, 7 and 9 of nine across
  * the cell, in the weight of the light stroke, and lie in it. */
 void box_draw(uint32_t cp, int w, int h, int thin, bool bold, uint8_t *alpha);
+
+/* ---- a character no font has --------------------------------------------- */
+
+/* BOX11. A character no font has is an empty box, but one that is blank by
+ * itself (BOX13). The box stands on the baseline, three quarters of the ascent
+ * high and a pixel at least, in one cell or two and an eighth of a cell, rounded,
+ * off their edges, so that two side by side are two. Its line is the light
+ * stroke; in the smallest cells it is filled.
+ *
+ * It is drawn here and is not a font's own .notdef, which may be blank.
+ *
+ * box_missing_size() gives its size in cells cw wide and how far it is off their
+ * edges, box_missing() its coverage, w * h bytes row by row. */
+void box_missing_size(int cw, int ascent, bool wide, int *w, int *h, int *off);
+void box_missing(int w, int h, int thin, uint8_t *alpha);
+
+/* BOX13. Blank by themselves are the spaces of Unicode above U+0020 (Zs, U+2028
+ * and U+2029), Braille without a dot (U+2800) and Hangul's fillers (U+115F,
+ * U+3164 and U+FFA0): without a font for one there is nothing to show. */
+bool box_blank(uint32_t cp);
+
+/* ---- a glyph of another font --------------------------------------------- */
+
+/* Whether ink of w x h pixels fits in cells cw wide in all and ch high. */
+enum box_fit { BOX_FITS, BOX_TOO_WIDE, BOX_TOO_TALL }; /* too tall: maybe too wide as well */
+enum box_fit box_fit(int w, int h, int cw, int ch);
+
+/* A glyph's ink: its size, its left edge from the cells' and its top above the
+ * baseline, and how far the font moves on after it */
+struct box_ink {
+	int w, h;
+	int left, top;
+	int advance;
+};
+
+/* Where g goes in cells cw wide in all and ch high, the baseline ascent below
+ * their top: left and top are changed. It fits by now; was says how it did at the
+ * font's size.
+ *
+ * BOX12. A glyph of another font lies in its cells. One that fits is centered by
+ * its advance, as a monospaced font would place it. One drawn smaller is centered
+ * across by its ink, and down only where it was too tall: a letter a little too
+ * wide keeps its baseline, in line with the others of its word. Either is moved
+ * into the cells where it sticks out.
+ *
+ * A proportional font draws ① or a hanja wider than the grid, and taller than its
+ * row. */
+void box_place(struct box_ink *g, enum box_fit was, int cw, int ch, int ascent);
 
 #endif
