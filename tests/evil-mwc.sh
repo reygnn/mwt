@@ -40,8 +40,8 @@ v() { echo "$*" >&"${VIN[1]}"; read -r -t 3 _ <&"${VIN[0]}"; }
 # Selects by dragging from inside the view to its corner, which mwt takes as cell
 # 0,0: x and y may be the frame's, and a drag that starts there moves the window.
 sel_view() { local x y; x=$(get x); y=$(get y); v move $((x + 400)) $((y + 200)); v down left; v move "$x" "$y"; v up left; }
-# The mwt processes of this MWT, and the sessions of their shells: make mutants-ui
-# runs this beside the tests of other trees, whose mwt, yes and seq it leaves alone.
+# The mwt processes of this MWT, and the sessions of their shells: another
+# mwt running beside it, its yes and seq, are left alone.
 mine() {
 	local p e
 	e=$(readlink -f "$MWT")
@@ -126,8 +126,6 @@ start_mwc
 ok() { echo "OK    [$CASE] $*"; }
 gap() {
 	GAPS=$((GAPS + 1)); echo "GAP   [$CASE] $*"
-	# tests/mutants.py for a mutant: one gap is enough
-	[ -z "${MWT_FAIL_FAST:-}" ] || exit 1
 }
 info() { echo "INFO  [$CASE] $*"; }
 waitfile() { local i; for ((i = 0; i < $2 * 5; i++)); do [ -s "$1" ] && return 0; sleep 0.2; done; return 1; }

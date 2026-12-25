@@ -815,8 +815,7 @@ static void test_gone(void)
 
 	/* Nor one that made mwt its tracer and stops at a signal: of that stop
 	 * waitpid() tells without WUNTRACED. Where the kernel refuses the trace
-	 * the child ends with 77 and the stop is not checked, which stderr says:
-	 * there the mutant of it survives. */
+	 * the child ends with 77 and the stop is not checked, which stderr says. */
 	pid = fork();
 	if (pid == 0) {
 		if (ptrace(PTRACE_TRACEME, 0, 0, 0))
@@ -978,7 +977,7 @@ static char *cat_argv[] = { "cat", NULL };
 
 /* SHELL12 to SHELL16 */
 
-/* dir/base.XXXXXX, dir $TMPDIR (tests/mutants.py's, which it removes) or /tmp */
+/* dir/base.XXXXXX, dir $TMPDIR or /tmp */
 static void tmp_template(char *buf, size_t size, const char *base)
 {
 	const char *t = getenv("TMPDIR");

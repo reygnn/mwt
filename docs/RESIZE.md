@@ -2,8 +2,8 @@
 
 What `vt_resize()` does to the screens and the history when the window gets
 another size, and what writing does to the joins it keeps: the rules, and what
-the tests check. Rules have identifiers (`J3`, `E1`) that code comments, tests
-and mutants name. Another width lays the lines of the history out anew; the
+the tests check. Rules have identifiers (`J3`, `E1`) that code comments and
+tests name. Another width lays the lines of the history out anew; the
 rows of both screens are cut on the right or padded there, as xterm does. The
 rows of the main screen above a prompt its shell marked are laid out with the
 history.
@@ -383,9 +383,8 @@ be redrawn.
   same state as before.
 - **A7. A rule gets a test.** A habit, which nothing checks: a rule is named
   in a comment at the code that implements it and in a check in `test_vt.c`,
-  or a case of `test_resize.c`, and a change in `tests/mutants.json` that
-  breaks it shows with `make mutants` that the check fails then. Checked is
-  only that a rule named is there (RULES.md CHECK1).
+  or a case of `test_resize.c`. Checked is only that a rule named is there
+  (RULES.md CHECK1).
 - **A10. The recordings.** `replay.sums` changes only where a rule says so,
   and each change says which sums and by which rule; none is regenerated
   wholesale.

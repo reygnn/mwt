@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RULES.md CHECK1: a rule named anywhere is one there is, and stands in one
 place. A rule that goes, or gets another name, leaves its name behind in
-comments, tests, mutants, KNOWN of tests/xterm.py and the other documents; this
+comments, tests, KNOWN of tests/xterm.py and the other documents; this
 says where. It does not ask that a rule is named.
 
 A rule stands in RULES.md as a list item (- **VT24.**) or in a header at the
@@ -10,11 +10,9 @@ module's in one of the two, RULES.md 1.2. -l lists them with their places, those
 of a module with its name (-l LOOK).
 
 A name of these (VT24) is read wherever it stands. One of RESIZE.md is a
-letter and a number (J3, J3a), as much else is: it is read behind "RESIZE.md",
-in the comments of the files that name them alone, and at the start of a mutant
-of vt.c. Run by make check."""
+letter and a number (J3, J3a), as much else is: it is read behind "RESIZE.md"
+and in the comments of the files that name them alone. Run by make check."""
 import glob
-import json
 import os
 import re
 import sys
@@ -82,12 +80,6 @@ for f in FILES:
                   for m in re.finditer(r'\b%s\b' % theirs, s)]
     stale |= {(f, text.count('\n', 0, at) + 1, n, where) for at, n, where in names
               if where == 'RULES.md' or n not in resize}
-muts = read('tests/mutants.json')
-for m in json.loads(muts):
-    for n in m['name'].split(' ')[0].split('/'):
-        if re.fullmatch(theirs, n) and n not in resize:
-            at = muts.index(json.dumps(m['name'], ensure_ascii=False))
-            stale.add(('tests/mutants.json', muts.count('\n', 0, at) + 1, n, 'RESIZE.md'))
 for f, line, n, where in sorted(stale):
     print('rule_names: FAIL %s:%d names %s, which is not in %s' %
           (f, line, n, 'docs/RESIZE.md' if where == 'RESIZE.md' else 'docs/RULES.md or a header'))

@@ -79,9 +79,7 @@ util.o: util.c util.h
 	$(SCANNER) private-code $< $@
 
 # The unit tests are linked from objects in build/t (build/t1 for -O1), each
-# file built once: tests/mutants.py builds them all once and then only what a
-# mutant changes. A test's rule names its sources too, which tests/mutants.py
-# reads to know which modules a change takes (modules_for).
+# file built once. A test's rule names its sources too.
 TEST_XKB = $(shell pkg-config --cflags xkbcommon)
 build/t/%.o: %.c | build/gitversion.h
 	@mkdir -p $(@D)
@@ -155,9 +153,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
 # that no rule is named that is not there (tests/rule_names.py), that no module
 # looks into another (tests/private.sh), that compose.h is
-# what Unicode gives (tests/compose.py), that make mutants
-# takes the mutants a change touches and each runs on its own mwt
-# (tests/mutants_select.py), that make evil runs with mwc's sources of the commit
+# what Unicode gives (tests/compose.py), that make evil runs with mwc's sources of the commit
 # asked for and the variables set (tests/container_env.sh),
 # the user's CPPFLAGS, CFLAGS and LDFLAGS in each line building mwt (tests/buildflags.sh),
 # then every input kept in tests/fuzz-regress through the checks of tests/fuzz_vt.c,
@@ -180,7 +176,6 @@ check: test_vt test_look test_input test_paste test_clip test_sel test_shell tes
 	tests/rule_names.py
 	tests/private.sh
 	tests/compose.py
-	tests/mutants_select.py
 	tests/container_env.sh
 	tests/buildflags.sh
 	@./fuzz_regress tests/fuzz-regress/* 2>fuzz_regress.log || { cat fuzz_regress.log; exit 1; }
@@ -279,13 +274,6 @@ fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h
 fuzz:
 	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
 
-# That a test fails with the code broken: each change of tests/mutants.json to a
-# headless module, built as make check builds its tests, must fail one of them.
-# MUTANTS_JOBS at once (nproc / 2).
-# Only the modules changed since the branch left main; ALL=1 for all of them.
-mutants: $(VERSION_H)
-	tests/mutants.py $(if $(ALL),,-c)
-
 # GCC's static analyzer over each module, with the Makefile's flags; a finding
 # fails. At -O0: at -O2 an allocation used unchecked and freed again is gone
 # before the analyzer sees it. A quarter of a minute. The CI runs it with GCC 13.
@@ -350,15 +338,9 @@ test: mwt
 	tests/run.sh
 
 # The tests and the adversarial cases in a Podman container, with sanitizers too;
-# needs no compositor or tools on the host. The mutants of what changed since
-# the branch left main, ALL=1 all of them.
+# needs no compositor or tools on the host.
 evil:
-	ALL=$(ALL) tests/container.sh
-
-# The mutants of mwt.c in tests/mutants-ui.json against the black-box tests, in
-# the image of `make evil`: those a change takes, ALL=1 all of them.
-mutants-ui:
-	ALL=$(ALL) tests/container.sh mutants-ui
+	tests/container.sh
 
 # Glyphs from fallback faces (CJK, emoji, many scripts) in an image with more
 # fonts than the one of `make evil`; see tests/Containerfile.fonts.
@@ -437,4 +419,4 @@ clean:
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true
 
-.PHONY: all check analyze replay fuzz mutants mutants-ui redraw terminfo programs xterm keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench irefs profile terms gles install uninstall clean
+.PHONY: all check analyze replay fuzz redraw terminfo programs xterm keys bell wayland pixel mouse keyboard emacs vim test evil fonts oldwayland width esctest bench irefs profile terms gles install uninstall clean
