@@ -2,7 +2,7 @@
  * command line, sizes, the buffers and their pool, the start, and the timer of
  * synchronized output.
  *
- * The rules of util.c are here, UTIL1 to UTIL21 (RULES.md 1.2). */
+ * The rules of util.c are here, UTIL1 to UTIL25 (RULES.md 1.2). */
 #ifndef UTIL_H
 #define UTIL_H
 
@@ -42,6 +42,40 @@ void snap_size(int cols, int rows, int cw, int ch, int pad, int *w, int *h);
  *
  * KWin and mutter send bounds, sway does not. */
 void fit_bounds(int *cols, int *rows, int bw, int bh, int pad, int cw, int ch);
+
+/* UTIL22. A window's grid is the whole cells that fit in its w x h pixels with
+ * the padding on each side: one at least, max_cols x max_rows at most. */
+void grid_size(int w, int h, int pad, int cw, int ch, int max_cols, int max_rows,
+	       int *cols, int *rows);
+
+/* What a configure asks for, and what mwt picks a size of its own from. */
+struct size_asked {
+	int w, h;               /* the configure's; 0 or less for none */
+	bool first;             /* the window has no size yet */
+	int cols, rows;         /* -g, for the first */
+	int bounds_w, bounds_h; /* the compositor's, for the first (UTIL4) */
+	bool on_grid;           /* it picks sizes in whole cells (mwc_size_grid_v1) */
+};
+
+/* The window's size after a configure, over the one it has in *w and *h.
+ *
+ * UTIL23. The size a configure gives is taken as it is. One that lacks the width
+ * or the height leaves both to mwt: the first time that is the size of -g's
+ * grid, made to fit the bounds; later the size the window has, cut to whole
+ * cells where the compositor picks sizes so.
+ *
+ * mwc repeats 0 until it picks a size, and then the window's is on its grid
+ * already. But it also sends 0 where a window leaves a state it came up in, with
+ * -m, and has no size saved: what it has then is the maximized one. */
+void window_size(const struct size_asked *a, int pad, int cw, int ch, int *w, int *h);
+
+/* The font's size in points after a zoom from pt: delta steps, or start, the
+ * size mwt started with, for 0. pt itself where the font stays.
+ *
+ * UTIL24. No step of a zoom ends past the limit it goes toward, min or max: the
+ * font stays as it is then. One started beyond them steps toward them, and goes
+ * back to where it started. */
+double zoom_size(double pt, double start, int delta, double step, double min, double max);
 
 /* UTIL18. The mouse pointer's size is the number XCURSOR_SIZE holds, as strtol()
  * reads all of it, from 1 on, and 256 for a larger one; without it (NULL), or
@@ -120,6 +154,17 @@ bool stdio_fill(void);
  * before the shell starts: a token mwt was started with is for its window, which
  * does not use it, and the shell would hand it on, stale, to what it starts. */
 void start_token_drop(void);
+
+/* Whether there is a terminfo entry for name; sysdirs is the system's
+ * directories, up to a NULL.
+ *
+ * UTIL25. An entry is looked for where ncurses looks: in TERMINFO, in
+ * ~/.terminfo, in each directory of TERMINFO_DIRS and in the system's. In each it
+ * lies under its first letter, or under that letter's code in two hex digits.
+ *
+ * An empty directory in TERMINFO_DIRS stands for the system's, which are looked
+ * in anyway. */
+bool has_terminfo(const char *name, const char *const sysdirs[]);
 
 /* False where mwt cannot start.
  *
