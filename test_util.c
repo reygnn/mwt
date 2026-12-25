@@ -1,4 +1,4 @@
-/* test_util.c - the -g argument and the standard fds: make check */
+/* test_util.c - util.c, the small pieces of mwt.c without Wayland: make check */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -213,6 +213,192 @@ static void test_bounds(void)
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 3, 3, 2, 9, 18);
 	CHECK(c == 1 && r == 1);
+}
+
+/* UTIL22: cells of 9x18, padding 2 */
+static void test_grid(void)
+{
+	static const struct { int w, h, cols, rows; } cases[] = {
+		{ 724, 436, 80, 24 }, /* 80x24 cells and the padding */
+		{ 723, 435, 79, 23 }, /* a pixel less */
+		{ 725, 437, 80, 24 }, /* a pixel more, up to a cell */
+		{ 732, 453, 80, 24 },
+		{ 733, 454, 81, 25 },
+		{ 22, 40, 2, 2 },
+		{ 21, 39, 1, 1 },     /* one cell */
+		{ 12, 21, 1, 1 },     /* less than one, and less than the padding */
+		{ 3, 3, 1, 1 },
+		{ 0, 0, 1, 1 },
+		{ 4 + 999 * 9, 4 + 499 * 18, 999, 499 }, /* up to the most, 1000x500 here */
+		{ 4 + 1000 * 9, 4 + 500 * 18, 1000, 500 },
+		{ 4 + 1001 * 9, 4 + 501 * 18, 1000, 500 },
+		{ INT_MAX, INT_MAX, 1000, 500 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		int c = -7, r = -7;
+		grid_size(cases[i].w, cases[i].h, 2, 9, 18, 1000, 500, &c, &r);
+		checks++;
+		if (c != cases[i].cols || r != cases[i].rows) {
+			failures++;
+			fprintf(stderr, "test_util.c:%d: FAIL: %dx%d gives %dx%d\n", __LINE__,
+				cases[i].w, cases[i].h, c, r);
+		}
+	}
+}
+
+/* UTIL23: cells of 9x18, padding 2 */
+static void test_window_size(void)
+{
+	static const struct { const char *what; struct size_asked a; int had_w, had_h, w, h; } cases[] = {
+		{ "given", { .w = 800, .h = 600 }, 810, 610, 800, 600 },
+		{ "given, on a grid", { .w = 800, .h = 600, .on_grid = true }, 810, 610, 800, 600 },
+		{ "given, the first", { .w = 800, .h = 600, .first = true, .cols = 80, .rows = 24,
+			.bounds_w = 500, .bounds_h = 300 }, 0, 0, 800, 600 },
+		{ "a pixel given", { .w = 1, .h = 1 }, 810, 610, 1, 1 },
+		{ "the first", { .first = true, .cols = 80, .rows = 24 }, 0, 0, 724, 436 },
+		{ "the first, no height", { .w = 800, .first = true, .cols = 80, .rows = 24 }, 0, 0, 724, 436 },
+		{ "the first, no width", { .h = 600, .first = true, .cols = 80, .rows = 24 }, 0, 0, 724, 436 },
+		{ "the first, bounds", { .first = true, .cols = 80, .rows = 24, .bounds_w = 500,
+			.bounds_h = 300 }, 0, 0, 499, 292 },
+		{ "the first, one bound", { .first = true, .cols = 80, .rows = 24, .bounds_w = 500 },
+			0, 0, 499, 436 },
+		{ "the first, on a grid", { .first = true, .cols = 80, .rows = 24, .on_grid = true },
+			0, 0, 724, 436 },
+		{ "none", { .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
+		{ "none, no height", { .w = 800, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
+		{ "none, no width", { .h = 600, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
+		{ "less than none", { .w = -1, .h = -1, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
+		/* the bounds are for the first alone */
+		{ "none, bounds", { .bounds_w = 500, .bounds_h = 300 }, 810, 610, 810, 610 },
+		{ "none, on a grid", { .cols = 80, .rows = 24, .on_grid = true }, 810, 610, 805, 598 },
+		{ "none, on its cells", { .on_grid = true }, 805, 598, 805, 598 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		int w = cases[i].had_w, h = cases[i].had_h;
+		window_size(&cases[i].a, 2, 9, 18, &w, &h);
+		checks++;
+		if (w != cases[i].w || h != cases[i].h) {
+			failures++;
+			fprintf(stderr, "test_util.c:%d: FAIL: %s: %dx%d\n", __LINE__,
+				cases[i].what, w, h);
+		}
+	}
+}
+
+/* UTIL24: steps of 2 from 4 to 96, started at 11; sizes a double holds */
+static void test_zoom(void)
+{
+	static const struct { double pt; int delta; double to; } cases[] = {
+		{ 11, 1, 13 }, { 11, -1, 9 }, { 11, 2, 15 },
+		{ 93, 1, 95 }, { 94, 1, 96 }, { 94.5, 1, 94.5 }, { 96, 1, 96 }, /* the most */
+		{ 7, -1, 5 }, { 6, -1, 4 }, { 5.5, -1, 5.5 }, { 4, -1, 4 },     /* the least */
+		{ 120, -1, 118 }, { 120, 1, 120 }, /* beyond them: toward them alone */
+		{ 1, 1, 3 }, { 1, -1, 1 },
+		{ 95, 0, 11 }, { 11, 0, 11 },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		double to = zoom_size(cases[i].pt, 11, cases[i].delta, 2, 4, 96);
+		checks++;
+		if (to != cases[i].to) {
+			failures++;
+			fprintf(stderr, "test_util.c:%d: FAIL: %g by %d is %g\n", __LINE__,
+				cases[i].pt, cases[i].delta, to);
+		}
+	}
+	/* back to a start that lies beyond them */
+	CHECK(zoom_size(50, 120, 0, 2, 4, 96) == 120 && zoom_size(50, 1, 0, 2, 4, 96) == 1);
+}
+
+/* an empty file and the directories it lies in, below the one we are in */
+static void put_file(const char *path)
+{
+	char p[256];
+	snprintf(p, sizeof p, "%s", path);
+	for (char *s = p; (s = strchr(s, '/')); *s++ = '/') {
+		*s = 0;
+		mkdir(p, 0700);
+	}
+	int fd = open(p, O_WRONLY | O_CREAT, 0600);
+	CHECK(fd >= 0);
+	close(fd);
+}
+
+static void set(const char *name, const char *value)
+{
+	if (value)
+		setenv(name, value, 1);
+	else
+		unsetenv(name);
+}
+
+/* UTIL25, in a child, in a directory of its own: "letter" and "hex" have the
+ * entry, "home" in its .terminfo, "none" does not */
+static void test_terminfo(void)
+{
+	static const char *const none[] = { NULL };
+	static const char *const sys[] = { "none", "letter", NULL };
+	static const struct { const char *ti, *home, *dirs; const char *const *sys; bool has; } cases[] = {
+		{ NULL, NULL, NULL, none, false },
+		{ "none", "none", "none", none, false },
+		{ "letter", NULL, NULL, none, true },
+		{ "hex", NULL, NULL, none, true },
+		{ NULL, "home", NULL, none, true },
+		{ NULL, "letter", NULL, none, false }, /* not in HOME itself */
+		{ NULL, NULL, "letter", none, true },
+		{ NULL, NULL, "none:letter", none, true },
+		{ NULL, NULL, "letter:none", none, true },
+		{ NULL, NULL, "none:none:hex:none", none, true },
+		{ NULL, NULL, "none:letternone", none, false },
+		{ NULL, NULL, "", none, false },
+		{ NULL, NULL, "::", none, false },
+		{ NULL, NULL, ":letter", none, true }, /* behind an empty one */
+		{ NULL, NULL, NULL, sys, true },
+		{ "none", "none", "none:", sys, true },
+	};
+	fflush(stdout);
+	fflush(stderr);
+	pid_t pid = fork();
+	if (pid == 0) {
+		const char *t = getenv("TMPDIR");
+		char dir[256];
+		failures = 0;
+		snprintf(dir, sizeof dir, "%s/test_util.XXXXXX", t && *t ? t : "/tmp");
+		if (!mkdtemp(dir) || chdir(dir) < 0)
+			_exit(2);
+		put_file("letter/m/mwt-here");
+		put_file("hex/6d/mwt-here");
+		put_file("home/.terminfo/m/mwt-here");
+		for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+			set("TERMINFO", cases[i].ti);
+			set("HOME", cases[i].home);
+			set("TERMINFO_DIRS", cases[i].dirs);
+			if (has_terminfo("mwt-here", cases[i].sys) != cases[i].has) {
+				failures++;
+				fprintf(stderr, "test_util.c:%d: FAIL: case %zu\n", __LINE__, i);
+			}
+			CHECK(!has_terminfo("mwt-gone", cases[i].sys));
+		}
+		/* a directory as long as a path can be, and longer: passed over */
+		set("TERMINFO", NULL);
+		set("HOME", NULL);
+		for (int n = 4095; n <= 4097; n++) {
+			static char dirs[5000];
+			memset(dirs, 'x', (size_t)n);
+			strcpy(dirs + n, ":letter");
+			set("TERMINFO_DIRS", dirs);
+			CHECK(has_terminfo("mwt-here", none));
+		}
+		static const char *const made[] = {
+			"letter/m/mwt-here", "letter/m", "letter", "hex/6d/mwt-here", "hex/6d", "hex",
+			"home/.terminfo/m/mwt-here", "home/.terminfo/m", "home/.terminfo", "home",
+		};
+		for (size_t i = 0; i < sizeof made / sizeof *made; i++)
+			remove(made[i]);
+		CHECK(rmdir(dir) == 0);
+		_exit(failures != 0);
+	}
+	int st = 0;
+	CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
 /* in a child, with some of 0 to 2 closed: those come back on /dev/null, the
@@ -540,7 +726,11 @@ int main(void)
 	test_geometry();
 	test_clip();
 	test_bounds();
+	test_grid();
 	test_snap();
+	test_window_size();
+	test_zoom();
+	test_terminfo();
 	test_pool();
 	test_scroll();
 	test_stdio();

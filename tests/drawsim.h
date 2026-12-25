@@ -191,13 +191,10 @@ static void sim_reply(void *ud, const char *b, size_t n)
  * only then, not the window's own or the check's. */
 static bool sim_drawing;
 
-/* the grid that fits the window, as mwt.c's update_grid() has it */
+/* the grid that fits the window, as mwt.c's update_grid() takes it */
 static void sim_fit(const struct sim *s, int *cols, int *rows)
 {
-	*cols = (s->w - 2 * s->in.pad) / s->in.cw;
-	*rows = (s->h - 2 * s->in.pad) / s->in.ch;
-	*cols = *cols < 1 ? 1 : *cols > VT_MAX_COLS ? VT_MAX_COLS : *cols;
-	*rows = *rows < 1 ? 1 : *rows > VT_MAX_ROWS ? VT_MAX_ROWS : *rows;
+	grid_size(s->w, s->h, s->in.pad, s->in.cw, s->in.ch, VT_MAX_COLS, VT_MAX_ROWS, cols, rows);
 }
 
 /* A window of w x h pixels with cells of cw x ch and pad around them, its grid

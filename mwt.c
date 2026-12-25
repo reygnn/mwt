@@ -8,7 +8,6 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <linux/input-event-codes.h>
 #include <locale.h>
 #include <math.h>
@@ -937,8 +936,8 @@ static void send_cells(void)
 
 static void update_grid(void)
 {
-	int cols = MIN(MAX(1, (t.width - 2 * t.pad) / t.cw), VT_MAX_COLS);
-	int rows = MIN(MAX(1, (t.height - 2 * t.pad) / t.ch), VT_MAX_ROWS);
+	int cols, rows;
+	grid_size(t.width, t.height, t.pad, t.cw, t.ch, VT_MAX_COLS, VT_MAX_ROWS, &cols, &rows);
 	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
 		if (!vt_resize(t.vt, cols, rows))
 			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
@@ -959,8 +958,7 @@ static void update_grid(void)
 	t.need_redraw = true;
 }
 
-/* The font delta steps larger or smaller, or as mwt started with for 0, within
- * zoom_min_pt and zoom_max_pt; a font started beyond them steps towards them.
+/* The font delta steps larger or smaller, or as mwt started with for 0 (UTIL24).
  * The window keeps its size, as every size is the compositor's: the cells are
  * new, so the grid is, with all a window of another size brings (update_grid,
  * RESIZE.md), and each step is such a size. Where the grid stays, as in a
@@ -972,8 +970,8 @@ static void update_grid(void)
  * cells for that long. Without the memory for the font: as it was. */
 static void zoom(int delta, bool later)
 {
-	double pt = delta ? t.font_pt + delta * zoom_step_pt : t.font_pt0;
-	if ((delta > 0 && pt > zoom_max_pt) || (delta < 0 && pt < zoom_min_pt) || pt == t.font_pt)
+	double pt = zoom_size(t.font_pt, t.font_pt0, delta, zoom_step_pt, zoom_min_pt, zoom_max_pt);
+	if (pt == t.font_pt)
 		return;
 	struct font *f = font_open_at(t.font_spec, pt);
 	if (!f)
@@ -1500,34 +1498,14 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	(void)d;
 	xdg_surface_ack_configure(xs, serial);
 	t.acked = true;
-	int w = t.cfg_w, h = t.cfg_h;
-	if (w <= 0 || h <= 0) {
-		if (t.configured) {
-			w = t.width;
-			h = t.height;
-			/* Under a grid (mwc_size_grid_v1) a size of mwt's own is one
-			 * on it. mwc repeats 0 until it picks a size, and then this
-			 * is mwt's first, on the grid already; but it also sends 0
-			 * where a window leaves a state it came up in, with -m, and
-			 * has no size saved: the maximized one, down to whole
-			 * cells. */
-			if (t.grid) { /* not the manager: one without a grid has none */
-				int cols = INT_MAX, rows = INT_MAX;
-				fit_bounds(&cols, &rows, w, h, t.pad, t.cw, t.ch);
-				snap(cols, rows, &w, &h);
-			}
-		} else {
-			/* -g, but no larger than the compositor says fits */
-			int cols = t.init_cols, rows = t.init_rows;
-			fit_bounds(&cols, &rows, t.bounds_w, t.bounds_h, t.pad, t.cw, t.ch);
-			snap(cols, rows, &w, &h);
-		}
-	}
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
-	t.width = w;
-	t.height = h;
+	const struct size_asked asked = { .w = t.cfg_w, .h = t.cfg_h, .first = !t.configured,
+		.cols = t.init_cols, .rows = t.init_rows,
+		.bounds_w = t.bounds_w, .bounds_h = t.bounds_h,
+		.on_grid = t.grid /* not the manager: one without a grid has none */ };
+	window_size(&asked, t.pad, t.cw, t.ch, &t.width, &t.height); /* UTIL23 */
 	/* While the pointer resizes the window, the grid, the shell's redraws
 	 * and the reflow and cuts of RESIZE.md 2.4 wait until the size rests or
 	 * the resize ends: the window shows the grid it has meanwhile, cut or
@@ -1633,61 +1611,11 @@ static const struct wl_registry_listener reg_listener = { reg_global, reg_remove
 
 /* ---- pty and child ---------------------------------------------------- */
 
-static bool terminfo_in(const char *dir, const char *name)
-{
-	char path[4096];
-	snprintf(path, sizeof path, "%s/%c/%s", dir, name[0], name);
-	if (access(path, R_OK) == 0)
-		return true;
-	snprintf(path, sizeof path, "%s/%02x/%s", dir, (unsigned char)name[0], name);
-	return access(path, R_OK) == 0;
-}
-
-static bool terminfo_system(const char *name)
-{
-	static const char *std[] = { "/etc/terminfo", "/lib/terminfo", "/usr/share/terminfo",
-		"/usr/lib/terminfo" };
-	for (size_t i = 0; i < LEN(std); i++)
-		if (terminfo_in(std[i], name))
-			return true;
-	return false;
-}
-
-/* Where ncurses looks, in its order: TERMINFO, ~/.terminfo, each of TERMINFO_DIRS,
- * where an empty entry stands for the system's directories, then those. */
-static bool have_terminfo(const char *name)
-{
-	const char *ti = getenv("TERMINFO"), *home = getenv("HOME");
-	if (ti && terminfo_in(ti, name))
-		return true;
-	if (home) {
-		char dir[4096];
-		snprintf(dir, sizeof dir, "%s/.terminfo", home);
-		if (terminfo_in(dir, name))
-			return true;
-	}
-	const char *p = getenv("TERMINFO_DIRS");
-	while (p && *p) {
-		const char *end = strchr(p, ':');
-		size_t len = end ? (size_t)(end - p) : strlen(p);
-		char dir[4096];
-		if (!len) {
-			if (terminfo_system(name))
-				return true;
-		} else if (len < sizeof dir) {
-			memcpy(dir, p, len);
-			dir[len] = 0;
-			if (terminfo_in(dir, name))
-				return true;
-		}
-		p = end ? end + 1 : NULL;
-	}
-	return terminfo_system(name);
-}
-
 static void spawn(char **argv)
 {
-	const char *term = have_terminfo(term_name) ? term_name : "xterm-256color";
+	static const char *const dirs[] = { "/etc/terminfo", "/lib/terminfo",
+		"/usr/share/terminfo", "/usr/lib/terminfo", NULL };
+	const char *term = has_terminfo(term_name, dirs) ? term_name : "xterm-256color";
 	if (term != term_name)
 		fprintf(stderr, "mwt: no terminfo for '%s', using %s "
 			"(run 'tic -x mwt.info')\n", term_name, term);

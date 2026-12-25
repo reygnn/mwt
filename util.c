@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <langinfo.h>
+#include <limits.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,9 @@
 #include <unistd.h>
 
 #include "util.h"
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 int parse_geometry(const char *s, int max_cols, int max_rows, int *cols, int *rows)
 {
@@ -93,6 +97,39 @@ void fit_bounds(int *cols, int *rows, int bw, int bh, int pad, int cw, int ch)
 	}
 }
 
+/* UTIL22 */
+void grid_size(int w, int h, int pad, int cw, int ch, int max_cols, int max_rows,
+	       int *cols, int *rows)
+{
+	*cols = MIN(MAX(1, (w - 2 * pad) / cw), max_cols);
+	*rows = MIN(MAX(1, (h - 2 * pad) / ch), max_rows);
+}
+
+/* UTIL23 */
+void window_size(const struct size_asked *a, int pad, int cw, int ch, int *w, int *h)
+{
+	if (a->w > 0 && a->h > 0) {
+		*w = a->w;
+		*h = a->h;
+	} else if (a->first) {
+		int cols = a->cols, rows = a->rows;
+		fit_bounds(&cols, &rows, a->bounds_w, a->bounds_h, pad, cw, ch);
+		snap_size(cols, rows, cw, ch, pad, w, h);
+	} else if (a->on_grid) {
+		int cols = INT_MAX, rows = INT_MAX;
+		fit_bounds(&cols, &rows, *w, *h, pad, cw, ch);
+		snap_size(cols, rows, cw, ch, pad, w, h);
+	}
+}
+
+double zoom_size(double pt, double start, int delta, double step, double min, double max)
+{
+	if (!delta)
+		return start;
+	double to = pt + delta * step;
+	return (delta > 0 ? to > max : to < min) ? pt : to; /* UTIL24 */
+}
+
 /* UTIL3 */
 void snap_size(int cols, int rows, int cw, int ch, int pad, int *w, int *h)
 {
@@ -111,6 +148,45 @@ bool shift_span(int pad, int ch, int top, int bot, int n, int h, int *y0, int *y
 bool move_whole(int rows, int top, int bot, int n)
 {
 	return bot - top + 1 - n >= 5 * (top + rows - 1 - bot); /* UTIL6 */
+}
+
+static bool terminfo_in(const char *dir, const char *name)
+{
+	char path[4096];
+	snprintf(path, sizeof path, "%s/%c/%s", dir, name[0], name);
+	if (access(path, R_OK) == 0)
+		return true;
+	snprintf(path, sizeof path, "%s/%02x/%s", dir, (unsigned char)name[0], name);
+	return access(path, R_OK) == 0;
+}
+
+/* UTIL25 */
+bool has_terminfo(const char *name, const char *const sysdirs[])
+{
+	const char *ti = getenv("TERMINFO"), *home = getenv("HOME");
+	if (ti && terminfo_in(ti, name))
+		return true;
+	char dir[4096];
+	if (home) {
+		snprintf(dir, sizeof dir, "%s/.terminfo", home);
+		if (terminfo_in(dir, name))
+			return true;
+	}
+	const char *p = getenv("TERMINFO_DIRS");
+	while (p) {
+		size_t len = strcspn(p, ":");
+		if (len && len < sizeof dir) {
+			memcpy(dir, p, len);
+			dir[len] = 0;
+			if (terminfo_in(dir, name))
+				return true;
+		}
+		p = p[len] ? p + len + 1 : NULL;
+	}
+	for (; *sysdirs; sysdirs++)
+		if (terminfo_in(*sysdirs, name))
+			return true;
+	return false;
 }
 
 /* UTIL16 */
