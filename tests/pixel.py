@@ -1050,7 +1050,7 @@ def test_selection_ends_while_scrolling(mouse):
     then. Lines come every few milliseconds around the click, so that a frame is
     always pending and the click and a scroll meet in one; whether they do is
     timing, and the case went unseen in three runs without draw_shift's
-    drawn_marked. tests/redraw.py meets it at once and has the mutant."""
+    drawn_marked. tests/redraw.py meets it at once."""
     import threading
     log = os.path.join(mwtlib.DIR, "selend.log")
     stale = selected = 0
@@ -1608,7 +1608,6 @@ def main():
     # Its virtual keyboard keeps one on the seat. Without one no window has focus,
     # and the cursor is only ever an outline.
     mouse = Mouse()
-    # first: most mutants of this file's are theirs, and end at their failure
     test_sync(mouse)
     test_sync_frames()
     with Window() as win:

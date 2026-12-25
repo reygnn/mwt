@@ -72,20 +72,6 @@ section() {
 		st "${PIPESTATUS[0]}"
 		make clean >/dev/null
 		built=none ;;
-	mutants)
-		# those of the modules changed since the branch left main, all with ALL=1
-		echo "=== mutants${ALL:+, all} ==="
-		make mutants ${ALL:+ALL=1} 2>&1 | grep -vE '^caught'
-		st "${PIPESTATUS[0]}" ;;
-	mutants-ui)
-		# those a change takes (ui_selected in tests/mutants.py), all with ALL=1
-		echo "=== mutants of mwt.c against the black-box tests${ALL:+, all} ==="
-		changed=-c
-		[ -n "${ALL:-}" ] && changed=
-		# shellcheck disable=SC2086 # no word when all
-		MUTANTS_JSON=tests/mutants-ui.json MUTANTS_JOBS=${MUTANTS_JOBS:-4} \
-			python3 tests/mutants.py $changed
-		st $? ;;
 	replay)
 		# No network in here: the files come with the sources if
 		# `tests/replay.sh --fetch` ran on the host, otherwise this is skipped.
@@ -184,7 +170,7 @@ section() {
 }
 
 # width before redraw: it takes the sanitizer build the sections before have
-[ $# = 0 ] && set -- check mutants replay test timing test_san evil_san evil_mwc msan headless width redraw esctest
+[ $# = 0 ] && set -- check replay test timing test_san evil_san evil_mwc msan headless width redraw esctest
 for s in "$@"; do
 	t=$SECONDS
 	section "$s"

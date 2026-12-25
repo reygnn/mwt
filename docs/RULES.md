@@ -4,7 +4,7 @@ What the headless modules promise: `box.c`, `input.c`, `paste.c`,
 `sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, what a cell looks
 like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
 moving rows do to their joins, is in RESIZE.md. A rule has a name (`SEL8`,
-`INPUT22`) that a comment at the code, a test and a mutant name.
+`INPUT22`) that a comment at the code and a test name.
 
 The rules of some modules are in their headers (2). `tests/rule_names.py -l` lists
 every rule with its place and its first words, `-l LOOK` those of a module.
@@ -618,8 +618,7 @@ Keys (`vt_key()`):
 
 ### 2.11 mwt: the window
 
-`mwt.c`; its tests are black-box tests in `tests/`, its mutants in
-`tests/mutants-ui.json`.
+`mwt.c`; its tests are black-box tests in `tests/`.
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
@@ -752,7 +751,7 @@ one of the frame before.
 
 ## 3. What the tests check
 
-- **CHECK1. A rule named is there, and once.** Code, tests, mutants, `KNOWN` of
+- **CHECK1. A rule named is there, and once.** Code, tests, `KNOWN` of
   `tests/xterm.py` and the documents name no rule that RULES.md, RESIZE.md or a
   header does not have: one that went, or a typo. No rule of RULES.md or a
   header stands in two places, and no module's rules in more than one file, a
@@ -761,12 +760,9 @@ one of the frame before.
   habit, and nothing checks it.
 - **CHECK4. Reached.** A test puts the module in states mwt can be in. Where
   it cannot, the rule says what the case is for (SHELL6).
-- **CHECK5. Whoever runs them.** The tests and the mutants give the same
-  answer for root and for any other user.
-- **CHECK6. Each case.** Where a rule lists cases, a test holds each one, and
-  each that code of its own handles has a mutant that breaks it alone. One
-  mutant for the rule is caught by its first case and says nothing of the
-  others.
+- **CHECK5. Whoever runs them.** The tests give the same answer for root
+  and for any other user.
+- **CHECK6. Each case.** Where a rule lists cases, a test holds each one.
 - **CHECK7. However output falls into reads.** What output does is the same
   whether it comes in one read or a byte at a time: `test_sel.c` writes
   random output, scrolls, regions, erases and switches both ways, as

@@ -56,8 +56,6 @@ fail() {
 	FAILS=$((FAILS + 1))
 	echo "FAIL: $1"
 	tail -4 "$DIR/shown" 2>/dev/null | cut -c1-100 | sed 's/^/  shown: /'
-	# tests/mutants.py for a mutant: one failed check is enough
-	[ -z "${MWT_FAIL_FAST:-}" ] || exit 1
 }
 
 sway_start || die "sway did not start"
@@ -103,9 +101,8 @@ TP() {
 	wait_prompt "$n"
 }
 tty_is() { poll has_modes "$@" || fail "the pty never got $*"; }
-# make mutants-ui runs this beside tests of other trees, which have programs of
-# the same names: only those in this mwt's shell's session count, and mwt by
-# its path
+# programs of the same names may run beside it: only those in this
+# mwt's shell's session count, and mwt by its path
 running() { pgrep -s "$SHELL_PID" -f "$1" >/dev/null; }
 gone() { ! running "$1"; }
 mwt_gone() { ! pgrep -f "^$MWT" >/dev/null; }

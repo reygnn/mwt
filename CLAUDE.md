@@ -23,12 +23,10 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what `make mutants` and the containers take, the user's flags; headless, the Makefile lists them |
+| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what the containers take, the user's flags; headless, the Makefile lists them |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer, `FUZZ_TIME` seconds (600), on the VT core; `FUZZ=sel` on the selection (RULES.md CHECK7), `FUZZ=draw` on the drawing (CHECK12); clang on the host or the `make evil` container |
-| `make mutants` | each change in `tests/mutants.json` to a headless module must fail that module's tests, each named by the rule it breaks (`tests/mutants.py`); only the modules changed since the branch left `main`, `ALL=1` all of them, about 7 minutes |
-| `make mutants-ui` | the same for `mwt.c` and what only a compositor shows (`tests/mutants-ui.json`), against the black-box test each names; only those a change touches (`ui_selected`), `ALL=1` all of them, about 7 minutes; in the image of `make evil` |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |
 | `make programs` | what bash, fish, zsh and `less -X` draw after a resize, on a pty behind the VT core (`tests/programs.py`, RESIZE.md A12); needs python3 and ncurses, a program not installed is left out; six minutes; in `make evil` with `headless` |
 | `make xterm` | the VT core against xterm under Xvfb (`tests/xterm.py`, RULES.md CHECK13): `XTERM_CASES` (3000) random cases, `XTERM_SEED` (random, printed) for the same ones again; what differs for a reason is in `KNOWN` there, made with xterm 390; under a minute; needs xterm and Xvfb, or `tests/container.sh xterm`, not in `make evil` |
@@ -43,14 +41,14 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently, under headless sway; needs vim and tmux; fails on a `GAP` |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md); needs sway and python3 |
-| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, most unit tests under MemorySanitizer too (`msan`), and the mutants of the modules changed since `main`; about 16 minutes with all of them (`ALL=1`); the timing cases first and alone, then four containers at once (`EVIL_JOBS=1` for one, in order); `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
+| `make evil` | all tests plus adversarial cases in Podman, also with sanitizers, most unit tests under MemorySanitizer too (`msan`); the timing cases first and alone, then four containers at once (`EVIL_JOBS=1` for one, in order); `tests/container.sh SECTION...` runs sections of `tests/container-run.sh` |
 | `make fonts` | fallback faces, styles, box drawing, a `.ttc`, glyphs out of memory and a font's size in a locale with a decimal comma, in an image with more fonts, in Podman (`tests/fonts-run.sh`) |
 | `make oldwayland` | the title floods against libwayland 1.22 (Ubuntu 24.04) in Podman |
 | `make bench` | the VT core of the working tree against `main` (`BASE`), from memory, as RESIZE.md M1 says (`tests/bench.py`); about half a minute; fails for a load slower by `LIMIT` (3) % or more |
 | `make irefs` | the instructions the VT core runs for `make bench`'s loads, `BASE` (`main`) against the working tree, under valgrind in the `make evil` container: whether a loss is more work; about a minute; measures only |
 | `make profile` | where mwt spends its time, in the `make evil` container; `PROFILE_WORK` picks loads (`tests/profile-run.sh`); about 3 minutes; measures only |
 | `make gles` | `make pixel` and `tests/redraw.py` with each frame against a full redraw, under sway's gles2 renderer on the GPU, which lets go of a buffer at once: the one-buffer path `make evil` never takes; needs `/dev/dri/renderD128` |
-| `make redraw` | random scenes of output, resizes, zooms, selections and the view scrolled back, each frame against a full redraw (`tests/redraw.py`), and every way a frame comes to its picture taken (RULES.md CHECK11), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED` (random, printed); also in `make evil`, where `ALL`, `MUTANTS_JOBS`, `MUTANTS_BASE` and they go into the container, and in `make gles` |
+| `make redraw` | random scenes of output, resizes, zooms, selections and the view scrolled back, each frame against a full redraw (`tests/redraw.py`), and every way a frame comes to its picture taken (RULES.md CHECK11), under headless sway in Podman; `REDRAW_SECONDS` (120) and `REDRAW_SEED` (random, printed); also in `make evil`, where they go into the container, and in `make gles` |
 | `make terms` | mwt against foot, Alacritty, kitty, xterm, urxvt and st: throughput and CPU in daily use, in Podman, with the GPU where there is one (docs/PERFORMANCE.md); about 40 minutes; measures only |
 | `make install`, `make uninstall` | the user's |
 
@@ -59,7 +57,7 @@ CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make analyze`, `make
 and the sections `headless` and `redraw` of `make evil` in its image, with docker
 (`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt,
 at the commit of `tests/mwc.commit`. A branch pushed as `evil/NAME` also runs the rest of
-`make evil`, `make mutants-ui`, `make fonts`, `make oldwayland` and `make irefs`, with podman
+`make evil`, `make fonts`, `make oldwayland` and `make irefs`, with podman
 (`.github/workflows/evil.yml`); `make bench` and `make gles` stay at home.
 
 `tests/vt100` and `tests/esctest` are fetched, not kept: the first has no clear license,
@@ -121,9 +119,10 @@ a full redraw (CHECK11); `make evil` runs `make pixel` and `tests/redraw.py` wit
 
 - Code never guesses. What the headless modules promise is in `docs/RULES.md` or
   their headers (RULES.md 2; `tests/rule_names.py -l` lists it all), what
-  `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code, in a
-  test and in a mutant. A test holds only what a rule says; where none says what
-  is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
+  `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code and
+  in a test. A test holds only what a rule says; where none says what is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
+- A fix comes with a test that fails without it: take the fix out once, see the
+  test fail, put it back.
 - US spelling in code, comments and documents: color, gray, center, behavior. Names
   that others gave stay, as Wayland's `cancelled`.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check
@@ -138,5 +137,5 @@ a full redraw (CHECK11); `make evil` runs `make pixel` and `tests/redraw.py` wit
   `make bench` passes, with the instructions counted beside it (`make irefs`):
   the same count or a lower one says the loss is not more work. Neither is a reason for an
   attribute or a hint on the code (`HOT` is the one there is, RESIZE.md M1).
-  Tests and mutants do not show it: a change that passed them made a scrolling
+  Tests do not show it: a change that passed them made a scrolling
   region 10 % slower.

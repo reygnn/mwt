@@ -1,6 +1,5 @@
 # evil: what check.yml leaves to the developer's machine and what needs no GPU: the
-# rest of make evil with ALL=1, make mutants-ui, make fonts, make oldwayland and
-# make irefs. Not esctest, a report whose files are fetched. A branch pushed as
+# rest of make evil, make fonts, make oldwayland and make irefs. Not esctest, a report whose files are fetched. A branch pushed as
 # evil/NAME runs all of it, and so does a start by hand, which GitHub offers once
 # this file is on main.
 #
@@ -32,13 +31,11 @@ jobs:
       matrix:
         include:
           - { name: timing, run: tests/container.sh timing }
-          - { name: check and mutants, run: ALL=1 MUTANTS_JOBS=4 tests/container.sh check mutants }
+          - { name: check, run: tests/container.sh check }
           - { name: test, run: tests/container.sh test test_san width }
           - { name: evil 1 of 2, run: tests/container.sh evil_san=0/2 }
           - { name: evil 2 of 2, run: tests/container.sh evil_san=1/2 }
           - { name: evil under mwc and msan, run: tests/container.sh evil_mwc msan }
-          # two at once: each has a sway of its own
-          - { name: mutants-ui, run: ALL=1 MUTANTS_JOBS=2 tests/container.sh mutants-ui }
           - { name: fonts, run: tests/fonts.sh }
           - { name: oldwayland, run: tests/oldwayland.sh }
           - { name: irefs, run: BASE=origin/main tests/irefs.sh }

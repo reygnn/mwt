@@ -4,7 +4,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 
 from swaytree import node
@@ -37,10 +36,6 @@ def fail(what):
     global fails
     fails += 1
     print(f"FAIL: {what}", flush=True)
-    # tests/mutants.py for a mutant: one failed check is enough, the rest
-    # would only take time; windows and sway go as on any other exit
-    if os.environ.get("MWT_FAIL_FAST"):
-        sys.exit(1)
 
 
 def check(cond, what, detail=""):

@@ -6501,8 +6501,7 @@ int main(void)
 	test_vt39_told();
 	test_vt44_marks();
 	test_vt48_asked();
-	/* the slow ones last: a change they and others catch is caught sooner
-	 * (tests/mutants.py ends a test at its first FAIL line) */
+	/* the slow ones last: what the others catch shows sooner */
 	test_vt46_random();
 	test_joins();
 	test_fuzz();

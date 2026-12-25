@@ -45,23 +45,12 @@ Performance:
 
 Tests, die noch fehlen, als Kür:
 
-* Die Mutanten der Durchsicht der Black-box-Tests (2026-12-06), die nicht in
-  tests/mutants-ui.json stehen: evil.sh beendet und zählt jedes mwt seines
-  Containers (pkill -x, pgrep -x), make mutants-ui lässt aber vier
-  nebeneinander laufen. Auf das eigene mwt begrenzt wie evil-mwc.sh (mine(),
-  die Sitzungen der Shells) kämen sie dazu: eine Paste über 16 MiB
-  verworfen, die Shell ohne die aus passwd, pidfd_open der glibc, nichts
-  mehr gezeichnet nach einem gescheiterten Buffer, U+202E aus einer Paste
-  verworfen, Ctrl+Shift+C kopiert nichts, TERMINFO nicht gelesen, beim 17.
-  hängenden Leser der zweitälteste abgeschnitten, Ctrl+C lässt eine Paste
-  weiterlesen, die noch kommt. Aus evil-mwc.sh, das schon begrenzt ist,
-  fehlt der Mutant für Vollbild nicht in der Größe des Outputs (states).
 * make redraw unter gles2 (make gles) sagt die Wege nur an und verlangt
   keinen: welche mwt nimmt, wenn der Compositor den Puffer sofort freigibt
   (same statt catch-up und lag), ist dort nicht gemessen. Auch too-tall
   verlangt kein Lauf: nur drag_smaller kommt hin, und nur, wenn ein Frame in
   die Wartezeit des Resize fällt. Ein Schritt, der den Fokus wechselt, fehlt
-  in redraw.py: den Mutanten der Cursorzeile beim Fokusverlust fängt nur
+  in redraw.py: einen Fehler der Cursorzeile beim Fokusverlust fängt nur
   pixel.py.
 * font.c mit --wrap=malloc,calloc in make fonts: font_oom lässt bisher nur
   strdup und FcPatternDuplicate scheitern, nicht den Glyph-Cache und die
@@ -69,8 +58,8 @@ Tests, die noch fehlen, als Kür:
 * leaks.py überspringt ohne ASan-Build mit "info" und Exit 0; nur
   container-run.sh sorgt für einen. Ein eigener Exit-Code fürs Überspringen,
   den die Aufrufer prüfen.
-* Die CI unter sway (headless, redraw) lässt make test, die Fälle mit
-  Zeitmessung und die Mutanten aus.
+* Die CI unter sway (headless, redraw) lässt make test und die Fälle mit
+  Zeitmessung aus.
 * Was laut gcov kein Test erreicht: die headless Module sind seit
   test/gcov-gaps ganz erreicht, bis auf die Seite des Kindes in shell.c,
   die gcov nach fork und exec nicht zählt, den Fall, den SHELL6 nennt, und

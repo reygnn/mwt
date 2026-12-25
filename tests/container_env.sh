@@ -39,7 +39,7 @@ runs() {
 	shift
 	: >"$DIR/log"
 	env PATH="$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$DIR/mwc" MWC_COMMIT=worktree "$@" \
-		tests/container.sh mutants >/dev/null 2>&1
+		tests/container.sh check >/dev/null 2>&1
 	for w in $want; do
 		grep -qx -- "$w" "$DIR/log" || {
 			echo "container_env: FAIL $*: no $w"
@@ -47,10 +47,10 @@ runs() {
 		}
 	done
 }
-runs "ALL=1 MUTANTS_JOBS=2 MUTANTS_BASE=x REDRAW_SECONDS=5 REDRAW_SEED=7 XTERM_CASES=9 XTERM_MOST=7 XTERM_SEED=8" \
-	ALL=1 MUTANTS_JOBS=2 MUTANTS_BASE=x REDRAW_SECONDS=5 REDRAW_SEED=7 XTERM_CASES=9 XTERM_MOST=7 XTERM_SEED=8
-runs "" ALL= MUTANTS_JOBS= MUTANTS_BASE= REDRAW_SECONDS= REDRAW_SEED= XTERM_CASES= XTERM_MOST= XTERM_SEED=
-if grep -q -- '^ALL=\|^MUTANTS_JOBS=\|^MUTANTS_BASE=\|^REDRAW_SECONDS=\|^REDRAW_SEED=\|^XTERM_' "$DIR/log"; then
+runs "REDRAW_SECONDS=5 REDRAW_SEED=7 XTERM_CASES=9 XTERM_MOST=7 XTERM_SEED=8" \
+	REDRAW_SECONDS=5 REDRAW_SEED=7 XTERM_CASES=9 XTERM_MOST=7 XTERM_SEED=8
+runs "" REDRAW_SECONDS= REDRAW_SEED= XTERM_CASES= XTERM_MOST= XTERM_SEED=
+if grep -q -- '^REDRAW_SECONDS=\|^REDRAW_SEED=\|^XTERM_' "$DIR/log"; then
 	echo "container_env: FAIL a variable not set went in"
 	fails=$((fails + 1))
 fi
@@ -59,7 +59,7 @@ if grep -q '^ENGINE=docker$' "$DIR/log"; then
 	echo "container_env: FAIL docker ran the container without PODMAN"
 	fails=$((fails + 1))
 fi
-runs "ENGINE=docker ALL=1" PODMAN=docker ALL=1
+runs "ENGINE=docker REDRAW_SEED=7" PODMAN=docker REDRAW_SEED=7
 
 # mwc's sources: a repository with two commits and a change that is in neither
 REPO=$DIR/repo
