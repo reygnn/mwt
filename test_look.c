@@ -424,6 +424,7 @@ static void test_underline(void)
 	/* no room below: higher, its last line the cell's last; none for three lines: a line */
 	CHECK(ul_ink(UL_CURLY, 0, 8, 12, 15, ink) == 8 && ink[12][0] && ink[14][2] && !ink[11][0]);
 	CHECK(ul_ink(UL_CURLY, 0, 8, 1, 2, ink) == 1 && ink[1][0] && ink[1][7]);
+	CHECK(ul_ink(UL_CURLY, 0, 8, 1, 3, ink) == 8 && ink[0][0] && ink[2][2] && !ink[2][0]);
 	/* from cell to cell: two cells side by side show what one of both widths shows */
 	for (int f = UL_LINE; f <= UL_DASHED; f++)
 		for (int w = 5; w <= 23; w += 3)
