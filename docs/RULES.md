@@ -152,7 +152,7 @@ since xkbcommon takes that one:
 | layout | the key of | Ctrl+Caps Lock | Ctrl+Shift+Caps Lock |
 |---|---|---|---|
 | `us(chr)` | `` ` `` | `Ꮚ` as text, not NUL | NUL, the first level's |
-| `us(chr)`, `il(biblical)` | the digits | their other character, as text | the digit |
+| `us(chr)`, `il(biblical)` | the digits | their other character, as text | what Ctrl alone sends, as ESC for `3` |
 | `il(biblical)` | `[` and `]` | their other character, as text | the first level's control |
 | `kz(ext)` | `\` | 0x1F, as with Shift | 0x1C, as without |
 | `dz(ber)`, six variants of `ma(tifinagh)` | `\` | as without Caps Lock | nothing with xkeyboard-config 2.41, 0x1C with 2.49 |
@@ -313,8 +313,9 @@ Backspace with Ctrl alone is as xterm's: vim inserts `^_` for its form.
   view a row back into the history, below it a row forward, and over it not. The
   padding is not the text, nor is what the cells leave of the window below the
   last row, nor what is past the window. Nor is the window's outermost row of
-  pixels above and below, padding or not. With padding 0 the text reaches the window's edge, and a pointer stopped
-  by the screen's edge is still past it. In a window too low for both, above wins.
+  pixels above and below, padding or not. With padding 0 the text reaches the
+  window's edge, and a pointer stopped by the screen's edge is still past it. In a
+  window too low for both, above wins.
 
 #### The mouse's reports
 
