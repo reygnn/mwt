@@ -6,7 +6,8 @@
  * every call:
  *
  * SHELL6. A call that a signal interrupted is made again: that is neither an error
- * nor the end. mwt installs no signal handler, so none is interrupted yet. */
+ * nor the end. mwt installs no signal handler, so none is interrupted yet: the
+ * rule is for the first one. */
 #ifndef SHELL_H
 #define SHELL_H
 
@@ -124,10 +125,10 @@ int child_fd(const struct child *c);
 
 /* The shell started on a new pty, whose master is *pty.
  *
- * SHELL12. The shell is argv. Without one it is $SHELL, then the passwd entry's,
- * then /bin/sh, each tried once. A $SHELL that is not an absolute path or does not
- * start gives way to the next, with a line on the pty and on mwt's stderr. SHELL
- * is set to the one that runs.
+ * SHELL12. The shell is argv, and SHELL stays as it is. Without argv it is $SHELL,
+ * then the passwd entry's, then /bin/sh, each tried once, and SHELL is set to the
+ * one that runs. A $SHELL that is not an absolute path or does not start gives way
+ * to the next, with a line on the pty and on mwt's stderr.
  *
  * SHELL13. The child has TERM=term, COLORTERM=truecolor, no LINES or COLUMNS,
  * default signals, none blocked, and no descriptor but 0 to 2.
@@ -149,8 +150,8 @@ bool child_spawn(struct child *c, int *pty, char **argv, const char *term, int c
  * another's. One that only stopped is not gone.
  *
  * A child that made mwt its tracer stops at each signal, and the kernel tells mwt
- * so even without WUNTRACED. mwt is no debugger: it does not let the child go on,
- * which stands until mwt ends. */
+ * so even without WUNTRACED. mwt is no debugger and does not let it go on: the
+ * child stands until mwt ends. */
 bool child_gone(struct child *c);
 
 /* SHELL18. Waiting reaps the child if it ends within ms. */
