@@ -219,7 +219,7 @@ ends with 125.
 
 Ctrl+C interrupts on a Russian layout: Ctrl takes the Latin letter in the key's place.
 Caps Lock with Ctrl can give another character on a few layouts without Latin letters;
-left so, as mwt is made for German and English (input.h, INPUT5 and INPUT6).
+left so, as mwt is made for German and English (RULES.md, INPUT5 and INPUT6).
 
 mwt has no input method: it does not bind `zwp_text_input_manager_v3`, so fcitx5 and
 IBus do not reach it, and Chinese, Japanese and Korean can be pasted but not typed.

@@ -36,8 +36,8 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make pixel` | what mwt draws, by screenshot, and synchronized output (mode 2026), what waits within its hold made ten seconds (`tests/slowtimer.c`), under headless sway |
 | `make mouse` | the mouse modes, under headless sway |
 | `make keyboard` | dead keys, Compose and key repeat, under headless sway |
-| `make emacs` | what Emacs reads for keys with the README's lines, modifyOtherKeys among them (input.h INPUT34), under headless sway; needs emacs |
-| `make vim` | what Vim, with the README's line, and Neovim read for keys at modifyOtherKeys level 2 (input.h INPUT35), under headless sway; needs vim and nvim |
+| `make emacs` | what Emacs reads for keys with the README's lines, modifyOtherKeys among them (RULES.md INPUT34), under headless sway; needs emacs |
+| `make vim` | what Vim, with the README's line, and Neovim read for keys at modifyOtherKeys level 2 (RULES.md INPUT35), under headless sway; needs vim and nvim |
 | `make test` | black-box tests under headless sway (`tests/run.sh`) |
 | `make width` | where mwt and bash, vim or tmux count widths differently, under headless sway; needs vim and tmux; fails on a `GAP` |
 | `make esctest` | esctest in `mwt-esctest`, a report; most failures are by design (CAVEATS.md); needs sway and python3 |

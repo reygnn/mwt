@@ -692,7 +692,7 @@ static void test_non_latin(void)
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x1f");
 	kb_free(&k);
 	/* beside us xkbcommon takes Ctrl on any key as us has it: Ctrl+Shift on the
-	 * key of § on fr is Ctrl+? (input.h, beside INPUT6) */
+	 * key of § on fr is Ctrl+? (RULES.md, below INPUT6) */
 	k = kb_new("fr,us", NULL);
 	CHECK(xkb_state_key_get_one_sym(k.st, KEY_SLASH + 8) == XKB_KEY_exclam);
 	CHECK_SEND(key(&k, KEY_SLASH, C | S), "\x7f");
