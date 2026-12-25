@@ -4546,6 +4546,9 @@ static void test_vt10_print(void)
 	/* width 0 dropped, the cursor stays */
 	w(vt, "\r\xcc\x81");
 	CHECK(vt->c.x == 0 && at(vt, 0, 0)->cp == 0x378);
+	/* U+1160 too, a filler of Hangul: box_blank() has it not (BOX13) */
+	w(vt, "\r\xe1\x85\xa0");
+	CHECK(vt->c.x == 0 && at(vt, 0, 0)->cp == 0x378);
 	/* past the last column a wrap is pending; the next goes to the next row */
 	w(vt, "\033[2;1Habcd");
 	CHECK(vt->c.x == 3 && vt->c.wrapnext);

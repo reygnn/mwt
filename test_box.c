@@ -768,7 +768,8 @@ static void test_missing(void)
 }
 
 /* BOX13: each character there is; these by the categories of Unicode 15.0 and the
- * names BRAILLE PATTERN BLANK and HANGUL ... FILLER */
+ * names BRAILLE PATTERN BLANK and HANGUL ... FILLER, but HANGUL JUNGSEONG FILLER
+ * (U+1160), which has no width */
 static void test_blank(void)
 {
 	static const uint32_t blank[] = {

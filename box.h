@@ -89,8 +89,9 @@ void box_missing_size(int cw, int ascent, bool wide, int *w, int *h, int *off);
 void box_missing(int w, int h, int thin, uint8_t *alpha);
 
 /* BOX13. Blank by themselves are the spaces of Unicode above U+0020 (Zs, U+2028
- * and U+2029), Braille without a dot (U+2800) and Hangul's fillers (U+115F,
- * U+3164 and U+FFA0): without a font for one there is nothing to show. */
+ * and U+2029), Braille without a dot (U+2800) and Hangul's fillers that take a
+ * cell (U+115F, U+3164 and U+FFA0): without a font for one there is nothing to
+ * show. The fourth, U+1160, has width 0 and is in no cell (RULES.md VT10). */
 bool box_blank(uint32_t cp);
 
 /* ---- a glyph of another font --------------------------------------------- */
