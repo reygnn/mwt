@@ -1234,6 +1234,10 @@ static void test_spawn(void)
 	CHECK(strstr(out, want));
 	CHECK(strstr(out, "mwt: bash: not an absolute path"));
 	CHECK(strstr(err, "mwt: bash: not an absolute path\n"));
+	/* with a command it stays as it is, one that cannot be run too */
+	char *shell_is[] = { "/bin/sh", "-c", "echo \"with argv: $SHELL\"; exit 7", NULL };
+	CHECK(run(shell_is, NULL, out, sizeof out) == 7);
+	CHECK(strstr(out, "with argv: bash\r\n") && !strstr(out, "mwt:"));
 	setenv("SHELL", "/nicht/da", 1);
 	err_begin();
 	rc = run(NULL, "echo pw-$((3+3))\rexit 6\r", out, sizeof out);
