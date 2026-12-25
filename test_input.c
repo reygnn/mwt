@@ -564,6 +564,40 @@ static void test_non_latin(void)
 	CHECK_SEND(key(&k, KEY_BACKSLASH, C), "ķ");
 	kb_free(&k);
 
+	/* found by us's a beside ru (INPUT5, INPUT7) */
+	k = kb_new("ru,us", ",");
+	CHECK(key(&k, KEY_A, C | S).act == DO_SELECT_ALL);
+	kb_free(&k);
+
+	/* 12 Latin letters of the 26, a and z among them, do not make a layout
+	 * Latin, 13 do: Ctrl+х is ESC, and then х (INPUT5) */
+	for (int n = 12; n <= 13; n++) {
+		char text[1024];
+		snprintf(text, sizeof text, "xkb_keymap {\n"
+			"  xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n"
+			"  xkb_types { include \"complete\" };\n"
+			"  xkb_compat { include \"complete\" };\n"
+			"  xkb_symbols { include \"pc+ru\"\n"
+			"    key <AC01> { [ a, A ] }; key <AB01> { [ z, Z ] };\n"
+			"    key <AD01> { [ q, Q ] }; key <AD02> { [ w, W ] };\n"
+			"    key <AD03> { [ e, E ] }; key <AD04> { [ r, R ] };\n"
+			"    key <AD05> { [ t, T ] }; key <AD06> { [ y, Y ] };\n"
+			"    key <AD07> { [ u, U ] }; key <AD08> { [ i, I ] };\n"
+			"    key <AD09> { [ o, O ] }; key <AD10> { [ p, P ] };\n%s  };\n"
+			"};\n", n == 13 ? "    key <AC02> { [ s, S ] };\n" : "");
+		struct kb some = { xkb_keymap_new_from_string(ctx, text, XKB_KEYMAP_FORMAT_TEXT_V1,
+							      XKB_KEYMAP_COMPILE_NO_FLAGS), NULL };
+		CHECK(some.km);
+		if (!some.km)
+			continue;
+		some.st = xkb_state_new(some.km);
+		if (n == 12)
+			CHECK_SEND(key(&some, KEY_LEFTBRACE, C), "\033");
+		else
+			CHECK_SEND(key(&some, KEY_LEFTBRACE, C), "х");
+		kb_free(&some);
+	}
+
 	/* one Latin letter does not make Cyrillic Latin: Ctrl+х is ESC still */
 	{
 		const char *text = "xkb_keymap {\n"
@@ -1122,6 +1156,14 @@ static void test_axis(void)
 	CHECK(st[1] == 0);
 	input_axis_stop(&ax, 1);
 	input_axis_frame(&ax, 10, st);
+	/* ten steps are not past ten: half a step more waits for the next frame
+	 * (INPUT30) */
+	input_axis_value(&ax, 1, 105);
+	input_axis_frame(&ax, 10, st);
+	CHECK(st[1] == 10);
+	input_axis_value(&ax, 1, 5);
+	input_axis_frame(&ax, 10, st);
+	CHECK(st[1] == 1);
 	/* after a stop the next touch builds up over frames again */
 	input_axis_value(&ax, 0, 6);
 	input_axis_frame(&ax, 10, st);
@@ -1403,6 +1445,11 @@ static void test_mok(void)
 	mode("\033[>4;2m");
 	CHECK_SEND(key(&k, KEY_TAB, S), "\033[Z");
 	CHECK_SEND(key(&k, KEY_TAB, C | S), "\033[27;6;9~");
+	kb_free(&k);
+	/* the first and the last of the keypad's keysyms keep their forms (INPUT36) */
+	k = kb_text("    key <FK13> { [ KP_Space ] }; key <FK14> { [ KP_Equal ] };\n");
+	CHECK_SEND(key(&k, KEY_F13, A), "\033 ");
+	CHECK_SEND(key(&k, KEY_F14, A), "\033=");
 	kb_free(&k);
 	/* a character Ctrl leaves that is not ASCII */
 	k = kb_new("de", NULL);

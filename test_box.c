@@ -639,15 +639,22 @@ static void test_range(void)
 	CHECK(all(4, 4, 0));
 	int empty = 0;
 	for (int w = 1; w <= 12; w++)
-		for (int h = 1; h <= 24; h++)
+		for (int h = 1; h <= 24; h++) {
+			/* no byte more than BOX3 says, as font.c has it */
+			uint8_t *fit = malloc((size_t)w * h);
+			if (!fit)
+				abort();
 			for (int t = 1; t <= 8; t += 3)
 				for (unsigned cp = 0x23ba; cp <= 0x259f; cp = cp == 0x23bd ? 0x2500 : cp + 1) {
-					box_draw(cp, w, h, t, cp & 1, a);
+					box_draw(cp, w, h, t, cp & 1, fit);
+					memcpy(a, fit, (size_t)w * h);
 					bool ink = false;
 					for (int i = 0; i < w * h; i++)
 						ink |= a[i] != 0;
 					empty += !ink && w >= 8 && h >= 8;
 				}
+			free(fit);
+		}
 	CHECK(empty == 0);
 	box_draw(0x2500, 0, 5, 1, false, a); /* nothing to draw into */
 	box_draw(0x2500, MAXW, MAXH, 1, false, a);

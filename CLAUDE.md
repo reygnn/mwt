@@ -121,8 +121,8 @@ a full redraw (CHECK11); `make evil` runs `make pixel` and `tests/redraw.py` wit
   their headers (RULES.md 2; `tests/rule_names.py -l` lists it all), what
   `vt_resize()` does in `docs/RESIZE.md`: each rule named at its code and
   in a test. A test holds only what a rule says; where none says what is right, the rule goes to section 4 of RULES.md or RESIZE.md as a question first.
-- A fix comes with a test that fails without it: take the fix out once, see the
-  test fail, put it back.
+- A fix comes with a test. Every new test has failed once: break the code it
+  holds, or take the fix out, see it fail, put the code back.
 - US spelling in code, comments and documents: color, gray, center, behavior. Names
   that others gave stay, as Wayland's `cancelled`.
 - `mwt.info` promises nothing `vt.c` doesn't do; `make terminfo` and `make keys` check

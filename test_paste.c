@@ -1,6 +1,7 @@
 /* test_paste.c - what a paste becomes and the clipboard's types, headless:
  * make check */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -575,8 +576,33 @@ static void test_read(void)
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
 	/* also when that byte used up the turn: too large at once, not more */
 	CHECK(read_n(1000, 100, 50, &got, true, -1) == PASTE_TOO_LARGE && got == 101);
+	/* max bytes that used up the turn fit still (PASTE4) */
+	CHECK(read_n(99, 100, 99, &got, false, -1) == PASTE_MORE && got == 99);
+	CHECK(read_n(100, 100, 100, &got, false, -1) == PASTE_MORE && got == 100);
 	/* out of memory growing the buffer */
 	CHECK(read_n(100, 10000, 1 << 20, &got, true, 0) == PASTE_NOMEM);
+}
+
+/* PASTE3: a source with no more now, then its end, then an error */
+static void test_read_end(void)
+{
+	int fd[2];
+	if (pipe(fd) < 0) {
+		CHECK(!"pipe");
+		return;
+	}
+	fcntl(fd[0], F_SETFL, O_NONBLOCK);
+	char *buf = NULL;
+	size_t len = 0, cap = 0;
+	CHECK(paste_read(fd[0], &buf, &len, &cap, 100, 100) == PASTE_MORE);
+	/* read() leaves errno alone at the end: EAGAIN is there from before */
+	close(fd[1]);
+	errno = EAGAIN;
+	CHECK(paste_read(fd[0], &buf, &len, &cap, 100, 100) == PASTE_OK && len == 0);
+	close(fd[0]);
+	/* one that cannot be read has ended too (EBADF) */
+	CHECK(paste_read(-1, &buf, &len, &cap, 100, 100) == PASTE_OK && len == 0);
+	free(buf);
 }
 
 int main(void)
@@ -588,6 +614,7 @@ int main(void)
 	test_brackets();
 	test_mime();
 	test_read();
+	test_read_end();
 	printf("test_paste: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

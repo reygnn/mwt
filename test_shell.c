@@ -241,6 +241,21 @@ static void test_write(void)
 	/* emptied, a buffer that large is given back */
 	CHECK(!o.buf && o.cap == 0 && o.reply_len == 0);
 
+	/* one of OUT_KEEP bytes is kept, of a byte more not (SHELL4): out_write()
+	 * makes room for what it is given and 4096 bytes */
+	for (size_t more = 0; more < 2; more++) {
+		glen = 0;
+		CHECK(out_write(&o, p[1], big, OUT_KEEP - 4096 + more));
+		CHECK(o.len && o.cap == OUT_KEEP + more);
+		while (o.len) {
+			drain(p[0], got, &glen, sizeof got);
+			out_flush(&o, p[1]);
+		}
+		drain(p[0], got, &glen, sizeof got);
+		CHECK(more ? !o.buf && o.cap == 0 : o.buf && o.cap == OUT_KEEP);
+		out_done(&o);
+	}
+
 	/* nothing to write, or no pty */
 	CHECK(out_write(&o, p[1], "x", 0) && o.len == 0);
 	CHECK(out_write(&o, -1, "x", 1) && o.len == 0);
@@ -275,6 +290,12 @@ static void test_write_front(void)
 	drain(p[0], got, &glen, sizeof got);
 	CHECK(glen == sizeof a + sizeof b && !memcmp(got, a, sizeof a) &&
 	      !memcmp(got + sizeof a, b, sizeof b));
+	out_done(&o);
+	/* as much went out as waits: moved too, 4096 + 5000 fit in 12288 */
+	out_write(&o, p[1], a, 8192);
+	CHECK(o.off == 4096 && o.len == 4096 && o.cap == 12288);
+	out_write(&o, p[1], b, sizeof b);
+	CHECK(o.off == 0 && o.len == 4096 + sizeof b && o.cap == 12288);
 	out_done(&o);
 	close(p[0]);
 	close(p[1]);
@@ -766,6 +787,10 @@ static void test_gone(void)
 	}
 	c = (struct child){ pid, syscall_pidfd(pid), -1, false };
 	CHECK(!child_gone(&c) && c.pid == pid);
+	/* none started: gone, and no status taken from the child that runs, as
+	 * waitpid(0) would (SHELL17) */
+	struct child none = { 0, -1, -1, false };
+	CHECK(child_gone(&none) && none.pid == 0 && none.status == -1);
 	t0 = now_ms();
 	child_wait(&c, 200);
 	int64_t took = now_ms() - t0;
@@ -973,6 +998,32 @@ static void no_close_range(char **fds, char *out, size_t cap)
 	CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
+/* With 3 free the child's copy of mwt's stderr is 3, the first that close_from()
+ * would close: why nothing started is said there still (SHELL15). In a child,
+ * which closes what make or a test above left open. */
+static void err_is_3(char *out, size_t cap)
+{
+	fflush(stderr);
+	pid_t pid = fork();
+	if (pid == 0) {
+		int p[2], in = -1;
+		static char err[256];
+		char *none[] = { "/nicht/da", NULL };
+		if (pipe(p) == 0)
+			in = fcntl(p[0], F_DUPFD_CLOEXEC, 60);
+		if (in < 0 || dup2(p[1], 2) < 0)
+			_exit(2);
+		for (int fd = 3; fd < 60; fd++)
+			close(fd);
+		int rc = run(none, NULL, out, cap);
+		close(2);
+		ssize_t n = read(in, err, sizeof err - 1);
+		_exit(rc != 127 || n <= 0 || !strstr(err, "mwt: /nicht/da: "));
+	}
+	int st = 0;
+	CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
 static char *cat_argv[] = { "cat", NULL };
 
 /* SHELL12 to SHELL16 */
@@ -1049,6 +1100,7 @@ static void test_spawn(void)
 	close(3);
 	CHECK(rc2 == 0);
 	CHECK(!strcmp(out, "0, 1, 2\r\n"));
+	err_is_3(out, sizeof out);
 
 	/* the pty is the shell's controlling terminal, in a session of its own */
 	char *ctty[] = { "sh", "-c",
@@ -1529,6 +1581,7 @@ static void test_read_turn(void)
 	small_pipe(e);
 	CHECK(write(e[1], "x", 1) == 1);
 	close(e[1]);
+	errno = EINTR; /* from before: read() leaves it alone at EOF */
 	CHECK(shell_read(e[0], &turn, &gone) == 1 && gone);
 	gone = false;
 	close(e[0]);
@@ -1552,12 +1605,18 @@ static void test_read_turn(void)
 	CHECK(write(s, "0123456789abcdef", 16) == 16);
 	wait_count(m, 16);
 	CHECK(shell_read(m, &turn, &gone) == 21 * 16 && !gone && got_bytes == 21 * 16);
-	/* the stop fd readable, as the compositor's with a frame callback: the
-	 * turn ends after one read, though more has come */
+	/* a stop fd with nothing to read ends no turn */
 	int p[2];
 	small_pipe(p);
-	CHECK(write(p[1], "x", 1) == 1);
 	turn.stop_fd = p[0];
+	refills = 5;
+	got_calls = got_bytes = 0;
+	CHECK(write(s, "0123456789abcdef", 16) == 16);
+	wait_count(m, 16);
+	CHECK(shell_read(m, &turn, &gone) == 6 * 16 && !gone && got_bytes == 6 * 16);
+	/* readable, as the compositor's with a frame callback: the turn ends
+	 * after one read, though more has come */
+	CHECK(write(p[1], "x", 1) == 1);
 	refills = 5;
 	got_calls = 0;
 	CHECK(write(s, "0123456789abcdef", 16) == 16);
