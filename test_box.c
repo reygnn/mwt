@@ -416,6 +416,21 @@ static void test_symmetry(void)
 			}
 	}
 	CHECK(bad == 0);
+
+	/* and the rounded corners, so also in cells wider than high (BOX8) */
+	static const unsigned arcs[][2] = { { 0x256d, 0x256d }, { 0x256e, 0x2570 }, { 0x256f, 0x256f } };
+	bad = 0;
+	for (size_t i = 0; i < sizeof arcs / sizeof *arcs; i++)
+		for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+			for (int t = 1; t <= 3; t++) {
+				int w = sizes[s][0], h = sizes[s][1];
+				box_draw(arcs[i][0], w, h, t, false, a);
+				box_draw(arcs[i][1], h, w, t, false, b);
+				for (int y = 0; y < h; y++)
+					for (int x = 0; x < w; x++)
+						bad += a[y * w + x] != b[x * h + y];
+			}
+	CHECK(bad == 0);
 }
 
 /* The first and last row (rows) or column with ink, -1 for none; with edges
