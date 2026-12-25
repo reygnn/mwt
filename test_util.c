@@ -225,7 +225,9 @@ static void test_stdio(void)
 		fflush(stderr);
 		pid_t pid = fork();
 		if (pid == 0) {
-			int keep = dup(2), p[2]; /* stderr kept, for what fails */
+			/* stderr kept, for what fails, out of the way: 3 is free */
+			int keep = fcntl(2, F_DUPFD, 10), p[2];
+			close(3);
 			struct stat was[3];
 			for (int fd = 0; fd < 3; fd++)
 				fstat(fd, &was[fd]);
@@ -242,7 +244,7 @@ static void test_stdio(void)
 					bad += fstat(fd, &now) != 0 || now.st_ino != was[fd].st_ino ||
 					       now.st_dev != was[fd].st_dev;
 			}
-			bad += pipe(p) != 0 || p[0] < 3 || p[1] < 3;
+			bad += pipe(p) != 0 || p[0] != 3 || p[1] < 3;
 			if (bad)
 				dprintf(keep, "test_util: stdio with mask %d: %d wrong\n", closed[k], bad);
 			_exit(bad != 0);

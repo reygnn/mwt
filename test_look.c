@@ -50,6 +50,11 @@ static void test_palette(void)
 		CHECK(pal[232 + i] == (v << 16 | v << 8 | v));
 	}
 	CHECK(pal[196] == 0xff0000 && pal[231] == 0xffffff && pal[255] == 0xeeeeee);
+	/* from sixteen colors with nothing behind them */
+	uint32_t sixteen[16], again[256];
+	memcpy(sixteen, col.palette, sizeof sixteen);
+	look_palette(again, sixteen);
+	CHECK(!memcmp(again, pal, sizeof again));
 }
 
 /* LOOK2 */
@@ -141,6 +146,17 @@ static void test_readable(void)
 	CHECK(look(dark, 0, CURSOR_BLOCK).fg == want);
 	col.min_contrast = 1;
 	CHECK(look(dark, 0, CURSOR_BLOCK).fg == 0x303030);
+	/* and after each other color alone changed: the text's, the one behind
+	 * it, the theme's two */
+	struct look_colors c = { .fg = 0xdcdccc, .bg = 0x1e1e1e, .min_contrast = 4.5f };
+	CHECK(look_readable(0x303030, 0x202020, &c) == 0xdcdccc);
+	CHECK(look_readable(0xe0e0e0, 0x202020, &c) == 0xe0e0e0);
+	CHECK(look_readable(0xe0e0e0, 0xffffff, &c) == 0x1e1e1e);
+	c.bg = 0x000000;
+	CHECK(look_readable(0xe0e0e0, 0xffffff, &c) == 0x000000);
+	CHECK(look_readable(0x303030, 0x202020, &c) == 0xdcdccc);
+	c.fg = 0xffffff;
+	CHECK(look_readable(0x303030, 0x202020, &c) == 0xffffff);
 }
 
 /* LOOK6 */

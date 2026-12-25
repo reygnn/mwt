@@ -155,6 +155,8 @@ static uint32_t px(int x, int y)
 	return b->data[(size_t)y * b->w + x];
 }
 
+static bool padding(int cols, int rows); /* with DRAW8's, below */
+
 /* both pictures drawn once: the first frame, and one for a configure of the
  * same size, which goes out with nothing new */
 static void both(void)
@@ -163,6 +165,22 @@ static void both(void)
 	sim_configure(&s, s.w, s.h);
 	frame();
 	taken();
+}
+
+/* The checks of DRAW1 themselves: one pixel that differs is found, and where */
+static void test_check(void)
+{
+	int x = -1, y = -1;
+	start(20, 4, 0);
+	fill(4);
+	both();
+	CHECK(draw_check(s.d, &s.in, &x, &y));
+	uint32_t *p = &s.d->bufs[s.last].data[(size_t)17 * s.w + 30];
+	*p ^= 1;
+	CHECK(!draw_check(s.d, &s.in, &x, &y) && x == 30 && y == 17);
+	*p ^= 1;
+	CHECK(draw_check(s.d, &s.in, &x, &y));
+	end();
 }
 
 /* DRAW1, DRAW2, DRAW3: the first frame is all of the picture, told whole; then
@@ -275,6 +293,7 @@ static void test_scroll(void)
 	say("\r\nnine");
 	CHECK(frame() == SIM_DRAWN && s.start[s.last] == CH);
 	CHECK(took(WAY_SCROLL) == 1);
+	CHECK(!took(WAY_WHOLE)); /* that is a block with rows outside it */
 	CHECK(s.d->bufs[s.last].data == s.d->bufs[s.last].pool_data + (size_t)CH * s.w);
 	/* the rows that moved are told, and the row drawn */
 	CHECK(s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 6, 7));
@@ -308,6 +327,16 @@ static void test_scroll(void)
 	say("\r\non");
 	CHECK(frame() == SIM_DRAWN);
 	CHECK(took(WAY_SCROLL) + took(WAY_SCROLL_COPY) >= 1);
+	end();
+
+	/* the last row, gone up by one and written again as it was, the cursor
+	 * behind it: only the row that came is drawn (DRAW3) */
+	start(20, 8, 20);
+	fill(8);
+	both();
+	say("\r\n\033[7;1Hrow 7");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 7, 7));
+	CHECK(took(WAY_SHOWN) == 1);
 	end();
 
 	/* a pool with room for one picture: each scroll is at its end */
@@ -665,6 +694,9 @@ static void test_selection(void)
 	CHECK(frame() == SIM_DRAWN);
 	sim_all(&s);
 	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 11));
+	/* whole lines, and nothing beside the grid (DRAW8): a full redraw would
+	 * draw the same there */
+	CHECK(padding(20, 12));
 	sim_extend(&s, 2, 2);
 	sim_let_go(&s);
 	CHECK(frame() == SIM_DRAWN);
@@ -1105,6 +1137,7 @@ int main(void)
 	int len;
 	CHECK(vt_view_line(s.vt, 0, &len)[0].attr & ATTR_WIDE);
 	end();
+	test_check();
 	test_frames();
 	test_cursor();
 	test_scroll();
