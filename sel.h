@@ -33,9 +33,9 @@ struct sel_range {
 /* The range of s, false and all 0 with nothing selected (SEL1). */
 bool sel_range(const struct sel *s, struct sel_range *r);
 
-/* Whether the cell at line abs, column col, span columns wide, is in the range
- * (SEL1, SEL5). */
-bool sel_covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, int span);
+/* Whether the cell at line abs, column col, span columns wide, is in r (SEL1,
+ * SEL5). */
+bool sel_covers(const struct sel_range *r, int64_t abs, int col, int span);
 
 /* The selected text as UTF-8: trailing blanks go, a line that wraps joins the
  * next. NULL when nothing is selected or out of memory; the caller frees it.

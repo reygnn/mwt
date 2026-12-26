@@ -971,6 +971,21 @@ static void test_row(void)
 	n = look_cursor_rects(LOOK_BOX, 2 * CW, CH, rc);
 	CHECK(frame() == SIM_DRAWN && cell_px(2, 6, 2, bg, rc, n, cur));
 	end();
+
+	/* selected from its right half on, or up to its left, a wide character is
+	 * in the selection whole (SEL5) */
+	start(20, 4, 0);
+	uint32_t sel = s.col.sel_bg;
+	say("\033[?25l\033[2;3H\xe4\xb8\xad");
+	sim_press(&s, 1, 3, 1000);
+	sim_drag(&s, 1, 6);
+	CHECK(sel != bg && frame() == SIM_DRAWN && cell_px(1, 2, 5, sel, NULL, 0, 0));
+	CHECK(cell_px(1, 0, 2, bg, NULL, 0, 0) && cell_px(1, 7, 13, bg, NULL, 0, 0));
+	sim_press(&s, 1, 0, 9000);
+	sim_drag(&s, 1, 2);
+	CHECK(frame() == SIM_DRAWN && cell_px(1, 0, 4, sel, NULL, 0, 0));
+	CHECK(cell_px(1, 4, 16, bg, NULL, 0, 0));
+	end();
 }
 
 /* DRAW5: without the memory for the rows shown or for the rows that differ,

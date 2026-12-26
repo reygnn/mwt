@@ -221,6 +221,12 @@ static void test_range(void)
 	vt_free(vt);
 }
 
+/* sel_covers() for the range from line ba, column bc, to line ea, column ec */
+static bool covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, int span)
+{
+	return sel_covers(&(struct sel_range){ .ba = ba, .bc = bc, .ea = ea, .ec = ec }, abs, col, span);
+}
+
 /* wide characters: the right half belongs to the left (SEL4, SEL5) */
 static void test_range_wide(void)
 {
@@ -237,7 +243,7 @@ static void test_range_wide(void)
 	WORD(vt, 8, 8, 8);
 	/* begun on a right half: what is highlighted is copied, 日 with it */
 	int64_t l0 = line(vt, 0);
-	CHECK(sel_covers(l0, 3, l0, 4, l0, 2, 2));
+	CHECK(covers(l0, 3, l0, 4, l0, 2, 2));
 	TEXT(vt, sel_of(SEL_CHAR, l0, 3, l0, 4), "\xe6\x97\xa5\xe6\x9c\xac");
 	TEXT(vt, sel_of(SEL_CHAR, l0, 5, l0, 3), "\xe6\x97\xa5\xe6\x9c\xac");
 	TEXT(vt, sel_of(SEL_CHAR, l0, 0, l0, 3), "a \xe6\x97\xa5"); /* ends on a right half */
@@ -248,24 +254,24 @@ static void test_range_wide(void)
 static void test_covers(void)
 {
 	/* SEL1: from line 3 column 4 to line 5 column 2, both included */
-	CHECK(!sel_covers(3, 4, 5, 2, 2, 10, 1));
-	CHECK(!sel_covers(3, 4, 5, 2, 3, 3, 1));
-	CHECK(sel_covers(3, 4, 5, 2, 3, 4, 1));
-	CHECK(sel_covers(3, 4, 5, 2, 3, 79, 1));
-	CHECK(sel_covers(3, 4, 5, 2, 4, 0, 1));
-	CHECK(sel_covers(3, 4, 5, 2, 5, 2, 1));
-	CHECK(!sel_covers(3, 4, 5, 2, 5, 3, 1));
-	CHECK(!sel_covers(3, 4, 5, 2, 6, 0, 1));
+	CHECK(!covers(3, 4, 5, 2, 2, 10, 1));
+	CHECK(!covers(3, 4, 5, 2, 3, 3, 1));
+	CHECK(covers(3, 4, 5, 2, 3, 4, 1));
+	CHECK(covers(3, 4, 5, 2, 3, 79, 1));
+	CHECK(covers(3, 4, 5, 2, 4, 0, 1));
+	CHECK(covers(3, 4, 5, 2, 5, 2, 1));
+	CHECK(!covers(3, 4, 5, 2, 5, 3, 1));
+	CHECK(!covers(3, 4, 5, 2, 6, 0, 1));
 	/* SEL5: a wide character in it with either half */
-	CHECK(sel_covers(3, 4, 5, 2, 3, 3, 2));
-	CHECK(!sel_covers(3, 4, 5, 2, 3, 2, 2));
-	CHECK(sel_covers(3, 4, 5, 2, 5, 2, 2));
+	CHECK(covers(3, 4, 5, 2, 3, 3, 2));
+	CHECK(!covers(3, 4, 5, 2, 3, 2, 2));
+	CHECK(covers(3, 4, 5, 2, 5, 2, 2));
 	/* one cell */
-	CHECK(sel_covers(7, 5, 7, 5, 7, 5, 1));
-	CHECK(!sel_covers(7, 5, 7, 5, 7, 4, 1));
-	CHECK(!sel_covers(7, 5, 7, 5, 7, 6, 1));
+	CHECK(covers(7, 5, 7, 5, 7, 5, 1));
+	CHECK(!covers(7, 5, 7, 5, 7, 4, 1));
+	CHECK(!covers(7, 5, 7, 5, 7, 6, 1));
 	/* SEL2: whole lines */
-	CHECK(sel_covers(7, 0, 8, INT_MAX, 8, 1000, 1));
+	CHECK(covers(7, 0, 8, INT_MAX, 8, 1000, 1));
 }
 
 /* Another width lays the lines of the history out anew (RESIZE.md R1): a
@@ -717,14 +723,14 @@ static void test_drag_marks(void)
 			bool before[ROWS][COLS], changed = false;
 			for (int r = 0; r < ROWS; r++)
 				for (int x = 0; x < COLS; x++)
-					before[r][x] = s.active && sel_covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
+					before[r][x] = s.active && covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
 			memset(vt->dirty, 0, ROWS);
 			bool moved = sel_drag(vt, &s, abs, col);
 			drags++;
 			for (int r = 0; r < ROWS; r++) {
 				bool differs = false;
 				for (int x = 0; x < COLS; x++)
-					differs |= before[r][x] != sel_covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
+					differs |= before[r][x] != covers(s.ra, s.ca, s.rb, s.cb, top + r, x, 1);
 				changed |= differs;
 				if (differs && !vt->dirty[r])
 					missed++;

@@ -113,15 +113,15 @@ static void blit_flat(struct draw_buf *b, const struct glyph *g, int ox, int oy,
 }
 
 /* What is drawn over a cell of row r beside the cell itself: the cursor, in
- * column cur_x of the row or -1 for none, and the selection */
+ * column cur_x of the row or -1 for none, and the selection, NULL for none */
 /* inlined: called for each cell drawn, out of line it cost 2 % of a frame */
 __attribute__((always_inline))
-static inline unsigned cell_marks(const struct draw_in *in, int col, int span, int cur_x, int64_t abs, bool sel,
-				  int64_t ba, int bc, int64_t ea, int ec)
+static inline unsigned cell_marks(const struct draw_in *in, int col, int span, int cur_x, int64_t abs,
+				  const struct sel_range *sel)
 {
 	bool cur = cur_x == col || (span == 2 && cur_x == col + 1);
 	unsigned flags = cur ? LOOK_CURSOR | (in->focused ? LOOK_FOCUSED : 0) : 0;
-	if (sel && sel_covers(ba, bc, ea, ec, abs, col, span))
+	if (sel && sel_covers(sel, abs, col, span))
 		flags |= LOOK_SELECTED;
 	return flags;
 }
@@ -145,21 +145,21 @@ struct pic_row {
 	bool ok; /* drawn; not after a move left the row behind */
 };
 
-/* The columns of lines ba,bc to ea,ec on line abs, as sel_covers() takes
- * them: none, or from lo (with a wide cell's right half) to hi */
-static void span_on(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int64_t *lo, int64_t *hi)
+/* The columns of sel on line abs, as sel_covers() takes them: none, or from lo
+ * (with a wide cell's right half) to hi */
+static void span_on(const struct sel_range *sel, int64_t abs, int64_t *lo, int64_t *hi)
 {
-	if (abs < ba || abs > ea) {
+	if (abs < sel->ba || abs > sel->ea) {
 		*lo = INT64_MAX;
 		*hi = INT64_MIN;
 		return;
 	}
-	*lo = abs == ba ? bc : 0;
-	*hi = abs == ea ? ec : INT64_MAX;
+	*lo = abs == sel->ba ? sel->bc : 0;
+	*hi = abs == sel->ea ? sel->ec : INT64_MAX;
 }
 
-static const struct cell *row_marks(const struct draw_in *in, struct row_marks *m, int r, bool sel, int64_t ba, int bc,
-				    int64_t ea, int ec)
+static const struct cell *row_marks(const struct draw_in *in, struct row_marks *m, int r,
+				    const struct sel_range *sel)
 {
 	const struct vt *vt = in->vt;
 	memset(m, 0, sizeof *m); /* no padding to compare */
@@ -170,7 +170,7 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
 	m->sel_lo = INT64_MAX; /* none */
 	m->sel_hi = INT64_MIN;
 	if (sel)
-		span_on(ba, bc, ea, ec, abs, &m->sel_lo, &m->sel_hi);
+		span_on(sel, abs, &m->sel_lo, &m->sel_hi);
 	m->ul_moved = vt_ul_moved(vt);
 	bool cur_row = look_cursor_shown(vt) && r == vt_cursor_y(vt);
 	m->cur_x = cur_row ? vt_cursor_x(vt) : -1;
@@ -184,13 +184,13 @@ static const struct cell *row_marks(const struct draw_in *in, struct row_marks *
  * the same way while its size stays, and a move takes none (UTIL5). The
  * marks found stay in next_marks for the row once drawn (shown_drawn()).
  * DRAW3. */
-static bool row_shown(struct draw *d, const struct draw_in *in, int r, bool sel, int64_t ba, int bc, int64_t ea, int ec)
+static bool row_shown(struct draw *d, const struct draw_in *in, int r, const struct sel_range *sel)
 {
 	const struct vt *vt = in->vt;
 	if (!d->pic || d->pic_cols != vt_cols(vt) || d->pic_rows != vt_rows(vt))
 		return false;
 	struct row_marks *m = &d->next_marks[r];
-	const struct cell *l = row_marks(in, m, r, sel, ba, bc, ea, ec);
+	const struct cell *l = row_marks(in, m, r, sel);
 	d->next_ok[r] = true;
 	int e = r;
 	struct vt_shift s = vt_shift(vt);
@@ -206,8 +206,8 @@ static bool row_shown(struct draw *d, const struct draw_in *in, int r, bool sel,
 
 /* Row r was drawn: its cells and marks, as row_shown() found them if it looked.
  * One drawn with a glyph the font lost is not taken as shown (DRAW3). */
-static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool kept, bool sel, int64_t ba,
-			int bc, int64_t ea, int ec)
+static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool kept,
+			const struct sel_range *sel)
 {
 	struct pic_row *p = &d->pic[r];
 	if (!kept) {
@@ -220,7 +220,7 @@ static void shown_drawn(struct draw *d, const struct draw_in *in, int r, bool ke
 		int len;
 		l = vt_view_line(in->vt, r, &len);
 	} else {
-		l = row_marks(in, &p->m, r, sel, ba, bc, ea, ec);
+		l = row_marks(in, &p->m, r, sel);
 	}
 	if (p->m.len)
 		memcpy(p->c, l, (size_t)p->m.len * sizeof *l);
@@ -299,8 +299,8 @@ static void shown_shift(struct draw *d, const struct vt *vt, int top, int bot, i
 
 /* A row's pixels: DRAW8. False where the font lost a glyph it drew: the row
  * may look otherwise when drawn again from the same cells (DRAW3). */
-static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool sel, int64_t ba, int bc,
-		     int64_t ea, int ec)
+static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r,
+		     const struct sel_range *sel)
 {
 	struct vt *vt = in->vt;
 	int len;
@@ -325,7 +325,7 @@ static bool draw_row(const struct draw_in *in, struct draw_buf *b, int r, bool s
 			 * I5), which takes it along: the loop never stops on one */
 			int span = c.attr & ATTR_WIDE ? 2 : 1;
 			int x0 = in->pad + col * in->cw;
-			unsigned flags = cell_marks(in, col, span, cur_x, abs, sel, ba, bc, ea, ec);
+			unsigned flags = cell_marks(in, col, span, cur_x, abs, sel);
 			bool cur = flags & LOOK_CURSOR;
 			if (pass == 0) /* the selection's are kept */
 				flags |= LOOK_BG_ONLY;
@@ -511,6 +511,12 @@ static void buffers_differ_rows(struct draw *d, int y, int n)
 		memset(d->differ + y, 1, end - y);
 }
 
+/* The selection as the frame begun draws it, NULL for none */
+static const struct sel_range *selected(const struct draw *d)
+{
+	return d->sel ? &d->sp : NULL;
+}
+
 #ifdef MWT_CHECK_REDRAW
 void draw_took(struct draw *d, enum way w)
 {
@@ -520,7 +526,6 @@ void draw_took(struct draw *d, enum way w)
 bool draw_check_buf(const struct draw *d, const struct draw_in *in, const struct draw_buf *b,
 		    int *x, int *y)
 {
-	const struct sel_range *sp = &d->sp;
 	static struct draw_buf ref;
 	if (ref.size != b->size) {
 		free(ref.data);
@@ -534,7 +539,7 @@ bool draw_check_buf(const struct draw *d, const struct draw_in *in, const struct
 	fill_rect(&ref, 0, 0, b->w, b->h, in->col->bg);
 	mix_only = true;
 	for (int r = 0; r < vt_rows(in->vt); r++)
-		draw_row(in, &ref, r, d->sel, sp->ba, sp->bc, sp->ea, sp->ec);
+		draw_row(in, &ref, r, selected(d));
 	mix_only = false;
 	for (size_t i = 0; i < b->size / sizeof *b->data; i++)
 		if (ref.data[i] != b->data[i]) {
@@ -624,7 +629,6 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 {
 	struct vt *vt = in->vt;
 	const struct draw_buf *last = buf_shown(d);
-	struct sel_range *sp = &d->sp;
 
 	/* first, so that buffer_catch_up knows the rows of the cursor are drawn anew */
 	bool shown = look_cursor_shown(in->vt);
@@ -643,7 +647,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 			vt_mark(vt, vt_cursor_y(vt));
 	}
 
-	d->sel = sel_range(in->sel, sp);
+	d->sel = sel_range(in->sel, &d->sp);
 	/* A row written again as it was, or marked for a mark that is where it
 	 * was, is in the picture already. A frame that draws it all anew draws
 	 * every row. */
@@ -651,8 +655,7 @@ bool draw_begin(struct draw *d, const struct draw_in *in, int w, int h, bool ack
 		memset(d->next_ok, 0, (size_t)vt_rows(vt));
 	if (last && last->w == w && last->h == h)
 		for (int r = 0; r < vt_rows(vt); r++)
-			if (vt_marked(vt, r) &&
-			    row_shown(d, in, r, d->sel, sp->ba, sp->bc, sp->ea, sp->ec)) {
+			if (vt_marked(vt, r) && row_shown(d, in, r, selected(d))) {
 				vt_drawn(vt, r);
 				way(d, WAY_SHOWN);
 			}
@@ -671,10 +674,8 @@ void draw_frame(struct draw *d, const struct draw_in *in, int i)
 	struct vt *vt = in->vt;
 	struct draw_buf *b = &d->bufs[i];
 	const struct draw_buf *last = buf_shown(d);
-	const struct sel_range *sp = &d->sp;
+	const struct sel_range *sel = selected(d);
 	int W = b->w, H = b->h;
-	int64_t ba = sp->ba, ea = sp->ea;
-	int bc = sp->bc, ec = sp->ec;
 
 	/* A grid that changed after its window size, as a resize with the
 	 * pointer has it, leaves the old one's cells beside it in a buffer of
@@ -707,10 +708,10 @@ void draw_frame(struct draw *d, const struct draw_in *in, int i)
 		while (vt_marked(vt, r1 + 1))
 			r1++;
 		for (int k = r; k <= r1; k++) {
-			bool kept = draw_row(in, b, k, d->sel, ba, bc, ea, ec);
+			bool kept = draw_row(in, b, k, sel);
 			vt_drawn(vt, k);
 			if (keep)
-				shown_drawn(d, in, k, kept, d->sel, ba, bc, ea, ec);
+				shown_drawn(d, in, k, kept, sel);
 		}
 		buffers_differ_rows(d, in->pad + r * in->ch, (r1 - r + 1) * in->ch);
 		if (!full)

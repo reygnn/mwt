@@ -131,10 +131,10 @@ void sel_fit(const struct vt *vt, struct sel *s)
 }
 
 /* both ends included (SEL1), a wide character with either half (SEL5) */
-bool sel_covers(int64_t ba, int bc, int64_t ea, int ec, int64_t abs, int col, int span)
+bool sel_covers(const struct sel_range *r, int64_t abs, int col, int span)
 {
-	return abs >= ba && abs <= ea && !(abs == ba && col + span - 1 < bc) &&
-	       !(abs == ea && col > ec);
+	return abs >= r->ba && abs <= r->ea && !(abs == r->ba && col + span - 1 < r->bc) &&
+	       !(abs == r->ea && col > r->ec);
 }
 
 char *sel_text(const struct vt *vt, const struct sel *s)
