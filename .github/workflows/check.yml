@@ -20,6 +20,8 @@
 # a branch pushed as evil/NAME. make gles needs a GPU, and stays.
 name: check
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-24.04
