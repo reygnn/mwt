@@ -1,0 +1,94 @@
+# fuzz: make fuzz for new findings, started by hand alone: Actions, fuzz, "Run
+# workflow", or `gh workflow run fuzz.yml -f harness=draw -f minutes=30`. GitHub
+# offers it once this file is on main; the branch to fuzz is picked at the start.
+#
+# It runs on GitHub's machine, a job for each harness, so none of ours has to be
+# up. make check, at each push, plays the findings kept.
+#
+# A finding fails its job and is in the artifact fuzz-NAME, as in tests/fuzz: how
+# to replay and keep one, see the head of tests/fuzz_vt.c. The corpus is kept
+# in GitHub's cache from run to run, for each branch its own; a branch without
+# one takes main's. The cache drops what a week did not use: a run starts from
+# make fuzz's own seeds then.
+name: fuzz
+on:
+  workflow_dispatch:
+    inputs:
+      harness:
+        description: What to fuzz
+        type: choice
+        options: [all, vt, sel, draw]
+        default: all
+      minutes:
+        description: Minutes for each harness (1 to 300)
+        type: number
+        default: 10
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    name: ${{ matrix.fuzz }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        fuzz: ${{ fromJSON(inputs.harness == 'all' && '["vt","sel","draw"]' || format('["{0}"]', inputs.harness)) }}
+    steps:
+      - uses: actions/checkout@v4
+      # as in check.yml: clang only recommends the sanitizers' and the fuzzer's
+      # runtime. libFuzzer links libstdc++, which clang takes from the newest GCC
+      # there is, 14 here: without it fuzz.sh would go to the container.
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libwayland-dev \
+            libxkbcommon-dev wayland-protocols libfontconfig-dev libfreetype-dev \
+            clang libclang-rt-18-dev libstdc++-14-dev
+      - name: Sanitizers and ASLR
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: The corpus of the runs before
+        uses: actions/cache/restore@v4
+        with:
+          path: tests/fuzz
+          key: fuzz-${{ matrix.fuzz }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-${{ matrix.fuzz }}-
+      - name: make fuzz
+        env:
+          FUZZ: ${{ matrix.fuzz }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          case $MINUTES in
+          '' | *[!0-9]* | ????*) echo "minutes: 1 to 300, whole"; exit 1 ;;
+          esac
+          [ "$MINUTES" -ge 1 ] && [ "$MINUTES" -le 300 ] || { echo "minutes: 1 to 300"; exit 1; }
+          make fuzz FUZZ="$FUZZ" FUZZ_TIME=$((MINUTES * 60))
+      # Out of the corpus before it is saved: a finding of this run is not one of
+      # the next. And it fails the job: libFuzzer's -fork, which vt runs with, goes
+      # on after an oom or a timeout, and may end well.
+      - name: Findings
+        id: findings
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p findings tests/fuzz
+          found='crash-* timeout-* oom-* leak-*'
+          set -f
+          for p in $found fuzz-*.log; do
+            find tests/fuzz -type f -name "$p" -exec mv -t findings {} +
+          done
+          echo "corpus=ready" >>"$GITHUB_OUTPUT"
+          ls -l findings
+          for p in $found; do
+            [ -z "$(find findings -name "$p")" ] || { echo "::error::a finding, see the artifact"; exit 1; }
+          done
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.findings.outputs.corpus == 'ready' }}
+        with:
+          path: tests/fuzz
+          key: fuzz-${{ matrix.fuzz }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: fuzz-${{ matrix.fuzz }}
+          path: findings
+          if-no-files-found: ignore

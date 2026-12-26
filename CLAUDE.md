@@ -59,6 +59,8 @@ and the sections `test`, `headless` and `redraw` of `make evil` in its image, wi
 at the commit of `tests/mwc.commit`. A branch pushed as `evil/NAME` also runs the rest of
 `make evil`, `make fonts`, `make oldwayland` and `make irefs`, with podman
 (`.github/workflows/evil.yml`); `make bench` and `make gles` stay at home.
+`make fuzz` runs there only when started by hand (`.github/workflows/fuzz.yml`: Actions,
+fuzz, "Run workflow", with the harness and the minutes), on GitHub's machine.
 
 `tests/vt100` and `tests/esctest` are fetched, not kept: the first has no clear license,
 esctest is GPL. The containers have no network, so fetch on the host first with
