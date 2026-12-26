@@ -1,13 +1,14 @@
 #!/bin/bash
 # make fuzz: tests/fuzz_vt.c under libFuzzer for FUZZ_TIME seconds (600) on all
-# cores; with FUZZ=sel tests/fuzz_sel.c, its corpus in tests/fuzz/sel and a
-# run that takes over five seconds a finding (timeout-*); with FUZZ=draw
-# tests/fuzz_draw.c, its corpus in tests/fuzz/draw, starting from the scenes
-# in tests/fuzz-draw-regress. With clang and its fuzzer runtime on the host it runs there, otherwise
-# in the container of make evil, which has both. Either way the corpus grows in
-# tests/fuzz/corpus (FUZZ_DIR) and a finding is written to tests/fuzz/crash-* (or
-# timeout-, oom-, leak-); ./fuzz_vt FILE replays one. Starts from tests/vt100 if
-# make replay fetched it, and always from the inputs kept in tests/fuzz-regress.
+# cores; with FUZZ=sel tests/fuzz_sel.c, its corpus in tests/fuzz/sel; with
+# FUZZ=draw tests/fuzz_draw.c, its corpus in tests/fuzz/draw, starting from the
+# scenes in tests/fuzz-draw-regress. An input that takes over five seconds is a
+# finding (timeout-*): libFuzzer's own limit is 20 minutes. With clang and its
+# fuzzer runtime on the host it runs there, otherwise in the container of make
+# evil, which has both. Either way the corpus grows in tests/fuzz/corpus
+# (FUZZ_DIR) and a finding is written to tests/fuzz/crash-* (or timeout-, oom-,
+# leak-); ./fuzz_vt FILE replays one. Starts from tests/vt100 if make replay
+# fetched it, and always from the inputs kept in tests/fuzz-regress.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 FUZZ_DIR=${FUZZ_DIR:-tests/fuzz}
@@ -52,5 +53,5 @@ fi
 make -s fuzz_vt || exit 1
 seeds=(tests/fuzz-regress)
 [ -d tests/vt100/videos ] && seeds+=(tests/vt100/videos)
-exec ./fuzz_vt -fork="$(nproc)" -max_total_time="${FUZZ_TIME:-600}" -max_len=4098 \
+exec ./fuzz_vt -fork="$(nproc)" -max_total_time="${FUZZ_TIME:-600}" -max_len=4098 -timeout=5 \
 	-dict=tests/fuzz_vt.dict -artifact_prefix="$FUZZ_DIR/" "$FUZZ_DIR/corpus" "${seeds[@]}"
