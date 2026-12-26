@@ -54,8 +54,8 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 
 CI (`.github/workflows/check.yml`) runs a `-Werror` build, `make analyze`, `make check`,
 `make terminfo`, `make replay` and `make xterm` with GCC, the build and `make check` again with clang,
-and the sections `headless` and `redraw` of `make evil` in its image, with docker
-(`PODMAN=docker tests/container.sh headless redraw`) and mwc checked out beside mwt,
+and the sections `test`, `headless` and `redraw` of `make evil` in its image, with docker
+(`PODMAN=docker tests/container.sh test headless redraw`) and mwc checked out beside mwt,
 at the commit of `tests/mwc.commit`. A branch pushed as `evil/NAME` also runs the rest of
 `make evil`, `make fonts`, `make oldwayland` and `make irefs`, with podman
 (`.github/workflows/evil.yml`); `make bench` and `make gles` stay at home.
