@@ -1553,6 +1553,13 @@ static void read_bounds(void)
 	int64_t t0 = now_ms();
 	CHECK(shell_read(p[0], &turn, &gone) == 2 * SHELL_SHORT_READ && !gone);
 	CHECK(now_ms() - t0 < 450);
+	/* out of time with more to read: one read, and the rest is left for the
+	 * next turn, so that a flood ends for keys and frames (SHELL9) */
+	CHECK(write(p[1], data, 32) == 32);
+	turn = (struct shell_turn){ buf, 16, 1 << 20, 0, 0, -1, count_got, NULL };
+	got_calls = got_bytes = 0;
+	CHECK(shell_read(p[0], &turn, &gone) == 16 && got_calls == 1 && !gone);
+	CHECK(shell_read(p[0], &turn, &gone) == 16 && got_calls == 2 && !gone);
 	close(p[0]);
 	close(p[1]);
 }

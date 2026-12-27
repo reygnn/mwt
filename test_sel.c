@@ -286,6 +286,7 @@ static void test_text_wider(void)
 	CHECK(vt->hist_count == 3);
 	CHECK(vt_resize(vt, 20, 6) && vt->hist_count == 2 && vt_abs_first(vt) == h);
 	TEXT(vt, sel_of(SEL_CHAR, h, 0, h, 19), "0123456789abcdefghij");
+	TEXT(vt, sel_of(SEL_CHAR, h, 0, h, 18), "0123456789abcdefghi");
 	TEXT(vt, sel_of(SEL_LINE, h, 0, h, 0), "0123456789abcdefghijklmno");
 	TEXT(vt, sel_of(SEL_LINE, h, 0, h + 1, 0), "0123456789abcdefghijklmno");
 	TEXT(vt, sel_of(SEL_CHAR, h, 5, h + 1, 2), "56789abcdefghijklm");
@@ -855,6 +856,9 @@ static void test_all(void)
 	w(vt, "\033[4;1Hbottom");
 	CHECK(sel_all(vt, &s) && s.aa == line(vt, 0) && s.ea == line(vt, 3));
 	TEXT(vt, s, "\n\n\nbottom");
+	/* with the button held: no drag after it, so the pointer changes nothing */
+	sel_press(vt, &s, 1000, line(vt, 3), 2, 400);
+	CHECK(sel_dragging(&s) && sel_all(vt, &s) && !sel_dragging(&s));
 	vt_free(vt);
 
 	vt = mk(10, 4, 10);

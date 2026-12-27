@@ -931,6 +931,8 @@ static void test_thin(void)
 	CHECK(box_thin(0.31, 9) == 1 && box_thin(1.6, 9) == 2 && box_thin(2.4, 9) == 2);
 	CHECK(box_thin(0, 20) == 2 && box_thin(-1, 30) == 3 && box_thin(0, 4) == 1);
 	CHECK(box_thin(5, 9) == 5 && box_thin(0.2, 9) == 1 && box_thin(0, 15) == 2);
+	/* a font's thin line stays thin in a wide cell */
+	CHECK(box_thin(0.4, 20) == 1 && box_thin(1, 30) == 1);
 }
 
 /* BOX11 */

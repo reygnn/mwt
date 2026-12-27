@@ -725,6 +725,20 @@ static void test_lost(void)
 	/* drawn whole now: the same again is in the picture */
 	say("\033[1;1Hxy\033[2;3H");
 	CHECK(frame() == SIM_NOTHING);
+	/* lost before one the font has, and the row as it was before that: the
+	 * picture has the row without the glyph, not that one */
+	s.font.lost = 'a';
+	say("\033[1;1Hay\033[2;3H");
+	CHECK(frame() == SIM_DRAWN);
+	s.font.lost = 0;
+	say("\033[1;1Hxy\033[2;3H");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	s.font.lost = 'a';
+	say("\033[1;1Hay\033[2;3H");
+	CHECK(frame() == SIM_DRAWN);
+	s.font.lost = 0;
+	say("\033[1;1Hay\033[2;3H");
+	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	end();
 }
 

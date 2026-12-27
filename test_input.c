@@ -850,6 +850,8 @@ static void test_compose(void)
 	/* the dead circumflex left of 1, then a letter */
 	CHECK(PRESS(KEY_GRAVE, 0).act == DO_NONE);
 	CHECK_SEND(PRESS(KEY_A, 0), "â");
+	/* a modifier after it sends nothing, as Shift for a capital */
+	CHECK(PRESS(KEY_LEFTSHIFT, 0).act == DO_NONE);
 	CHECK_SEND(PRESS(KEY_A, 0), "a");
 	{ /* INPUT15: nothing of the press before, its count neither */
 		struct key_out o2 = PRESS(KEY_EQUAL, 0); /* dead acute */
@@ -1606,6 +1608,28 @@ static void test_mok_compose(void)
 
 /* INPUT38: each of the three in its place, an empty one as none, and the
  * environment's name, not the locale the process runs in. */
+/* Ctrl at level 2 names the key's own letter where that is ASCII, not the one
+ * the layout before it has there: de's Y is us's Z key (INPUT35) */
+static void test_mok_second_layout(void)
+{
+	struct kb k = kb_new("us,de", ",");
+	struct key_out o;
+	mode("\033[>4;2m");
+	hold(&k, C, 1);
+	input_key(k.st, NULL, vt, KEY_Z + 8, &o);
+	CHECK_SEND(o, "\033[27;5;121~");
+	input_key(k.st, NULL, vt, KEY_Y + 8, &o);
+	CHECK_SEND(o, "\033[27;5;122~");
+	mode("\033[>4m");
+	kb_free(&k);
+	/* a keysym that is a code point is no keypad key, whose forms stay */
+	k = kb_text("    key <AC02> { [ U1E9E ] };\n");
+	mode("\033[>4;2m");
+	CHECK_SEND(key(&k, KEY_S, A), "\033[27;3;7838~");
+	mode("\033[>4m");
+	kb_free(&k);
+}
+
 static void test_compose_locale(void)
 {
 	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
@@ -1665,6 +1689,7 @@ int main(void)
 	test_mok();
 	test_mok_table();
 	test_mok_compose();
+	test_mok_second_layout();
 	test_compose_locale();
 	test_text_long();
 	test_mods();
