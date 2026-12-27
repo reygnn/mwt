@@ -911,7 +911,7 @@ Replies, through `vt_callbacks.write`:
   only after `vt_allow_checksum()`, with `DCS Pi ! ~ XXXX ST`: four hex
   digits of the negated sum, modulo 65536, over the rectangle's cells, as
   xterm counts them. A cell counts its character (a Latin-1 one as its low 7
-  bits, U+00FF as 0, the graphics as the byte they came in as, the right
+  bits, U+00FF as 0, U+00A0 as ESC, the graphics as the byte they came in as, the right
   half of a wide one as a blank, any other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
   0x80 bold. The rectangle is counted from 1, in origin mode from the top
   margin and in the region, and kept on the screen; Pg is passed over, and
