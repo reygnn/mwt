@@ -915,8 +915,10 @@ Replies, through `vt_callbacks.write`:
   half of a wide one as a blank, any other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
   0x80 bold. The rectangle is counted from 1, in origin mode from the top
   margin and in the region, and kept on the screen; Pg is passed over, and
-  with fewer than three parameters the first ones are the rectangle's. One
-  with no cells sums to 0.
+  with fewer than three parameters the first ones are the rectangle's. In
+  origin mode a Pb left out is the bottom margin. A Pt left out is the top
+  margin as a row of the screen, counted from the top margin again, as in
+  xterm. One with no cells sums to 0.
 - **VT30.** `OSC 4`, `OSC 10`, `OSC 11` and `OSC 12` ask for colors with `?`,
   and are answered with what `vt_callbacks.color` gives, as
   `OSC Ps ; rgb:RRRR/GGGG/BBBB` with each byte doubled, ended as the

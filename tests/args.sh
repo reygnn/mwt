@@ -72,6 +72,19 @@ for g in 0x0 -1x-1 80x0 4097x1 1x2049; do
 	grep -q '^mwt: -g takes 1x1 up to 4096x2048$' "$DIR/err" ||
 		{ echo "args: FAIL mwt -g $g: no range on stderr"; fails=$((fails + 1)); }
 done
+# stdin closed and no /dev/null for it (UTIL10): the display's socket would be 0
+if cc -std=c11 -shared -fPIC -o "$DIR/failnull.so" tests/failnull.c 2>/dev/null; then
+	n=$((n + 1))
+	LD_PRELOAD=$DIR/failnull.so ASAN_OPTIONS=verify_asan_link_order=0 \
+		"$MWT" -g 80x24 >"$DIR/out" 2>"$DIR/err" <&-
+	rc=$?
+	if [ "$rc" != 125 ] || ! grep -q '^mwt: cannot open /dev/null: ' "$DIR/err"; then
+		echo "args: FAIL mwt without /dev/null: exit $rc, '$(head -1 "$DIR/err")'"
+		fails=$((fails + 1))
+	fi
+else
+	echo "args: no cc, the check without /dev/null is skipped"
+fi
 if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	run 125 'needs a buffer over 2 GiB' -g 4096x2048
 	run 125 'out of range' -f 'monospace:size=100000'

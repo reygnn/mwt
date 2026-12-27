@@ -147,10 +147,10 @@ bool move_whole(int rows, int top, int bot, int n);
 
 /* ---- the start ----------------------------------------------------------- */
 
-/* False when /dev/null cannot be opened.
+/* False when /dev/null cannot be opened, errno says why.
  *
  * UTIL10. Each of the descriptors 0 to 2 that is closed is opened on /dev/null,
- * and nothing else is left open.
+ * and nothing else is left open. Where that fails, mwt does not start.
  *
  * Else what mwt opens later would take its place, and a message for stderr would
  * go into the pty or the Wayland socket. */

@@ -1693,7 +1693,8 @@ _Noreturn static void usage(bool asked)
 
 int main(int argc, char **argv)
 {
-	stdio_fill(); /* before anything is opened or printed */
+	if (!stdio_fill()) /* before anything is opened or printed (UTIL10) */
+		die_errno("cannot open /dev/null");
 	start_token_drop(); /* before the shell starts */
 	const char *app_id = default_app_id, *title = default_title, *font = font_spec;
 	t.init_cols = default_cols;

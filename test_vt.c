@@ -1776,6 +1776,17 @@ static void test_checksum(void)
 	w(vt, "\033[2J\033[2;4r\033[?6h\033[HC\033[1;1;1;1;1;1*y");
 	CHECK_STR(replybuf, "\033P1!~FFBD\033\\");
 	replybuf[0] = 0;
+	/* a top left out is the region's as a row of the screen, counted from the
+	 * region's top again, as in xterm, a bottom the region's: 3 to 4 of 2 to 4,
+	 * 'B' + 'C' = 0x85 */
+	w(vt, "\033[2J\033[HA\r\nB\r\nC\033[1;1;;1;;1*y");
+	CHECK_STR(replybuf, "\033P1!~FF7B\033\\");
+	replybuf[0] = 0;
+	/* 1 to 2 of 1 to 2: the blank of row 1 and 'A' */
+	w(vt, "\033[1;2r\033[1;1;;1;;1*y");
+	CHECK_STR(replybuf, "\033P1!~FF9F\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[2;4r\033[2J\033[HC");
 	w(vt, "\033[?6l\033[r\033[1;1;1;1;1;1*y"); /* row 1 holds a blank */
 	CHECK_STR(replybuf, "\033P1!~FFE0\033\\");
 	replybuf[0] = 0;
@@ -4458,6 +4469,18 @@ static void test_vt7_syntax(void)
 	CHECK(!(at(vt, 0, 0)->attr & ATTR_BOLD));
 	w(vt, "\033\xc3\xa4x\033(\xc3\xa4y");
 	CHECK_STR(row(vt, 0), "mxy");
+	/* U+0080 is the first that is not ASCII, in each part of a sequence */
+	static const char *const cut[] = {
+		"\033\xc2\x80", "\033(\xc2\x80", "\033[\xc2\x80", "\033[1\xc2\x80", "\033[1 \xc2\x80",
+		"\033[ 5\xc2\x80",
+	};
+	for (size_t i = 0; i < sizeof cut / sizeof *cut; i++) {
+		struct vt *v = mk(10, 3, 0);
+		w(v, cut[i]);
+		w(v, "m");
+		CHECK_STR(row(v, 0), "m");
+		vt_free(v);
+	}
 	w(vt, "\r\033[1\x7f" "C\033\x7f" "D");  /* DEL ignored */
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
 	w(vt, "\033[1;1H\033[2Kab\033[\r3Cx");   /* a control acts, the sequence goes on */

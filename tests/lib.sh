@@ -27,17 +27,18 @@ harness_dir() {
 	unset WAYLAND_DISPLAY DISPLAY TERMINFO TERMINFO_DIRS MWC_ACTIVE MWC_INACTIVE TMUX
 	tic -x -o "$HOME/.terminfo" mwt.info || { echo "FAIL: mwt.info does not compile"; exit 1; }
 	PROMPTS=$DIR/prompts
-	COUNT_PROMPT="__prompts=\$((__prompts + 1)); echo \$__prompts >$PROMPTS"
+	COUNT_PROMPT="echo >>$PROMPTS"
 }
 
 # For a shell's .bashrc. COUNT_PROMPT, in PROMPT_COMMAND, counts its prompts in
-# PROMPTS, whatever HOME it has: prompts() and prompted() read it. synced asks
-# mwt for DSR and waits for the answer, which comes once mwt has read all
-# output before it: what readline sent on Return, the end of bracketed paste,
-# is then in effect. The echo is off first: the answer may come before read
-# turns it off.
+# PROMPTS, whatever HOME it has: prompts() and prompted() read it. A line for
+# each: a number written over the last one left the file empty for a moment, and
+# prompts() read that. synced asks mwt for DSR and waits for the answer, which
+# comes once mwt has read all output before it: what readline sent on Return,
+# the end of bracketed paste, is then in effect. The echo is off first: the
+# answer may come before read turns it off.
 SYNCED='synced() { local t; t=$(stty -g); stty -echo; printf "\033[5n"; read -rs -t 5 -d n; stty "$t"; }'
-prompts() { cat "$PROMPTS" 2>/dev/null || echo 0; }
+prompts() { wc -l 2>/dev/null <"$PROMPTS" || echo 0; }
 prompted() { [ "$(prompts)" -gt "$1" ]; }
 
 # poll <command...>: until it succeeds, at most TIMEOUT seconds (10)
