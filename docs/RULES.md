@@ -847,8 +847,8 @@ Modes:
   between, which resets 2026 itself; a `RIS` is what VT7 takes as one, also
   with DEL or C0 controls but CAN and SUB between ESC and `c`. A set or reset
   among other parameters or split over two calls is not seen. It stops then:
-  one picture more than needed is drawn, never one less. A run of ESC costs no
-  more than its length.
+  one picture more than needed is drawn, never one less. It costs no more than
+  the length of what follows, whatever that is.
 - **VT22.** 47 shows the alternate screen and the main one again, as they
   were. 1047 does the same and erases the alternate screen on leaving it.
   1049 saves the cursor (VT24), shows the alternate screen and erases it;

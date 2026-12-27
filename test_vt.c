@@ -6245,6 +6245,16 @@ static void test_sync_newer(void)
 	clock_t t0 = clock();
 	CHECK(sync_newer(run, sizeof run));
 	CHECK(clock() - t0 < CLOCKS_PER_SEC / 4);
+	/* so are sets with a RIS after each: a search for the reset from each set
+	 * took 0.09 s, here thirty times */
+	size_t n = 0;
+	for (; n + 18 <= sizeof run; n += 10)
+		memcpy(run + n, "\033[?2026h\033c", 10);
+	memcpy(run + n, "\033[?2026l", 8);
+	t0 = clock();
+	for (int i = 0; i < 30; i++)
+		CHECK(!sync_newer(run, n + 8));
+	CHECK(clock() - t0 < CLOCKS_PER_SEC / 2);
 }
 
 /* VT46, VT49: vt_write() stops at those resets, of all that end 2026, that

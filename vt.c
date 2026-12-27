@@ -2752,62 +2752,39 @@ HOT static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 	return i;
 }
 
-/* where the len bytes at w first are in the n at s, or NULL */
-static const char *find(const char *s, size_t n, const char *w, size_t len)
-{
-	for (size_t i = 0; i + len <= n; i++)
-		if (!memcmp(s + i, w, len))
-			return s + i;
-	return NULL;
-}
-
-/* a RIS from the ESC at p, as esc_dispatch() takes one (VT7): right after it,
- * or NULL */
-static const char *ris_at(const char *p, const char *end)
+/* whether an ESC at p begins a RIS, as esc_dispatch() takes one (VT7) */
+static bool ris_at(const char *p, const char *end)
 {
 	for (p++; p < end; p++) {
 		unsigned char c = (unsigned char)*p;
 		if (c == 'c')
-			return p + 1;
+			return true;
 		if (c == 0x7f)
 			continue; /* ignored */
 		/* CAN and SUB end it, what else is no C0 control makes another
 		 * sequence; the others act and it goes on. An ESC begins anew:
-		 * find_ris() comes to it, and a run of them is gone through once */
+		 * sync_newer() comes to it, and a run of them is gone through once */
 		if (c >= 0x20 || c == 0x18 || c == 0x1a || c == 0x1b)
-			return NULL;
+			return false;
 	}
-	return NULL;
+	return false;
 }
 
-/* the first RIS between s and end: right after it, or NULL */
-static const char *find_ris(const char *s, const char *end)
-{
-	for (; s < end; s++) {
-		const char *r = *s == 0x1b ? ris_at(s, end) : NULL;
-		if (r)
-			return r;
-	}
-	return NULL;
-}
-
-bool sync_newer(const char *s, size_t n) /* VT49 */
+/* From ESC to ESC, once: with a search from each set for its reset, 64 KiB of
+ * sets and RIS took 0.09 s, and that again at each stop before them (VT49) */
+bool sync_newer(const char *s, size_t n)
 {
 	const char *end = s + n;
-	for (;;) {
-		const char *set = find(s, (size_t)(end - s), "\033[?2026h", 8);
-		if (!set)
-			return false; /* a reset without a set before it ends nothing */
-		set += 8;
-		const char *reset = find(set, (size_t)(end - set), "\033[?2026l", 8);
-		if (!reset)
-			return false;
-		/* a RIS between resets 2026 itself, and that reset ends nothing */
-		const char *ris = find_ris(set, reset);
-		if (!ris)
+	bool set = false;
+	for (; (s = memchr(s, 033, (size_t)(end - s))); s++) {
+		if (end - s >= 8 && !memcmp(s, "\033[?2026h", 8))
+			set = true;
+		else if (set && end - s >= 8 && !memcmp(s, "\033[?2026l", 8))
 			return true;
-		s = ris;
+		else if (set && ris_at(s, end))
+			set = false; /* it resets 2026, and a reset after it ends nothing */
 	}
+	return false;
 }
 
 HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46 */
