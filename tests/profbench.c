@@ -1,7 +1,10 @@
 /* profbench.c - the layers below the window, for `make profile`: what the pty passes
  * on its own, the same with the VT core reading it, and the VT core fed from memory.
- * usage: profbench mem|pty|pty+vt file [COLSxROWS], 200x55 if not given */
+ * mem+drag is mem with a selection being dragged in the last row, held (RULES.md
+ * SEL26): what each scroll that reaches it costs, for `make irefs`.
+ * usage: profbench mem|mem+drag|pty|pty+vt file [COLSxROWS], 200x55 if not given */
 #define _GNU_SOURCE
+#include "sel_priv.h"
 #include "vt.h"
 
 #include <fcntl.h>
@@ -21,6 +24,31 @@ static void no_reply(void *ud, const char *buf, size_t len)
 	(void)len;
 }
 
+/* what mwt's vt_renumber() and vt_moved() do, as far as it is in sel.c: one
+ * being dragged never ends there (SEL19) */
+static struct sel sel;
+
+static void renumber(void *vt, int64_t from, int64_t n)
+{
+	sel_renumber(*(struct vt **)vt, &sel, from, n);
+}
+
+static void moved(void *vt, int64_t lo, int64_t hi, int64_t n)
+{
+	bool went;
+	sel_rows_moved(*(struct vt **)vt, &sel, lo, hi, n, &went);
+}
+
+/* as at the start of a read: dragged in the last row, wherever output took it */
+static void drag(struct vt *vt, int rows)
+{
+	int64_t last = vt_screen_abs(vt) + rows - 1;
+	sel = (struct sel){ .active = true, .dragging = true, .mode = SEL_CHAR,
+			    .aa = last, .ea = last, .ec = 9 };
+	sel_fit(vt, &sel);
+	sel_hold(vt, &sel);
+}
+
 static double now(void)
 {
 	struct timespec ts;
@@ -37,13 +65,16 @@ int main(int argc, char **argv)
 	if (argc == 4 && sscanf(argv[3], "%dx%d", &cols, &rows) != 2)
 		return 2;
 	setlocale(LC_ALL, "");
-	static const struct vt_callbacks cb = { .write = no_reply };
-	struct vt *vt = vt_new(cols, rows, 5000, &cb);
+	bool held = !strcmp(mode, "mem+drag");
+	static struct vt *vt;
+	const struct vt_callbacks cb = { .write = no_reply, .renumber = renumber,
+					 .moved = moved, .ud = &vt };
+	vt = vt_new(cols, rows, 5000, &cb);
 	if (!vt)
 		return 1;
 	size_t total = 0;
 	double t0;
-	if (!strcmp(mode, "mem")) {
+	if (held || !strcmp(mode, "mem")) {
 		int fd = open(file, O_RDONLY);
 		off_t size = lseek(fd, 0, SEEK_END);
 		char *raw = malloc(size), *data = malloc(2 * size);
@@ -55,8 +86,14 @@ int main(int argc, char **argv)
 			data[total++] = raw[i];
 		}
 		t0 = now();
-		for (size_t off = 0; off < total; off += 65536)
-			vt_write(vt, data + off, total - off < 65536 ? total - off : 65536);
+		/* held, two screens of lines at a time: for the first the selection
+		 * goes with them, for the second it is at the edge and stays */
+		size_t step = held ? 8192 : 65536;
+		for (size_t off = 0; off < total; off += step) {
+			if (held)
+				drag(vt, rows);
+			vt_write(vt, data + off, total - off < step ? total - off : step);
+		}
 	} else {
 		static char buf[65536];
 		struct winsize ws = { .ws_row = rows, .ws_col = cols };
