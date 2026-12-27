@@ -3184,6 +3184,11 @@ static void test_dec_graphic_wide(void)
 		CHECK(c[0].cp == 0x2500 && (c[0].attr & ATTR_WIDE) && (c[1].attr & ATTR_WDUMMY));
 		CHECK(c[2].cp == 0x2502 && !(c[2].attr & (ATTR_WIDE | ATTR_WDUMMY)));
 		CHECK(vt->c.x == 3);
+		/* and where a write begins with it: the run of none reads nothing
+		 * before it (under ASan) */
+		w(vt, "\r\n\033(0");
+		w(vt, "q");
+		CHECK(vt->line[vt->c.y]->c[0].cp == 0x2500 && vt->c.x == 2);
 		vt_free(vt);
 		_exit(failures != 0);
 	}
@@ -4408,6 +4413,8 @@ static void test_vt3_utf8(void)
 		{ "\xc1\xbf", "\xef\xbf\xbd\xef\xbf\xbd" },
 		{ "\xf5\x80", "\xef\xbf\xbd\xef\xbf\xbd" },
 		{ "\xff", "\xef\xbf\xbd" },
+		/* its last bits and what follows would be U+5F600 */
+		{ "\xf9\x9f\x98\x80", "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd" },
 		{ "\xe2\x82" "A", "\xef\xbf\xbd" "A" },            /* cut short, A read anew */
 		{ "\xe0\x80\x9b" "[2J", "\xef\xbf\xbd[2J" },        /* overlong ESC: no ESC */
 		{ "\xed\xa0\x80", "\xef\xbf\xbd" },                 /* a surrogate */
@@ -4425,6 +4432,14 @@ static void test_vt3_utf8(void)
 		struct vt *vt = mk(20, 2, 0);
 		w(vt, cases[i].in);
 		CHECK_STR(row(vt, 0), cases[i].want);
+		vt_free(vt);
+		/* behind a whole character, which begins a run of them */
+		char in[16], want[24];
+		snprintf(in, sizeof in, "\xc3\xa9%s", cases[i].in);
+		snprintf(want, sizeof want, "\xc3\xa9%s", cases[i].want);
+		vt = mk(20, 2, 0);
+		w(vt, in);
+		CHECK_STR(row(vt, 0), want);
 		vt_free(vt);
 		/* a byte at a time: whole characters are read elsewhere in vt.c */
 		vt = mk(20, 2, 0);
@@ -7137,6 +7152,15 @@ static void test_edges(void)
 		vt_drawn(vt, r);
 	w(vt, "\033[1;5r\033[5;1H\n\033[1;3r\033[3;1H\n");
 	CHECK(vt_marked(vt, 3) && vt_marked(vt, 4) && !vt_marked(vt, 5));
+	vt_free(vt);
+	/* VT38: a changed line that ED 3 took is not one that fell out later, when
+	 * its slot takes another: the lines between it and the next that does are as
+	 * they were */
+	vt = mk(5, 2, 2);
+	vt_changed_start(vt);
+	w(vt, "a\r\n\n\033[3J\n\n\nb\n\n\n\n");
+	CHECK(vt->scrolled == 8 && vt_changed(vt, 0, 0) && vt_changed(vt, 5, 5));
+	CHECK(!vt_changed(vt, 1, 4));
 	vt_free(vt);
 	/* EL 1 and ED 1 in the first column take that one cell (VT17) */
 	vt = mk(5, 3, 0);
