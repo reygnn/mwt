@@ -6254,6 +6254,15 @@ static void test_sync_newer(void)
 	/* and what lies behind the end, of a read before, is not looked at */
 	CHECK(!sync_newer("\033[?2026h\033[?2026l", 15));
 	CHECK(!sync_newer("\033[?2026h\033[?2026l", 7));
+	/* nor behind an ESC in the last byte: a copy with nothing after it, for
+	 * the sanitizers */
+	char *last = malloc(9);
+	CHECK(last != NULL);
+	if (last) {
+		memcpy(last, "\033[?2026h\033", 9);
+		CHECK(!sync_newer(last, 9));
+		free(last);
+	}
 	/* a RIS between resets 2026: the reset after it ends nothing, also
 	 * where the rest ends held; a set after the RIS starts one anew */
 	CHECK(!NEWER("\033[?2026h\033c\033[?2026l"));
@@ -6421,6 +6430,9 @@ static void test_vt39_went(void)
 	went_case("one that came in and changed goes as any", "", "\033[6;1H\nx\n\n\n\n\n\n",
 		  "[......][......][......][......][......][......][x.....]");
 	went_case("each move by itself", "", "\033[1;1Hx\033[6;1H\n\033[1;1H\033M", "[x.....][......]");
+	/* a move's lines are its own: not from the ones of the move before */
+	went_case("up, then down", "a\r\nb\r\nc\r\nd\r\ne\r\nf",
+		  "\033[1;1Hx\033[S\033[6;1Hy\033[T", "[x.....][.....x]");
 }
 
 /* VT39: while a move or renumber is told, the core is as it left it: the
@@ -6774,6 +6786,8 @@ static void test_same_state(void)
 		/* one with a marker in the wrong place goes on to its final, @ too, and
 		 * does nothing (VT7) */
 		{ "", "\033[1?2\1773mx", "x" }, { "", "\033[1?2@x", "x" },
+		/* a blank is an intermediate, also behind another, and a 0 is none (VT7) */
+		{ "ab", "\033 cx", "x" }, { "", "\033( 0q", "q" }, { "", "\0330x", "x" },
 		/* DECRC is no window report */
 		{ "ab\033[s\r\n", "\033[18u", "\033[u" },
 		/* DECSTR (VT26): what it resets is as new, the cursor stays */
@@ -6870,6 +6884,18 @@ static void test_vt35_numbers(void)
 		snprintf(want, sizeof want, "\033[%d~", keys[i].n);
 		CHECK_STR(got, want);
 	}
+	vt_free(vt);
+}
+
+/* VT40: the count of new colors stays at its highest, as an int has none after */
+static void test_vt40_count(void)
+{
+	struct vt *vt = mk(10, 3, 0);
+	vt->ul_new = INT_MAX - 1;
+	w(vt, "\033[58;2;1;2;3m");
+	CHECK(vt->ul_new == INT_MAX);
+	w(vt, "\033[58;2;1;2;4m");
+	CHECK(vt->ul_new == INT_MAX && vt_underline(vt, vt->c.tmpl) == (COL_RGB | 0x010204));
 	vt_free(vt);
 }
 
@@ -6998,6 +7024,7 @@ int main(void)
 	test_same_state();
 	test_leaves();
 	test_vt23_rest();
+	test_vt40_count();
 	test_vt35_numbers();
 	/* the slow ones last: what the others catch shows sooner */
 	test_vt46_random();

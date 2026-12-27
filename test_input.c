@@ -1606,8 +1606,6 @@ static void test_mok_compose(void)
 	xkb_compose_table_unref(table);
 }
 
-/* INPUT38: each of the three in its place, an empty one as none, and the
- * environment's name, not the locale the process runs in. */
 /* Ctrl at level 2 names the key's own letter where that is ASCII, not the one
  * the layout before it has there: de's Y is us's Z key (INPUT35) */
 static void test_mok_second_layout(void)
@@ -1630,6 +1628,8 @@ static void test_mok_second_layout(void)
 	kb_free(&k);
 }
 
+/* INPUT38: each of the three in its place, an empty one as none, and the
+ * environment's name, not the locale the process runs in. */
 static void test_compose_locale(void)
 {
 	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
