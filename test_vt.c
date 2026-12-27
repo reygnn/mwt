@@ -785,6 +785,8 @@ static void test_rep(void)
 		 * each range one; other ones of width 0 are marks to xterm */
 		{ "a\xe2\x80\xaa\033[2b", "a" }, { "a\xe2\x81\xa0\033[2b", "a" },
 		{ "a\xef\xbb\xbf\033[2b", "a" },
+		{ "a\xe2\x80\x8f\033[2b", "a" }, { "a\xe2\x80\xae\033[2b", "a" }, /* the last ones */
+		{ "a\xe2\x81\xaf\033[2b", "a" },
 		{ "a\xd8\x9c\033[2b", "aaa" }, { "a\xe1\xa0\x8e\033[2b", "aaa" },
 		{ "a\xf3\xa0\x80\x81\033[2b", "aaa" },
 		/* what has no width to wcwidth() is printed once, not repeated */
@@ -1786,8 +1788,15 @@ static void test_checksum(void)
 	w(vt, "\033[1;2r\033[1;1;;1;;1*y");
 	CHECK_STR(replybuf, "\033P1!~FF9F\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[2;4r\033[2J\033[HC");
-	w(vt, "\033[?6l\033[r\033[1;1;1;1;1;1*y"); /* row 1 holds a blank */
+	/* without origin mode a region changes nothing: 'C' in row 2, and four
+	 * blanks and it */
+	w(vt, "\033[2;4r\033[2J\033[HC\033[?6l\033[1;1;2;1;2;1*y");
+	CHECK_STR(replybuf, "\033P1!~FFBD\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[1;1;;1;;1*y");
+	CHECK_STR(replybuf, "\033P1!~FF3D\033\\");
+	replybuf[0] = 0;
+	w(vt, "\033[r\033[1;1;1;1;1;1*y"); /* row 1 holds a blank */
 	CHECK_STR(replybuf, "\033P1!~FFE0\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[2J\033[H\033[8mA\033[0m\xc3\xbf\033[1;9;1;1;1;2*y"); /* + 0x08; 0xFF is 0 */
@@ -6242,6 +6251,9 @@ static void test_sync_newer(void)
 	/* split, or among other parameters: not seen, so drawn */
 	CHECK(!NEWER("\033[?2026hx\033[?2026"));
 	CHECK(!NEWER("\033[?25;2026hx\033[?2026l"));
+	/* and what lies behind the end, of a read before, is not looked at */
+	CHECK(!sync_newer("\033[?2026h\033[?2026l", 15));
+	CHECK(!sync_newer("\033[?2026h\033[?2026l", 7));
 	/* a RIS between resets 2026: the reset after it ends nothing, also
 	 * where the rest ends held; a set after the RIS starts one anew */
 	CHECK(!NEWER("\033[?2026h\033c\033[?2026l"));
@@ -6364,6 +6376,8 @@ static void test_vt45_sync_n(void)
 	unsigned mode = vt->mode;
 	CHECK(vt_sync_end(vt) && vt->mode == (mode & ~MODE_SYNC) && vt_sync_n(vt) == 3);
 	CHECK(!vt_sync_end(vt));
+	w(vt, "\033[?1;2004h"); /* nor another mode */
+	CHECK(vt_sync_n(vt) == 3);
 	vt_free(vt);
 }
 
@@ -6386,6 +6400,8 @@ static void test_vt21_sync_off(void)
 	w(vt, "\033[?2026;1049h\033[?2026$p");
 	CHECK(!(vt->mode & MODE_SYNC) && (vt->mode & MODE_ALTSCREEN));
 	CHECK_STR(replybuf, "\033[?2026;4$y");
+	w(vt, "\033[?1006;2004h"); /* the other modes are there */
+	CHECK((vt->mode & MODE_MOUSE_SGR) && (vt->mode & MODE_BRACKETED));
 	vt_free(vt);
 }
 
@@ -6679,6 +6695,203 @@ static void test_vt34_new(void)
 	}
 }
 
+/* What one output leaves as another does: the whole state, whether a prompt
+ * begins in a row, and what was said */
+static const char *differs(const char *start, const char *a, const char *b)
+{
+	static struct fuzz_said said[2];
+	const char *out[2] = { a, b };
+	struct vt *vt[2];
+	for (int i = 0; i < 2; i++) {
+		said[i] = (struct fuzz_said){ .replies = 0xcbf29ce484222325ull };
+		struct vt_callbacks cb = { .write = fuzz_write, .title = fuzz_title,
+					   .color = on_color, .ud = &said[i] };
+		vt[i] = vt_new(10, 6, 20, &cb);
+		vt_allow_checksum(vt[i], true);
+		w(vt[i], start);
+		w(vt[i], out[i]);
+	}
+	const char *why = fuzz_same(vt[0], vt[1], &said[0], &said[1]) ? NULL : "the state";
+	for (int r = 0; r < 6 && !why; r++)
+		if (vt[0]->pri[r]->prompt != vt[1]->pri[r]->prompt)
+			why = "a prompt";
+	vt_free(vt[0]);
+	vt_free(vt[1]);
+	return why;
+}
+
+/* with the control characters in octal */
+static void print_out(const char *s)
+{
+	for (; *s; s++)
+		fprintf(stderr, *s >= ' ' && *s < 0x7f ? "%c" : "\\%03o", (unsigned char)*s);
+}
+
+static void check_same(const char *start, const char *a, const char *b)
+{
+	checks++;
+	const char *why = differs(start, a, b);
+	if (!why)
+		return;
+	failures++;
+	fprintf(stderr, "test_vt: %s differs, after \"", why);
+	print_out(start);
+	fprintf(stderr, "\": \"");
+	print_out(a);
+	fprintf(stderr, "\" and \"");
+	print_out(b);
+	fprintf(stderr, "\"\n");
+}
+
+/* VT8, VT9, VT20: a sequence that is not named does nothing, nor one that is
+ * but for a marker, an intermediate, a colon or its value */
+static void test_vt8_nothing(void)
+{
+	/* a region, a tab, colors and text for it to change */
+	static const char start[] = "\033[?2004h\033[2;5r\033[2;3H\033H\033[1;4;9;31;42mabc\033[3;5Hde";
+	static const char *const none[] = {
+		"\033[5 x", "\033[4!q", "\033[!x", "\033[4*q", "\033[1*x", "\033[4$q", "\033[4$r",
+		"\033[4$y", "\033[4 p", "\033[4!y", "\033[?7$x", "\033[?7!p", "\033[?7*p", "\033[?6c",
+		"\033[?6m", "\033[=6n", "\033[>u", "\033[>0u", "\033[>n", "\033[>0;1p", "\033[4: q",
+		"\033[>4:2m", "\033[4:0 m", "\033[?>c", "\033[1  q", "\033([",
+		"\033[5m", "\033[6;10;11;20;26;50;52;60;65;89;98;99;108;110m",
+		"\033[38:2:1:2m", "\033[38:9:1:2:3m", "\033[38;2;1;2m",
+		"\033]5;?\a", "\033]9;?\a", "\033]13;?\a", "\033]17;?\a", "\033]1;A\a", "\033]7;A\a",
+		"\033]4;1/;?\a",
+	};
+	for (size_t i = 0; i < sizeof none / sizeof *none; i++)
+		check_same(start, none[i], "");
+}
+
+/* Two ways to the same state */
+static void test_same_state(void)
+{
+	static const struct { const char *start, *a, *b; } same[] = {
+		/* DEL within a sequence is ignored, not its end (VT7) */
+		{ "", "\033[2\177C", "\033[2C" },
+		/* a control among intermediates acts, and the sequence goes on */
+		{ "abc", "\033[3 \rq", "\r\033[3 q" },
+		/* one with a marker in the wrong place goes on to its final, @ too, and
+		 * does nothing (VT7) */
+		{ "", "\033[1?2\1773mx", "x" }, { "", "\033[1?2@x", "x" },
+		/* DECRC is no window report */
+		{ "ab\033[s\r\n", "\033[18u", "\033[u" },
+		/* DECSTR (VT26): what it resets is as new, the cursor stays */
+		{ "", "\033[?7l\033[2;4r\033[?6h\033[1;31;42m\033(0\033)0\016\033[4h\0337\033[2;3H\033[!p",
+		  "\033[3;3H" },
+		/* RIS (VT25): the alternate screen too */
+		{ "", "\033[?47hxyz\033c", "" },
+		/* 1047 reset on the main screen changes nothing (VT22) */
+		{ "0123456789", "\033[?1047lx", "x" },
+		/* XTMODKEYS leaves the other modes (VT43) */
+		{ "", "\033[?1;2004h\033[4h\033[>4;1m", "\033[>4;1m\033[?1;2004h\033[4h" },
+		{ "", "\033[?1;2004h\033[?7l\033[>4;1m\033[>4;0m", "\033[?1;2004h\033[?7l" },
+		/* 21 is a double underline and leaves bold (VT19) */
+		{ "", "\033[1;21mx", "\033[1;4:2mx" },
+		/* DL outside the region does nothing (VT18) */
+		{ "a\r\nb\r\nc\r\nd\033[3;5r\033[2;1H", "\033[M", "" },
+		{ "a\r\nb\r\nc\r\nd\033[2;3r\033[4;1H", "\033[M", "" },
+		/* DEC graphics one at a time as in a run, from _ to ~ (VT11) */
+		{ "", "\033(0\033[4h_`}~^\033[4l", "\033(0_`}~^" },
+	};
+	for (size_t i = 0; i < sizeof same / sizeof *same; i++)
+		check_same(same[i].start, same[i].a, same[i].b);
+
+	/* what drops a pending wrap (VT5, VT14, VT17, VT18): the character after
+	 * it goes where it goes from the last column without one */
+	static const char *const drop[] = {
+		"\b", "\r", "\n", "\033D", "\033M", "\033[@", "\033[P", "\033[X", "\033[K",
+		"\033[1K", "\033[2K", "\033[J", "\033[1J", "\033[2J", "\033[L", "\033[M", "\033[A",
+	};
+	for (size_t i = 0; i < sizeof drop / sizeof *drop; i++) {
+		char a[32], b[32];
+		snprintf(a, sizeof a, "%sx", drop[i]);
+		snprintf(b, sizeof b, "\033[10G%sx", drop[i]);
+		check_same("top\r\n0123456789", a, b);
+	}
+}
+
+/* What a sequence leaves alone, and what it answers: it does nothing of what
+ * another final does */
+static void test_leaves(void)
+{
+	static const struct { const char *out, *reply; } cases[] = {
+		{ "\033[2@", "" }, { "\033[2P", "" }, { "\033[2X", "" }, { "\033[2K", "" },
+		{ "\033[2J", "" }, { "\033[3J", "" }, { "\033[4h", "" }, { "\033[4l", "" },
+		{ "\033[5n", "\033[0n" }, { "\033[6n", "\033[3;4R" }, { "\033[?6n", "\033[?3;4R" },
+		{ "\033[3d", "" }, { "\033[18t", "\033[8;6;10t" },
+		{ "\033[s", "" }, { "\033[c", "\033[?62;22c" }, { "\033[>c", "\033[>1;10;0c" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		struct vt *vt = mk(10, 6, 0);
+		w(vt, "\033[2;5r\033[1m\033[3;4H\033H");
+		struct vt_cursor was = vt->c;
+		static bool tabs[VT_MAX_COLS];
+		memcpy(tabs, vt->tabs, sizeof tabs);
+		w(vt, cases[i].out);
+		CHECK_STR(replybuf, cases[i].reply);
+		CHECK(fuzz_cursor(&was, &vt->c) && vt->top == 1 && vt->bot == 4);
+		CHECK(!memcmp(tabs, vt->tabs, sizeof tabs));
+		vt_free(vt);
+	}
+	/* ED 0 from the first column, but not the first row: a line of the history
+	 * still goes on in that (RESIZE.md J7) */
+	{
+		struct vt *vt = mk(10, 3, 10);
+		w(vt, "0123456789abc\r\nd\r\ne");
+		CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
+		w(vt, "\033[2;1H\033[J");
+		CHECK(vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
+		w(vt, "\033[1;1H\033[J");
+		CHECK(!vt_abs_wraps(vt, vt_abs_first(vt)));
+		vt_free(vt);
+	}
+	/* VPA to the first row at a tab stop */
+	struct vt *vt = mk(10, 3, 0);
+	w(vt, "\033[2;9H\033[d");
+	CHECK(vt->c.y == 0 && vt->c.x == 8 && vt->tabs[8]);
+	vt_free(vt);
+}
+
+/* VT35: the keys with a number, each by its own */
+static void test_vt35_numbers(void)
+{
+	static const struct { enum vt_key key; int n; } keys[] = {
+		{ VT_KEY_INSERT, 2 }, { VT_KEY_DELETE, 3 }, { VT_KEY_PAGE_UP, 5 },
+		{ VT_KEY_PAGE_DOWN, 6 }, { VT_KEY_MENU, 29 }, { VT_KEY_F5, 15 }, { VT_KEY_F6, 17 },
+		{ VT_KEY_F7, 18 }, { VT_KEY_F8, 19 }, { VT_KEY_F9, 20 }, { VT_KEY_F10, 21 },
+		{ VT_KEY_F11, 23 }, { VT_KEY_F12, 24 },
+	};
+	struct vt *vt = mk(10, 3, 0);
+	for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+		char want[16], got[16];
+		size_t n = vt_key(vt, keys[i].key, 0, got, sizeof got - 1);
+		got[n] = 0;
+		snprintf(want, sizeof want, "\033[%d~", keys[i].n);
+		CHECK_STR(got, want);
+	}
+	vt_free(vt);
+}
+
+/* VT23: 6, 8 and 9 are not in DEC's table, nor is 0; the alternate screen's
+ * three modes are one */
+static void test_vt23_rest(void)
+{
+	static const struct { const char *out, *reply; } cases[] = {
+		{ "\033[0$p", "\033[0;0$y" }, { "\033[6$p", "\033[6;0$y" },
+		{ "\033[8$p", "\033[8;0$y" }, { "\033[9$p", "\033[9;0$y" },
+		{ "\033[21$p", "\033[21;0$y" }, { "\033[?47$p", "\033[?47;2$y" },
+		{ "\033[?1047h\033[?47$p", "\033[?47;1$y" }, { "\033[?1049$p", "\033[?1049;1$y" },
+	};
+	struct vt *vt = mk(10, 3, 0);
+	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+		replybuf[0] = 0;
+		w(vt, cases[i].out);
+		CHECK_STR(replybuf, cases[i].reply);
+	}
+	vt_free(vt);
+}
+
 int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
@@ -6781,6 +6994,11 @@ int main(void)
 	test_vt39_told_after();
 	test_vt44_marks();
 	test_vt48_asked();
+	test_vt8_nothing();
+	test_same_state();
+	test_leaves();
+	test_vt23_rest();
+	test_vt35_numbers();
 	/* the slow ones last: what the others catch shows sooner */
 	test_vt46_random();
 	test_joins();
