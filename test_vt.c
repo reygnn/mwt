@@ -7101,6 +7101,13 @@ static void test_edges(void)
 	w(vt, "\033[?7labcuv\033[1;5H\xcc\x88");
 	CHECK_STR(row(vt, 0), "abcuv");
 	vt_free(vt);
+	/* with autowrap, or in another column, it goes into the character before the
+	 * cursor, also where a sequence brought that there */
+	vt = mk(5, 3, 0);
+	w(vt, "abcu\033[1;5H\xcc\x88\r\nu\033[?7l\033[2;2H\xcc\x88");
+	CHECK_STR(row(vt, 0), "abc\xc3\xbc");
+	CHECK_STR(row(vt, 1), "\xc3\xbc");
+	vt_free(vt);
 	/* and in the first there is none before it: the row's head, as long as a
 	 * cell, is none, though the 97 cells it counts read as an a */
 	vt = mk(120, 3, 0);
@@ -7109,6 +7116,27 @@ static void test_edges(void)
 	memset((char *)&head->prompt + 1, 0, (size_t)((char *)head->c - (char *)&head->prompt) - 1);
 	w(vt, "\xcc\x88");
 	CHECK(head->used == 97);
+	vt_free(vt);
+	/* the last cell erased, but the cursor back with its wrap pending: it was
+	 * written, so it is the line's, not the gap that a wide glyph leaves there
+	 * (RESIZE.md J2) */
+	vt = mk(5, 3, 0);
+	w(vt, "abcde\0337\033[2K\0338x");
+	CHECK_STR(row(vt, 1), "x");
+	CHECK(vt_abs_wraps(vt, 0) == 5);
+	vt_free(vt);
+	/* a reverse blank at a line's end goes into the history with it */
+	vt = mk(5, 3, 3);
+	w(vt, "a\033[7m \033[m\r\n\n\n");
+	CHECK(vt->hist_count == 1 && vt->hist_len[0] == 2);
+	vt_free(vt);
+	/* VT33: a region with the top of the last one but another bottom is another:
+	 * its last two rows went up by one, the first three by two */
+	vt = mk(5, 6, 0);
+	for (int r = 0; r < 6; r++)
+		vt_drawn(vt, r);
+	w(vt, "\033[1;5r\033[5;1H\n\033[1;3r\033[3;1H\n");
+	CHECK(vt_marked(vt, 3) && vt_marked(vt, 4) && !vt_marked(vt, 5));
 	vt_free(vt);
 	/* EL 1 and ED 1 in the first column take that one cell (VT17) */
 	vt = mk(5, 3, 0);
@@ -7157,6 +7185,37 @@ static void test_edges(void)
 	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 3 && vt_abs_wraps(vt, vt_abs_first(vt)) == 5);
 	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 3 && vt_abs_wraps(vt, vt_abs_first(vt)) == 5);
 	vt_free(vt);
+	/* VT40: seventeen colors that all begin at an even slot of the 32 there are
+	 * for the first sixteen: each finds its own, in the odd ones too. Looks for
+	 * ever where only every second slot is tried. */
+	vt = mk(20, 3, 0);
+	uint32_t even[17];
+	int found = 0;
+	for (uint32_t c = 1; found < 17; c++) {
+		uint32_t x = (COL_RGB | c) * 2654435761u;
+		if (!((x ^ x >> 16) & 1))
+			even[found++] = c;
+	}
+	for (int k = 0; k < 17; k++) {
+		ul_rgb(vt, even[k]);
+		w(vt, "x");
+	}
+	for (int k = 0; k < 17; k++)
+		CHECK(vt_underline(vt, vt->line[0]->c[k]) == (COL_RGB | even[k]));
+	vt_free(vt);
+	/* vt_reset() by itself, not by a RIS: in the middle of a sequence, of a
+	 * character, and after one that REP would repeat */
+	static const struct { const char *before, *after, *want; } reset[] = {
+		{ "\033[", "mx", "mx" }, { "\xc3", "x", "x" }, { "a", "\033[2b", "" },
+	};
+	for (size_t i = 0; i < sizeof reset / sizeof *reset; i++) {
+		vt = mk(10, 3, 0);
+		w(vt, reset[i].before);
+		vt_reset(vt);
+		w(vt, reset[i].after);
+		CHECK_STR(row(vt, 0), reset[i].want);
+		vt_free(vt);
+	}
 	/* 24 parameters, the last one that takes more: none is read behind it */
 	vt = mk(10, 3, 0);
 	w(vt, "\033[1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;38m");
