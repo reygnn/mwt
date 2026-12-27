@@ -323,7 +323,7 @@ static void vt_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	/* new lines came in between its lines: not what was selected (SEL19) */
-	if (sel_renumber(t.sel, from, n))
+	if (sel_renumber(t.vt, t.sel, from, n))
 		sel_clear();
 }
 
@@ -1646,6 +1646,7 @@ static void got_output(void *ud, const char *s, size_t n)
 {
 	(void)ud;
 	while (n) {
+		sel_hold(t.vt, t.sel); /* what vt_moved() and vt_renumber() are told of (SEL26) */
 		size_t k = vt_write(t.vt, s, n);
 		s += k;
 		n -= k;

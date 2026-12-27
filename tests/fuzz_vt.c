@@ -143,6 +143,8 @@ static struct vt *mk(int cols, int rows, struct said *s)
 	struct vt_callbacks cb = { .write = on_write, .title = on_title, .bell = on_bell,
 				   .color = on_color, .renumber = on_renumber, .ud = s };
 	struct vt *vt = vt_new(cols, rows, HIST, &cb);
+	if (vt)
+		vt_hold(vt, INT64_MIN, INT64_MAX); /* told of every line */
 	s->vt = vt;
 	return vt;
 }
@@ -201,9 +203,6 @@ static void check(const struct vt *vt)
 		die("GL is neither G0 nor G1", vt);
 	if (vt->view < 0 || vt->view > vt->hist_count)
 		die("view outside the history", vt);
-	/* what moved is told by the end of each vt_write(), also at a stop */
-	if (vt->mv_n || vt->renum_n)
-		die("a move or a renumber that waits after a write (VT39, VT46)", vt);
 	/* the row a resize keeps on the main screen while the alternate one shows */
 	if ((vt->mode & MODE_ALTSCREEN) && (vt->pri_y < 0 || vt->pri_y >= vt->rows))
 		die("the main screen's cursor behind the alternate one outside the screen", vt);

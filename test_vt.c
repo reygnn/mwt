@@ -63,7 +63,8 @@ static uint32_t on_color(void *ud, uint32_t c)
 	       c == COL_CURSOR ? 0x00ff7f : c << 16 | 0x0102;
 }
 
-/* the renumber callbacks, summed: calls, the from of the last, rows */
+/* the renumber callbacks, summed: calls, the from of the last, rows; the rest
+ * as mk() holds every line */
 static int renum_calls;
 static int64_t renum_rows;
 static int64_t renum_from;
@@ -96,7 +97,10 @@ static struct vt *mk(int cols, int rows, int hist)
 	replybuf[0] = titlebuf[0] = evlog[0] = 0;
 	renum_calls = renum_rows = 0;
 	renum_from = -1;
-	return vt_new(cols, rows, hist, &cb);
+	struct vt *vt = vt_new(cols, rows, hist, &cb);
+	if (vt)
+		vt_hold(vt, INT64_MIN, INT64_MAX); /* told of every line */
+	return vt;
 }
 
 static void w(struct vt *vt, const char *s)
@@ -4287,9 +4291,7 @@ static void test_renumber(void)
 	CHECK(renum_calls == 2);
 	vt_free(vt);
 
-	/* The moves of one region in one write are told once, at its end: 100
-	 * line feeds are one renumber of 100. Another region, or another write,
-	 * is another. */
+	/* Each scroll is told by itself, with the lines as they are counted then */
 	vt = mk(10, 6, 200);
 	w(vt, "\033[1;4r\033[4;1H");
 	s0 = vt->scrolled;
@@ -4297,11 +4299,11 @@ static void test_renumber(void)
 	memset(lfs, '\n', 100);
 	lfs[100] = 0;
 	w(vt, lfs);
-	CHECK(renum_calls == 1 && renum_rows == 100 && renum_from == (int64_t)s0 + 4);
+	CHECK(renum_calls == 100 && renum_rows == 100 && renum_from == (int64_t)s0 + 99 + 4);
 	w(vt, "\n");
-	CHECK(renum_calls == 2 && renum_rows == 101 && renum_from == (int64_t)s0 + 100 + 4);
+	CHECK(renum_calls == 101 && renum_rows == 101 && renum_from == (int64_t)s0 + 100 + 4);
 	w(vt, "\n\n\033[1;3r\033[3;1H\n\n");
-	CHECK(renum_calls == 4 && renum_rows == 105 && renum_from == (int64_t)s0 + 103 + 3);
+	CHECK(renum_calls == 105 && renum_rows == 105 && renum_from == (int64_t)s0 + 104 + 3);
 	vt_free(vt);
 	vt = mk(10, 6, 0); /* no history: the lines do not count on */
 	w(vt, "\033[1;4r\033[4;1H\n");
@@ -6053,7 +6055,7 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
  * after output changed them: from vt_went_changed() line by line, counted
  * from the move's first, "-" for none */
 static struct vt *went_vt;
-static char went_log[64];
+static char went_log[128];
 static void went_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud, (void)n;
@@ -6071,12 +6073,12 @@ static void went_case(const char *what, const char *setup, const char *out, cons
 {
 	struct vt_callbacks cb = { .moved = went_moved };
 	went_vt = vt_new(10, 6, 100, &cb);
+	vt_hold(went_vt, INT64_MIN, INT64_MAX);
 	w(went_vt, "\033[?1049h");
 	w(went_vt, setup);
 	vt_changed_start(went_vt);
 	went_log[0] = 0;
 	w(went_vt, out);
-	CHECK(!vt_went_changed(went_vt, INT64_MIN, INT64_MAX)); /* told: none waits, for any lines */
 	if (strcmp(went_log, want)) {
 		fprintf(stderr, "VT39 %s: \"%s\", expected \"%s\"\n", what, went_log, want);
 		CHECK(!"VT39 went");
@@ -6120,7 +6122,7 @@ static void test_vt46_sync_stop(void)
 	CHECK(!(vt->mode & (MODE_SYNC | MODE_ALTSCREEN)));
 	vt_free(vt);
 
-	/* what moved is told before the stop, not at the next call (VT39) */
+	/* what moved is told before the stop (VT39) */
 	static const struct { const char *out, *want; } told[] = {
 		{ "\033[?2026h\033[2;4r\033[4;1H\n\033[?2026lx", "m 1 3 1;" },
 		{ "\033[?2026h\033[1;3r\033[3;1H\n\033[?2026lx", "r 3 1;" },
@@ -6178,8 +6180,6 @@ static void test_vt46_random(void)
 					why = "bytes taken that were not there, or none";
 				else if (stop->sync_ended ? (stop->mode & MODE_SYNC) != 0 : k != left)
 					why = "a stop where no reset ended 2026";
-				else if (stop->mv_n || stop->renum_n)
-					why = "a move or renumber not told before it returns";
 				stops += stop->sync_ended;
 				i += k;
 				left -= k > left ? left : k;
@@ -6247,14 +6247,17 @@ static void test_vt39_went(void)
 {
 	went_case("a changed row goes up", "", "\033[1;1Hx\033[6;1H\n", "[x.....]");
 	went_case("one that did not change", "", "\033[2;1Hx\033[6;1H\n", "[......]");
-	went_case("as the move counts it, two scrolls", "", "\033[2;1Hx\033[6;1H\n\n", "[.x....]");
-	went_case("the first and the last of them", "", "\033[1;1Hx\033[3;1Hy\033[6;1H\n\n\n",
-		  "[xxx...]");
+	went_case("each scroll by itself, its row the first then", "", "\033[2;1Hx\033[6;1H\n\n", "[......][x.....]");
+	/* the first and the last of them, and what is between with them */
+	went_case("the first and the last that go", "", "\033[1;1Hx\033[3;1Hy\033[3S", "[xxx...]");
+	went_case("the last that goes, not one behind it", "", "\033[2;1Hx\033[3;1Hy\033[2S", "[.x....]");
+	went_case("the first that goes down", "", "\033[4;1Hx\033[5;1Hy\033[2T", "[....x.]");
 	went_case("a changed row goes down", "", "\033[6;1Hx\033[1;1H\033M", "[.....x]");
 	went_case("two going down, one after the other", "", "\033[5;1Hy\033[6;1Hx\033[1;1H\033M\033M",
-		  "[....xx]");
+		  "[.....x][.....x]");
 	went_case("a region's", "\033[2;4r", "\033[2;1Hx\033[S", "[x..]");
-	went_case("one that came in during the move", "", "\033[6;1H\nx\n\n\n\n\n\n", "[......]");
+	went_case("one that came in and changed goes as any", "", "\033[6;1H\nx\n\n\n\n\n\n",
+		  "[......][......][......][......][......][......][x.....]");
 	went_case("each move by itself", "", "\033[1;1Hx\033[6;1H\n\033[1;1H\033M", "[x.....][......]");
 }
 
@@ -6290,6 +6293,7 @@ static void told_case(const char *what, const char *out, const char *want)
 {
 	struct vt_callbacks cb = { .moved = told_moved, .renumber = told_renumber };
 	told_vt = vt_new(10, 30, 100, &cb);
+	vt_hold(told_vt, INT64_MIN, INT64_MAX);
 	char buf[32];
 	for (int y = 1; y <= 30; y++) {
 		snprintf(buf, sizeof buf, "\033[%d;1Hl%-3d", y, y);
@@ -6308,7 +6312,6 @@ static void told_case(const char *what, const char *out, const char *want)
 static void test_vt39_told(void)
 {
 	told_case("a move alone", "\033[1;21r\033[1;1H\033M", "m l1  ;");
-	/* the move waits, a scroll into the history tells it */
 	told_case("a move, then a scroll into the history", "\033[1;21r\033[1;1H\033M\033[21;1H\n",
 		  "m l1  ;r l22 ;");
 	told_case("a renumber, then one of a shorter region",
@@ -6337,13 +6340,12 @@ static void test_vt39_moved(void)
 	moved_case("IL", true, 100, "\033[3;1H", "\033[L", "m 2 5 -1;");
 	moved_case("DL", true, 100, "\033[2;4r\033[3;1H", "\033[2M", "m 2 3 2;");
 	moved_case("IL outside the region", true, 100, "\033[2;4r\033[6;1H", "\033[L", "");
-	/* one way in the same rows, one after the other: told once; another
-	 * way, other rows, another write: told again */
-	moved_case("three line feeds", true, 100, "\033[6;1H", "\n\n\n", "m 0 5 3;");
-	moved_case("text between them", true, 100, "\033[6;1H", "a\nb\nc", "m 0 5 2;");
-	moved_case("up and down", true, 100, "", "\033[S\033[T\033[T", "m 0 5 1;m 0 5 -2;");
+	/* each scroll by itself, also one that goes on as the last did */
+	moved_case("three line feeds", true, 100, "\033[6;1H", "\n\n\n", "m 0 5 1;m 0 5 1;m 0 5 1;");
+	moved_case("text between them", true, 100, "\033[6;1H", "a\nb\nc", "m 0 5 1;m 0 5 1;");
+	moved_case("up and down", true, 100, "", "\033[S\033[T\033[T", "m 0 5 1;m 0 5 -1;m 0 5 -1;");
 	moved_case("two regions", true, 100, "", "\033[1;3r\033[S\033[4;6r\033[S\033[S",
-		   "m 0 2 1;m 3 5 2;");
+		   "m 0 2 1;m 3 5 1;m 3 5 1;");
 	moved_case("IL in two rows", true, 100, "", "\033[2;1H\033[L\033[3;1H\033[L", "m 1 5 -1;m 2 5 -1;");
 	moved_case("a region grown at its end", true, 100, "", "\033[2;4r\033[S\033[2;6r\033[S",
 		   "m 1 3 1;m 1 5 1;");
@@ -6359,29 +6361,12 @@ static void test_vt39_moved(void)
 		   "m 0 2 1;");
 	moved_case("nothing scrolls", true, 100, "", "x\033[3;3H\033[K\033[2J", "");
 
-	/* another write is told again */
-	struct vt *vt = mk(10, 6, 100);
-	w(vt, "\033[?1049h\033[6;1H\n");
-	evlog[0] = 0;
-	w(vt, "\n");
-	char want[128];
-	snprintf(want, sizeof want, "m %lld %lld 1;", (long long)vt->scrolled, (long long)vt->scrolled + 5);
-	CHECK(!strcmp(evlog, want));
-	/* the same rows of the other screen, the same way: its own */
-	w(vt, "\033[?1049l\033[2;4r");
-	evlog[0] = 0;
-	w(vt, "\033[S\033[?1049h\033[2;4r\033[S");
-	int64_t s = (int64_t)vt->scrolled;
-	snprintf(want, sizeof want, "m %lld %lld 1;m %lld %lld 1;", (long long)s + 1, (long long)s + 3,
-		 (long long)s + 1, (long long)s + 3);
-	CHECK(!strcmp(evlog, want));
-	vt_free(vt);
-
 	/* In the order they happened, with the lines as they were counted then:
 	 * rows 3 to 5 scroll in place, then rows 0 to 2 into the history, which
 	 * renumbers the rows below; and the other way round. */
-	vt = mk(10, 6, 100);
-	s = (int64_t)vt->scrolled;
+	char want[128];
+	struct vt *vt = mk(10, 6, 100);
+	int64_t s = (int64_t)vt->scrolled;
 	w(vt, "\033[4;6r\033[S\033[1;3r\033[S");
 	snprintf(want, sizeof want, "m %lld %lld 1;r %lld 1;", (long long)s + 3, (long long)s + 5,
 		 (long long)s + 3);
@@ -6399,7 +6384,7 @@ static void test_vt39_moved(void)
 	snprintf(want, sizeof want, "m %lld %lld 1;r %lld 1;m %lld %lld 1;", (long long)s + 3,
 		 (long long)s + 5, (long long)s + 3, (long long)s + 1 + 3, (long long)s + 1 + 5);
 	CHECK(!strcmp(evlog, want));
-	/* and a move between two renumbers that would go on as one: three */
+	/* and a move between two renumbers of the same region: three */
 	evlog[0] = 0;
 	s = (int64_t)vt->scrolled;
 	w(vt, "\033[1;3r\033[S\033[4;6r\033[S\033[1;3r\033[S");
@@ -6408,11 +6393,126 @@ static void test_vt39_moved(void)
 	CHECK(!strcmp(evlog, want));
 	vt_free(vt);
 
-	/* without the callback: nothing told, nothing asked of it */
+	/* without the callbacks: nothing told, nothing asked of them */
 	struct vt_callbacks cb = { .write = on_write };
-	vt = vt_new(10, 6, 0, &cb);
-	w(vt, "\033[6;1H\n\033[T\033[2;4r\033[S\033[?1049h\033[S");
-	CHECK(vt->rows == 6);
+	for (int hist = 0; hist <= 10; hist += 10) {
+		vt = vt_new(10, 6, hist, &cb);
+		vt_hold(vt, INT64_MIN, INT64_MAX);
+		w(vt, "\033[6;1H\n\033[T\033[2;4r\033[S\033[1;3r\033[S\033[?1049h\033[S");
+		CHECK(vt->rows == 6);
+		vt_free(vt);
+	}
+}
+
+/* VT39: a scroll that reaches none of the lines held is not told: rows 2 to 4
+ * of 0 to 5 up, down, and rows 0 to 2 into the history with the lines below */
+static void hold_case(const char *out, int lo, int hi, bool want)
+{
+	struct vt *vt = mk(10, 6, 100);
+	w(vt, "\n\n\n\n\n\n\n"); /* lines counted from 2 */
+	int64_t s = (int64_t)vt->scrolled;
+	vt_hold(vt, s + lo, s + hi);
+	evlog[0] = 0;
+	w(vt, out);
+	if (!!evlog[0] != want) {
+		fprintf(stderr, "VT39 held %d to %d: told \"%s\"\n", lo, hi, evlog);
+		CHECK(!"VT39 held");
+	}
+	checks++;
+	vt_free(vt);
+}
+
+/* VT39: told once the rows, their marks and the line count are as the scroll
+ * leaves them: a row marked in the callback is that row of the new picture */
+static struct vt *tell_vt;
+static int tell_row; /* the one marked */
+static uint32_t tell_cp; /* its first cell in the callback */
+static uint64_t tell_scrolled;
+static void tell_mark(void)
+{
+	tell_cp = tell_vt->line[tell_row]->c[0].cp;
+	tell_scrolled = tell_vt->scrolled;
+	vt_mark_rows(tell_vt, tell_row, tell_row);
+}
+static void tell_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud, (void)lo, (void)hi, (void)n;
+	tell_mark();
+}
+static void tell_renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud, (void)from, (void)n;
+	tell_mark();
+}
+
+/* rows "a" to "f", row marked in the callback of out: the character it has
+ * then, the block that moved, and the rows marked after it, x for each */
+static void tell_case(const char *what, int hist, const char *setup, const char *out, int row,
+		      char cp, int shift, const char *want)
+{
+	struct vt_callbacks cb = { .renumber = tell_renumber, .moved = tell_moved };
+	struct vt *vt = tell_vt = vt_new(10, 6, hist, &cb);
+	vt_hold(vt, INT64_MIN, INT64_MAX);
+	w(vt, "a\r\nb\r\nc\r\nd\r\ne\r\nf");
+	w(vt, setup);
+	for (int r = 0; r < 6; r++)
+		vt_drawn(vt, r);
+	vt_shift_taken(vt);
+	tell_row = row;
+	tell_cp = 0;
+	w(vt, out);
+	char got[7] = "";
+	for (int r = 0; r < 6; r++)
+		got[r] = vt_marked(vt, r) ? 'x' : '.';
+	if (strcmp(got, want) || tell_cp != (uint32_t)cp || vt_shift(vt).n != shift ||
+	    tell_scrolled != vt->scrolled) {
+		fprintf(stderr, "VT39 %s: rows %s, the cell %c, moved by %d\n", what, got,
+			tell_cp ? (int)tell_cp : '-', vt_shift(vt).n);
+		CHECK(!"VT39 told after");
+	}
+	checks++;
+	vt_free(vt);
+}
+
+static void test_vt39_told_after(void)
+{
+	tell_case("in place", 0, "", "\033[S", 3, 'e', 1, "...x.x");
+	tell_case("in place, by two", 0, "", "\033[2S", 1, 'd', 2, ".x..xx");
+	tell_case("the alternate screen", 10, "\033[?1049hA\r\nB\r\nC\r\nD\r\nE\r\nF", "\n", 3, 'E', 1,
+		  "...x.x");
+	tell_case("down", 0, "", "\033[1;4r\033[T", 2, 'b', 0, "xxxx..");
+	tell_case("into the history", 10, "\033[1;4r", "\033[S", 1, 'c', 1, ".x.x..");
+	tell_case("below the region", 10, "\033[1;4r", "\033[S", 4, 'e', 1, "...xx.");
+}
+
+static void test_vt39_held(void)
+{
+	static const char *const in_place[] = { "\033[3;5r\033[S", "\033[3;5r\033[T" };
+	for (int i = 0; i < 2; i++) {
+		hold_case(in_place[i], 0, 1, false); /* above, to the row before */
+		hold_case(in_place[i], 0, 2, true);
+		hold_case(in_place[i], 3, 3, true); /* between */
+		hold_case(in_place[i], 0, 5, true); /* around them */
+		hold_case(in_place[i], 4, 5, true);
+		hold_case(in_place[i], 5, 5, false); /* the row behind */
+	}
+	static const char into[] = "\033[1;3r\033[S";
+	hold_case(into, 0, 2, false); /* they go into the history and count as they did */
+	hold_case(into, 0, 3, true); /* the first below */
+	hold_case(into, 5, 5, true);
+
+	/* at first none is, and vt_hold() may be said anew */
+	struct vt_callbacks cb = { .renumber = on_renumber, .moved = on_moved };
+	struct vt *vt = vt_new(10, 6, 100, &cb);
+	evlog[0] = 0;
+	w(vt, "\033[3;5r\033[S\033[1;3r\033[S");
+	CHECK_STR(evlog, "");
+	vt_hold(vt, INT64_MIN, INT64_MAX);
+	w(vt, "\033[3;5r\033[S");
+	CHECK_STR(evlog, "m 3 5 1;");
+	vt_hold(vt, INT64_MAX, INT64_MIN);
+	w(vt, "\033[S");
+	CHECK_STR(evlog, "m 3 5 1;");
 	vt_free(vt);
 }
 
@@ -6529,6 +6629,8 @@ int main(void)
 	test_vt21_sync_off();
 	test_vt46_sync_stop();
 	test_vt39_told();
+	test_vt39_held();
+	test_vt39_told_after();
 	test_vt44_marks();
 	test_vt48_asked();
 	/* the slow ones last: what the others catch shows sooner */

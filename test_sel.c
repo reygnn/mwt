@@ -899,7 +899,7 @@ static struct sel *chain_sel;
 static void chain_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	sel_renumber(chain_sel, from, n);
+	sel_renumber_ends(chain_sel, from, n);
 }
 
 static void test_renumber_chain(void)
@@ -916,6 +916,7 @@ static void test_renumber_chain(void)
 			chain_sel = &s;
 			struct vt_callbacks cb = { .write = nop_write, .renumber = chain_renumber };
 			struct vt *vt = vt_new(20, 8, hist, &cb);
+			vt_hold(vt, INT64_MIN, INT64_MAX);
 			for (int r = 0; r < 8; r++) {
 				char line[32];
 				snprintf(line, sizeof line, "\033[%d;1Hrow %d text", r + 1, r);
@@ -1302,7 +1303,7 @@ static void p_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
 	if (P.s.active)
-		sel_renumber(&P.s, from, n);
+		sel_renumber_ends(&P.s, from, n); /* every line is held */
 }
 
 static void test_property(void)
@@ -1319,6 +1320,7 @@ static void test_property(void)
 			fprintf(stderr, "test_sel: no vt\n");
 			exit(1);
 		}
+		vt_hold(P.vt, INT64_MIN, INT64_MAX);
 		P.tokens = 0;
 		P.logn = 0;
 		for (int step = 0; step < 300; step++) {
@@ -1383,21 +1385,21 @@ static void test_property(void)
 
 /* Lines from 100 on count 3 more: an end there follows its text, one above
  * stays; the numbers of a selection from above into them take in the lines
- * between (SEL16), and sel_renumber() says so, for mwt to end it (SEL19). */
+ * between (SEL16), and sel_renumber_ends() says so, for mwt to end it (SEL19). */
 static void test_renumber(void)
 {
 	struct sel s = fit(NULL, sel_of(SEL_CHAR, 99, 2, 100, 5));
-	CHECK(sel_renumber(&s, 100, 3));
+	CHECK(sel_renumber_ends(&s, 100, 3));
 	CHECK(s.aa == 99 && s.ac == 2 && s.ea == 103 && s.ec == 5);
 	s = fit(NULL, sel_of(SEL_CHAR, 104, 0, 101, 0)); /* dragged upwards */
-	CHECK(!sel_renumber(&s, 100, 1));
+	CHECK(!sel_renumber_ends(&s, 100, 1));
 	CHECK(s.aa == 105 && s.ea == 102);
 	/* the press before goes along (SEL11) */
 	s.clicks.abs = 100;
-	sel_renumber(&s, 100, 2);
+	sel_renumber_ends(&s, 100, 2);
 	CHECK(s.clicks.abs == 102);
 	s.clicks.abs = 99;
-	sel_renumber(&s, 100, 2);
+	sel_renumber_ends(&s, 100, 2);
 	CHECK(s.clicks.abs == 99);
 	int64_t a = 100, b = 99;
 	sel_renumber_line(&a, 100, 2);
@@ -1425,7 +1427,7 @@ static bool splits(struct sel s, int64_t from)
 {
 	sel_fit(NULL, &s);
 	struct sel was = s;
-	bool r = sel_renumber(&s, from, 3);
+	bool r = sel_renumber_ends(&s, from, 3);
 	CHECK(s.aa == was.aa + (was.aa >= from ? 3 : 0) && s.ea == was.ea + (was.ea >= from ? 3 : 0));
 	return r;
 }
@@ -1444,13 +1446,14 @@ static void moved_cb(void *ud, int64_t lo, int64_t hi, int64_t n)
 static void renumber_cb(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	if (sel_renumber(&moved_sel, from, n))
+	if (sel_renumber_ends(&moved_sel, from, n))
 		moved_ended = true;
 }
 static char *moved_text(bool alt, const char *setup, int a, int b, const char *out)
 {
 	struct vt_callbacks cb = { .write = nop_write, .renumber = renumber_cb, .moved = moved_cb };
 	struct vt *vt = vt_new(12, 10, 100, &cb);
+	vt_hold(vt, INT64_MIN, INT64_MAX);
 	moved_vt_now = vt;
 	w(vt, alt ? "\033[?1049h" : "");
 	w(vt, "row0\r\nrow1\r\nrow2\r\nrow3\r\nrow4\r\nrow5\r\nrow6\r\nrow7\r\nrow8\r\nrow9");
@@ -1622,24 +1625,25 @@ static void test_moved(void)
  * reads it (read_pty(): the callbacks, then SEL18, then counted anew): the
  * selection, done or dragged, and the press before end the same */
 static struct sel split_sel;
-static const struct vt *split_vt_now; /* the VT core the callbacks are of */
+static struct vt *split_vt_now; /* the VT core the callbacks are of */
 static void split_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	sel_clicks_moved(&split_sel.clicks, lo, hi, n);
-	if (sel_moved(&split_sel, split_vt_now, lo, hi, n) == SEL_ENDS)
+	bool went;
+	if (sel_rows_moved(split_vt_now, &split_sel, lo, hi, n, &went) == SEL_ENDS)
 		split_sel.active = split_sel.dragging = false;
 }
 
 static void split_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	if (sel_renumber(&split_sel, from, n))
+	if (sel_renumber(split_vt_now, &split_sel, from, n))
 		split_sel.active = split_sel.dragging = false;
 }
 
 static void split_read(struct vt *vt, const char *buf, size_t len)
 {
+	sel_hold(vt, &split_sel);
 	vt_write(vt, buf, len);
 	if (sel_overwritten(&split_sel, vt))
 		split_sel.active = split_sel.dragging = false;
@@ -1739,6 +1743,50 @@ static void test_split(void)
 		fprintf(stderr, "CHECK7: %ld ended, %ld dragged of 4000\n", ends, drags);
 }
 
+/* SEL26: the lines s holds */
+static void hold_is(struct sel s, int64_t lo, int64_t hi)
+{
+	struct vt *vt = mk(10, 5, 0);
+	sel_hold(vt, &s);
+	CHECK(vt->hold_lo == lo && vt->hold_hi == hi);
+	vt_free(vt);
+}
+
+static void test_hold(void)
+{
+	struct clicks none = { 0 }, gone = { .count = 1, .abs = INT64_MIN };
+	/* the range, with the rows a word or a line grew over; the press alone,
+	 * above it, in it, below it */
+	struct sel s = { .active = true, .aa = 5, .ea = 6, .ra = 4, .rb = 8, .clicks = none };
+	hold_is(s, 4, 8);
+	s.clicks = gone;
+	hold_is(s, 4, 8);
+	s.clicks = (struct clicks){ .count = 1, .abs = 2 };
+	hold_is(s, 2, 8);
+	s.clicks.abs = 6;
+	hold_is(s, 4, 8);
+	s.clicks.abs = 9;
+	hold_is(s, 4, 9);
+	s.active = false; /* pressed, not moved yet: its anchor is held */
+	s.dragging = true;
+	hold_is(s, 4, 9);
+	s.dragging = false; /* the selection ended, the press stays (SEL25) */
+	hold_is(s, 9, 9);
+	s.clicks = gone;
+	hold_is(s, INT64_MAX, INT64_MIN);
+	s.clicks = none; /* no press yet: not line 0 (SEL24) */
+	hold_is(s, INT64_MAX, INT64_MIN);
+
+	/* and as the lines count on: a selection and a press below line 5 */
+	struct vt *vt = mk(10, 5, 0);
+	s = (struct sel){ .active = true, .aa = 6, .ea = 7, .ra = 6, .rb = 7,
+			  .clicks = { .count = 1, .abs = 9 } };
+	CHECK(!sel_renumber(vt, &s, 5, 3));
+	CHECK(s.ra == 9 && s.rb == 10 && s.clicks.abs == 12);
+	CHECK(vt->hold_lo == 9 && vt->hold_hi == 12);
+	vt_free(vt);
+}
+
 /* SEL21: the rows marked, exactly, after lines 10 to 20 of thirty rows moved
  * by n with the selection aa to ea; what it says, and whether lines of one
  * that ended went along */
@@ -1757,6 +1805,13 @@ static void rows_moved_case(bool active, bool dragging, int64_t aa, int64_t ea, 
 	bool ok = got == want && went == want_went;
 	for (int r = 0; r < 30; r++)
 		ok = ok && vt->dirty[r] == (r >= m0 && r <= m1);
+	/* what it holds is said anew (SEL26); of one that ends, mwt says it next */
+	int64_t press = s.clicks.abs, h0 = press, h1 = press;
+	if (s.active || s.dragging) {
+		h0 = MIN(press, s.ra);
+		h1 = MAX(press, s.rb);
+	}
+	ok = ok && vt->hold_lo == h0 && vt->hold_hi == h1;
 	/* the press before went with its text (SEL11) */
 	ok = ok && s.clicks.abs == l0 + 15 - n && s.clicks.count == 1;
 	if (!ok) {
@@ -1781,6 +1836,9 @@ static void test_rows_moved(void)
 	/* being dragged: it goes on, marked the same */
 	rows_moved_case(true, true, 14, 16, 2, SEL_STAYS, false, 12, 16, __LINE__);
 	rows_moved_case(false, true, 14, 16, 2, SEL_STAYS, false, -1, -1, __LINE__);
+	/* one end alone goes along, up or down, and the range grows by it */
+	rows_moved_case(true, true, 15, 25, 2, SEL_STAYS, false, 13, 25, __LINE__);
+	rows_moved_case(true, true, 5, 15, -2, SEL_STAYS, false, 5, 17, __LINE__);
 	/* outside the rows: as it was */
 	rows_moved_case(true, false, 3, 5, 2, SEL_STAYS, false, 3, 5, __LINE__);
 	/* across the last row, up: it ends; lines 15 to 20 stayed and are in
@@ -2147,13 +2205,13 @@ static void test_wraps_held(void)
 	CHECK(sel_moved(&s, NULL, 0, 3, 1) == SEL_ENDS);
 	/* rows that come in between them: it ends, its ends as counted then */
 	s = word;
-	CHECK(sel_renumber(&s, 3, 2) && s.ra == 2 && s.aa == 5 && s.rb == 6);
+	CHECK(sel_renumber_ends(&s, 3, 2) && s.ra == 2 && s.aa == 5 && s.rb == 6);
 	s = word;
-	CHECK(sel_renumber(&s, 4, 2) && s.ra == 2 && s.aa == 3 && s.rb == 6);
+	CHECK(sel_renumber_ends(&s, 4, 2) && s.ra == 2 && s.aa == 3 && s.rb == 6);
 	s = word;
-	CHECK(!sel_renumber(&s, 2, 2) && s.ra == 4 && s.aa == 5 && s.rb == 6);
+	CHECK(!sel_renumber_ends(&s, 2, 2) && s.ra == 4 && s.aa == 5 && s.rb == 6);
 	s = word;
-	CHECK(!sel_renumber(&s, 5, 2) && s.ra == 2 && s.rb == 4);
+	CHECK(!sel_renumber_ends(&s, 5, 2) && s.ra == 2 && s.rb == 4);
 
 	/* SEL22: one being dragged grows over the text as output leaves it; the
 	 * rows it no longer reaches are drawn anew, though nothing wrote there */
@@ -2250,6 +2308,7 @@ int main(void)
 	test_end();
 	test_split();
 	test_renumber_chain();
+	test_hold();
 	test_property();
 	printf("test_sel: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

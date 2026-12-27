@@ -38,6 +38,8 @@ void sel_fit(const struct vt *vt, struct sel *s);
 /* The rows shown of absolute lines a to b get drawn anew (SEL9). */
 void sel_mark_lines(struct vt *vt, int64_t a, int64_t b);
 
+/* sel_renumber() without the VT core told what s holds then */
+bool sel_renumber_ends(struct sel *s, int64_t from, int64_t n);
 /* sel_renumber() for one line: *abs follows its text (SEL16). */
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
 

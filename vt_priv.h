@@ -102,17 +102,10 @@ struct vt {
 
 	struct vt_callbacks cb;
 	bool allow_checksum;      /* answer DECRQCRA; it lets programs read the screen */
-	/* cb.renumber waiting for the end of vt_write(), renum_n 0 for none, and
-	 * the from that goes on with it (-1 for none); whether there is a history
-	 * and a callback for it. At the end, where it moves none of the fields a
-	 * write uses all the time. */
-	int64_t renum_from, renum_n, renum_next;
-	bool renum_on;
-	/* cb.moved waiting as cb.renumber does, mv_n 0 for none; only one of
-	 * the two waits, so that they are told in the order they happened */
-	int64_t mv_lo, mv_hi, mv_n;
-	bool mv_alt;
-	/* the first and last line, as the waiting move counts them, of the rows
+	/* the lines held, vt_hold(): a scroll of others is not told (VT39). At
+	 * the end, where they move none of the fields a write uses all the time. */
+	int64_t hold_lo, hold_hi;
+	/* the first and last line, as the move told last counts them, of the rows
 	 * that went in it with their changed set; INT64_MAX and INT64_MIN for
 	 * none (VT39). The rows that go are the first or the last of the move's,
 	 * so a selection that keeps some meets these only where it held one. */

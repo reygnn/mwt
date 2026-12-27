@@ -619,6 +619,11 @@ Backspace with Ctrl alone is as xterm's: vim inserts `^_` for its form.
   selection ends the drag too, marks the rows it was on (SEL10) and says
   whether there was a selection or a drag; the press before stays, so the next
   on its cell counts on.
+- **SEL26.** `sel_hold()` tells the VT core which lines move something here
+  (VT39): from the first to the last of the range, of one selected or being
+  dragged, and of the press before (SEL11), as far as there are any. What
+  writes says it before each `vt_write()`; in it only the two callbacks change
+  them, so `sel_renumber()` and `sel_rows_moved()` say it anew themselves.
 
 ### 2.9 vt: the VT core
 
@@ -831,11 +836,9 @@ Modes:
   `RIS`), `vt_sync_stopped()` says so until the next `vt_write()`, and that goes on from
   there; without, and where there is none, it takes all. The stops change
   nothing else: called on from each, it leaves the VT core as one call without
-  the stops does, and what moved is told before a stop as before the end of
-  a call (VT39), as the display draws the selection then. The display draws
-  the picture the program finished there before the bytes after it, which may
-  set 2026 again (MWT2): kitty's and Alacritty's show each such picture, foot
-  only those a read ends after.
+  the stops does. The display draws the picture the program finished there
+  before the bytes after it, which may set 2026 again (MWT2): kitty's and
+  Alacritty's show each such picture, foot only those a read ends after.
 - **VT22.** 47 shows the alternate screen and the main one again, as they
   were. 1047 does the same and erases the alternate screen on leaving it.
   1049 saves the cursor (VT24), shows the alternate screen and erases it;
@@ -993,25 +996,29 @@ Keys (`vt_key()`):
   their text, and what had changed has where it is now; a row that comes in
   new has not, and VT39 says where the rows went. Not a move of the cursor nor
   what only draws anew (DECSCUSR, a soft reset). A resize starts it anew.
-- **VT39.** Rows that scroll in place tell `moved`: their first and last line
-  as counted then, and by how many rows, up counted positive. The text of line
-  `l` is in `l - n` then, and the first `n` of them are gone, scrolled down
-  the last. A region's rows for `LF`, `VT`, `FF`, `IND` and `NEL` in its
-  bottom margin and a character that wraps there, `RI` in its top margin,
-  `SU` and `SD`; those from the cursor's row to the region's last for `IL` and
-  `DL` (VT14, VT18, J1); also
-  from the first row of the main screen where there is no history to take
-  them, not into the history. Scrolls of the same rows of one screen the same
-  way, one after the other, are told as one; a move is told at the end of its
-  `vt_write()` at the latest, and moves and renumbers in the order they
-  happened. While a move or a renumber is told, the screen, the line count and
-  the rows' marks and the block that moved (VT44) are as it left them: no scroll
-  after it has begun, so that what the display marks for it lands on the rows
-  it means (VT33). While it is told, `vt_went_changed()` says whether lines, as the
-  move counts them, meet the first to the last that went in it after output
-  changed them (VT38): the rows that go are the first or the last of the
-  move's, so a selection that keeps some of its lines meets these only where
-  it held one. Without the callback nothing is told.
+- **VT39.** What scrolls is told to whoever holds its lines: `vt_hold()` says
+  which, from the first to the last, and a scroll that reaches none of them is
+  not told. At first there are none.
+
+  | rows that scroll | told | reaches a line held |
+  |---|---|---|
+  | into the history (RESIZE.md H1) | `renumber`: from which line on the lines below them, as counted then, count more, and by how many (H5) | from that line on |
+  | in place | `moved`: their first and last line, as counted then, and by how many rows, up counted positive | among them |
+
+  In place: the text of line `l` is in `l - n` then, and the first `n` of them
+  are gone, scrolled down the last. A region's rows for `LF`, `VT`, `FF`,
+  `IND` and `NEL` in its bottom margin and a character that wraps there, `RI`
+  in its top margin, `SU` and `SD`; those from the cursor's row to the
+  region's last for `IL` and `DL` (VT14, VT18, J1); also from the first row
+  of the main screen where there is no history to take them. Each scroll is
+  told by itself, at once: the screen, the line count, the rows' marks and the
+  block that moved (VT44) are as it left them, so that what the display marks
+  for it lands on the rows it means (VT33). While a move is told,
+  `vt_went_changed()` says whether lines, as the move counts them, meet the
+  first to the last that went in it after output changed them (VT38): the rows
+  that go are the first or the last of the move's, so a selection that keeps
+  some of its lines meets these only where it held one. Without the callback
+  nothing is told.
 
 
 ### 2.10 look: what a cell looks like

@@ -178,7 +178,7 @@ static void sim_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 static void sim_renumber(void *ud, int64_t from, int64_t n)
 {
 	struct sim *s = ud;
-	if (sel_renumber(s->sel, from, n))
+	if (sel_renumber(s->vt, s->sel, from, n))
 		sim_sel_clear(s);
 }
 
@@ -278,6 +278,7 @@ static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 /* a read of output, as mwt.c's read_pty() and output_done() */
 static void sim_write(struct sim *s, const char *buf, size_t n)
 {
+	sel_hold(s->vt, s->sel);
 	vt_write(s->vt, buf, n);
 	if (sel_overwritten(s->sel, s->vt))
 		sim_sel_clear(s);

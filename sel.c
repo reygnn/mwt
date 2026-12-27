@@ -310,7 +310,22 @@ static bool sel_split(const struct sel *s, int64_t from)
 	return s->ra < from && from <= s->rb;
 }
 
-bool sel_renumber(struct sel *s, int64_t from, int64_t n)
+/* SEL26 */
+void sel_hold(struct vt *vt, const struct sel *s)
+{
+	int64_t lo = INT64_MAX, hi = INT64_MIN;
+	if (s->active || s->dragging) { /* the anchor and the end are in the range (SEL1) */
+		lo = s->ra;
+		hi = s->rb;
+	}
+	if (s->clicks.count && s->clicks.abs != INT64_MIN) {
+		lo = MIN(lo, s->clicks.abs);
+		hi = MAX(hi, s->clicks.abs);
+	}
+	vt_hold(vt, lo, hi);
+}
+
+bool sel_renumber_ends(struct sel *s, int64_t from, int64_t n)
 {
 	bool split = sel_split(s, from);
 	sel_renumber_line(&s->aa, from, n);
@@ -318,6 +333,13 @@ bool sel_renumber(struct sel *s, int64_t from, int64_t n)
 	sel_renumber_line(&s->ra, from, n);
 	sel_renumber_line(&s->rb, from, n);
 	sel_renumber_line(&s->clicks.abs, from, n); /* SEL11 */
+	return split;
+}
+
+bool sel_renumber(struct vt *vt, struct sel *s, int64_t from, int64_t n)
+{
+	bool split = sel_renumber_ends(s, from, n);
+	sel_hold(vt, s);
 	return split;
 }
 
@@ -416,9 +438,10 @@ enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t 
 			sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);
 			*went = true;
 		}
-	} else {
+	} else if (s->ra != a || s->rb != b) { /* else the rows marked above */
 		sel_mark(vt, s);
 	}
+	sel_hold(vt, s);
 	return m;
 }
 

@@ -88,15 +88,14 @@ struct vt_callbacks {
 	/* A region from the first row of the main screen pushed n rows into the
 	 * history and the rows below it stayed: their lines, from line from on as
 	 * they were counted, count n more now. What holds a line (a selection)
-	 * moves it along, or it slips onto the text above. Once at the end of a
-	 * vt_write() for the moves of one region one after the other. */
+	 * moves it along, or it slips onto the text above. Told at once, once the
+	 * rows have turned, and only where one of those lines is held: vt_hold(). */
 	void (*renumber)(void *ud, int64_t from, int64_t n);
 	/* Lines lo to hi of the screen written to scrolled in place: by n > 0
 	 * up, the text of line l is in l - n now and the first n are gone; by
 	 * n < 0 down, in l - n and the last -n are gone. What holds a line there
-	 * goes with its text (SEL19). In the order of the renumbers, once for
-	 * the moves of the same rows of one screen one way one after the other
-	 * (VT39). */
+	 * goes with its text (SEL19). Told as renumber is, where one of lines lo
+	 * to hi is held (VT39). */
 	void (*moved)(void *ud, int64_t lo, int64_t hi, int64_t n);
 	void *ud;
 };
@@ -201,6 +200,12 @@ bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi);
 /* Whether the screens were switched since vt_changed_start(), also there and
  * back (VT38). */
 bool vt_switched(const struct vt *vt);
+/* Lines lo to hi are held, by a selection: cb.renumber and cb.moved tell the
+ * scrolls that reach one of them, and no other, which so cost no call. More
+ * lines than are held do no harm. INT64_MAX to INT64_MIN for none, as at
+ * first. Said before a vt_write() and anew in the callback, as the lines
+ * moved (VT39). */
+void vt_hold(struct vt *vt, int64_t lo, int64_t hi);
 /* While cb.moved tells a move: whether lines lo to hi, as the move counts
  * them, meet the first to the last line that went in it changed (VT39). */
 bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi);

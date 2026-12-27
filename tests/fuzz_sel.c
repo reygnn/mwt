@@ -67,7 +67,7 @@ static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 static void on_renumber(void *ud, int64_t from, int64_t n)
 {
 	(void)ud;
-	if (sel_renumber(&cur->sel, from, n))
+	if (sel_renumber(cur->vt, &cur->sel, from, n))
 		cur->sel.active = cur->sel.dragging = false;
 }
 
@@ -105,6 +105,7 @@ static void start(struct run *r, int cols, int rows, int hist, bool alt)
 static void read_one(struct run *r, const uint8_t *d, size_t n)
 {
 	cur = r;
+	sel_hold(r->vt, &r->sel);
 	vt_write(r->vt, (const char *)d, n);
 	if (sel_overwritten(&r->sel, r->vt))
 		r->sel.active = r->sel.dragging = false;

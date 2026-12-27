@@ -525,87 +525,54 @@ static inline void end_line(struct row *l)
 	l->wrap = 0;
 }
 
-/* The move in place the VT core has waiting, told; then lo to hi by n waits
- * (VT39). */
-static void moved_start(struct vt *vt, int64_t lo, int64_t hi, int64_t n)
+void vt_hold(struct vt *vt, int64_t lo, int64_t hi)
 {
-	if (vt->mv_n && vt->cb.moved)
-		vt->cb.moved(vt->cb.ud, vt->mv_lo, vt->mv_hi, vt->mv_n);
+	vt->hold_lo = lo;
+	vt->hold_hi = hi;
+}
+
+/* Whether rows orig to vt.bot, about to scroll in place by n, up for n > 0,
+ * have a line that is held: then the move is told (VT39). Before the rows
+ * turn: those that go are still where they were, and the ones output changed
+ * are noted for vt_went_changed(). */
+static inline bool held(struct vt *vt, int orig, int n)
+{
+	int64_t s = (int64_t)vt->scrolled;
+	if (vt->hold_hi < s + orig || vt->hold_lo > s + vt->bot || !vt->cb.moved)
+		return false;
 	vt->went_lo = INT64_MAX;
 	vt->went_hi = INT64_MIN;
-	vt->mv_lo = lo;
-	vt->mv_hi = hi;
-	vt->mv_n = n;
-	vt->mv_alt = vt->mode & MODE_ALTSCREEN;
-}
-
-/* The renumber the VT core has waiting, told; then from on n waits. */
-static void renumber_start(struct vt *vt, int64_t from, int64_t n)
-{
-	if (vt->renum_n)
-		vt->cb.renumber(vt->cb.ud, vt->renum_from, vt->renum_n);
-	if (vt->mv_n) /* what moved before it is told before it */
-		moved_start(vt, 0, 0, 0);
-	vt->renum_from = from;
-	vt->renum_n = n;
-	vt->renum_next = n ? from + n : -1;
-}
-
-/* The n rows a region from the first row pushed into the history renumber
- * the rows below it. One line at a time that was an indirect call a line, 13 %
- * on short ones: a move that goes on from the last, from where its lines are
- * now, is one with it, (f, n1) then (f + n1, n2) being (f, n1 + n2). */
-static inline void renumber_below(struct vt *vt, int n)
-{
-	if (!vt->renum_on)
-		return;
-	int64_t from = (int64_t)vt->scrolled + vt->bot + 1; /* before the push */
-	if (from == vt->renum_next) {
-		vt->renum_n += n;
-		vt->renum_next += n;
-	} else {
-		renumber_start(vt, from, n);
-	}
-}
-
-/* A changed row at screen row r goes in the waiting move: its line as the
- * move counts it, before mv_n took this scroll (before). One that came in
- * during the move falls outside the move's lines: it goes only after all
- * of them, and then no selection there is left. */
-static void went_changed(struct vt *vt, int r, int64_t before)
-{
-	int64_t l = (int64_t)vt->scrolled + r + before;
-	vt->went_lo = MIN(vt->went_lo, l);
-	vt->went_hi = MAX(vt->went_hi, l);
-}
-
-/* Rows orig to vt.bot scrolled in place by n, up for n > 0: their text took
- * what held its lines along (VT39). A move that goes on the same way in the
- * same rows is one with the last, n1 then n2 being n1 + n2.
- *
- * Called before the rows turn: the rows that go are still where they were,
- * and one that output changed is noted, so that what a selection there
- * learns does not depend on how the output falls into writes (VT39). */
-static inline void moved(struct vt *vt, int orig, int n)
-{
-	int64_t lo = (int64_t)vt->scrolled + orig, hi = (int64_t)vt->scrolled + vt->bot;
-	if (vt->mv_n && lo == vt->mv_lo && hi == vt->mv_hi && (n > 0) == (vt->mv_n > 0) &&
-	    !!(vt->mode & MODE_ALTSCREEN) == vt->mv_alt) {
-		vt->mv_n += n;
-	} else {
-		if (vt->renum_n) /* the renumber before it is told before it */
-			renumber_start(vt, 0, 0);
-		moved_start(vt, lo, hi, n);
-	}
 	int g0 = n > 0 ? orig : vt->bot + n + 1, g1 = n > 0 ? orig + n - 1 : vt->bot;
-	for (int r = g0; r <= g1; r++)
-		if (vt->line[r]->changed)
-			went_changed(vt, r, vt->mv_n - n);
+	for (int r = g0; r <= g1; r++) {
+		if (!vt->line[r]->changed)
+			continue;
+		vt->went_lo = MIN(vt->went_lo, s + r);
+		vt->went_hi = s + r;
+	}
+	return true;
 }
 
 bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi)
 {
 	return vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;
+}
+
+/* whether rows that scroll up from orig go into the history (RESIZE.md H1) */
+static inline bool into_hist(const struct vt *vt, int orig)
+{
+	return orig == 0 && !(vt->mode & MODE_ALTSCREEN) && vt->hist_cap > 0;
+}
+
+/* The scroll from orig by n, up for n > 0, told to what holds its lines, or
+ * those below it where n rows went into the history: they count n more. Once
+ * the rows and their marks have turned (VT39). */
+static void tell(struct vt *vt, int orig, int n)
+{
+	int64_t s = (int64_t)vt->scrolled;
+	if (n < 0 || !into_hist(vt, orig))
+		vt->cb.moved(vt->cb.ud, s + orig, s + vt->bot, n);
+	else if (vt->cb.renumber)
+		vt->cb.renumber(vt->cb.ud, s - n + vt->bot + 1, n);
 }
 
 /* Rows orig to vt.bot move up by n; the first n go, into the history from
@@ -624,23 +591,19 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 		end_line(vt->line[vt->bot]);
 	if (orig > 0)
 		end_line(vt->line[orig - 1]);
-	bool hist = orig == 0 && !(vt->mode & MODE_ALTSCREEN);
-	if (hist) {
-		/* The rows below the region keep their text as the lines count on
-		 * (push_hist); a changed row there goes with it (VT38). Before the
-		 * push: a move or renumber this tells sees the core as it left it
-		 * (VT39), and the lines it counts as then. */
-		if (vt->bot < vt->rows - 1)
-			renumber_below(vt, n);
+	/* Into the history the lines keep their text, its count moves on, and the
+	 * rows below the region, a changed one too (VT38), count n more; in
+	 * place, also without a history to take them, the text is n lines up.
+	 * What held one of these lines goes with it (VT39). */
+	bool told;
+	if (into_hist(vt, orig)) {
 		for (int i = 0; i < n; i++)
 			push_hist(vt, vt->line[i]);
+		told = vt->bot < vt->rows - 1 &&
+		       vt->hold_hi > (int64_t)vt->scrolled - n + vt->bot;
+	} else {
+		told = held(vt, orig, n);
 	}
-	/* Into the history the lines keep their text, its count moves on; in
-	 * place, also without a history to take them, the text is n lines up
-	 * and what held its lines goes with it (VT39) */
-	bool in_place = !hist || vt->hist_cap <= 0;
-	if (in_place)
-		moved(vt, orig, n);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[orig], n * sizeof *tmp);
 	memmove(&vt->line[orig], &vt->line[orig + n],
@@ -655,9 +618,11 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	 * did not change, but they are shown n rows lower now. No block is
 	 * moving then: the view went back by vt_scroll_view(), which marks all. */
 	if (vt->view > 0)
-		dirty_range(vt, orig, hist ? vt->rows - 1 : vt->bot);
+		dirty_range(vt, orig, into_hist(vt, orig) ? vt->rows - 1 : vt->bot);
 	else
 		shift_rows(vt, orig, vt->bot, n);
+	if (told)
+		tell(vt, orig, n);
 }
 
 /* Rows orig to vt.bot move down by n, orig in the region as for scroll_up();
@@ -673,7 +638,7 @@ HOT static void scroll_down(struct vt *vt, int orig, int n)
 		hist_unwrap(vt);
 	if (n <= vt->bot - orig)
 		end_line(vt->line[vt->bot - n]);
-	moved(vt, orig, -n);
+	bool told = held(vt, orig, -n);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[vt->bot - n + 1], n * sizeof *tmp);
 	memmove(&vt->line[orig + n], &vt->line[orig],
@@ -685,6 +650,8 @@ HOT static void scroll_down(struct vt *vt, int orig, int n)
 		vt->line[r]->changed = false; /* a new line: nothing held it */
 	}
 	dirty_range(vt, orig, vt->bot);
+	if (told)
+		tell(vt, orig, -n);
 }
 
 /* LF, VT, FF, IND: down a row, or the region scrolls at its bottom; nothing in
@@ -908,8 +875,8 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	vt->tabs = calloc(VT_MAX_COLS, sizeof *vt->tabs);
 	vt->went_lo = INT64_MAX;
 	vt->went_hi = INT64_MIN;
+	vt_hold(vt, INT64_MAX, INT64_MIN); /* none (VT39) */
 	vt->hist_cap = MAX(histsize, 0);
-	vt->renum_next = -1;
 	if (vt->hist_cap) {
 		vt->hist = calloc(vt->hist_cap, sizeof *vt->hist);
 		vt->hist_len = calloc(vt->hist_cap, sizeof *vt->hist_len);
@@ -925,7 +892,6 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	}
 	if (cb)
 		vt->cb = *cb;
-	vt->renum_on = vt->hist_cap > 0 && vt->cb.renumber;
 	vt_reset(vt);
 	vt_changed_start(vt); /* nothing written yet */
 	return vt;
@@ -2857,10 +2823,6 @@ HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46 */
 			feed(vt, 0xfffd);
 		}
 	}
-	if (vt->renum_n)
-		renumber_start(vt, 0, 0);
-	if (vt->mv_n)
-		moved_start(vt, 0, 0, 0);
 	return len;
 }
 

@@ -74,12 +74,17 @@ bool sel_end(struct vt *vt, struct sel *s);
  * (SEL22). */
 void sel_refit(struct vt *vt, struct sel *s);
 
+/* The VT core tells when a line moves that s or the press before is on, and of
+ * no other (vt_hold()): to be said before each vt_write(). As the lines move in
+ * it, sel_renumber() and sel_rows_moved() say it anew (SEL26). */
+void sel_hold(struct vt *vt, const struct sel *s);
+
 /* Lines from from on count n more (vt_callbacks.renumber): both ends of s
  * follow their text (SEL16), and so does the press before (SEL11). True when
  * that puts new lines into s: one that is done with a line before from and one
  * at or behind it. The lines behind moved on and those that came in between
  * were not selected: the caller ends it (SEL19). */
-bool sel_renumber(struct sel *s, int64_t from, int64_t n);
+bool sel_renumber(struct vt *vt, struct sel *s, int64_t from, int64_t n);
 
 /* What became of a selection where lines lo to hi scrolled in place by n. One
  * that is done goes with its text: SEL_STAYS. Lines of it that went are no
