@@ -20,9 +20,11 @@ Performance:
 * CJK ist seit der Arbeit an der Selektion 1,5 % langsamer (9018520 im Backup
   maroonedwt, 2026-12-04). Am Melden von Verschiebungen liegt es nicht: dort
   gehen die Zeilen in die History.
-  Seit cold, noinline und __builtin_expect weg sind (776d8b3, nur noch HOT,
-  2026-12-14), mit GCC 16 noch einmal 2,5 % (make bench gegen main, zwei
-  Läufe, an allen vier Offsets gleich); seq und SGR gewannen dabei 3 bis 4 %.
+* IL und DL im Wechsel sind 2,5 % langsamer, seit cold, noinline und
+  __builtin_expect weg sind (776d8b3, nur noch HOT, 2026-12-14; GCC 16, make
+  bench gegen main, zwei Läufe, an allen vier Offsets gleich); seq und SGR
+  gewannen dabei 3 bis 4 %. Gemessen, bevor der Kern Verschiebungen nur noch
+  meldet, wo sie jemanden angehen (VT39), was hier Befehle spart.
   Ausgeschlossen sind mehr Befehle (776d8b3 führt bei ildl 1,3 % weniger
   aus, make irefs) und mehr falsch vorhergesagte Sprünge in cachegrinds
   Modell (--branch-sim=yes: bei ildl gleich, bei vier anderen Lasten
