@@ -116,7 +116,8 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 /* takes no NULL */
 void vt_free(struct vt *vt);
 /* The bytes taken: all, or with vt_set_sync_stop() up to the end of the
- * sequence that reset 2026 while it was set (VT46) */
+ * sequence that reset 2026 while it was set, the last in buf that ends a
+ * picture (VT46) */
 size_t vt_write(struct vt *vt, const char *buf, size_t len);
 /* Another width lays the lines of the history out anew; the rows of both
  * screens are cut on the right or padded there (docs/RESIZE.md 2.4). Another
@@ -170,7 +171,8 @@ void vt_allow_checksum(struct vt *vt, bool on);
 
 /* ---- synchronized output (2026) ---------------------------------------- */
 
-/* vt_write() stops after a reset of 2026 (VT46); not before it is set */
+/* vt_write() stops after a reset of 2026, where what follows holds no newer
+ * whole picture (VT46, VT49); not before it is set */
 void vt_set_sync_stop(struct vt *vt, bool on);
 /* There is no 2026: a set takes nothing, DECRQM says 4 (VT21, VT23) */
 void vt_set_sync_off(struct vt *vt, bool on);

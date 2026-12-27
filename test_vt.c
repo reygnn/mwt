@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <wchar.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -6098,7 +6099,12 @@ static void test_vt46_sync_stop(void)
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	w(vt, "\033c");
 	vt_set_sync_stop(vt, true);
-	size_t k = vt_write(vt, out, n);
+	/* a newer whole picture follows in the same call: not at the first (VT49) */
+	CHECK(vt_write(vt, out, n) == n - 2 && vt_sync_stopped(vt));
+	CHECK_STR(row(vt, 0), "abcdef");
+	w(vt, "\033c");
+	/* a call that ends before its reset: it stops at the first */
+	size_t k = vt_write(vt, out, n - 3);
 	CHECK(k == strlen("\033[?2026hab\033[?2026l"));
 	CHECK(vt_sync_stopped(vt));
 	CHECK_STR(row(vt, 0), "ab");
@@ -6194,6 +6200,113 @@ static void test_vt46_random(void)
 		vt_free(stop);
 	}
 	CHECK(stops > 1000); /* and there were some */
+}
+
+/* VT49: a newer whole picture is a set and a reset after it */
+static void test_sync_newer(void)
+{
+#define NEWER(lit) sync_newer(lit, sizeof lit - 1)
+	CHECK(!NEWER(""));
+	CHECK(NEWER("\033[?2026hx\033[?2026l"));
+	CHECK(NEWER("y\033[?2026l\033[?2026hx\033[?2026lz"));
+	/* a reset with no set before it ends nothing: twice, or before a set */
+	CHECK(!NEWER("\033[?2026l"));
+	CHECK(!NEWER("\033[?2026l\033[?2026h"));
+	CHECK(!NEWER("\033[?2026l\033[?2026hx"));
+	/* a set at the very end, a reset at the very end */
+	CHECK(!NEWER("x\033[?2026h"));
+	CHECK(NEWER("\033[?2026h\033[?2026l"));
+	/* split, or among other parameters: not seen, so drawn */
+	CHECK(!NEWER("\033[?2026hx\033[?2026"));
+	CHECK(!NEWER("\033[?25;2026hx\033[?2026l"));
+	/* a RIS between resets 2026: the reset after it ends nothing, also
+	 * where the rest ends held; a set after the RIS starts one anew */
+	CHECK(!NEWER("\033[?2026h\033c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026hx\033cy\033[?2026l\033[?2026hz"));
+	CHECK(NEWER("\033[?2026h\033c\033[?2026hx\033[?2026l"));
+	CHECK(NEWER("\033[?2026hx\033[?2026l\033c"));
+	/* a RIS with C0 controls or DEL between ESC and c, as the VT core
+	 * takes one; CAN and SUB end the ESC, and there is no RIS */
+	CHECK(!NEWER("\033[?2026h\033\0c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\nc\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\177c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\a\177\r\033c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033\030c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033\032c\033[?2026l"));
+	CHECK(NEWER("\033[?2026h\033 c\033[?2026l"));
+	CHECK(!NEWER("\033[?2026h\033\033\033c\033[?2026l"));
+#undef NEWER
+	/* a run of ESC is gone through once, not once from each: over a second
+	 * for a full read else */
+	static char run[65536];
+	memset(run, 033, sizeof run);
+	memcpy(run, "\033[?2026h", 8);
+	memcpy(run + sizeof run - 8, "\033[?2026l", 8);
+	clock_t t0 = clock();
+	CHECK(sync_newer(run, sizeof run));
+	CHECK(clock() - t0 < CLOCKS_PER_SEC / 4);
+}
+
+/* VT46, VT49: vt_write() stops at those resets, of all that end 2026, that
+ * sync_newer() sees no newer whole picture after, and at none else. Which end
+ * it a VT core says that gets each byte by itself, where nothing follows. That
+ * one also ends a picture after each that is passed over, so none is drawn
+ * less. In random output of pieces with C0 controls and DEL all through the
+ * sequences. */
+static void test_vt49_stops(void)
+{
+#define P(lit) { lit, sizeof lit - 1 }
+	static const struct { const char *s; size_t n; } piece[] = {
+		/* a set and a reset thrice as often as the rest */
+		P("\033[?2026h"), P("\033[?2026l"), P("\033[?2026h"), P("\033[?2026l"),
+		P("\033[?2026h"), P("\033[?2026l"), P("\033c"), P("x"), P("\r\n"), P("\033"),
+		P("\033\0c"), P("\033\nc"), P("\033\177c"), P("\033\030c"), P("\033\032c"),
+		P("\033 c"), P("\033[?20\00026h"), P("\033[?2026\177l"), P("\033[?20\n26l"),
+		P("\033[?25;2026l"), P("\033[?2026;25h"), P("\033["), P("\033[?"), P("\033]0;t"),
+		P("\033Px"), P("\a"), P("\030"), P("\032"), P("\0"), P("\177"), P("\033\\"),
+		P("\303\244"), P("\303"),
+	};
+#undef P
+	long stops = 0, passed = 0, wrong = 0;
+	fuzz_state = 88172645463325252ULL;
+	for (int round = 0; round < 40000; round++) {
+		char buf[512];
+		size_t n = 0;
+		for (int k = (int)(fuzz_rand() % 30) + 1; k > 0; k--) {
+			size_t i = fuzz_rand() % (sizeof piece / sizeof *piece);
+			memcpy(buf + n, piece[i].s, piece[i].n);
+			n += piece[i].n;
+		}
+		struct vt *vt = vt_new(10, 3, 0, NULL), *each = vt_new(10, 3, 0, NULL);
+		vt_set_sync_stop(vt, true);
+		vt_set_sync_stop(each, true);
+		size_t at = 0;
+		bool ok = true, due = false; /* passed over, and no stop since */
+		for (size_t i = 0; i < n; i++) {
+			vt_write(each, buf + i, 1);
+			if (!vt_sync_stopped(each))
+				continue;
+			if (sync_newer(buf + i + 1, n - i - 1)) {
+				passed++;
+				due = true;
+				continue;
+			}
+			at += vt_write(vt, buf + at, n - at);
+			ok = ok && vt_sync_stopped(vt) && at == i + 1;
+			due = false;
+			stops++;
+		}
+		if (at < n) /* the rest has none */
+			ok = ok && vt_write(vt, buf + at, n - at) == n - at && !vt_sync_stopped(vt);
+		wrong += !ok || due;
+		vt_free(vt);
+		vt_free(each);
+	}
+	if (wrong)
+		fprintf(stderr, "VT49: %ld of 40000 stopped elsewhere, or no more\n", wrong);
+	CHECK(!wrong);
+	/* and the output had what the rule is about */
+	CHECK(stops > 1000 && passed > 1000);
 }
 
 /* VT45: each time 2026 goes from reset to set counts, a set while it is set
@@ -6628,6 +6741,8 @@ int main(void)
 	test_vt45_sync_n();
 	test_vt21_sync_off();
 	test_vt46_sync_stop();
+	test_sync_newer();
+	test_vt49_stops();
 	test_vt39_told();
 	test_vt39_held();
 	test_vt39_told_after();

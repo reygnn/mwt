@@ -130,8 +130,7 @@ test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c sh
 	$(TEST_LINK) -Wl,--wrap=kill,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=login_tty,--wrap=close,--wrap=fcntl \
 		-lutil
 
-# util.c, and sync_newer() against the VT core (UTIL21).
-test_util: build/t/test_util.o build/t/util.o build/t/vt.o test_util.c util.c util.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
+test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
 	$(TEST_LINK) -Wl,--wrap=setlocale
 
 # Box drawing and block elements at many cell sizes: where lines meet the edges,

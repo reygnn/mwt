@@ -1509,7 +1509,7 @@ time.sleep(100)
 
 def test_sync_frames():
     """Synchronized output, a picture after a picture (RULES.md MWT2, VT46,
-    util.h UTIL21): at 100 a second, the reset and the next set in one write(), also
+    VT49): at 100 a second, the reset and the next set in one write(), also
     with the reset twice, or whole pictures through a buffer of 8192 bytes,
     so that reads end inside them, also with a reset before each set.
     Each reset shows its picture where a frame is free: many go out, and none

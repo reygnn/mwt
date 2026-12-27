@@ -196,20 +196,4 @@ bool utf8_locale(void);
 enum sync_timer { SYNC_KEEP, SYNC_ARM, SYNC_OFF };
 enum sync_timer sync_timer(bool set, unsigned n, unsigned *armed);
 
-/* Whether the n bytes at s hold a newer whole picture.
- *
- * UTIL21. What came at once after the reset that ended a picture (VT46) holds a
- * newer whole one where it sets 2026, ESC [ ? 2026 h, and resets it after that,
- * ESC [ ? 2026 l.
- *
- * A reset without a set before it ends nothing: a program may send one before
- * each set. Nor does one with a RIS between, which resets 2026 itself. A RIS is
- * what the VT core takes as one (VT7): ESC c, also with DEL or C0 controls but CAN
- * and SUB between the two. Another ESC there begins anew, so that a run of them
- * costs no more than its length.
- *
- * A set or reset among other parameters or split over two reads is not seen. The
- * picture is drawn then: one more than needed, never one less. */
-bool sync_newer(const char *s, size_t n);
-
 #endif

@@ -1640,7 +1640,7 @@ static void output_done(void)
 
 /* A reset of synchronized output ends a picture of the program's: the last
  * one of what came at once is drawn before the output after it, which may
- * set the mode again, where a frame can go out now (MWT2, VT46). Where none
+ * set the mode again, where a frame can go out now (MWT2, VT49). Where none
  * can, it is not drawn. */
 static void got_output(void *ud, const char *s, size_t n)
 {
@@ -1652,8 +1652,6 @@ static void got_output(void *ud, const char *s, size_t n)
 		n -= k;
 		if (!vt_sync_stopped(t.vt))
 			continue; /* all of it taken */
-		if (sync_newer(s, n)) /* a later picture is whole too (UTIL21) */
-			continue;
 		output_done();
 		if (t.configured && (!t.frame_cb || t.acked)) {
 			draw();

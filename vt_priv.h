@@ -140,4 +140,8 @@ struct vt {
 	                             (VT21, VT23) */
 };
 
+/* Whether the n bytes at s, which follow a reset of 2026, hold a newer whole
+ * picture: vt_write() does not stop at the one that ended then (VT49) */
+bool sync_newer(const char *s, size_t n);
+
 #endif

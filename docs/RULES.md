@@ -833,12 +833,22 @@ Modes:
   (MWT2), counts nothing and says whether it was set.
 - **VT46.** `vt_write()` gives the bytes it took. With `vt_set_sync_stop()` it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
-  `RIS`), `vt_sync_stopped()` says so until the next `vt_write()`, and that goes on from
+  `RIS`), unless what follows it holds a newer whole picture (VT49).
+  `vt_sync_stopped()` says so until the next `vt_write()`, and that goes on from
   there; without, and where there is none, it takes all. The stops change
   nothing else: called on from each, it leaves the VT core as one call without
   the stops does. The display draws the picture the program finished there
   before the bytes after it, which may set 2026 again (MWT2): kitty's and
   Alacritty's show each such picture, foot only those a read ends after.
+- **VT49.** What follows a reset that ended a picture (VT46) in the same
+  `vt_write()` holds a newer whole one where it sets 2026, `CSI ? 2026 h`, and
+  resets it after that, `CSI ? 2026 l`. A reset without a set before it ends
+  nothing: a program may send one before each set. Nor does one with a `RIS`
+  between, which resets 2026 itself; a `RIS` is what VT7 takes as one, also
+  with DEL or C0 controls but CAN and SUB between ESC and `c`. A set or reset
+  among other parameters or split over two calls is not seen. It stops then:
+  one picture more than needed is drawn, never one less. A run of ESC costs no
+  more than its length.
 - **VT22.** 47 shows the alternate screen and the main one again, as they
   were. 1047 does the same and erases the alternate screen on leaving it.
   1049 saves the cursor (VT24), shows the alternate screen and erases it;
@@ -1131,7 +1141,7 @@ counts, so a block cursor goes before the selection:
   reset draws it all at once (the spec, contour-terminal/vt-extensions,
   synchronized-output.md). That holds also where the output sets it again
   right after: what is drawn is the picture at the last reset of what came at
-  once that ends one (UTIL21, VT46), where the compositor takes a frame then,
+  once that ends one (VT46, VT49), where the compositor takes a frame then,
   or else at the next reset where it does.
   What the user does meanwhile (a selection, the view scrolled back, the
   focus) waits with the rest, as in foot, so that no picture is half the
