@@ -109,7 +109,7 @@ Only rows that look otherwise than when they were drawn last are drawn, and a fr
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the
 whole picture starts further on in its pool, or the block is copied (DRAW4; util.h
 UTIL6, UTIL8). With two buffers the one drawn in first gets the rows it lacks from the
-one shown. Output follows frame callbacks.
+one shown. Output follows frame callbacks (MWT4).
 
 A compositor that draws with GL lets go of a buffer at once and gets the same one again;
 sway's pixman renderer, which `make evil` runs under, holds the one shown:

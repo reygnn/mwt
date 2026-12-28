@@ -6,9 +6,11 @@ kept from the shell; a signal with a handler while mwt waits; the protocol versi
 mwt needs; libwayland without memory for an object; a frame that is due while
 the compositor holds both buffers, and drawn once it lets go of one
 (tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
-a resize; synchronized output with a configure, its hold made ten seconds, before
-the first picture, before the first configure and without a timer (MWT2). The programs in tests/ that stand between mwt
-and the compositor for that say in their heads what they do. A font's size in a locale
+a resize; a frame callback that comes after the next frame (tests/lateframe.c,
+MWT4); synchronized output with a configure, its hold made ten seconds, before
+the first picture, before the first configure and without a timer (MWT2). The
+programs in tests/ that stand between mwt and the compositor for that say in their
+heads what they do. A font's size in a locale
 with a decimal comma is tests/comma.py's, in make fonts. The first size within
 the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
 tests/headless.sh."""
@@ -513,7 +515,7 @@ def test_drawing_no_memory():
     gets one. Without a wl_buffer the whole picture cannot move by starting it
     further on in its pool (buffer_scroll()): it is copied, and the picture is
     the one a window with memory shows for the same output. Without a frame
-    callback each change is drawn as it comes. Each of these, left unchecked,
+    callback each change is drawn as it comes (RULES.md MWT4). Each of these, left unchecked,
     ended mwt or left the window standing still."""
     so = preload("failproxy")
     if not so:
@@ -1042,6 +1044,56 @@ def test_sync_new_size(log):
     win.close()
 
 
+def test_old_callback(log):
+    """A frame drawn for a configure before the one before it was done: the next
+    waits for its callback, and the older one's ends no wait (RULES.md MWT4).
+    tests/lateframe.c has the older one come after the newer was asked for, and
+    keeps the newer while its file is there."""
+    so = preload("lateframe")
+    if not so:
+        return
+    late = os.path.join(mwtlib.DIR, "lateframe")
+    win = Window(env=preload_env(so, WAYLAND_DEBUG="client", MWT_LATE_FRAME=late), stderr=log, app_id="mwt")
+
+    def titled(title, more=b""):
+        win.feed(more + b"\033]2;" + title.encode() + b"\a")
+        return mwtlib.until(lambda: (node("mwt") or {}).get("name") == title)
+
+    def middle():
+        img = mwtlib.shot()
+        return img.px(img.w // 2, img.h // 2)
+
+    win.feed(b"\033c")
+    mwtlib.settle()
+    with open(late, "w"):
+        pass
+    check(titled("pending", b"a"), "a frame is pending")
+    before = acks(log)
+    mwtlib.resize("mwt", 500, 300)
+    check(wait(lambda: committed_after_ack(log, before)), "one for a configure does not wait for it")
+
+    def done():
+        """Whether the last frame asked for is done in mwt's log, which says so
+        before tests/lateframe.c keeps it: sway sends all it owes together, so
+        the older one's has come."""
+        with open(log, errors="replace") as f:
+            lines = f.readlines()
+        at = [(i, m[1]) for i, line in enumerate(lines)
+              if (m := re.search(r"\.frame\(new id wl_callback[@#](\d+)\)", line))]
+        return any(re.search(rf"wl_callback[@#]{at[-1][1]}\.done\(", line) for line in lines[at[-1][0]:])
+    check(wait(done), "both are done")
+    # two titles: the second is read after mwt had the time to draw the first's output
+    held = titled("red", b"\033[41m\033[2J") and titled("after")
+    mwtlib.settle()
+    check(held and middle() == mwtlib.BG, "the next does, and the callback of the one before does not end that",
+          f"titles {bool(held)}, {middle():06x}")
+    os.unlink(late)
+    titled("let go")
+    titled("drawn")
+    check(mwtlib.until(lambda: middle() != mwtlib.BG, 2.0), "its own callback does")
+    win.close()
+
+
 def test_sync_stop_first(log):
     """A reset of 2026 that ends a picture has it drawn before the output after
     it only where the compositor takes a frame then (RULES.md MWT2). Before the
@@ -1131,6 +1183,7 @@ def main():
     test_sync_no_timer()
     test_sync_first()
     test_sync_new_size(os.path.join(mwtlib.DIR, "newsize.log"))
+    test_old_callback(os.path.join(mwtlib.DIR, "old-callback.log"))
     test_sync_stop_first(os.path.join(mwtlib.DIR, "stop-first.log"))
     test_sync_stop_new_size()
     test_first_resizing()

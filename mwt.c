@@ -850,10 +850,10 @@ static void draw(void)
 		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
 #endif
 	wl_surface_attach(t.surface, t.bufs[bi].wb, 0, 0);
-	if (t.frame_cb) /* drawn for a configure before the last frame was done */
+	if (t.frame_cb) /* drawn for a configure before the last frame was done (MWT4) */
 		wl_callback_destroy(t.frame_cb);
 	t.frame_cb = wl_surface_frame(t.surface);
-	if (t.frame_cb) /* out of memory: no pacing, the next change draws */
+	if (t.frame_cb) /* out of memory: no pacing, the next change draws (MWT4) */
 		wl_callback_add_listener(t.frame_cb, &frame_listener, NULL);
 	wl_surface_commit(t.surface);
 	t.bufs[bi].busy = true;
@@ -1863,7 +1863,7 @@ done:;
 
 	while (t.running) {
 		/* A hidden window gets no frame callback, but a configure it acked
-		 * waits for a commit: some compositors stall until it comes. */
+		 * waits for a commit: some compositors stall until it comes (MWT4). */
 		if (t.need_redraw && t.configured && (!t.frame_cb || t.acked))
 			draw();
 		while (wl_display_prepare_read(t.display) != 0)

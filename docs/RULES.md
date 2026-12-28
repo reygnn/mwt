@@ -1178,6 +1178,12 @@ counts, so a block cursor goes before the selection:
   memory, or no pipe to read it through. mwt goes on, and the next one is as
   any. Where the clipboard has no text mwt takes (PASTE12) there is no paste,
   and nothing is said.
+- **MWT4.** After a frame the next one waits for that frame's callback, so that mwt
+  draws no more often than the compositor takes frames. The callback of a frame
+  before it ends no wait. Two frames wait for none: one for a configure acked, as
+  a hidden window gets no callback and some compositors wait for that commit, and
+  one after a frame that got no callback for lack of memory, as nothing would end
+  the wait.
 
 ### 2.12 draw: the window's pictures
 
