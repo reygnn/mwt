@@ -909,16 +909,22 @@ Replies, through `vt_callbacks.write`:
   parameter answers nothing.
 - **VT29.** `DECRQCRA` (`CSI Pi ; Pg ; Pt ; Pl ; Pb ; Pr * y`) is answered
   only after `vt_allow_checksum()`, with `DCS Pi ! ~ XXXX ST`: four hex
-  digits of the negated sum, modulo 65536, over the rectangle's cells, as
-  xterm counts them. A cell counts its character (a Latin-1 one as its low 7
-  bits, U+00FF as 0, U+00A0 as ESC, the graphics as the byte they came in as, the right
-  half of a wide one as a blank, any other as ESC) plus 0x08 for invisible, 0x10 underline, 0x20 reverse and
-  0x80 bold. The rectangle is counted from 1, in origin mode from the top
-  margin and in the region, and kept on the screen; Pg is passed over, and
-  with fewer than three parameters the first ones are the rectangle's. In
-  origin mode a Pb left out is the bottom margin. A Pt left out is the top
-  margin as a row of the screen, counted from the top margin again, as in
-  xterm. One with no cells sums to 0.
+  digits of the negated sum, modulo 65536, over the rectangle's cells. A cell
+  counts its character (a Latin-1 one as its low 7 bits, U+00FF as 0, U+00A0
+  as ESC, the graphics as the byte they came in as, the right half of a wide
+  one as a blank, any other as ESC) plus 0x08 for invisible, 0x10 underline,
+  0x20 reverse and 0x80 bold. The rectangle is counted from 1, in origin mode
+  from the top margin and in the region, and kept on the screen; Pg is passed
+  over, and with fewer than three parameters the first ones are the
+  rectangle's. In origin mode a Pb left out is the bottom margin. A Pt left
+  out is the top margin as a row of the screen, counted from the top margin
+  again, as in xterm. One with no cells sums to 0. A Pi left out is 0.
+  xterm 390 differs: it leaves out a cell not written since the start or since
+  ED or EL erased it, which counts as a blank here; it has other codes for the
+  graphics; it adds 0x40 for blink, which mwt does not keep, and nothing for a
+  double or curly underline; a rectangle past the last row or column sums to 0,
+  and is that row or column here; and it does not answer `CSI * y` without any
+  parameter, and says 65535 for a Pi left out before others.
 - **VT30.** `OSC 4`, `OSC 10`, `OSC 11` and `OSC 12` ask for colors with `?`,
   and are answered with what `vt_callbacks.color` gives, as
   `OSC Ps ; rgb:RRRR/GGGG/BBBB` with each byte doubled, ended as the

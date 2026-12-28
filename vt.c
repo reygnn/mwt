@@ -2005,13 +2005,14 @@ static int private_mode_state(const struct vt *vt, int m) /* VT23 */
 	return vt->mode & bit ? 1 : 2;
 }
 
-/* What a cell adds to the DECRQCRA checksum, as xterm counts it: the character
- * as a DEC 8-bit code (anything beyond Latin-1, a wide glyph's left half too, as
- * ESC; its right half as a blank, which xterm 390 answers; Latin-1 cut to 7 bits; DEC graphics as the code it came in as) plus a bit per
- * video attribute, but for blink, which mwt does not keep. Every cell counts, an
- * erased one as a blank: that is what esctest expects of xterm by default. Current
- * xterm skips cells never written to unless checksumExtension says otherwise, and
- * mwt does not tell them apart. */
+/* What a cell adds to the DECRQCRA checksum: the character as a DEC 8-bit code
+ * (Latin-1 cut to 7 bits; anything beyond it, a wide glyph's left half too, as
+ * ESC; its right half as a blank, which xterm 390 answers) plus a bit per video
+ * attribute, but for blink, which mwt does not keep. DEC graphics count as the
+ * code they came in as; xterm has others. Every cell counts, an erased one as a
+ * blank: that is what esctest expects of xterm by default. Current xterm skips
+ * cells not written since ED or EL erased them unless checksumExtension says
+ * otherwise, and mwt does not tell them apart. */
 static int checksum_cell(const struct cell *c) /* VT29 */
 {
 	uint32_t cp = c->cp;
