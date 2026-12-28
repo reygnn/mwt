@@ -967,7 +967,8 @@ static void update_grid(void)
  * at once and the grid as a resize with the pointer does, once the steps rest
  * resize_delay_ms: a key held does not send the program a size for each. The
  * first press takes its grid at once, or it showed the old grid in the new
- * cells for that long. Without the memory for the font: as it was. */
+ * cells for that long. Without the memory for the font: as it was. The window
+ * has its size by then: keys come with the focus, and that once it shows. */
 static void zoom(int delta, bool later)
 {
 	double pt = zoom_size(t.font_pt, t.font_pt0, delta, zoom_step_pt, zoom_min_pt, zoom_max_pt);
@@ -984,8 +985,6 @@ static void zoom(int delta, bool later)
 	draw_cells_new(t.draw, t.vt);
 	t.cells_new = true;
 	t.need_redraw = true;
-	if (!t.configured)
-		return; /* the first configure takes the grid */
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		struct itimerspec its = { 0 };
 		its.it_value = (struct timespec){ resize_delay_ms / 1000,
