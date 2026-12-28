@@ -1,7 +1,8 @@
 #!/bin/bash
 # Container side of `make profile`, under a headless sway with Pixman. CPU time is
 # mwt's alone, the compositor's does not count. The build keeps frame pointers and
-# draw() apart from main(), so its times are a little above a plain -O2.
+# what is called once, as loop(), apart from its caller, so its times are a little
+# above a plain -O2.
 set -u
 WORK=${PROFILE_WORK:-yes seq text sgr cjk screen cup videos cell scroll full same region latency}
 SRC=$HOME/w/mwt

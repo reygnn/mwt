@@ -221,6 +221,35 @@ static void *lacking(void *proxy, const char *what)
 	return proxy;
 }
 
+/* ---- timers ----------------------------------------------------------- */
+
+#define MS 1000000LL /* in the nanoseconds of timer_set() */
+
+static int timer_new(void)
+{
+	return timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+}
+
+/* It runs out after first nanoseconds and then every so many, with 0 for every
+ * only once; 0 for first stops it. False where there is none or it cannot be
+ * set. */
+static bool timer_set(int fd, long long first, long long every)
+{
+	const struct itimerspec its = {
+		.it_interval = { every / 1000000000, every % 1000000000 },
+		.it_value = { first / 1000000000, first % 1000000000 },
+	};
+	return fd >= 0 && timerfd_settime(fd, 0, &its, NULL) == 0;
+}
+
+/* How often it ran out since it was asked last or set: 0 where it was set
+ * anew since the poll */
+static uint64_t timer_ticks(int fd)
+{
+	uint64_t n;
+	return read(fd, &n, sizeof n) == sizeof n ? n : 0;
+}
+
 /* ---- pty output ------------------------------------------------------- */
 
 #define REPLY_BACKLOG_MAX (1024 * 1024) /* replies waiting for the pty */
@@ -793,9 +822,7 @@ static void sync_end(void)
 {
 	if (vt_sync_end(t.vt))
 		t.need_redraw = true;
-	struct itimerspec off = { 0 };
-	if (t.sync_fd >= 0)
-		timerfd_settime(t.sync_fd, 0, &off, NULL);
+	timer_set(t.sync_fd, 0, 0);
 }
 
 /* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
@@ -865,8 +892,7 @@ static void draw(void)
 
 static void stop_repeat(void)
 {
-	struct itimerspec its = { 0 };
-	timerfd_settime(t.repeat_fd, 0, &its, NULL);
+	timer_set(t.repeat_fd, 0, 0);
 	t.repeat_key = 0;
 }
 
@@ -876,17 +902,14 @@ static void stop_repeat(void)
 static void sync_output(void)
 {
 	switch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {
-	case SYNC_ARM: {
-		struct itimerspec its = { .it_value = {
-			SYNC_HOLD_MS / 1000, SYNC_HOLD_MS % 1000 * 1000000L } };
+	case SYNC_ARM:
 		/* sync_off keeps 2026 from being set without a timerfd */
-		if (timerfd_settime(t.sync_fd, 0, &its, NULL) < 0) {
+		if (!timer_set(t.sync_fd, SYNC_HOLD_MS * MS, 0)) {
 			/* no timer: no hold, rather than one without end (MWT2) */
 			vt_set_sync_off(t.vt, true);
 			sync_end();
 		}
 		break;
-	}
 	case SYNC_OFF:
 		sync_end();
 		break;
@@ -986,10 +1009,7 @@ static void zoom(int delta, bool later)
 	t.cells_new = true;
 	t.need_redraw = true;
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
-		struct itimerspec its = { 0 };
-		its.it_value = (struct timespec){ resize_delay_ms / 1000,
-						  resize_delay_ms % 1000 * 1000000L };
-		timerfd_settime(t.resize_fd, 0, &its, NULL);
+		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
 		return;
 	}
 	update_grid();
@@ -1152,14 +1172,9 @@ static void kb_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t ti
 		handle_key(code, false);
 		if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {
 			t.repeat_key = code;
-			long iv = 1000000000L / t.repeat_rate;
-			/* a zero it_value disarms the timer: delay 0 would mean no repeat */
-			int delay = MAX(t.repeat_delay, 1);
-			struct itimerspec its = {
-				.it_interval = { iv / 1000000000L, iv % 1000000000L },
-				.it_value = { delay / 1000, (delay % 1000) * 1000000L },
-			};
-			timerfd_settime(t.repeat_fd, 0, &its, NULL);
+			/* 0 stops the timer: delay 0 would mean no repeat */
+			timer_set(t.repeat_fd, MAX(t.repeat_delay, 1) * MS,
+				  1000000000 / t.repeat_rate);
 		}
 	}
 }
@@ -1206,10 +1221,9 @@ static void drag_timer(bool on)
 {
 	if (on == t.drag_on)
 		return; /* set: its ticks go on as they were */
-	struct timespec ts = { drag_scroll_ms / 1000, drag_scroll_ms % 1000 * 1000000L };
-	struct itimerspec its = { on ? ts : (struct timespec){ 0 }, on ? ts : (struct timespec){ 0 } };
+	long long every = on ? drag_scroll_ms * MS : 0;
 	t.drag_on = on;
-	timerfd_settime(t.drag_fd, 0, &its, NULL);
+	timer_set(t.drag_fd, every, every);
 }
 
 /* Which way a drag scrolls now (INPUT33): none once it ended. A leave ends it
@@ -1511,10 +1525,7 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	 * with a strip beside it, as update_grid() keeps one without the memory
 	 * for another. */
 	if (t.cfg_resizing && t.configured && resize_delay_ms > 0 && t.resize_fd >= 0) {
-		struct itimerspec its = { 0 };
-		its.it_value = (struct timespec){ resize_delay_ms / 1000,
-						  resize_delay_ms % 1000 * 1000000L };
-		timerfd_settime(t.resize_fd, 0, &its, NULL);
+		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
 		t.need_redraw = true;
 		return;
 	}
@@ -1690,32 +1701,36 @@ _Noreturn static void usage(bool asked)
 	exit(asked ? 0 : EXIT_MWT);
 }
 
-int main(int argc, char **argv)
+/* What the command line and config.h ask for of the window and the command */
+struct options {
+	const char *app_id, *title, *font;
+	bool maximized;
+	char **cmd; /* NULL: the shell */
+};
+
+/* The size asked for goes to t.init_cols and t.init_rows. */
+static struct options parse_options(int argc, char **argv)
 {
-	if (!stdio_fill()) /* before anything is opened or printed (UTIL10) */
-		die_errno("cannot open /dev/null");
-	start_token_drop(); /* before the shell starts */
-	const char *app_id = default_app_id, *title = default_title, *font = font_spec;
+	struct options o = { .app_id = default_app_id, .title = default_title, .font = font_spec };
 	t.init_cols = default_cols;
 	t.init_rows = default_rows;
-	bool maximized = false;
 	int opt;
 	/* at: optind before the option, which getopt moves on once a word ends */
 	for (int at = optind; (opt = getopt(argc, argv, MWT_OPTS)) != -1; at = optind) {
 		switch (opt) {
 		case 'v':
 			puts("mwt " MWT_VERSION);
-			return 0;
-		case 'f': font = optarg; break;
+			exit(0);
+		case 'f': o.font = optarg; break;
 		case 'a':
 			if (!app_id_ok(optarg)) {
 				fprintf(stderr, "mwt: -a takes an app-id without blanks, colons or controls\n");
 				usage(false);
 			}
-			app_id = optarg;
+			o.app_id = optarg;
 			break;
-		case 'T': title = optarg; break;
-		case 'm': maximized = true; break;
+		case 'T': o.title = optarg; break;
+		case 'm': o.maximized = true; break;
 		case 'g':
 			switch (parse_geometry(optarg, VT_MAX_COLS, VT_MAX_ROWS,
 					       &t.init_cols, &t.init_rows)) {
@@ -1739,9 +1754,16 @@ int main(int argc, char **argv)
 		default: usage(false);
 		}
 	}
-done:;
-	char **cmd = optind < argc ? argv + optind : NULL;
+done:
+	if (optind < argc)
+		o.cmd = argv + optind;
+	return o;
+}
 
+/* What the program that started mwt left it, the locale and the signals, set for
+ * mwt and the shell */
+static void start_process(void)
+{
 	if (!utf8_locale())
 		die("no UTF-8 locale, and C.UTF-8 cannot be set");
 	signal(SIGPIPE, SIG_IGN);
@@ -1753,13 +1775,11 @@ done:;
 	sigset_t none;
 	sigemptyset(&none);
 	sigprocmask(SIG_SETMASK, &none, NULL);
+}
 
-	/* One message each: a long one would overflow its size field. */
-	static char app_buf[VT_OSC_MAX], title_buf[VT_OSC_MAX];
-	snprintf(app_buf, sizeof app_buf, "%.*s", (int)utf8_clip(app_id, sizeof app_buf - 1), app_id);
-	snprintf(title_buf, sizeof title_buf, "%.*s", (int)utf8_clip(title, sizeof title_buf - 1), title);
-	app_id = app_buf;
-	title = title_buf;
+/* The terminal and what draws it, before there is a window */
+static void start_terminal(const char *font)
+{
 	load_colors();
 	look_palette(t.palette, t.col.palette);
 	t.font = font_open(font);
@@ -1796,7 +1816,11 @@ done:;
 	t.child = child_new();
 	if (!t.draw || !t.clip || !t.sel || !t.out || !t.child)
 		die("out of memory");
+}
 
+/* The keyboard's tables and the timers */
+static void start_input(void)
+{
 	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!t.xkb) /* the compose table and every keymap need it */
 		die("cannot create an xkb context");
@@ -1806,14 +1830,17 @@ done:;
 		t.compose = xkb_compose_state_new(ct, XKB_COMPOSE_STATE_NO_FLAGS);
 		xkb_compose_table_unref(ct);
 	}
-	t.repeat_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-	t.drag_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-	t.sync_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	t.repeat_fd = timer_new();
+	t.drag_fd = timer_new();
+	t.sync_fd = timer_new();
 	vt_set_sync_off(t.vt, t.sync_fd < 0); /* without it there is no 2026 (MWT2) */
-	t.resize_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	t.resize_fd = timer_new();
 	t.repeat_rate = REPEAT_RATE_DEFAULT;
 	t.repeat_delay = REPEAT_DELAY_DEFAULT;
+}
 
+static void connect_display(void)
+{
 	t.display = wl_display_connect(NULL);
 	if (!t.display)
 		die_errno("cannot connect to Wayland display");
@@ -1824,6 +1851,15 @@ done:;
 	if (!t.compositor || !t.shm || !t.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
 	load_cursor_theme();
+}
+
+/* The window up to its first commit, and the compositor's answer to it */
+static void open_window(const struct options *o)
+{
+	/* One message each: a long one would overflow its size field. */
+	static char app_id[VT_OSC_MAX], title[VT_OSC_MAX];
+	snprintf(app_id, sizeof app_id, "%.*s", (int)utf8_clip(o->app_id, sizeof app_id - 1), o->app_id);
+	snprintf(title, sizeof title, "%.*s", (int)utf8_clip(o->title, sizeof title - 1), o->title);
 
 	t.surface = made(wl_compositor_create_surface(t.compositor));
 	t.xsurface = made(xdg_wm_base_get_xdg_surface(t.wm_base, t.surface));
@@ -1833,7 +1869,7 @@ done:;
 	xdg_toplevel_set_app_id(t.toplevel, app_id);
 	xdg_toplevel_set_title(t.toplevel, title);
 	/* before the first commit: the window comes up maximized, not moved there */
-	if (maximized)
+	if (o->maximized)
 		xdg_toplevel_set_maximized(t.toplevel);
 	send_min_size();
 	/* The cells, where the compositor asks for them (mwc): it then picks sizes of
@@ -1856,33 +1892,120 @@ done:;
 	/* gone here, the command must not start: it would be hung up at once */
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
+}
 
-	if (t.running) /* closed already: no command to start and hang up */
-		spawn(cmd);
-	int wlfd = wl_display_get_fd(t.display);
+/* What the event loop waits for, by its place in the poll */
+enum {
+	FD_DISPLAY,
+	FD_PTY,
+	FD_REPEAT,
+	FD_CHILD,
+	FD_DRAG,
+	FD_RESIZE,
+	FD_SYNC,
+	FD_CLIP, /* the first of the clipboard's, CLIP_FDS_MAX at most */
+	FDS_MAX = FD_CLIP + CLIP_FDS_MAX
+};
 
+/* The requests on their way, the title set last behind them: whether some wait
+ * for the compositor to read. A read of the display is prepared then, for
+ * read_display() or wl_display_cancel_read(). */
+static bool flush_display(void)
+{
+	while (wl_display_prepare_read(t.display) != 0)
+		wl_display_dispatch_pending(t.display);
+	bool wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
+	if (!wl_out && send_title())
+		wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
+	return wl_out;
+}
+
+/* How many there are to wait for */
+static int poll_fds(struct pollfd fds[FDS_MAX], bool wl_out)
+{
+	fds[FD_DISPLAY] = (struct pollfd){ wl_display_get_fd(t.display),
+					   POLLIN | (wl_out ? POLLOUT : 0), 0 };
+	fds[FD_PTY] = (struct pollfd){ t.pty, POLLIN | (out_waiting(t.out) ? POLLOUT : 0), 0 };
+	fds[FD_REPEAT] = (struct pollfd){ t.repeat_fd, POLLIN, 0 };
+	fds[FD_CHILD] = (struct pollfd){ child_fd(t.child), POLLIN, 0 };
+	fds[FD_DRAG] = (struct pollfd){ t.drag_fd, POLLIN, 0 };
+	fds[FD_RESIZE] = (struct pollfd){ t.resize_fd, POLLIN, 0 };
+	fds[FD_SYNC] = (struct pollfd){ t.sync_fd, POLLIN, 0 };
+	return FD_CLIP + clip_fds(t.clip, fds + FD_CLIP);
+}
+
+/* The compositor's events. False once the display is gone, which is said. */
+static bool read_display(short revents)
+{
+	if (revents & POLLIN)
+		wl_display_read_events(t.display);
+	else
+		wl_display_cancel_read(t.display);
+	/* Dispatched first: a compositor sends wl_display.error and hangs
+	 * up, and the hangup comes with the error, which only a dispatch
+	 * reads and says. */
+	if (wl_display_dispatch_pending(t.display) < 0 ||
+	    (revents & (POLLERR | POLLHUP))) {
+		/* a protocol error, or the compositor gone: mwt's failure,
+		 * not a window closed. libwayland before 1.23 reads 4 KiB at
+		 * a time, and an error behind more is still unread: what is
+		 * left is read and dispatched, which cannot block once the
+		 * other end is gone. */
+		if (!wl_display_get_error(t.display) &&
+		    (revents & (POLLERR | POLLHUP)))
+			for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
+				;
+		int e = wl_display_get_error(t.display);
+		fprintf(stderr, "mwt: the Wayland display is gone%s%s\n", e ? ": " : "",
+			e ? strerror(e) : "");
+		t.failed = true;
+		return false;
+	}
+	return true;
+}
+
+/* What came but the compositor's events: the shell, the timers, the clipboard */
+static void handle_fds(const struct pollfd *fds, int nfds)
+{
+	if (fds[FD_PTY].revents & (POLLIN | POLLHUP | POLLERR))
+		read_pty();
+	if (fds[FD_PTY].revents & POLLOUT)
+		out_flush(t.out, t.pty);
+	if (fds[FD_REPEAT].revents & POLLIN) {
+		uint64_t n = timer_ticks(t.repeat_fd);
+		if (t.repeat_key)
+			for (uint64_t i = 0; i < MIN(n, REPEAT_BURST_MAX); i++)
+				handle_key(t.repeat_key, true);
+	}
+	if (fds[FD_CLIP].revents & (POLLIN | POLLHUP | POLLERR))
+		read_paste();
+	if (fds[FD_CHILD].revents & POLLIN) {
+		t.running = false; /* the pty may stay open, held by jobs */
+		t.shell_ended = true;
+	}
+	if ((fds[FD_DRAG].revents & POLLIN) && timer_ticks(t.drag_fd))
+		drag_tick(); /* ticks missed are not made up: a row a tick */
+	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
+		update_grid();
+	if ((fds[FD_SYNC].revents & POLLIN) && timer_ticks(t.sync_fd))
+		sync_end(); /* its time is up (MWT2) */
+	/* others may be under way since the poll, so all are tried */
+	for (int i = FD_CLIP + 1; i < nfds; i++)
+		if (fds[i].revents) {
+			clip_send_more(t.clip);
+			break;
+		}
+}
+
+static void loop(void)
+{
 	while (t.running) {
 		/* A hidden window gets no frame callback, but a configure it acked
 		 * waits for a commit: some compositors stall until it comes (MWT4). */
 		if (t.need_redraw && t.configured && (!t.frame_cb || t.acked))
 			draw();
-		while (wl_display_prepare_read(t.display) != 0)
-			wl_display_dispatch_pending(t.display);
-		bool wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
-		if (!wl_out && send_title())
-			wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
-
-		enum { CLIP = 7 }; /* the first of the clipboard's */
-		struct pollfd fds[CLIP + CLIP_FDS_MAX] = {
-			{ wlfd, POLLIN | (wl_out ? POLLOUT : 0), 0 },
-			{ t.pty, POLLIN | (out_waiting(t.out) ? POLLOUT : 0), 0 },
-			{ t.repeat_fd, POLLIN, 0 },
-			{ child_fd(t.child), POLLIN, 0 },
-			{ t.drag_fd, POLLIN, 0 },
-			{ t.resize_fd, POLLIN, 0 },
-			{ t.sync_fd, POLLIN, 0 },
-		};
-		int nfds = CLIP + clip_fds(t.clip, fds + CLIP);
+		struct pollfd fds[FDS_MAX] = { 0 };
+		int nfds = poll_fds(fds, flush_display());
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
 		 * child is asked for four times a second instead. */
@@ -1900,30 +2023,8 @@ done:;
 			t.running = false;
 			t.shell_ended = true;
 		}
-		if (fds[0].revents & POLLIN)
-			wl_display_read_events(t.display);
-		else
-			wl_display_cancel_read(t.display);
-		/* Dispatched first: a compositor sends wl_display.error and hangs
-		 * up, and the hangup comes with the error, which only a dispatch
-		 * reads and says. */
-		if (wl_display_dispatch_pending(t.display) < 0 ||
-		    (fds[0].revents & (POLLERR | POLLHUP))) {
-			/* a protocol error, or the compositor gone: mwt's failure,
-			 * not a window closed. libwayland before 1.23 reads 4 KiB at
-			 * a time, and an error behind more is still unread: what is
-			 * left is read and dispatched, which cannot block once the
-			 * other end is gone. */
-			if (!wl_display_get_error(t.display) &&
-			    (fds[0].revents & (POLLERR | POLLHUP)))
-				for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
-					;
-			int e = wl_display_get_error(t.display);
-			fprintf(stderr, "mwt: the Wayland display is gone%s%s\n", e ? ": " : "",
-				e ? strerror(e) : "");
-			t.failed = true;
+		if (!read_display(fds[FD_DISPLAY].revents))
 			break;
-		}
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
 		 * the frame came that much later. */
@@ -1931,45 +2032,25 @@ done:;
 			draw();
 			wl_display_flush(t.display); /* or it waits for the turn too */
 		}
-
-		if (fds[1].revents & (POLLIN | POLLHUP | POLLERR))
-			read_pty();
-		if (fds[1].revents & POLLOUT)
-			out_flush(t.out, t.pty);
-		if (fds[2].revents & POLLIN) {
-			uint64_t n = 0;
-			if (read(t.repeat_fd, &n, sizeof n) == sizeof n && t.repeat_key)
-				for (uint64_t i = 0; i < MIN(n, REPEAT_BURST_MAX); i++)
-					handle_key(t.repeat_key, true);
-		}
-		if (fds[CLIP].revents & (POLLIN | POLLHUP | POLLERR))
-			read_paste();
-		if (fds[3].revents & POLLIN) {
-			t.running = false; /* the pty may stay open, held by jobs */
-			t.shell_ended = true;
-		}
-		if (fds[4].revents & POLLIN) {
-			uint64_t n; /* ticks missed are not made up: a row a tick */
-			if (read(t.drag_fd, &n, sizeof n) == sizeof n)
-				drag_tick();
-		}
-		if (fds[5].revents & POLLIN) {
-			uint64_t n;
-			if (read(t.resize_fd, &n, sizeof n) == sizeof n)
-				update_grid();
-		}
-		if (fds[6].revents & POLLIN) {
-			uint64_t n;
-			if (read(t.sync_fd, &n, sizeof n) == sizeof n)
-				sync_end(); /* its time is up (MWT2) */
-		}
-		/* others may be under way since the poll, so all are tried */
-		for (int i = CLIP + 1; i < nfds; i++)
-			if (fds[i].revents) {
-				clip_send_more(t.clip);
-				break;
-			}
+		handle_fds(fds, nfds);
 	}
+}
+
+int main(int argc, char **argv)
+{
+	if (!stdio_fill()) /* before anything is opened or printed (UTIL10) */
+		die_errno("cannot open /dev/null");
+	start_token_drop(); /* before the shell starts */
+	const struct options o = parse_options(argc, argv);
+
+	start_process();
+	start_terminal(o.font);
+	start_input();
+	connect_display();
+	open_window(&o);
+	if (t.running) /* closed already: no command to start and hang up */
+		spawn(o.cmd);
+	loop();
 
 	clip_free(t.clip);
 	wl_registry_destroy(t.registry);
