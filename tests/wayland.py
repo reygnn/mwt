@@ -2,8 +2,8 @@
 """What mwt asks of the compositor and answers it, from its WAYLAND_DEBUG log and
 sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
-kept from the shell; a signal with a handler while mwt waits; the protocol versions
-mwt needs; libwayland without memory for an object; a frame that is due while
+kept from the shell; a signal with a handler while mwt waits; a pty closed by a
+program that runs on; the protocol versions mwt needs; libwayland without memory for an object; a frame that is due while
 the compositor holds both buffers, and drawn once it lets go of one
 (tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
 a resize; a frame callback that comes after the next frame (tests/lateframe.c,
@@ -683,6 +683,16 @@ def test_signal():
     win.close()
 
 
+def test_pty_closed():
+    """A program that lets go of the pty and runs on is gone for mwt all the same
+    (shell.h SHELL11): the pty has a hangup then and nothing to read, and the
+    window closes, rather than wait for a program that shows nothing more."""
+    win = Window("sh", "-c", "exec sleep 30 <&- >&- 2>&-")
+    check(mwtlib.until(lambda: win.proc.poll() is not None, 10.0),
+          "a program that closes the pty and runs on: the window closes")
+    win.close()
+
+
 def test_pixels(log):
     """The pty's size in pixels is the grid's, as in VTE: the columns times the
     cell's width, the rows times its height, at the start and after a size
@@ -1184,6 +1194,7 @@ def main():
     test_long_names()
     test_start_token()
     test_signal()
+    test_pty_closed()
     test_min_versions()
     test_no_memory(mouse)
     test_no_memory_later(mouse)
