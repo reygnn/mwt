@@ -149,7 +149,9 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_paste, test_clip, test_sel,
-# test_shell, test_util, test_box, test_draw, test_resize), mwt's command line without a compositor (tests/args.sh),
+# test_shell, test_util, test_box, test_draw, test_resize), mwt's command line
+# without a compositor (tests/args.sh), how it ends with its display and its
+# window, against one of the test's own (tests/display.py),
 # that no rule is named that is not there (tests/rule_names.py), that no module
 # looks into another (tests/private.sh), that compose.h is
 # what Unicode gives (tests/compose.py), that make evil runs with mwc's sources of the commit
@@ -172,6 +174,7 @@ check: test_vt test_look test_input test_paste test_clip test_sel test_shell tes
 	./test_draw
 	./test_resize
 	tests/args.sh
+	tests/display.py
 	tests/rule_names.py
 	tests/private.sh
 	tests/compose.py

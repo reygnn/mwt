@@ -1897,7 +1897,7 @@ static void open_window(const struct options *o)
 	/* before the roundtrip: a close in it would be lost */
 	t.running = true;
 	wl_surface_commit(t.surface);
-	/* gone here, the command must not start: it would be hung up at once */
+	/* gone here, the command must not start: it would be hung up at once (MWT6) */
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
 }
@@ -1958,7 +1958,7 @@ static bool read_display(short revents)
 		 * not a window closed. libwayland before 1.23 reads 4 KiB at
 		 * a time, and an error behind more is still unread: what is
 		 * left is read and dispatched, which cannot block once the
-		 * other end is gone. */
+		 * other end is gone (MWT5). */
 		if (!wl_display_get_error(t.display) &&
 		    (revents & (POLLERR | POLLHUP)))
 			for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
@@ -2056,7 +2056,7 @@ int main(int argc, char **argv)
 	start_input();
 	connect_display();
 	open_window(&o);
-	if (t.running) /* closed already: no command to start and hang up */
+	if (t.running) /* closed already: no command to start and hang up (MWT6) */
 		spawn(o.cmd);
 	loop();
 

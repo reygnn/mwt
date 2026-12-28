@@ -1136,7 +1136,8 @@ counts, so a block cursor goes before the selection:
 
 ### 2.11 mwt: the window
 
-`mwt.c`; its tests are black-box tests in `tests/`.
+`mwt.c`; its tests are black-box tests in `tests/`, MWT5's and MWT6's in
+`tests/display.py`, which is the compositor itself.
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
@@ -1184,6 +1185,13 @@ counts, so a block cursor goes before the selection:
   a hidden window gets no callback and some compositors wait for that commit, and
   one after a frame that got no callback for lack of memory, as nothing would end
   the wait.
+- **MWT5.** Once the display is gone mwt ends with 125 and says so on stderr, with
+  the protocol error where the compositor sent one, however much came before it:
+  what is still unread is taken first, or a report of the end would lack its
+  reason.
+- **MWT6.** The command starts only for a window that is there. Closed before that,
+  mwt ends with 0, and with the display gone, with 125 (MWT5); nothing was started
+  then, as it would be hung up at once.
 
 ### 2.12 draw: the window's pictures
 

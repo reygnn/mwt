@@ -3,9 +3,9 @@
 sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; a pty closed by a
-program that runs on; the protocol versions mwt needs; libwayland without memory for an object; a frame that is due while
-the compositor holds both buffers, and drawn once it lets go of one
-(tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
+program that runs on; the protocol versions mwt needs; libwayland without memory
+for an object; a frame that is due while the compositor holds both buffers, and
+drawn once it lets go of one (tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
 a resize; a frame callback that comes after the next frame (tests/lateframe.c,
 MWT4); synchronized output with a configure, its hold made ten seconds, before
 the first picture, before the first configure and without a timer (MWT2). The
