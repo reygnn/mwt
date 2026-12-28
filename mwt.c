@@ -890,6 +890,14 @@ static void draw(void)
 	t.acked = false;
 }
 
+/* Whether there is something to draw and a frame can go out now: once the last
+ * one is done, and at once for a configure acked. A hidden window gets no frame
+ * callback, and some compositors stall until that commit comes (MWT4). */
+static bool draw_due(void)
+{
+	return t.need_redraw && t.configured && (!t.frame_cb || t.acked);
+}
+
 static void stop_repeat(void)
 {
 	timer_set(t.repeat_fd, 0, 0);
@@ -1663,7 +1671,7 @@ static void got_output(void *ud, const char *s, size_t n)
 		if (!vt_sync_stopped(t.vt))
 			continue; /* all of it taken */
 		output_done();
-		if (t.configured && (!t.frame_cb || t.acked)) {
+		if (draw_due()) {
 			draw();
 			wl_display_flush(t.display);
 		}
@@ -2000,9 +2008,7 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 static void loop(void)
 {
 	while (t.running) {
-		/* A hidden window gets no frame callback, but a configure it acked
-		 * waits for a commit: some compositors stall until it comes (MWT4). */
-		if (t.need_redraw && t.configured && (!t.frame_cb || t.acked))
+		if (draw_due())
 			draw();
 		struct pollfd fds[FDS_MAX] = { 0 };
 		int nfds = poll_fds(fds, flush_display());
@@ -2027,8 +2033,10 @@ static void loop(void)
 			break;
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
-		 * the frame came that much later. */
-		if (t.need_redraw && t.configured && !t.frame_cb) {
+		 * the frame came that much later. Only for a callback: a configure
+		 * acked with a frame still out has its own after the turn, with what
+		 * that read, 2026 set anew too (MWT2). */
+		if (draw_due() && !t.frame_cb) {
 			draw();
 			wl_display_flush(t.display); /* or it waits for the turn too */
 		}
