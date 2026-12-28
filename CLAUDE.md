@@ -85,12 +85,13 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
 | `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |
 | `shell.c`, `shell.h`, `shell_priv.h` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; what waits and the child are in `shell_priv.h`, for `shell.c` and `test_shell` |
-| `util.c` | what the others need and is no module's own: `-g`, the window's size and its grid, a zoom's step, whether there is a terminfo entry, `-T` and `-a`, a buffer's pool and a scroll in it, the timer of synchronized output (util.h) |
+| `util.c` | what the others need and is no module's own: `-g`, the window's size and its grid, a zoom's step, whether there is a terminfo entry, `-T` and `-a`, a buffer's pool and a scroll in it (util.h) |
+| `frame.c`, `frame.h` | which of the window's two buffers a frame is drawn in, and the timer of synchronized output; no Wayland |
 | `look.c` | what a cell looks like: the palette, its colors, reverse, the selection, dim, readable text and the contrast of colors, its style and lines, the cursor's shape and color on it; no Wayland, no FreeType |
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
-| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor |
+| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_frame.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor |
 | `test_resize.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |

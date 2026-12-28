@@ -5,15 +5,15 @@ window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; a pty closed by a
 program that runs on; the protocol versions mwt needs; libwayland without memory
 for an object; a frame that is due while the compositor holds both buffers, and
-drawn once it lets go of one (tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
-a resize; a frame callback that comes after the next frame (tests/lateframe.c,
-MWT4); synchronized output with a configure, its hold made ten seconds, before
-the first picture, before the first configure and without a timer (MWT2). The
-programs in tests/ that stand between mwt and the compositor for that say in their
-heads what they do. A font's size in a locale
-with a decimal comma is tests/comma.py's, in make fonts. The first size within
-the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
-tests/headless.sh."""
+drawn once it lets go of one (tests/holdrelease.c, RULES.md DRAW3, frame.h
+FRAME1); a first configure that is one of a resize; a frame callback that comes
+after the next frame (tests/lateframe.c, MWT4); synchronized output with a
+configure, its hold made ten seconds, before the first picture, before the first
+configure and without a timer (MWT2). The programs in tests/ that stand between
+mwt and the compositor for that say in their heads what they do. A font's size in
+a locale with a decimal comma is tests/comma.py's, in make fonts. The first size
+within the bounds a compositor sends is test_util's (fit_bounds): sway sends none.
+Run with `make wayland`, which goes through tests/headless.sh."""
 import os
 import re
 import shutil
@@ -631,7 +631,7 @@ def test_frame_begun_not_drawn():
 
 def test_release_draws(mouse):
     """A frame with both buffers held goes out once the compositor lets go of
-    one (util.h UTIL19), without more output. tests/holdrelease.c keeps the
+    one (frame.h FRAME1), without more output. tests/holdrelease.c keeps the
     releases from mwt while its file is there and tells mwt of them before its
     next wait; the pointer moved over the window wakes it, and changes nothing
     in it."""

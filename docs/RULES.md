@@ -1,7 +1,7 @@
 # Rules
 
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
-`sel.c`, `shell.c`, `util.c`, the VT core, `vt.c`, what a cell looks
+`sel.c`, `shell.c`, `frame.c`, `util.c`, the VT core, `vt.c`, what a cell looks
 like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
 moving rows do to their joins, is in RESIZE.md. A rule has a name (`SEL8`,
 `INPUT22`) that a comment at the code and a test name.
@@ -84,7 +84,8 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`CLIP` in `clip.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`, `UTIL` in `util.h`.
+`CLIP` in `clip.h`, `FRAME` in `frame.h`, `PASTE` in `paste.h`, `SHELL` in `shell.h`,
+`UTIL` in `util.h`.
 
 ### 2.1 box: what fills a cell and is not the font's
 
@@ -1158,7 +1159,7 @@ counts, so a block cursor goes before the selection:
   shows what came: a compositor may send the first configure after mwt has
   read its program's output. A configure acked while the mode is set is committed with
   the picture shown, as some compositors wait for that commit.
-  mwt resets the mode itself a second after it was set (VT45, UTIL20), so that
+  mwt resets the mode itself a second after it was set (VT45, FRAME2), so that
   a program that ended between the two does not freeze the window: foot 1 s,
   Alacritty 150 ms and kitty 2 s, and all three reset the mode so that
   `DECRQM` answers 2 then. A new size of the window or of the cells (a zoom)
@@ -1201,7 +1202,7 @@ shows.
 
 A **picture** is the window's pixels in memory, in a pool that has room to
 scroll in (UTIL7). A **frame** draws one: `draw_begin()`, then the caller
-picks the picture (UTIL19), then `draw_frame()`. The picture **shown** is the
+picks the picture (FRAME1), then `draw_frame()`. The picture **shown** is the
 one of the frame before.
 
 - **DRAW1.** After its frame a picture is, pixel for pixel, the window drawn
@@ -1325,7 +1326,7 @@ one of the frame before.
   writes and a compositor does, not for the scenes of `test_draw.c` alone:
   `make fuzz FUZZ=draw` plays scenes under libFuzzer (`tests/fuzz_draw.c`) in
   the window of `tests/drawsim.h`, which does only what a compositor can: a
-  picture is picked by UTIL19 and not drawn in while it is held, a size comes
+  picture is picked by FRAME1 and not drawn in while it is held, a size comes
   with a configure, the grid follows at once or later, and grid and cells
   change as in `mwt.c`. Its findings stay in
   `tests/fuzz-draw-regress`, which `make check` plays through the same

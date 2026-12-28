@@ -530,7 +530,7 @@ static void test_pictures(void)
 	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && right(__LINE__));
 	CHECK(took(WAY_CATCH_UP) == 1);
 	/* both held and a configure with another size: the one not shown is
-	 * made anew (UTIL19) */
+	 * made anew (FRAME1) */
 	sim_configure(&s, s.w + 10, s.h + 5);
 	taken();
 	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && damaged_all() && right(__LINE__));

@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o vt.o draw.o font.o box.o look.o input.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o vt.o draw.o frame.o font.o box.o look.o input.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,10 +54,10 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
-mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
-mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
+mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h paste.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
@@ -68,6 +68,7 @@ paste.o: paste.c paste.h
 clip.o: clip.c clip.h clip_priv.h paste.h
 sel.o: sel.c sel.h sel_priv.h vt.h paste.h
 shell.o: shell.c shell.h shell_priv.h paste.h
+frame.o: frame.c frame.h
 util.o: util.c util.h
 
 # each from its XML, made again when that changes
@@ -133,6 +134,10 @@ test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c sh
 test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
 	$(TEST_LINK) -Wl,--wrap=setlocale
 
+# When a frame goes out and in which buffer, without a compositor.
+test_frame: build/t/test_frame.o build/t/frame.o test_frame.c frame.c frame.h
+	$(TEST_LINK)
+
 # Box drawing and block elements at many cell sizes: where lines meet the edges,
 # how thick they are, how blocks tile; no font.
 test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
@@ -142,16 +147,16 @@ test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 # and what a compositor would show of it against a full redraw, a row's pixels,
 # every way a frame comes to its picture; each allocation of draw.c fails
 # through --wrap.
-test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/frame.o build/t/util.o test_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
 
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_paste, test_clip, test_sel,
-# test_shell, test_util, test_box, test_draw, test_resize), mwt's command line
-# without a compositor (tests/args.sh), how it ends with its display and its
-# window, against one of the test's own (tests/display.py),
+# test_shell, test_util, test_box, test_frame, test_draw, test_resize), mwt's
+# command line without a compositor (tests/args.sh), how it ends with its display
+# and its window, against one of the test's own (tests/display.py),
 # that no rule is named that is not there (tests/rule_names.py), that no module
 # looks into another (tests/private.sh), that compose.h is
 # what Unicode gives (tests/compose.py), that make evil runs with mwc's sources of the commit
@@ -161,7 +166,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
+check: test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
 	./test_vt
 	./test_look
 	./test_input
@@ -171,6 +176,7 @@ check: test_vt test_look test_input test_paste test_clip test_sel test_shell tes
 	./test_shell
 	./test_util
 	./test_box
+	./test_frame
 	./test_draw
 	./test_resize
 	tests/args.sh
@@ -236,9 +242,9 @@ fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t
 	$(TEST_LINK) -O1
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
-		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/util.o tests/fuzz_draw.c \
+		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/frame.o build/t1/util.o tests/fuzz_draw.c \
 		tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h \
-		box.c box.h util.c util.h font.h $(VERSION_H)
+		box.c box.h frame.c frame.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -O1 -lm
 
 test_replay: tests/replay.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -268,10 +274,10 @@ fuzz_sel: tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_p
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
-fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h util.c util.h font.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
-		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c util.c -lm
+		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c frame.c util.c -lm
 
 fuzz:
 	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
@@ -416,7 +422,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

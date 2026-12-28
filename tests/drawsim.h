@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "draw_priv.h"
+#include "frame.h"
 #include "util.h"
 
 /* no picture has it: each pixel drawn has its top byte set */

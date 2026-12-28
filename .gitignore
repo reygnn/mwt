@@ -32,6 +32,7 @@
 /test_util
 /test_box
 /test_draw
+/test_frame
 /test_resize
 __pycache__/
 /test_look

@@ -42,6 +42,7 @@
 #include "draw.h"
 #include "look.h"
 #include "font.h"
+#include "frame.h"
 #include "input.h"
 #include "clip.h"
 #include "paste.h"
@@ -855,7 +856,7 @@ static void draw(void)
 		return;
 	}
 
-	/* UTIL19: with both held for a configure, one made anew */
+	/* FRAME1: with both held for a configure, one made anew */
 	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
 	bool sized[2] = { t.bufs[0].w == W && t.bufs[0].h == H,
 			  t.bufs[1].w == W && t.bufs[1].h == H };
@@ -906,7 +907,7 @@ static void stop_repeat(void)
 
 /* ---- synchronized output (mode 2026) ---------------------------------- */
 
-/* After output: its timer runs from the first DECSET of 2026 (UTIL20) */
+/* After output: its timer runs from the first DECSET of 2026 (FRAME2) */
 static void sync_output(void)
 {
 	switch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {
