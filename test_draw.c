@@ -101,7 +101,7 @@ static bool right(int line_no)
 static int frame_at(int line_no)
 {
 	int r = sim_frame(&s);
-	if (r == SIM_DRAWN)
+	if (r == FRAME_DRAWN)
 		sim_release(&s, 1 - s.last);
 	right(line_no);
 	return r;
@@ -112,7 +112,7 @@ static int frame_at(int line_no)
 static int frame_gl_at(int line_no)
 {
 	int r = sim_frame(&s);
-	if (r == SIM_DRAWN)
+	if (r == FRAME_DRAWN)
 		sim_release(&s, s.last);
 	right(line_no);
 	return r;
@@ -190,38 +190,38 @@ static void test_frames(void)
 {
 	start(20, 8, 0);
 	CHECK(draw_shown(s.d) == -1); /* DRAW9 */
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	CHECK(px(0, 0) == (0xff000000 | s.col.bg));
 	/* the other picture, never drawn in: all of it too */
 	say("hello");
-	CHECK(frame() == SIM_DRAWN && damaged_all() && s.last == 1);
+	CHECK(frame() == FRAME_DRAWN && damaged_all() && s.last == 1);
 	CHECK(took(WAY_FULL) == 1);
 	/* the first again: caught up with the other, one row drawn */
 	say("\r\nthere");
-	CHECK(frame() == SIM_DRAWN && s.last == 0);
+	CHECK(frame() == FRAME_DRAWN && s.last == 0);
 	CHECK(took(WAY_CATCH_UP) == 1);
 	CHECK(!took(WAY_FULL));
 	CHECK(s.ndamage == 1 && damaged_rows(0, 0, 1));
 	/* nothing new */
 	unsigned frames = s.frames;
-	CHECK(frame() == SIM_NOTHING && s.frames == frames);
+	CHECK(frame() == FRAME_NOTHING && s.frames == frames);
 	CHECK(took(WAY_NONE) == 1);
 	/* the same text written again: the picture has the row as it is */
 	say("\rthere");
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	CHECK(took(WAY_SHOWN) == 1);
 	CHECK(took(WAY_NONE) == 1);
 	/* rows 2 and 3, and 6: two rectangles; and row 1, which the cursor left */
 	say("\033[3;1Htwo\r\nthree\033[7;1Hsix");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 2 && damaged_rows(0, 1, 3) && damaged_rows(1, 6, 6));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 2 && damaged_rows(0, 1, 3) && damaged_rows(1, 6, 6));
 	say("\033[1;1Hzero\033[5;1Hfour");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 3 && damaged_rows(0, 0, 0) &&
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 3 && damaged_rows(0, 0, 0) &&
 	      damaged_rows(1, 4, 4) && damaged_rows(2, 6, 6));
 	/* a configure waits for its commit: a frame, though nothing is new */
 	sim_configure(&s, s.w, s.h);
 	taken();
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 0);
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 0);
 	CHECK(!took(WAY_NONE));
 	end();
 }
@@ -234,50 +234,50 @@ static void test_cursor(void)
 	say("ab");
 	both();
 	say("\033[4;6H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 2 && damaged_rows(0, 0, 0) && damaged_rows(1, 3, 3));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 2 && damaged_rows(0, 0, 0) && damaged_rows(1, 3, 3));
 	say("\033[?25l");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 3, 3));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 3, 3));
 	say("\033[1;1H"); /* hidden, moved: nothing to draw */
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	say("\033[?25h");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	say("\033[5 q");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	say("\033[3 q");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	sim_focus(&s, false);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	sim_focus(&s, true);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* on a wide character, from either half */
 	say("\033[2 q\033[2;1H\xe4\xb8\xad\xe6\x96\x87\033[2;1H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[2;2H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[2;4H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* another shape set in another row, and the cursor back on its cell
 	 * before the frame, as vim's for Esc in the first column */
 	say("\033[6 q\033[3;4H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[6;1H\033[2 q\033[3;4H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
 	CHECK(px(PAD + 3 * CW + CW - 1, PAD + 2 * CH) == (0xff000000 | s.col.cursor));
 	/* and so the focus gone while the cursor is in another row */
 	say("\033[6;1H");
 	sim_focus(&s, false);
 	say("\033[3;4H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
 	CHECK(px(PAD + 3 * CW + 1, PAD + 2 * CH + 1) == (0xff000000 | s.col.bg));
 	sim_focus(&s, true);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
 	/* the cursor's row scrolled with it and without */
 	say("\033[8;1H\n\n");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[2;5r\033[5;1H\n\033[7;1H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[5;1H\n\033[r");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	end();
 }
 
@@ -291,20 +291,20 @@ static void test_scroll(void)
 	fill(8);
 	both();
 	say("\r\nnine");
-	CHECK(frame() == SIM_DRAWN && s.start[s.last] == CH);
+	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == CH);
 	CHECK(took(WAY_SCROLL) == 1);
 	CHECK(!took(WAY_WHOLE)); /* that is a block with rows outside it */
 	CHECK(s.d->bufs[s.last].data == s.d->bufs[s.last].pool_data + (size_t)CH * s.w);
 	/* the rows that moved are told, and the row drawn */
 	CHECK(s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 6, 7));
 	say("\r\nten");
-	CHECK(frame() == SIM_DRAWN && s.start[s.last] == 2 * CH);
+	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == 2 * CH);
 	CHECK(took(WAY_LAG) == 1);
 	CHECK(took(WAY_SCROLL) == 2);
 	/* a pool of two pictures: at its end after eight rows and a bit */
 	for (int i = 0; i < 20; i++) {
 		say("\r\nmore");
-		CHECK(frame() == SIM_DRAWN);
+		CHECK(frame() == FRAME_DRAWN);
 	}
 	CHECK(took(WAY_SCROLL_COPY) >= 2);
 	CHECK(took(WAY_SCROLL) > 20);
@@ -315,7 +315,7 @@ static void test_scroll(void)
 	taken();
 	for (int i = 0; i < 3; i++) {
 		say("\r\nstay");
-		CHECK(frame() == SIM_DRAWN);
+		CHECK(frame() == FRAME_DRAWN);
 	}
 	CHECK(!took(WAY_SCROLL));
 	CHECK(!took(WAY_SCROLL_COPY));
@@ -325,7 +325,7 @@ static void test_scroll(void)
 	CHECK(s.d->bufs[1].data == s.d->bufs[1].pool_data + (size_t)at[1] * s.w);
 	s.no_scroll = false;
 	say("\r\non");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_SCROLL) + took(WAY_SCROLL_COPY) >= 1);
 	end();
 
@@ -335,7 +335,7 @@ static void test_scroll(void)
 	fill(8);
 	both();
 	say("\r\n\033[7;1Hrow 7");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 7, 7));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 2 && damaged_rows(0, 0, 7) && damaged_rows(1, 7, 7));
 	CHECK(took(WAY_SHOWN) == 1);
 	end();
 
@@ -345,7 +345,7 @@ static void test_scroll(void)
 	fill(8);
 	both();
 	say("\r\nnine");
-	CHECK(frame() == SIM_DRAWN && s.start[s.last] == 0);
+	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == 0);
 	CHECK(took(WAY_SCROLL_COPY) == 1);
 	CHECK(!took(WAY_SCROLL));
 	end();
@@ -361,7 +361,7 @@ static void test_region(void)
 	both();
 	/* rows 2 to 9: five times the four rows outside are more than it keeps */
 	say("\033[3;10r\033[10;1H\nin");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
 	CHECK(!took(WAY_WHOLE));
 	CHECK(!took(WAY_SCROLL));
@@ -369,28 +369,28 @@ static void test_region(void)
 	/* the rows that moved, the row that came, and the one the cursor left */
 	CHECK(s.ndamage == 3 && damaged_rows(0, 2, 9) && damaged_rows(1, 9, 9) &&
 	      damaged_rows(2, 11, 11));
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	say("\ntwo");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_LAG) == 1);
 	CHECK(took(WAY_REGION) == 2);
 	/* rows 0 to 10: one row outside */
 	say("\033[1;11r\033[11;1H\nwhole");
-	CHECK(frame() == SIM_DRAWN && s.start[s.last] == CH);
+	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == CH);
 	CHECK(took(WAY_WHOLE) == 1);
 	CHECK(took(WAY_SCROLL) >= 1);
 	/* the picture, which moved; the row the cursor left, gone up with the
 	 * block; the row that came and the one outside the block, drawn anew */
 	CHECK(s.ndamage == 3 && damaged_rows(0, 0, 11) && damaged_rows(1, 8, 8) &&
 	      damaged_rows(2, 10, 11));
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	say("\nagain");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_WHOLE) == 1);
 	/* rows 1 to 11: one row outside, above */
 	say("\033[2;12r\033[12;1H\nabove");
 	int at = s.start[1 - s.last];
-	CHECK(frame() == SIM_DRAWN && s.start[s.last] == at + 2 * CH);
+	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == at + 2 * CH);
 	CHECK(took(WAY_WHOLE) == 1);
 	/* the picture; the row outside the block; the row the cursor left, gone
 	 * up with the block; the row that came */
@@ -398,31 +398,31 @@ static void test_region(void)
 	      damaged_rows(2, 9, 9) && damaged_rows(3, 11, 11));
 	/* down, as RI in the top margin */
 	say("\033[r\033[1;11r\033[1;1H\033M");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* more than the block's rows in one frame: each row new */
 	taken();
 	say("\033[r\033[12;1H");
 	for (int i = 0; i < 30; i++)
 		say("\r\nflood");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_ANEW) == 1);
 	CHECK(!took(WAY_SCROLL));
 	CHECK(!took(WAY_REGION));
 	/* lines put in and taken out */
 	say("\033[4;1H\033[2L");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[3M");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* a block that keeps many rows, each drawn anew in the frame: nothing
 	 * moves, and the row outside it that the frame before changed is caught
 	 * up from the picture shown (DRAW1) */
 	say("\033[r\033[12;1Hstatus\033[1;1H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[1;11r\033[11;1H\n\033[H");
 	for (int i = 0; i < 11; i++)
 		say(i ? "\r\nnew" : "new");
 	taken();
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_ANEW) == 1 && took(WAY_CATCH_UP) == 1);
 	end();
 }
@@ -436,27 +436,27 @@ static void test_too_tall(void)
 	fill(8);
 	both();
 	sim_configure(&s, s.w - 3 * CW - 2, s.h - 3 * CH - 4);
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	say("\r\nnine");
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	taken();
 	say("\r\nten");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_TOO_TALL) == 1);
 	CHECK(!took(WAY_SCROLL));
 	CHECK(!took(WAY_REGION));
 	say("\033[2;8r\033[8;1H\nregion");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_TOO_TALL) == 1);
 	/* a region that lies in the picture moves */
 	say("\033[1;3r\033[3;1H\nabove\033[r");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
 	/* the grid follows */
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 16 && vt_rows(s.vt) == 4);
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	end();
 
@@ -466,11 +466,11 @@ static void test_too_tall(void)
 			sim_configure(&s, w, h);
 			sim_grid(&s);
 			say("W\xe4\xb8\xad\r\nx\r\ny");
-			CHECK(frame() == SIM_DRAWN && vt_cols(s.vt) == 1 && vt_rows(s.vt) == 1);
+			CHECK(frame() == FRAME_DRAWN && vt_cols(s.vt) == 1 && vt_rows(s.vt) == 1);
 			say("\r\nz");
-			CHECK(frame() == SIM_DRAWN);
+			CHECK(frame() == FRAME_DRAWN);
 			say("\r\nq");
-			CHECK(frame() == SIM_DRAWN);
+			CHECK(frame() == FRAME_DRAWN);
 			end();
 		}
 }
@@ -482,64 +482,64 @@ static void test_pictures(void)
 {
 	start(20, 8, 20);
 	fill(8);
-	CHECK(frame_gl() == SIM_DRAWN && s.last == 0);
+	CHECK(frame_gl() == FRAME_DRAWN && s.last == 0);
 	say("\r\nnine");
 	taken();
-	CHECK(frame_gl() == SIM_DRAWN && s.last == 0);
+	CHECK(frame_gl() == FRAME_DRAWN && s.last == 0);
 	CHECK(took(WAY_SAME) == 1);
 	CHECK(took(WAY_SCROLL) == 1);
 	say("\033[2;6r\033[6;1H\nregion\033[r");
-	CHECK(frame_gl() == SIM_DRAWN && s.last == 0);
+	CHECK(frame_gl() == FRAME_DRAWN && s.last == 0);
 	CHECK(took(WAY_SAME) == 1);
 	/* held now: the other one, never drawn in, takes all of it */
 	say("\033[1;1Hheld");
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 0 && right(__LINE__));
 	say("\033[2;1Hother");
 	taken();
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 1 && right(__LINE__));
 	CHECK(took(WAY_FULL) == 1);
 	/* both held */
 	say("\033[3;1Hwaits\033[8;1H\nscrolled");
 	unsigned frames = s.frames;
-	CHECK(sim_frame(&s) == SIM_NO_PICTURE && s.frames == frames);
+	CHECK(sim_frame(&s) == FRAME_NO_BUFFER && s.frames == frames);
 	say("\033[1;1Hmore\033[8;1H\nand more");
-	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
+	CHECK(sim_frame(&s) == FRAME_NO_BUFFER);
 	sim_release(&s, 0);
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 0 && right(__LINE__));
 	/* a frame begun and not drawn has taken no cursor to a picture: the one
 	 * drawn goes up with its row, and the cursor is elsewhere by the frame
 	 * that is drawn (DRAW3) */
 	say("\n\033M");
-	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
+	CHECK(sim_frame(&s) == FRAME_NO_BUFFER);
 	say("\033[2;1H");
-	CHECK(sim_frame(&s) == SIM_NO_PICTURE);
+	CHECK(sim_frame(&s) == FRAME_NO_BUFFER);
 	sim_release(&s, 1);
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 1 && right(__LINE__));
 	say("\033[8;1Hx");
 	sim_release(&s, 0);
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 0 && right(__LINE__));
 	/* the picture shown let go of and taken again, the other behind by a
 	 * move: it catches up whole when its turn comes */
 	sim_release(&s, 0);
 	sim_release(&s, 1);
 	say("\nthree");
 	taken();
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 0 && right(__LINE__));
 	CHECK(took(WAY_SAME) == 1);
 	say("\nfour");
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 1 && right(__LINE__));
 	CHECK(took(WAY_CATCH_UP) == 1);
 	/* both held and a configure with another size: the one not shown is
 	 * made anew (FRAME1) */
 	sim_configure(&s, s.w + 10, s.h + 5);
 	taken();
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 0 && damaged_all() && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 0 && damaged_all() && right(__LINE__));
 	CHECK(took(WAY_FULL) == 1);
 	/* the size back, the picture of that size shown long ago */
 	sim_release(&s, 1);
 	sim_configure(&s, s.w - 10, s.h - 5);
 	say("x");
-	CHECK(sim_frame(&s) == SIM_DRAWN && s.last == 1 && damaged_all() && right(__LINE__));
+	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 1 && damaged_all() && right(__LINE__));
 	CHECK(took(WAY_FULL) == 1);
 	end();
 }
@@ -558,19 +558,19 @@ static void test_grid(void)
 	/* the window half a cell narrower than eleven columns, the grid later:
 	 * both pictures have the old grid at that size */
 	sim_configure(&s, 2 * PAD + 11 * CW - 3, s.h);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_FULL) == 1);
 	say("x");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_FULL) == 1);
 	say("y");
-	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
+	CHECK(frame() == FRAME_DRAWN && sel_active(s.sel));
 	CHECK(!took(WAY_FULL));
 	sim_press(&s, 6, 2, 2000);
 	sim_let_go(&s);
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 10);
 	CHECK(!sel_active(s.sel) && !sel_dragging(s.sel)); /* SEL20 */
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	/* the press before went with it: the next on its cell is no double click */
 	sim_press(&s, 6, 2, 2001);
@@ -578,11 +578,11 @@ static void test_grid(void)
 	CHECK(!sel_active(s.sel));
 	/* the other picture catches up with it: no grid new any more */
 	say("z");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1);
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1);
 	CHECK(!took(WAY_FULL));
 	/* DRAW3: and the new grid's rows are known as shown */
 	say("\bz");
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 
 	/* no memory for the grid: the old one stays, its selection ends */
 	sim_configure(&s, s.w + 4 * CW, s.h);
@@ -594,7 +594,7 @@ static void test_grid(void)
 	sim_press(&s, 2, 1, 9000);
 	sim_drag(&s, 3, 5);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
+	CHECK(frame() == FRAME_DRAWN && sel_active(s.sel));
 	/* row 2's cells after its text: the selection's color, then none */
 	uint32_t bg = 0xff000000 | s.col.bg;
 	bool on = true, off = true;
@@ -605,7 +605,7 @@ static void test_grid(void)
 	bool ok = sim_grid(&s);
 	all_fail = false;
 	CHECK(!ok && vt_cols(s.vt) == 10 && vt_rows(s.vt) == 8 && !sel_active(s.sel));
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	for (int c = 6; c < 10; c++)
 		off &= px(PAD + c * CW, PAD + 2 * CH + CH - 1) == bg;
 	CHECK(off);
@@ -615,15 +615,15 @@ static void test_grid(void)
 	frame();
 	taken();
 	sim_cells(&s, CW, CH, ASCENT - 3);
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	say("c");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(!took(WAY_FULL));
 	/* and with a grid that follows them */
 	sim_cells(&s, CW + 2, CH - 3, ASCENT - 3);
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 11 && vt_rows(s.vt) == 11);
-	CHECK(frame() == SIM_DRAWN && damaged_all());
+	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
 	end();
 
@@ -634,17 +634,17 @@ static void test_grid(void)
 		fill(8);
 		both();
 		sim_configure(&s, s.w - (k ? 3 * CW : 0), s.h - (k ? 0 : 2 * CH));
-		CHECK(frame() == SIM_DRAWN);
+		CHECK(frame() == FRAME_DRAWN);
 		say("x");
-		CHECK(frame() == SIM_DRAWN);
+		CHECK(frame() == FRAME_DRAWN);
 		taken();
 		CHECK(sim_grid(&s) && vt_cols(s.vt) == (k ? 17 : 20) && vt_rows(s.vt) == (k ? 8 : 6));
-		CHECK(frame() == SIM_DRAWN && damaged_all());
+		CHECK(frame() == FRAME_DRAWN && damaged_all());
 		CHECK(took(WAY_FULL) == 1);
 		/* one that changed and is back before a frame: the picture shown is
 		 * of it, and what it lost is drawn (sim_frame() compares) */
 		CHECK(vt_resize(s.vt, 5, 3) && vt_resize(s.vt, k ? 17 : 20, k ? 8 : 6));
-		CHECK(frame() == SIM_DRAWN && right(__LINE__));
+		CHECK(frame() == FRAME_DRAWN && right(__LINE__));
 		CHECK(!took(WAY_FULL));
 		end();
 	}
@@ -659,18 +659,18 @@ static void test_selection(void)
 	both();
 	sim_press(&s, 4, 2, 1000);
 	sim_drag(&s, 6, 3);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 4, 6));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 4, 6));
 	sim_drag(&s, 5, 1);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 5, 6));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 5, 6));
 	sim_let_go(&s);
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	/* in a region that scrolls: it goes along */
 	say("\033[3;10r\033[10;1H\n");
 	taken();
-	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
+	CHECK(frame() == FRAME_DRAWN && sel_active(s.sel));
 	CHECK(took(WAY_REGION) == 1);
 	say("\n");
-	CHECK(frame() == SIM_DRAWN && sel_active(s.sel));
+	CHECK(frame() == FRAME_DRAWN && sel_active(s.sel));
 	/* across the region's last row: it ends, its lines that stayed moved */
 	sim_press(&s, 7, 0, 3000);
 	sim_drag(&s, 10, 4);
@@ -681,29 +681,29 @@ static void test_selection(void)
 	taken();
 	say("\n");
 	CHECK(!sel_active(s.sel) && s.ways[WAY_SEL_ENDS] == 1);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	/* a double click, a triple click, all of it, Shift and a click */
 	sim_press(&s, 3, 1, 5000);
 	sim_press(&s, 3, 1, 5001);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN && sel_active(s.sel) && damaged_rows(0, 3, 3));
+	CHECK(frame() == FRAME_DRAWN && sel_active(s.sel) && damaged_rows(0, 3, 3));
 	sim_press(&s, 3, 1, 5002);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	sim_all(&s);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 11));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 11));
 	/* whole lines, and nothing beside the grid (DRAW8): a full redraw would
 	 * draw the same there */
 	CHECK(padding(20, 12));
 	sim_extend(&s, 2, 2);
 	sim_let_go(&s);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* output into it ends it (SEL18) */
 	say("\033[r\033[2;1Hover");
 	CHECK(!sel_active(s.sel));
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	end();
 }
 
@@ -716,29 +716,29 @@ static void test_lost(void)
 	both();
 	s.font.lost = 'y';
 	say("\033[1;1Hxy\033[2;3H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	s.font.lost = 0;
 	/* as top writes its screen again, the cursor where it was */
 	say("\033[1;1Hxy\033[2;3H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	CHECK(took(WAY_SHOWN) == 0);
 	/* drawn whole now: the same again is in the picture */
 	say("\033[1;1Hxy\033[2;3H");
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	/* lost before one the font has, and the row as it was before that: the
 	 * picture has the row without the glyph, not that one */
 	s.font.lost = 'a';
 	say("\033[1;1Hay\033[2;3H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	s.font.lost = 0;
 	say("\033[1;1Hxy\033[2;3H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	s.font.lost = 'a';
 	say("\033[1;1Hay\033[2;3H");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	s.font.lost = 0;
 	say("\033[1;1Hay\033[2;3H");
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	end();
 }
 
@@ -755,28 +755,28 @@ static void test_cells(void)
 			 31 + i % 7, 'a' + i, 'b' + i, 'c' + i, 1 + i % 5, i, 'h' + i);
 		say(b);
 		if (i % 3 == 0)
-			CHECK(frame() == SIM_DRAWN);
+			CHECK(frame() == FRAME_DRAWN);
 	}
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	for (int i = 0; i < 4; i++) {
 		vt_scroll_view(s.vt, 3);
-		CHECK(frame() == SIM_DRAWN);
+		CHECK(frame() == FRAME_DRAWN);
 	}
 	sim_press(&s, 1, 1, 1000);
 	sim_drag(&s, 3, 9);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	vt_scroll_view(s.vt, -5);
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* output below the lines shown: they stay, nothing to draw (VT32) */
 	say("new\r\noutput\r\n");
-	CHECK(frame() == SIM_NOTHING);
+	CHECK(frame() == FRAME_NOTHING);
 	vt_scroll_view(s.vt, -vt_view(s.vt));
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	/* the alternate screen and back */
 	say("\033[?1049h\033[2J\033[3;3Halt");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	say("\033[?1049l");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	end();
 
 	/* DRAW3: the same number for another color of underline (VT42): two
@@ -797,7 +797,7 @@ static void test_cells(void)
 	}
 	say("\033[1;1H\033[4;58:2::0:255:0m \033[0m");
 	CHECK(vt_ul_moved(s.vt) != moved);
-	CHECK(frame() == SIM_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	CHECK(px(PAD + ur.x, PAD + ur.y) == 0xff00ff00);
 	end();
 }
@@ -875,7 +875,7 @@ static void test_row(void)
 	 * cells after the line's last; a row of them from edge to edge */
 	say("\033[?25l\033[41m \033[0m \033[42m\xe4\xb8\xad \xe4\xb8\xad\033[0m\033[3;1H\033[41m");
 	say("                    \033[0m");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(cell_px(0, 0, 1, red, NULL, 0, 0) && cell_px(0, 1, 1, bg, NULL, 0, 0));
 	CHECK(cell_px(0, 2, 5, green, NULL, 0, 0) && cell_px(0, 7, 13, bg, NULL, 0, 0));
 	CHECK(cell_px(1, 0, 20, bg, NULL, 0, 0) && cell_px(2, 0, 20, red, NULL, 0, 0));
@@ -887,29 +887,29 @@ static void test_row(void)
 	 * italic are the font's */
 	say("\033[?25l\033[1;3HH\033[1;6H\033[31;42mA\033[0m\033[1;9H\033[3mH\033[0m\033[1;12H\033[1mA");
 	say("\033[0m");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(0, 2, 1, 'H', 0, 0, 4, fg, bg));
 	CHECK(glyph_px(0, 5, 1, 'A', 0, 5, 5, red, green));
 	CHECK(glyph_px(0, 8, 1, 'H', 2, 7, 10, fg, bg));
 	CHECK(glyph_px(0, 11, 1, 'A', 1, 10, 13, fg, bg));
 	/* one that leans into the next cell, one into the cell before */
 	say("\033[2;3HB\033[2;8HC");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(1, 2, 1, 'B', 0, 0, 5, fg, bg) && glyph_px(1, 7, 1, 'C', 0, 6, 19, fg, bg));
 	/* one far too wide: a cell either side and no further, a wide one too */
 	say("\033[2K\033[2;6HN\033[2;12H\xe4\xb8\x86");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(1, 5, 1, 'N', 0, 0, 8, fg, bg));
 	CHECK(glyph_px(1, 11, 2, 0x4e06, 0, 9, 19, fg, bg));
 	/* and at the grid's edges: not into the padding */
 	say("\033[2K\033[2;1HN\033[2;20HN");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(1, 0, 1, 'N', 0, 0, 3, fg, bg) && glyph_px(1, 19, 1, 'N', 0, 17, 19, fg, bg));
 	CHECK(padding(20, 4));
 	/* one taller than its row, above and below it: in its row only, the
 	 * first and the last too */
 	say("\033[2J\033[2;4HD\033[1;8HD\033[4;8HD");
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(1, 3, 1, 'D', 0, 2, 4, fg, bg));
 	CHECK(cell_px(0, 0, 7, bg, NULL, 0, 0) && cell_px(2, 0, 20, bg, NULL, 0, 0));
 	CHECK(glyph_px(0, 7, 1, 'D', 0, 6, 8, fg, bg) && glyph_px(3, 7, 1, 'D', 0, 6, 8, fg, bg));
@@ -919,11 +919,11 @@ static void test_row(void)
 	/* a line of the history shorter than the grid: the cells after it */
 	start(20, 4, 8);
 	say("\033[?25l\033[41mai\r\n\n\n\n\n"); /* glyphs inside their cells */
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	vt_scroll_view(s.vt, 2);
 	int len;
 	CHECK(vt_view_line(s.vt, 0, &len) && len == 2);
-	CHECK(frame() == SIM_DRAWN && cell_px(0, 2, 18, bg, NULL, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && cell_px(0, 2, 18, bg, NULL, 0, 0));
 	CHECK(px(PAD, PAD + CH - 1) != (0xff000000 | bg));
 	end();
 
@@ -938,7 +938,7 @@ static void test_row(void)
 		snprintf(b, sizeof b, "\033[2;%dH\033[4:%dm  \033[0m", 1 + 3 * f, 1 + f);
 		say(b);
 	}
-	CHECK(frame() == SIM_DRAWN);
+	CHECK(frame() == FRAME_DRAWN);
 	for (n = 0; look_underline_rect(UL_LINE, n, 2 * CW, CW, ASCENT, CH, &rc[n]); n++)
 		;
 	CHECK(n == 1 && cell_px(0, 2, 1, bg, rc, n, fg));
@@ -965,25 +965,25 @@ static void test_row(void)
 	start(20, 4, 0);
 	uint32_t cur = s.col.cursor;
 	say("\033[2;5H");
-	CHECK(frame() == SIM_DRAWN && cell_px(1, 4, 1, cur, NULL, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && cell_px(1, 4, 1, cur, NULL, 0, 0));
 	sim_focus(&s, false);
 	n = look_cursor_rects(LOOK_BOX, CW, CH, rc);
-	CHECK(frame() == SIM_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
+	CHECK(frame() == FRAME_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
 	sim_focus(&s, true);
 	say("\033[4 q");
 	n = look_cursor_rects(LOOK_UNDERLINE, CW, CH, rc);
-	CHECK(frame() == SIM_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
+	CHECK(frame() == FRAME_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
 	say("\033[6 q");
 	n = look_cursor_rects(LOOK_BAR, CW, CH, rc);
-	CHECK(frame() == SIM_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
+	CHECK(frame() == FRAME_DRAWN && cell_px(1, 4, 1, bg, rc, n, cur));
 	CHECK(cell_px(1, 3, 1, bg, NULL, 0, 0) && cell_px(1, 5, 1, bg, NULL, 0, 0));
 	say("\033[2 q\033[3;7H\xe4\xb8\xad\033[3;7H");
-	CHECK(frame() == SIM_DRAWN && cell_px(2, 6, 2, cur, NULL, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && cell_px(2, 6, 2, cur, NULL, 0, 0));
 	say("\033[3;8H");
-	CHECK(frame() == SIM_NOTHING || cell_px(2, 6, 2, cur, NULL, 0, 0));
+	CHECK(frame() == FRAME_NOTHING || cell_px(2, 6, 2, cur, NULL, 0, 0));
 	sim_focus(&s, false);
 	n = look_cursor_rects(LOOK_BOX, 2 * CW, CH, rc);
-	CHECK(frame() == SIM_DRAWN && cell_px(2, 6, 2, bg, rc, n, cur));
+	CHECK(frame() == FRAME_DRAWN && cell_px(2, 6, 2, bg, rc, n, cur));
 	end();
 
 	/* selected from its right half on, or up to its left, a wide character is
@@ -993,11 +993,11 @@ static void test_row(void)
 	say("\033[?25l\033[2;3H\xe4\xb8\xad");
 	sim_press(&s, 1, 3, 1000);
 	sim_drag(&s, 1, 6);
-	CHECK(sel != bg && frame() == SIM_DRAWN && cell_px(1, 2, 5, sel, NULL, 0, 0));
+	CHECK(sel != bg && frame() == FRAME_DRAWN && cell_px(1, 2, 5, sel, NULL, 0, 0));
 	CHECK(cell_px(1, 0, 2, bg, NULL, 0, 0) && cell_px(1, 7, 13, bg, NULL, 0, 0));
 	sim_press(&s, 1, 0, 9000);
 	sim_drag(&s, 1, 2);
-	CHECK(frame() == SIM_DRAWN && cell_px(1, 0, 4, sel, NULL, 0, 0));
+	CHECK(frame() == FRAME_DRAWN && cell_px(1, 0, 4, sel, NULL, 0, 0));
 	CHECK(cell_px(1, 4, 16, bg, NULL, 0, 0));
 	end();
 }
@@ -1087,17 +1087,17 @@ static void test_nomem(void)
 	CHECK(!s.d->pic && !s.d->differ && right(__LINE__));
 	say("\033[1;1Hw");
 	taken();
-	CHECK(frame() == SIM_DRAWN && took(WAY_CATCH_UP) == 0 && s.ndamage >= 1);
+	CHECK(frame() == FRAME_DRAWN && took(WAY_CATCH_UP) == 0 && s.ndamage >= 1);
 	say("\rw"); /* no rows shown to find it in: drawn again */
-	CHECK(frame() == SIM_DRAWN && !took(WAY_SHOWN));
+	CHECK(frame() == FRAME_DRAWN && !took(WAY_SHOWN));
 	all_fail = false;
 	/* with memory again it is kept from the next full frame on */
 	sim_cells(&s, CW, CH, ASCENT);
-	CHECK(frame() == SIM_DRAWN && s.d->pic && s.d->differ);
+	CHECK(frame() == FRAME_DRAWN && s.d->pic && s.d->differ);
 	say("\rw");
 	frame();
 	say("\rw");
-	CHECK(frame() == SIM_NOTHING && took(WAY_SHOWN) >= 1);
+	CHECK(frame() == FRAME_NOTHING && took(WAY_SHOWN) >= 1);
 	end();
 }
 
@@ -1111,6 +1111,7 @@ static void test_random(void)
 		SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_TEXT, SIM_FRAME, SIM_FRAME,
 		SIM_FRAME, SIM_FRAME, SIM_RELEASE, SIM_CONFIGURE, SIM_GRID, SIM_CELLS, SIM_PRESS,
 		SIM_DRAG, SIM_DRAG, SIM_LET_GO, SIM_EXTEND, SIM_ALL, SIM_VIEW, SIM_FOCUS, SIM_NO_SCROLL,
+		SIM_EVENT, SIM_EVENT, SIM_EVENT, SIM_EVENT,
 	};
 	unsigned frames = 0;
 	for (int k = 0; k < SCENES; k++) {
@@ -1120,7 +1121,8 @@ static void test_random(void)
 		while (i < LEN) {
 			int op = ops[rnd(sizeof ops / sizeof ops[0])];
 			/* a compositor mostly holds what it shows and lets go of the other */
-			int bits = op == SIM_FRAME ? (rnd(8) ? 1 : (int)rnd(4)) : (int)rnd(16);
+			int bits = op == SIM_FRAME ? (rnd(8) ? 1 : (int)rnd(4)) :
+				   op == SIM_EVENT && !rnd(3) ? SIM_TURN : (int)rnd(16);
 			if (op == SIM_CONFIGURE || op == SIM_CELLS || op == SIM_NO_SCROLL)
 				if (rnd(4))
 					continue; /* rarer */

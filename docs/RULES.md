@@ -1310,14 +1310,16 @@ one of the frame before.
   way, checks there that it was taken, and fails for a way none took;
   `tests/redraw.py` asks the same of its scenes under sway (`WANT`).
 - **CHECK12. Any scene.** DRAW1, DRAW2 and DRAW7 hold for whatever a program
-  writes and a compositor does, not for the scenes of `test_draw.c` alone:
+  writes and a compositor does, not for the scenes of `test_draw.c` alone, and
+  so do the `FRAME` rules and MWT4 for when a frame goes out:
   `make fuzz FUZZ=draw` plays scenes under libFuzzer (`tests/fuzz_draw.c`) in
-  the window of `tests/drawsim.h`, which does only what a compositor can: a
-  picture is picked by FRAME1 and not drawn in while it is held, a size comes
-  with a configure, the grid follows at once or later, and grid and cells
-  change as in `mwt.c`. Its findings stay in
-  `tests/fuzz-draw-regress`, which `make check` plays through the same
-  checks, saying the ways those scenes take.
+  the window of `tests/drawsim.h`, which does only what a compositor can: a size
+  comes with a configure, the grid follows at once or later, and grid and cells
+  change as in `mwt.c`. What the compositor holds and waits for is kept there
+  apart from `frame.c`, and what that does is held against it. Its findings stay
+  in `tests/fuzz-draw-regress`, which `make check` plays through the same
+  checks, saying the ways those scenes take. That `mwt.c` tells `frame.c` of each
+  thing that is new it does not see: the black-box tests do.
 - **CHECK13. Against xterm.** A rule can be wrong, and a test made from it is
   wrong with it: `make xterm` (`tests/xterm.py`) asks a terminal not written
   from these rules, with random output. Where the two differ the rule is

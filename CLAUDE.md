@@ -26,7 +26,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, how it ends with its display and its window (`tests/display.py`), and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what the containers take, the user's flags; headless, the Makefile lists them |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
-| `make fuzz` | libFuzzer, `FUZZ_TIME` seconds (600), on the VT core; `FUZZ=sel` on the selection (RULES.md CHECK7), `FUZZ=draw` on the drawing (CHECK12); clang on the host or the `make evil` container |
+| `make fuzz` | libFuzzer, `FUZZ_TIME` seconds (600), on the VT core; `FUZZ=sel` on the selection (RULES.md CHECK7), `FUZZ=draw` on the drawing and when a frame goes out (CHECK12); clang on the host or the `make evil` container |
 | `make terminfo` | each capability of `mwt.info` against the VT core; python3 and ncurses |
 | `make programs` | what bash, fish, zsh and `less -X` draw after a resize, on a pty behind the VT core (`tests/programs.py`, RESIZE.md A12); needs python3 and ncurses, a program not installed is left out; six minutes; in `make evil` with `headless` |
 | `make xterm` | the VT core against xterm under Xvfb (`tests/xterm.py`, RULES.md CHECK13): `XTERM_CASES` (3000) random cases, `XTERM_SEED` (random, printed) for the same ones again; what differs for a reason is in `KNOWN` there, made with xterm 390; under a minute; needs xterm and Xvfb, or `tests/container.sh xterm`, not in `make evil` |
@@ -96,7 +96,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
 | `tests/fuzz_sel.c`, `tests/selsame.h` | libFuzzer harness for `sel.c` over the VT core, as `read_pty()` uses them; `-DFUZZ_STANDALONE` makes `fuzz_sel_regress`; the header compares two selections, for `test_sel` too |
-| `tests/fuzz_draw.c`, `tests/drawsim.h` | libFuzzer harness for `draw.c` in the window `test_draw` draws in; `-DFUZZ_STANDALONE` makes `fuzz_draw_regress`, with `-v` it says each command of a scene; `tests/fuzz_draw.dict` has the commands |
+| `tests/fuzz_draw.c`, `tests/drawsim.h` | libFuzzer harness for `draw.c` and `frame.c` in the window `test_draw` draws in; `-DFUZZ_STANDALONE` makes `fuzz_draw_regress`, with `-v` it says each command of a scene; `tests/fuzz_draw.dict` has the commands |
 | `tests/` | black-box and adversarial tests, from the mt project; `tests/lib.sh` for the shell ones (directory, sway, its config, the screen read back, the states a step waits for), `tests/mwtlib.py` for the Python ones, `tests/swaytree.py` for both |
 
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
