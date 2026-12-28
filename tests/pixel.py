@@ -1347,7 +1347,7 @@ def slow_env():
 
 
 def test_sync(mouse):
-    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, frame.h FRAME2): set, the
+    """Synchronized output, mode 2026 (RULES.md MWT2, VT45, frame.h FRAME2, FRAME6): set, the
     picture shown stays, also for the view scrolled back, a selection and the
     focus, until it is reset; mwt resets it a second after the first set, a set
     while it is set gives no more time, and a new size of the window or of the

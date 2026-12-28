@@ -1,7 +1,7 @@
 /* tests/slowtimer.c - LD_PRELOAD for pixel.py's tests of synchronized output:
  * a timerfd set to MWT_SLOW_TIMER's first number of milliseconds runs for its
  * second instead ("1000:10000"), so that what must wait within the hold of
- * RULES.md MWT2 is checked with room to spare, not against its second. */
+ * frame.h FRAME6 is checked with room to spare, not against its second. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>

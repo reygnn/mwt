@@ -35,6 +35,11 @@ int draw_shown(const struct draw *d) /* DRAW9 */
 	return d->shown;
 }
 
+bool draw_picture_is(const struct draw *d, int i, int w, int h) /* DRAW9 */
+{
+	return d->bufs[i].data && d->bufs[i].w == w && d->bufs[i].h == h;
+}
+
 /* Red and blue in one word, 16 bits each, and green on its own. A lane holds at
  * most 255 * 255, and for those (x + 1 + (x >> 8)) >> 8 is exactly x / 255, so this
  * gives the same pixels as dividing each channel, which tests/pixel.py relies on. */

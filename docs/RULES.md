@@ -829,9 +829,9 @@ Modes:
   have; RIS keeps it off.
 - **VT45.** `vt_sync_n()` counts the times 2026 went from reset to set: a `DECSET`
   of 2026 while it is set counts nothing, as kitty's, so that a program that
-  sets it again and again cannot hold the picture longer than MWT2 says.
+  sets it again and again cannot hold the picture longer than FRAME6 says.
   Nothing else changes it. `vt_sync_end()` resets the mode for the display
-  (MWT2), counts nothing and says whether it was set.
+  (FRAME6), counts nothing and says whether it was set.
 - **VT46.** `vt_write()` gives the bytes it took. With `vt_set_sync_stop()` it
   stops after the sequence that resets 2026 while it is set (`DECRST`, not
   `RIS`), unless what follows it holds a newer whole picture (VT49).
@@ -890,7 +890,7 @@ Cursors and resets:
 - **VT26.** `DECSTR` (`CSI ! p`) does what RESIZE.md 2.9 says, and sets
   modifyOtherKeys (VT43) to 0, as xterm does with the other modes of the keys.
   The mouse modes, focus reports, bracketed paste, synchronized output and the
-  screen shown stay; 2026 ends as MWT2 says, or with `RIS`.
+  screen shown stay; 2026 ends as FRAME6 says, or with `RIS`.
 - **VT43.** `CSI > 4 ; Pv m` (XTMODKEYS) sets modifyOtherKeys to level `Pv`,
   0 to 2, for INPUT34 and INPUT35; `CSI > 4 m`, `CSI > 4 ; m` and `CSI > m`,
   where xterm resets each of its resources, set 0. A
@@ -1155,26 +1155,12 @@ counts, so a block cursor goes before the selection:
   or else at the next reset where it does.
   What the user does meanwhile (a selection, the view scrolled back, the
   focus) waits with the rest, as in foot, so that no picture is half the
-  program's. Before the first picture there is none to keep, and the window
-  shows what came: a compositor may send the first configure after mwt has
-  read its program's output. A configure acked while the mode is set is committed with
-  the picture shown, as some compositors wait for that commit.
-  mwt resets the mode itself a second after it was set (VT45, FRAME2), so that
-  a program that ended between the two does not freeze the window: foot 1 s,
-  Alacritty 150 ms and kitty 2 s, and all three reset the mode so that
-  `DECRQM` answers 2 then. A new size of the window or of the cells (a zoom)
-  resets it too, as in foot: the picture shown does not fit that. A set that
-  comes after the new size, before its first picture, is reset as well, so that
-  no configure is committed with a picture of another size, and so is one
-  before the first picture of new cells. While the
-  pointer resizes the window that is each size it goes through, though the
-  grid follows only once it rests. Without a timer (no timerfd, or one that
-  cannot be set) mwt does not hold at all: a hold that nothing ends would
-  freeze the window. It has no 2026 then (`vt_set_sync_off()`, VT21), and `DECRQM`
-  answers 4, as 2 would say it is had: from the start without a timerfd,
-  after the read with the first set it cannot time on where the timerfd
-  cannot be set (in that read the set was taken, and ends at its end). The title and the bell are not held: they go out as they
-  come, as neither is part of the picture.
+  program's. What the window has to do for the compositor meanwhile, and where
+  mwt ends the mode itself, `frame.h` says (FRAME7, FRAME6). Without a timerfd
+  there is no 2026 from the start (`vt_set_sync_off()`, VT21), as a hold that
+  nothing ends would freeze the window, and `DECRQM` answers 4, as 2 would say
+  it is had. The title and the bell are not held: they go out as they come, as
+  neither is part of the picture.
 - **MWT3.** A paste that cannot go to the program is dropped whole, and stderr
   says why: larger than 64 MiB, or that much waiting for the program with it, no
   memory, or no pipe to read it through. mwt goes on, and the next one is as
@@ -1201,7 +1187,7 @@ window the test draws in: two pictures, what a compositor holds of them and
 shows.
 
 A **picture** is the window's pixels in memory, in a pool that has room to
-scroll in (UTIL7). A **frame** draws one: `draw_begin()`, then the caller
+scroll in (UTIL7). A **frame** draws one: `draw_begin()`, then `frame.c`
 picks the picture (FRAME1), then `draw_frame()`. The picture **shown** is the
 one of the frame before.
 
@@ -1278,7 +1264,8 @@ one of the frame before.
   caller's. `draw_picture_new()` says that one was made anew, in which memory and
   of which size: its next frame draws it whole, also where it is the one shown.
   `draw_shown()` gives the one shown, that of the last `draw_frame()`, and -1
-  before any; a frame begun and not drawn leaves it. Without the memory
+  before any; a frame begun and not drawn leaves it. `draw_picture_is()` says
+  whether one has a size, which none has before it is made. Without the memory
   `draw_new()` gives NULL.
 
 
@@ -1308,13 +1295,13 @@ one of the frame before.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
   `X.c` includes and the tests that look inside: `vt.h` names `struct vt`,
-  `draw.h` `struct draw`, `clip.h` `struct clip`, `sel.h` `struct sel` and
+  `draw.h` `struct draw`, `frame.h` `struct frame`, `clip.h` `struct clip`, `sel.h` `struct sel` and
   `shell.h` `struct out` and `struct child`, and none says what is in it, so
   that code of another module that reads or sets a field does not build. Of the
   VT core it takes the marks as VT44 says, the lines as VT32 and the rest as
   VT48, of the drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes
-  under way, the selection and the shell what the `CLIP`, `SEL` and `SHELL`
-  rules say, and what they keep can change without it. `tests/private.sh`
+  under way, the selection, the frames and the shell what the `CLIP`, `SEL`,
+  `FRAME` and `SHELL` rules say, and what they keep can change without it. `tests/private.sh`
   checks at every `make check` that no other module includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is

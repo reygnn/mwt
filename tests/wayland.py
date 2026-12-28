@@ -9,7 +9,7 @@ drawn once it lets go of one (tests/holdrelease.c, RULES.md DRAW3, frame.h
 FRAME1); a first configure that is one of a resize; a frame callback that comes
 after the next frame (tests/lateframe.c, MWT4); synchronized output with a
 configure, its hold made ten seconds, before the first picture, before the first
-configure and without a timer (MWT2). The programs in tests/ that stand between
+configure and without a timer (MWT2, FRAME6, FRAME7). The programs in tests/ that stand between
 mwt and the compositor for that say in their heads what they do. A font's size in
 a locale with a decimal comma is tests/comma.py's, in make fonts. The first size
 within the bounds a compositor sends is test_util's (fit_bounds): sway sends none.
@@ -921,7 +921,7 @@ def test_resize_delay(mouse):
 
 def test_sync_commit(log):
     """A configure acked while mode 2026 holds the picture is committed with
-    it all the same, and the mode stays, as the size does (RULES.md MWT2):
+    it all the same, and the mode stays, as the size does (frame.h FRAME7):
     another window takes the focus, and sway tells mwt so in a configure. The
     hold is ten seconds (tests/slowtimer.c), so that a second window's start
     fits in it."""
@@ -954,7 +954,7 @@ def test_sync_commit(log):
 
 def test_sync_no_timer():
     """Without a timer mwt holds no picture: one that nothing ends would
-    freeze the window (RULES.md MWT2, tests/failtimerfd.c)."""
+    freeze the window (RULES.md MWT2, frame.h FRAME6, tests/failtimerfd.c)."""
     so = preload("failtimerfd")
     if not so:
         return
@@ -984,7 +984,7 @@ def test_sync_no_timer():
 
 def test_sync_first():
     """Before the first picture there is none to hold: output that sets 2026
-    before mwt's first configure is drawn with it (RULES.md MWT2). The
+    before mwt's first configure is drawn with it (frame.h FRAME7). The
     configure comes late (tests/lateconfigure.c), the hold is ten seconds
     (tests/slowtimer.c), and the program sets 2026 again every 0.1 s, which
     wakes mwt and gives it no more time (VT45)."""
@@ -1002,7 +1002,7 @@ def test_sync_first():
 def test_sync_new_size(log):
     """A new size whose configure comes in one poll with output that sets 2026
     anew is committed with a picture of that size, not with the one held
-    (RULES.md MWT2). With its frame callback held (tests/holdframe.c) mwt reads
+    (frame.h FRAME6). With its frame callback held (tests/holdframe.c) mwt reads
     the pty before it draws; stopped, it finds both at once."""
     so = preload("holdframe")
     if not so:

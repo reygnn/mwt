@@ -78,7 +78,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `compose.h` | the letters a base and a mark make, for `vt.c`; written by `tests/compose.py` |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | what goes into a cell and is not the font's: box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill it, the box for a character no font has, where a fallback face's glyph goes; no FreeType |
-| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffer it is drawn in, its pool and wl_buffer, and the commit |
+| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffers' memory, their pool and wl_buffer, and the commit |
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
@@ -86,12 +86,12 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |
 | `shell.c`, `shell.h`, `shell_priv.h` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; what waits and the child are in `shell_priv.h`, for `shell.c` and `test_shell` |
 | `util.c` | what the others need and is no module's own: `-g`, the window's size and its grid, a zoom's step, whether there is a terminfo entry, `-T` and `-a`, a buffer's pool and a scroll in it (util.h) |
-| `frame.c`, `frame.h` | which of the window's two buffers a frame is drawn in, and the timer of synchronized output; no Wayland |
+| `frame.c`, `frame.h`, `frame_priv.h` | when a frame goes out and in which of the window's two buffers, its frame callback and a configure waited for, what synchronized output holds back and its timer; the buffer's memory, the commit and the timerfd through callbacks to `mwt.c`; no Wayland; what it keeps is in `frame_priv.h`, for `frame.c` and the tests that look inside |
 | `look.c` | what a cell looks like: the palette, its colors, reverse, the selection, dim, readable text and the contrast of colors, its style and lines, the cursor's shape and color on it; no Wayland, no FreeType |
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
-| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_frame.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor |
+| `test_vt.c`, `test_look.c`, `test_input.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_frame.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor, and with `test_frame` in the font of `tests/simfont.h` |
 | `test_resize.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
@@ -101,10 +101,11 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
 VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9), at
-the selection through those in `sel.h`, at the shell through those in `shell.h` and at
-the copies and pastes under way through those in `clip.h`: `struct vt`, `struct draw`,
-`struct sel`, `struct out`, `struct child` and `struct clip` are defined in `X_priv.h`
-of their module alone, which only its `X.c` and tests include (CHECK8).
+the frames through those in `frame.h`, at the selection through those in `sel.h`, at
+the shell through those in `shell.h` and at the copies and pastes under way through
+those in `clip.h`: `struct vt`, `struct draw`, `struct frame`, `struct sel`,
+`struct out`, `struct child` and `struct clip` are defined in `X_priv.h` of their
+module alone, which only its `X.c` and tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the

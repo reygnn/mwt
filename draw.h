@@ -82,6 +82,8 @@ void draw_picture_new(struct draw *d, int i, uint32_t *pool, int pool_h, int w, 
 /* The picture shown, 0 or 1: the one of the last draw_frame(). -1 before
  * any (DRAW9). */
 int draw_shown(const struct draw *d);
+/* Whether picture i is w x h pixels: false before it is made (DRAW9). */
+bool draw_picture_is(const struct draw *d, int i, int w, int h);
 
 /* A frame is drawn in three steps. draw_begin() is the first, before the
  * frame's picture is picked, for a window of w x h pixels: it marks the rows of

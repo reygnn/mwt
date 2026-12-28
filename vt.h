@@ -181,7 +181,7 @@ unsigned vt_sync_n(const struct vt *vt);
 /* the last vt_write() stopped at a reset of 2026 (VT46) */
 bool vt_sync_stopped(const struct vt *vt);
 /* Synchronized output ends without the program's reset, as by its time
- * (MWT2); whether it was set (VT45) */
+ * (FRAME6); whether it was set (VT45) */
 bool vt_sync_end(struct vt *vt);
 
 /* the cells of an absolute line, NULL for one that is not there */

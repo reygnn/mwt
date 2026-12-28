@@ -1063,6 +1063,15 @@ static void test_nomem(void)
 	}
 	CHECK(failed >= 5); /* the rows shown (four) and the rows that differ, at least */
 
+	/* DRAW9: a picture has a size once it is made, not before */
+	struct draw *fresh = draw_new(&(struct draw_callbacks){ 0 });
+	uint32_t px[6];
+	CHECK(fresh && !draw_picture_is(fresh, 0, 0, 0) && !draw_picture_is(fresh, 1, 0, 0));
+	draw_picture_new(fresh, 1, px, 2, 3, 2);
+	CHECK(draw_picture_is(fresh, 1, 3, 2) && !draw_picture_is(fresh, 1, 2, 2) &&
+	      !draw_picture_is(fresh, 1, 3, 1) && !draw_picture_is(fresh, 0, 3, 2));
+	draw_free(fresh);
+
 	/* DRAW9: nor for the drawing itself */
 	countdown = 0;
 	sim_drawing = true;

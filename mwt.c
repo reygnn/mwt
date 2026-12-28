@@ -70,7 +70,6 @@ struct buffer {
 	int w, h;                 /* the picture's */
 	struct wl_buffer *wb;
 	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
-	bool busy;
 };
 /* The pictures the window's pool has room for, and its memory once a screen of
  * text has scrolled by: a scroll moves the picture on in it and copies only at
@@ -103,17 +102,17 @@ static struct {
 	struct xdg_surface *xsurface;
 	struct xdg_toplevel *toplevel;
 	struct zxdg_toplevel_decoration_v1 *deco;
-	struct wl_callback *frame_cb;
+	struct wl_callback *frame_cb; /* the last frame's, to destroy (MWT4) */
 	struct draw *draw;
+	struct frame *frame; /* when a frame goes out, and in which of bufs */
 	struct buffer bufs[2]; /* its pictures, draw_shown() of them the one shown */
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool cells_new;    /* a zoom's cells, not yet told to the program */
-	bool configured, focused, running, need_redraw;
+	bool focused, running;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
-	bool acked;        /* a configure acked and not yet committed */
 	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
 	int min_w, min_h;  /* the last min size sent */
 	char title[VT_OSC_MAX]; /* the last one the program set, to send once a turn */
@@ -146,11 +145,7 @@ static struct {
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
-	/* synchronized output (MWT2): timerfd that ends it, the vt_sync_n() it
-	 * was armed for */
-	int sync_fd;
-	unsigned sync_armed;
-	int shown_cw, shown_ch; /* the cells of the picture shown */
+	int sync_fd; /* timerfd: synchronized output ends (frame.h FRAME6) */
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
 	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
@@ -292,7 +287,7 @@ static void send_input(const char *s, size_t n)
 {
 	if (vt_view(t.vt)) {
 		vt_scroll_view(t.vt, -vt_view(t.vt));
-		t.need_redraw = true;
+		frame_changed(t.frame);
 	}
 	pty_write(s, n);
 }
@@ -405,7 +400,7 @@ static char *selection_text(void)
 static void sel_clear(void)
 {
 	if (sel_end(t.vt, t.sel))
-		t.need_redraw = true;
+		frame_changed(t.frame);
 }
 
 /* ---- clipboard and primary selection ---------------------------------- */
@@ -500,7 +495,7 @@ static void select_all(void)
 {
 	if (!sel_all(t.vt, t.sel))
 		return;
-	t.need_redraw = true;
+	frame_changed(t.frame);
 	copy_primary();
 }
 
@@ -687,7 +682,7 @@ static uint32_t vt_color(void *ud, uint32_t c)
 static void buffer_release(void *d, struct wl_buffer *wb)
 {
 	(void)wb;
-	((struct buffer *)d)->busy = false;
+	frame_released(t.frame, (int)((struct buffer *)d - t.bufs));
 }
 static const struct wl_buffer_listener buffer_listener = { buffer_release };
 
@@ -769,13 +764,66 @@ static bool buffer_init(int i, int w, int h, int pictures)
 	return true;
 }
 
-static void frame_done(void *d, struct wl_callback *cb, uint32_t time)
+/* ---- frame.h's callbacks ---------------------------------------------- */
+
+/* frame_callbacks.picture */
+static bool frame_picture(void *ud, int i, int w, int h)
+{
+	(void)ud;
+	if (buffer_init(i, w, h, POOL_PICTURES))
+		return true;
+	/* nothing shown yet: the window would never appear, the shell would run
+	 * unseen */
+	if (draw_shown(t.draw) < 0)
+		die("no buffer for the first frame");
+	return false;
+}
+
+static void callback_done(void *d, struct wl_callback *cb, uint32_t time)
 {
 	(void)d; (void)time;
 	wl_callback_destroy(cb);
 	t.frame_cb = NULL;
+	frame_done(t.frame);
 }
-static const struct wl_callback_listener frame_listener = { frame_done };
+static const struct wl_callback_listener callback_listener = { callback_done };
+
+/* frame_callbacks.commit */
+static bool frame_commit(void *ud, const struct draw_in *in, int i)
+{
+	(void)ud;
+#ifdef MWT_CHECK_REDRAW
+	int x, y;
+	if (!draw_check(t.draw, in, &x, &y))
+		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
+#else
+	(void)in;
+#endif
+	wl_surface_attach(t.surface, t.bufs[i].wb, 0, 0);
+	if (t.frame_cb) /* drawn for a configure before the last frame was done (MWT4) */
+		wl_callback_destroy(t.frame_cb);
+	t.frame_cb = wl_surface_frame(t.surface);
+	if (t.frame_cb) /* out of memory: no pacing, the next change draws (MWT4) */
+		wl_callback_add_listener(t.frame_cb, &callback_listener, NULL);
+	wl_surface_commit(t.surface);
+	return t.frame_cb;
+}
+
+/* frame_callbacks.commit_shown */
+static void frame_commit_shown(void *ud)
+{
+	(void)ud;
+	wl_surface_commit(t.surface);
+}
+
+/* frame_callbacks.timer */
+static bool frame_timer(void *ud, int ms)
+{
+	(void)ud;
+	return timer_set(t.sync_fd, ms * MS, 0);
+}
+
+/* ---- draw.h's callbacks ----------------------------------------------- */
 
 /* draw_callbacks.scroll: picture i's wl_buffer from pixel row off of its pool on.
  * The old one was released, or the picture would not be drawn in. False without
@@ -818,113 +866,19 @@ static void draw_way(void *ud, enum way w)
 }
 #endif
 
-/* Synchronized output ends: by its time, a new size (MWT2) */
-static void sync_end(void)
-{
-	if (vt_sync_end(t.vt))
-		t.need_redraw = true;
-	timer_set(t.sync_fd, 0, 0);
-}
-
-/* A frame: begun, its buffer picked, drawn (draw_begin(), draw_frame()) and
- * committed */
+/* The frame that is due (frame_due()) */
 static void draw(void)
 {
-	/* Synchronized output: the picture shown stays, with what the user did.
-	 * One of another size or of other cells (a zoom) cannot, and ends the
-	 * mode: here, not where they come, as output read after that may set
-	 * it anew before this.
-	 * A configure acked still gets its commit, of the picture shown. Before
-	 * the first picture there is none to keep. (MWT2) */
-	int last = draw_shown(t.draw);
-	if (last >= 0 && (t.bufs[last].w != t.width || t.bufs[last].h != t.height ||
-			  t.shown_cw != t.cw || t.shown_ch != t.ch))
-		sync_end();
-	if ((vt_mode(t.vt) & MODE_SYNC) && last >= 0) {
-		if (t.acked) {
-			wl_surface_commit(t.surface);
-			t.acked = false;
-		}
-		return;
-	}
-	const struct draw_in *in = &(struct draw_in){ .vt = t.vt, .sel = t.sel, .font = t.font,
+	const struct draw_in in = { .vt = t.vt, .sel = t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
 		.col = &t.col, .focused = t.focused };
-	int W = t.width, H = t.height;
-	if (!draw_begin(t.draw, in, W, H, t.acked)) {
-		t.need_redraw = false;
-		return;
-	}
-
-	/* FRAME1: with both held for a configure, one made anew */
-	bool busy[2] = { t.bufs[0].busy, t.bufs[1].busy };
-	bool sized[2] = { t.bufs[0].w == W && t.bufs[0].h == H,
-			  t.bufs[1].w == W && t.bufs[1].h == H };
-	int bi = frame_buffer(last, busy, sized, t.acked);
-	if (bi < 0)
-		return; /* both held by the compositor; retry on release */
-	if (!sized[bi] && !buffer_init(bi, W, H, POOL_PICTURES)) {
-		/* nothing shown yet: the window would never appear, the
-		 * shell would run unseen */
-		if (last < 0)
-			die("no buffer for the first frame");
-		return;
-	}
-	draw_frame(t.draw, in, bi);
-
-#ifdef MWT_CHECK_REDRAW
-	int x, y;
-	if (!draw_check(t.draw, in, &x, &y))
-		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
-#endif
-	wl_surface_attach(t.surface, t.bufs[bi].wb, 0, 0);
-	if (t.frame_cb) /* drawn for a configure before the last frame was done (MWT4) */
-		wl_callback_destroy(t.frame_cb);
-	t.frame_cb = wl_surface_frame(t.surface);
-	if (t.frame_cb) /* out of memory: no pacing, the next change draws (MWT4) */
-		wl_callback_add_listener(t.frame_cb, &frame_listener, NULL);
-	wl_surface_commit(t.surface);
-	t.bufs[bi].busy = true;
-	t.shown_cw = t.cw; /* the cells of the picture shown (MWT2) */
-	t.shown_ch = t.ch;
-	t.need_redraw = false;
-	t.acked = false;
-}
-
-/* Whether there is something to draw and a frame can go out now: once the last
- * one is done, and at once for a configure acked. A hidden window gets no frame
- * callback, and some compositors stall until that commit comes (MWT4). */
-static bool draw_due(void)
-{
-	return t.need_redraw && t.configured && (!t.frame_cb || t.acked);
+	frame_draw(t.frame, &in, t.width, t.height);
 }
 
 static void stop_repeat(void)
 {
 	timer_set(t.repeat_fd, 0, 0);
 	t.repeat_key = 0;
-}
-
-/* ---- synchronized output (mode 2026) ---------------------------------- */
-
-/* After output: its timer runs from the first DECSET of 2026 (FRAME2) */
-static void sync_output(void)
-{
-	switch (sync_timer(vt_mode(t.vt) & MODE_SYNC, vt_sync_n(t.vt), &t.sync_armed)) {
-	case SYNC_ARM:
-		/* sync_off keeps 2026 from being set without a timerfd */
-		if (!timer_set(t.sync_fd, SYNC_HOLD_MS * MS, 0)) {
-			/* no timer: no hold, rather than one without end (MWT2) */
-			vt_set_sync_off(t.vt, true);
-			sync_end();
-		}
-		break;
-	case SYNC_OFF:
-		sync_end();
-		break;
-	case SYNC_KEEP:
-		break;
-	}
 }
 
 /* ---- sizing ----------------------------------------------------------- */
@@ -987,7 +941,7 @@ static void update_grid(void)
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
 	 * (DRAW6), a new window size draws whole (a new buffer). sway
 	 * configures at each focus change, and that redrew every row. */
-	t.need_redraw = true;
+	frame_changed(t.frame);
 }
 
 /* The font delta steps larger or smaller, or as mwt started with for 0 (UTIL24).
@@ -1016,7 +970,7 @@ static void zoom(int delta, bool later)
 	send_cells();
 	draw_cells_new(t.draw, t.vt);
 	t.cells_new = true;
-	t.need_redraw = true;
+	frame_changed(t.frame);
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
 		return;
@@ -1077,7 +1031,7 @@ static void load_cursor_theme(void)
 static void view(int delta)
 {
 	vt_scroll_view(t.vt, delta);
-	t.need_redraw = true;
+	frame_changed(t.frame);
 }
 
 /* Does what input_key asks. A key that raises a signal is one byte. */
@@ -1148,7 +1102,7 @@ static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
 	t.serial = serial;
 	t.focused = true;
 	t.bell_asked = false;
-	t.need_redraw = true;
+	frame_changed(t.frame);
 	if (vt_mode(t.vt) & MODE_FOCUS)
 		pty_puts("\033[I");
 }
@@ -1164,7 +1118,7 @@ static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl
 	if (!t.focused)
 		return;
 	t.focused = false;
-	t.need_redraw = true;
+	frame_changed(t.frame);
 	if (vt_mode(t.vt) & MODE_FOCUS)
 		pty_puts("\033[O");
 }
@@ -1259,7 +1213,7 @@ static void drag_tick(void)
 		return;
 	}
 	sel_drag(t.vt, t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);
-	t.need_redraw = true;
+	frame_changed(t.frame);
 }
 
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
@@ -1310,7 +1264,7 @@ static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t 
 		drag_timer(true);
 	int64_t abs = vt_view_abs(t.vt, row);
 	if (sel_drag(t.vt, t.sel, abs, col))
-		t.need_redraw = true;
+		frame_changed(t.frame);
 }
 
 static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t time,
@@ -1334,12 +1288,12 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 		sel_mark(t.vt, t.sel);
 		sel_extend(t.vt, t.sel, abs, t.mcol); /* Shift extends the selection */
 		sel_mark(t.vt, t.sel);
-		t.need_redraw = true;
+		frame_changed(t.frame);
 	} else if (b == 0 && press) {
 		sel_mark(t.vt, t.sel);
 		sel_press(t.vt, t.sel, time, abs, t.mcol, (uint32_t)double_click_ms);
 		sel_mark(t.vt, t.sel);
-		t.need_redraw = true;
+		frame_changed(t.frame);
 	} else if (b == 0) {
 		if (sel_let_go(t.sel))
 			copy_primary();
@@ -1383,7 +1337,7 @@ static void wheel_step(uint32_t a, bool positive)
 		/* Shift: a page at a time */
 		int n = mods & VT_MOD_SHIFT ? vt_rows(t.vt) - 1 : wheel_lines;
 		vt_scroll_view(t.vt, positive ? -n : n);
-		t.need_redraw = true;
+		frame_changed(t.frame);
 		break;
 	}
 	case WHEEL_NONE:
@@ -1519,11 +1473,12 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 {
 	(void)d;
 	xdg_surface_ack_configure(xs, serial);
-	t.acked = true;
+	bool first = !frame_configured(t.frame);
+	frame_configure(t.frame);
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
-	const struct size_asked asked = { .w = t.cfg_w, .h = t.cfg_h, .first = !t.configured,
+	const struct size_asked asked = { .w = t.cfg_w, .h = t.cfg_h, .first = first,
 		.cols = t.init_cols, .rows = t.init_rows,
 		.bounds_w = t.bounds_w, .bounds_h = t.bounds_h,
 		.on_grid = t.grid /* not the manager: one without a grid has none */ };
@@ -1533,13 +1488,11 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 	 * the resize ends: the window shows the grid it has meanwhile, cut or
 	 * with a strip beside it, as update_grid() keeps one without the memory
 	 * for another. */
-	if (t.cfg_resizing && t.configured && resize_delay_ms > 0 && t.resize_fd >= 0) {
+	if (t.cfg_resizing && !first && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
-		t.need_redraw = true;
 		return;
 	}
 	/* a timer still running finds the grid at the size already */
-	t.configured = true;
 	update_grid();
 }
 static const struct xdg_surface_listener xs_listener = { xs_configure };
@@ -1653,8 +1606,7 @@ static void output_done(void)
 		sel_clear();
 	sel_refit(t.vt, t.sel); /* one being dragged, over the text as it is now (SEL22) */
 	vt_changed_start(t.vt);
-	t.need_redraw = true;
-	sync_output();
+	frame_output(t.frame);
 }
 
 /* A reset of synchronized output ends a picture of the program's: the last
@@ -1672,7 +1624,7 @@ static void got_output(void *ud, const char *s, size_t n)
 		if (!vt_sync_stopped(t.vt))
 			continue; /* all of it taken */
 		output_done();
-		if (draw_due()) {
+		if (frame_due(t.frame)) {
 			draw();
 			wl_display_flush(t.display);
 		}
@@ -1819,11 +1771,14 @@ static void start_terminal(const char *font)
 	dcb.way = draw_way;
 #endif
 	t.draw = draw_new(&dcb);
+	struct frame_callbacks fcb = { .picture = frame_picture, .commit = frame_commit,
+				       .commit_shown = frame_commit_shown, .timer = frame_timer };
+	t.frame = t.draw ? frame_new(&fcb, t.draw, t.vt) : NULL;
 	t.clip = clip_new();
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.draw || !t.clip || !t.sel || !t.out || !t.child)
+	if (!t.draw || !t.frame || !t.clip || !t.sel || !t.out || !t.child)
 		die("out of memory");
 }
 
@@ -1997,7 +1952,7 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
 		update_grid();
 	if ((fds[FD_SYNC].revents & POLLIN) && timer_ticks(t.sync_fd))
-		sync_end(); /* its time is up (MWT2) */
+		frame_time_up(t.frame);
 	/* others may be under way since the poll, so all are tried */
 	for (int i = FD_CLIP + 1; i < nfds; i++)
 		if (fds[i].revents) {
@@ -2009,7 +1964,7 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 static void loop(void)
 {
 	while (t.running) {
-		if (draw_due())
+		if (frame_due(t.frame))
 			draw();
 		struct pollfd fds[FDS_MAX] = { 0 };
 		int nfds = poll_fds(fds, flush_display());
@@ -2034,10 +1989,8 @@ static void loop(void)
 			break;
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
-		 * the frame came that much later. Only for a callback: a configure
-		 * acked with a frame still out has its own after the turn, with what
-		 * that read, 2026 set anew too (MWT2). */
-		if (draw_due() && !t.frame_cb) {
+		 * the frame came that much later (FRAME4). */
+		if (frame_due_done(t.frame)) {
 			draw();
 			wl_display_flush(t.display); /* or it waits for the turn too */
 		}
