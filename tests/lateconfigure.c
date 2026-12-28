@@ -1,9 +1,9 @@
-/* tests/lateconfigure.c - LD_PRELOAD for wayland.py test_sync_first: the
- * first configure of the xdg_surface comes to mwt 300 ms late, as from a
- * compositor that sends it after mwt's first roundtrip, which sway does not:
- * mwt has read its program's output by then. It is handed over at mwt's next
- * wl_display_prepare_read() after that time, where the program's output wakes
- * mwt. */
+/* tests/lateconfigure.c - LD_PRELOAD for wayland.py test_sync_first and
+ * test_sync_stop_first: the first configure of the xdg_surface comes to mwt
+ * 300 ms late, as from a compositor that sends it after mwt's first roundtrip,
+ * which sway does not: mwt has read its program's output by then. It is
+ * handed over at mwt's next wl_display_prepare_read() after that time, where
+ * the program's output wakes mwt. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>

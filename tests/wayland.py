@@ -4,9 +4,10 @@ sway's tree, where windows with the app_id mwt float: a configure on a hidden
 window is committed, the min size, -T and -a cut to one message, the start token
 kept from the shell; a signal with a handler while mwt waits; the protocol versions
 mwt needs; libwayland without memory for an object; a frame that is due while
-the compositor holds both buffers (tests/holdrelease.c, RULES.md DRAW3);
-synchronized output with a configure, its hold made ten seconds, before the first
-picture and without a timer (MWT2). The programs in tests/ that stand between mwt
+the compositor holds both buffers, and drawn once it lets go of one
+(tests/holdrelease.c, RULES.md DRAW3, UTIL19); a first configure that is one of
+a resize; synchronized output with a configure, its hold made ten seconds, before
+the first picture, before the first configure and without a timer (MWT2). The programs in tests/ that stand between mwt
 and the compositor for that say in their heads what they do. A font's size in a locale
 with a decimal comma is tests/comma.py's, in make fonts. The first size within
 the bounds a compositor sends is test_util's (fit_bounds): sway sends none. Run with `make wayland`, which goes through
@@ -635,6 +636,41 @@ def test_frame_begun_not_drawn():
     win.close()
 
 
+def test_release_draws(mouse):
+    """A frame with both buffers held goes out once the compositor lets go of
+    one (util.h UTIL19), without more output. tests/holdrelease.c keeps the
+    releases from mwt while its file is there and tells mwt of them before its
+    next wait; the pointer moved over the window wakes it, and changes nothing
+    in it."""
+    so = preload("holdrelease")
+    if not so:
+        return
+    flag = os.path.join(mwtlib.DIR, "hold-draws")
+    win = Window(env=preload_env(so, HOLD_RELEASE=flag))
+
+    def corner():
+        img = mwtlib.shot()
+        return img.px(img.w - 2 * mwtlib.PAD, img.h - 2 * mwtlib.PAD)
+
+    win.feed(b"\033c")
+    mwtlib.settle()
+    with open(flag, "w"):
+        pass
+    win.feed(b"\033[10;10Hx")  # in the buffer that is free
+    mwtlib.settle()
+    # the title goes out after the frame begun for the same output
+    win.feed(b"\033[41m\033[2J\033]2;red\a")
+    check(mwtlib.until(lambda: (node("mwt") or {}).get("name") == "red") and corner() == mwtlib.BG,
+          "both buffers held: what comes is not drawn")
+    os.unlink(flag)
+    x, y, w, h = rect()
+    for i in range(6):
+        mouse.send("move", x + w // 2 + 10 * i, y + h // 2)
+        time.sleep(0.05)
+    check(mwtlib.until(lambda: corner() != mwtlib.BG, 2.0), "and is once one is let go of, without more output")
+    win.close()
+
+
 def test_signal():
     """A signal mwt has a handler for, as `make profile` gives it one for SIGPROF,
     ends its wait in poll() with EINTR: mwt waits again and goes on."""
@@ -1006,6 +1042,87 @@ def test_sync_new_size(log):
     win.close()
 
 
+def test_sync_stop_first(log):
+    """A reset of 2026 that ends a picture has it drawn before the output after
+    it only where the compositor takes a frame then (RULES.md MWT2). Before the
+    first configure it takes none: nothing goes out but the commit that asks for
+    that configure, which comes late (tests/lateconfigure.c). The window shows
+    all the same."""
+    late, slow = preload("lateconfigure"), preload("slowtimer")
+    if not late or not slow:
+        return
+    prog = ("printf '\\033[?2026h\\033[41m\\033[2J\\033[?2026l\\033[?2026h'; "
+            "while :; do sleep 0.1; printf '\\033[?2026h'; done")
+    with Window("sh", "-c", prog, env=preload_env(f"{late} {slow}", WAYLAND_DEBUG="client",
+                                                  MWT_SLOW_TIMER="1000:10000"), stderr=log):
+        check(mwtlib.until(lambda: mwtlib.rect("mwt") is not None, 3.0),
+              "the window shows, a picture ended before its first configure")
+    lines = requests(log)
+    ack = next((i for i, line in enumerate(lines) if ".ack_configure(" in line), len(lines))
+    sid = main_surface(lines)
+    early = [line for line in lines[:ack] if re.search(rf"wl_surface[@#]{sid}\.(attach|frame|commit)\(", line)]
+    check(ack < len(lines) and len(early) == 1 and ".commit(" in early[0],
+          "and nothing of it goes out before that", "".join(early)[-400:])
+
+
+def test_sync_stop_new_size():
+    """A picture that a reset of 2026 ends goes out before the output after it
+    also where the last frame is not done, for a configure acked (RULES.md MWT2):
+    a set after it holds then, as the new size has its picture. Drawn only after
+    all the output, the set would be one before that picture, and be reset.
+    As in test_sync_new_size mwt finds the configure and the output at once
+    (tests/holdframe.c); the hold is ten seconds (tests/slowtimer.c)."""
+    so, slow = preload("holdframe"), preload("slowtimer")
+    if not so or not slow:
+        return
+    hold = os.path.join(mwtlib.DIR, "holdframe-stop")
+    reply = os.path.join(mwtlib.DIR, "sync-stop")
+    open(reply, "wb").close()
+    win = Window(env=preload_env(f"{so} {slow}", MWT_HOLD_FRAME=hold, MWT_SLOW_TIMER="1000:10000"),
+                 app_id="mwt", keep_input=reply)
+
+    def titled(title):
+        return mwtlib.until(lambda: (node("mwt") or {}).get("name") == title)
+
+    win.feed(b"\033c")
+    mwtlib.settle()
+    open(hold, "w").close()  # the callback of the next frame does not come
+    win.feed(b"a\033]2;pending\a")
+    check(titled("pending"), "a frame is pending")
+    pid = node("mwt")["pid"]
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        mwtlib.resize("mwt", 500, 300)
+        win.feed(b"\033[?2026hb\033[?2026l\033[?2026hc\033]2;both\a")
+        time.sleep(0.3)  # as in test_sync_new_size
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    check(titled("both"), "a new size, a picture ended and 2026 set again, all at once")
+    at = os.path.getsize(reply)
+    win.feed(b"\033[?2026$p")
+
+    def answer():
+        return re.search(rb"\033\[\?2026;(\d)\$y", open(reply, "rb").read()[at:])
+    mwtlib.until(answer)
+    got = answer()
+    check(got and got.group(1) == b"1", "the picture goes out in the new size, and the set after it holds",
+          f"DECRQM says {got and got.group(1)}")
+    os.unlink(hold)
+    win.close()
+
+
+def test_first_resizing():
+    """The first configure gives the window its size and its grid at once, also
+    one that says the pointer resizes it (tests/firstresizing.c): there is no
+    grid yet to keep until the size rests (config.h, resize_delay_ms)."""
+    so = preload("firstresizing")
+    if not so:
+        return
+    with Window(env=preload_env(so)):
+        check(mwtlib.until(lambda: mwtlib.rect("mwt") is not None, 3.0),
+              "the window shows, its first configure one of a resize")
+
+
 def main():
     mouse = Mouse()
     test_hidden(os.path.join(mwtlib.DIR, "hidden.log"))
@@ -1014,6 +1131,9 @@ def main():
     test_sync_no_timer()
     test_sync_first()
     test_sync_new_size(os.path.join(mwtlib.DIR, "newsize.log"))
+    test_sync_stop_first(os.path.join(mwtlib.DIR, "stop-first.log"))
+    test_sync_stop_new_size()
+    test_first_resizing()
     test_click(os.path.join(mwtlib.DIR, "click.log"), mouse)
     test_title(os.path.join(mwtlib.DIR, "title.log"))
     test_flood_frames(os.path.join(mwtlib.DIR, "flood.log"))
@@ -1026,6 +1146,7 @@ def main():
     test_paste_dropped(mouse)
     test_drawing_no_memory()
     test_frame_begun_not_drawn()
+    test_release_draws(mouse)
     test_pixels(os.path.join(mwtlib.DIR, "pixels.log"))
     test_zoom(os.path.join(mwtlib.DIR, "zoom.log"))
     test_resize_delay(mouse)
