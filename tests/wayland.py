@@ -999,17 +999,52 @@ def test_sync_first():
         check(mwtlib.until(lambda: mwtlib.rect("mwt") is not None, 3.0), "the window shows, 2026 set before it")
 
 
+def both_at_once(win, w, h, data):
+    """mwt stopped until a configure of w x h and data from its program wait for
+    it, so that one poll() finds both: the configure by sway's log
+    (SWAY_WAYLAND_DEBUG, make wayland), data by what the program, cat, wrote to
+    the pty."""
+    slog = os.path.join(mwtlib.DIR, "sway.log")
+    pid = node("mwt")["pid"]
+    child = subprocess.run(["pgrep", "-o", "-P", str(pid)], capture_output=True, text=True).stdout.strip()
+
+    def wrote():
+        with open(f"/proc/{child}/io") as f:
+            return int(re.search(r"wchar: (\d+)", f.read()).group(1))
+
+    def sent():
+        with open(slog, errors="replace") as f:
+            f.seek(at)
+            return re.search(rf"-> xdg_toplevel[@#]\d+\.configure\({w}, {h},", f.read())
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        at, before = os.path.getsize(slog), wrote()
+        mwtlib.resize("mwt", w, h)
+        win.feed(data)
+        here = mwtlib.until(lambda: wrote() >= before + len(data))
+        if os.environ.get("SWAY_WAYLAND_DEBUG"):
+            here = mwtlib.until(sent) and here
+        time.sleep(0.1)  # from the log to the socket
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    return bool(here)
+
+
 def test_sync_new_size(log):
     """A new size whose configure comes in one poll with output that sets 2026
     anew is committed with a picture of that size, not with the one held
     (frame.h FRAME6). With its frame callback held (tests/holdframe.c) mwt reads
-    the pty before it draws; stopped, it finds both at once."""
-    so = preload("holdframe")
-    if not so:
+    the pty before it draws (FRAME4); stopped, it finds both at once. So the set
+    comes before the new size's picture, and ends with it: DECRQM says so within
+    the hold, which is ten seconds (tests/slowtimer.c)."""
+    so, slow = preload("holdframe"), preload("slowtimer")
+    if not so or not slow:
         return
     hold = os.path.join(mwtlib.DIR, "holdframe")
-    win = Window(env=preload_env(so, WAYLAND_DEBUG="client", MWT_HOLD_FRAME=hold), stderr=log,
-                 app_id="mwt")
+    reply = os.path.join(mwtlib.DIR, "new-size-reply")
+    open(reply, "wb").close()
+    win = Window(env=preload_env(f"{so} {slow}", WAYLAND_DEBUG="client", MWT_HOLD_FRAME=hold,
+                                 MWT_SLOW_TIMER="1000:10000"), stderr=log, app_id="mwt", keep_input=reply)
     win.feed(b"\033c")
     mwtlib.settle()
     open(hold, "w").close()  # the callback of the next frame does not come
@@ -1017,16 +1052,7 @@ def test_sync_new_size(log):
     check(mwtlib.until(lambda: (node("mwt") or {}).get("name") == "drawn"), "a frame is pending")
     with open(log) as f:
         start = len(f.readlines())
-    pid = node("mwt")["pid"]
-    os.kill(pid, signal.SIGSTOP)
-    try:
-        mwtlib.resize("mwt", 500, 300)
-        win.feed(b"\033[?2026hb")
-        # mwt is stopped: nothing to poll for while sway's configure and the
-        # bytes come to it, only a time to give them
-        time.sleep(0.3)
-    finally:
-        os.kill(pid, signal.SIGCONT)
+    check(both_at_once(win, 500, 300, b"\033[?2026hb"), "a new size and 2026 set, both at once")
 
     def first():
         """From the new size's configure to the first commit of the window after it."""
@@ -1041,6 +1067,13 @@ def test_sync_new_size(log):
     got = first() or []
     check(any(".attach(" in line for line in got), "with a picture of its own, not the one held",
           "".join(got)[-600:])
+    win.feed(b"\033[?2026$p")
+
+    def answer():
+        return re.search(rb"\033\[\?2026;(\d)\$y", open(reply, "rb").read())
+    mwtlib.until(answer)
+    check(answer() and answer().group(1) == b"2", "and with what was read with it: the set before it ends",
+          f"DECRQM says {answer() and answer().group(1)}")
     os.unlink(hold)
     win.close()
 
@@ -1142,15 +1175,8 @@ def test_sync_stop_new_size():
     open(hold, "w").close()  # the callback of the next frame does not come
     win.feed(b"a\033]2;pending\a")
     check(titled("pending"), "a frame is pending")
-    pid = node("mwt")["pid"]
-    os.kill(pid, signal.SIGSTOP)
-    try:
-        mwtlib.resize("mwt", 500, 300)
-        win.feed(b"\033[?2026hb\033[?2026l\033[?2026hc\033]2;both\a")
-        time.sleep(0.3)  # as in test_sync_new_size
-    finally:
-        os.kill(pid, signal.SIGCONT)
-    check(titled("both"), "a new size, a picture ended and 2026 set again, all at once")
+    check(both_at_once(win, 500, 300, b"\033[?2026hb\033[?2026l\033[?2026hc\033]2;both\a") and titled("both"),
+          "a new size, a picture ended and 2026 set again, all at once")
     at = os.path.getsize(reply)
     win.feed(b"\033[?2026$p")
 
