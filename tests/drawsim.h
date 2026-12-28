@@ -475,6 +475,9 @@ static enum frame_result sim_draw(struct sim *s)
 				sim_fail(s, "no picture to draw in, and one is free", i, 0);
 			break;
 		}
+		if (s->busy[0] && s->busy[1] && s->acked && !s->no_memory &&
+		    !draw_picture_is(s->d, 1 - last, s->w, s->h))
+			sim_fail(s, "both are held for a configure, and none made anew", last, 0);
 	}
 	return r;
 }
