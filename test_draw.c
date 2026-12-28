@@ -1105,7 +1105,7 @@ static void test_nomem(void)
  * frames, at random sizes */
 static void test_random(void)
 {
-	enum { SCENES = 400, LEN = 600 };
+	enum { SCENES = 550, LEN = 600 };
 	static uint8_t p[LEN + 64];
 	static const int ops[] = {
 		SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_SAYS, SIM_TEXT, SIM_FRAME, SIM_FRAME,
@@ -1126,6 +1126,12 @@ static void test_random(void)
 			if (op == SIM_CONFIGURE || op == SIM_CELLS || op == SIM_NO_SCROLL)
 				if (rnd(4))
 					continue; /* rarer */
+			/* no picture comes of these for long, and none is compared */
+			if (op == SIM_EVENT && (bits == SIM_NO_MEMORY || bits == SIM_NO_TIMER ||
+						bits == SIM_SYNC_SET || bits == SIM_SYNC_ANEW ||
+						bits == SIM_SYNC_PICTURE))
+				if (rnd(4))
+					continue;
 			p[i++] = (uint8_t)(op | bits << 4);
 			int nargs = op == SIM_TEXT ? 1 + 8 : op == SIM_CELLS ? 3 :
 				    op == SIM_SAYS || op == SIM_VIEW ? 1 :
@@ -1147,7 +1153,7 @@ static void test_random(void)
 		}
 		end();
 	}
-	CHECK(frames > 10 * SCENES);
+	CHECK(frames > 20 * SCENES);
 	printf("test_draw: random, %d scenes, %u frames\n", SCENES, frames);
 }
 

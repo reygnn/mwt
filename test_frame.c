@@ -173,6 +173,8 @@ static void test_frame_buffer(void)
 		{ 0, false, false, true, true, false, 0 },
 		{ 1, false, false, true, true, false, 1 },
 		{ 1, false, false, false, false, true, 1 },
+		/* also where only the other one has the size */
+		{ 0, false, false, false, true, true, 0 },
 		/* held: the free one */
 		{ 0, true, false, true, true, false, 1 },
 		{ 1, false, true, true, true, true, 0 },
@@ -310,6 +312,15 @@ static void test_results(void)
 	frame_done(w.f);
 	say("c");
 	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_NO_BUFFER);
+	ASKED("stop ");
+	/* but not one there was no memory for */
+	frame_released(w.f, 1);
+	w.no_memory = true;
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_NO_BUFFER);
+	ASKED("new1 ");
+	w.no_memory = false;
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
+	ASKED("new1 out1 ");
 	end();
 }
 

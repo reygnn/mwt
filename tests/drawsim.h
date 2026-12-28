@@ -382,6 +382,8 @@ static bool sim_commit(void *ud, const struct draw_in *in, int i)
 		sim_fail(s, "the picture drawn is not the one shown", i, draw_shown(s->d));
 	if (s->busy[i])
 		sim_fail(s, "a picture the compositor holds was drawn in", i, 0);
+	if (s->last >= 0 && i != s->last && !s->busy[s->last])
+		sim_fail(s, "drawn in the other one, and the one shown last is free", i, s->last); /* FRAME1 */
 	if (s->out && !s->acked)
 		sim_fail(s, "a picture went out before the last one's frame callback", i, 0);
 	if (sim_held(s) && s->last >= 0)
