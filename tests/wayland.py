@@ -39,7 +39,8 @@ def acks(log):
 
 def committed_after_ack(log, before):
     """Whether a configure after the first before was acked, and the surface
-    committed after the last ack."""
+    committed after the last ack. Not to be asked again once it holds: sway sends
+    two for a resize, and the second is acked before its commit."""
     lines = requests(log)
     at = [i for i, line in enumerate(lines) if ".ack_configure(" in line]
     if len(at) <= before:
@@ -57,10 +58,7 @@ def test_hidden(log):
     time.sleep(0.3)
     before = acks(log)
     mwtlib.resize("mwt", 500, 300)
-    end = time.time() + 2
-    while time.time() < end and not committed_after_ack(log, before):
-        time.sleep(0.05)
-    check(committed_after_ack(log, before), "hidden: a configure is acked and committed",
+    check(mwtlib.until(lambda: committed_after_ack(log, before), 2.0), "hidden: a configure is acked and committed",
           f"{acks(log) - before} new acks")
     win.close()
     mwtlib.hide("mwt", False)
@@ -196,13 +194,6 @@ def test_long_names():
     win.close()
 
 
-def wait(cond, limit=3.0):
-    end = time.time() + limit
-    while time.time() < end and not cond():
-        time.sleep(0.05)
-    return cond()
-
-
 def test_start_token():
     """UTIL11: a token mwt is started with stays out of the shell's environment,
     which would hand it on, stale."""
@@ -210,7 +201,7 @@ def test_start_token():
     env = {"XDG_ACTIVATION_TOKEN": "abc", "DESKTOP_STARTUP_ID": "def"}
     win = Window("sh", "-c", f"env | grep -E '^(XDG_ACTIVATION_TOKEN|DESKTOP_STARTUP_ID)=' >'{envfile}'; "
                  "echo done >>'{envfile}'; exec sleep 100".replace("{envfile}", envfile), env=env)
-    check(wait(lambda: os.path.exists(envfile) and "done" in open(envfile).read()), "the shell starts")
+    check(mwtlib.until(lambda: os.path.exists(envfile) and "done" in open(envfile).read()), "the shell starts")
     seen = open(envfile).read() if os.path.exists(envfile) else ""
     check(seen.strip() == "done", "and has neither XDG_ACTIVATION_TOKEN nor DESKTOP_STARTUP_ID", seen)
     win.close()
@@ -942,7 +933,7 @@ def test_sync_commit(log):
         check(held(), "mode 2026 is set")
         before = acks(log)
         with Window(app_id="mwt-other"):
-            got = wait(lambda: committed_after_ack(log, before), 3.0)
+            got = mwtlib.until(lambda: committed_after_ack(log, before), 3.0)
             still = held()
             mwtlib.swaymsg('[app_id="mwt"]', "focus")
         check(got, "a configure acked while 2026 is set is committed")
@@ -1036,7 +1027,7 @@ def test_sync_new_size(log):
             if re.search(r"-> .*wl_surface[@#]\d+\.commit\(", lines[i]):
                 return lines[at[0]:i + 1]
         return None
-    check(wait(lambda: first() is not None, 2.0), "the new size is committed")
+    check(mwtlib.until(lambda: first() is not None, 2.0), "the new size is committed")
     got = first() or []
     check(any(".attach(" in line for line in got), "with a picture of its own, not the one held",
           "".join(got)[-600:])
@@ -1070,7 +1061,7 @@ def test_old_callback(log):
     check(titled("pending", b"a"), "a frame is pending")
     before = acks(log)
     mwtlib.resize("mwt", 500, 300)
-    check(wait(lambda: committed_after_ack(log, before)), "one for a configure does not wait for it")
+    check(mwtlib.until(lambda: committed_after_ack(log, before), 3.0), "one for a configure does not wait for it")
 
     def done():
         """Whether the last frame asked for is done in mwt's log, which says so
@@ -1081,7 +1072,7 @@ def test_old_callback(log):
         at = [(i, m[1]) for i, line in enumerate(lines)
               if (m := re.search(r"\.frame\(new id wl_callback[@#](\d+)\)", line))]
         return any(re.search(rf"wl_callback[@#]{at[-1][1]}\.done\(", line) for line in lines[at[-1][0]:])
-    check(wait(done), "both are done")
+    check(mwtlib.until(done), "both are done")
     # two titles: the second is read after mwt had the time to draw the first's output
     held = titled("red", b"\033[41m\033[2J") and titled("after")
     mwtlib.settle()
