@@ -20,7 +20,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 MWT = os.path.abspath(os.environ.get("MWT", os.path.join(HERE, "..", "mwt")))
 WAIT = 10  # seconds for what comes at once
-GLOBALS = (("wl_compositor", 4), ("wl_shm", 1), ("xdg_wm_base", 2))
 fails = 0
 
 
@@ -47,6 +46,8 @@ class Compositor:
     first commit of the window's surface, before the answer to the roundtrip that
     follows it: what it returns is sent, and with False the display ends there."""
 
+    globals = (("wl_compositor", 4), ("wl_shm", 1), ("xdg_wm_base", 2))
+
     def __init__(self, at_commit):
         self.at_commit = at_commit
         self.objects = {1: "wl_display"}
@@ -68,9 +69,9 @@ class Compositor:
             return event(word(0), 0, self.serial) + event(1, 1, word(0))
         if kind == "wl_display" and opcode == 1:  # get_registry
             self.objects[word(0)] = "wl_registry"
-            return b"".join(event(word(0), 0, i, name, v) for i, (name, v) in enumerate(GLOBALS))
+            return b"".join(event(word(0), 0, i, name, v) for i, (name, v) in enumerate(self.globals))
         if kind == "wl_registry" and opcode == 0:  # bind: the new id comes last
-            name = GLOBALS[word(0)][0]
+            name = self.globals[word(0)][0]
             new = struct.unpack_from("=I", body, len(body) - 4)[0]
             self.objects[new] = name
             if name == "wl_shm":

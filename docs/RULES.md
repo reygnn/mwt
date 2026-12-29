@@ -1139,7 +1139,9 @@ counts, so a block cursor goes before the selection:
 
 `mwt.c`; its tests are black-box tests in `tests/`, MWT5's and MWT6's in
 `tests/display.py`, which is the compositor itself, and there too that a buffer
-given back goes with its pool and its memory (FRAME8).
+given back goes with its pool and its memory (FRAME8). `tests/seat.py` is that
+compositor with a seat: MWT1 to MWT3, and what `mwt.c` hands on of the keyboard,
+the pointer and the clipboard, all in `make check`.
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
