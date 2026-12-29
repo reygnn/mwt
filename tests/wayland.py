@@ -1021,6 +1021,9 @@ def both_at_once(win, w, h, data):
         with open(slog, errors="replace") as f:
             f.seek(at)
             return re.search(rf"-> xdg_toplevel[@#]\d+\.configure\({w}, {h},", f.read())
+    # at rest it waits in poll(): stopped between that and its read, it would find
+    # the configure in that turn and data in the next
+    mwtlib.settle()
     os.kill(pid, signal.SIGSTOP)
     try:
         at = os.path.getsize(slog)
