@@ -14,12 +14,15 @@ mwt and the compositor for that say in their heads what they do. A font's size i
 a locale with a decimal comma is tests/comma.py's, in make fonts. The first size
 within the bounds a compositor sends is test_util's (fit_bounds): sway sends none.
 Run with `make wayland`, which goes through tests/headless.sh."""
+import fcntl
 import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
+import termios
 import time
 
 import mwtlib
@@ -1002,15 +1005,17 @@ def test_sync_first():
 def both_at_once(win, w, h, data):
     """mwt stopped until a configure of w x h and data from its program wait for
     it, so that one poll() finds both: the configure by sway's log
-    (SWAY_WAYLAND_DEBUG, make wayland), data by what the program, cat, wrote to
-    the pty."""
+    (SWAY_WAYLAND_DEBUG, make wayland), data by the program, cat, which has taken
+    all of it and sleeps again. Not by what /proc says it wrote: cat has splice()
+    do that since coreutils 9.11, which is not counted there."""
     slog = os.path.join(mwtlib.DIR, "sway.log")
     pid = node("mwt")["pid"]
     child = subprocess.run(["pgrep", "-o", "-P", str(pid)], capture_output=True, text=True).stdout.strip()
 
-    def wrote():
-        with open(f"/proc/{child}/io") as f:
-            return int(re.search(r"wchar: (\d+)", f.read()).group(1))
+    def written():
+        left = struct.unpack("i", fcntl.ioctl(win.out, termios.FIONREAD, bytes(4)))[0]
+        with open(f"/proc/{child}/stat") as f:  # asked after the fifo: between the two it runs
+            return not left and f.read().rpartition(") ")[2][0] == "S"
 
     def sent():
         with open(slog, errors="replace") as f:
@@ -1018,10 +1023,10 @@ def both_at_once(win, w, h, data):
             return re.search(rf"-> xdg_toplevel[@#]\d+\.configure\({w}, {h},", f.read())
     os.kill(pid, signal.SIGSTOP)
     try:
-        at, before = os.path.getsize(slog), wrote()
+        at = os.path.getsize(slog)
         mwtlib.resize("mwt", w, h)
         win.feed(data)
-        here = mwtlib.until(lambda: wrote() >= before + len(data))
+        here = mwtlib.until(written)
         if os.environ.get("SWAY_WAYLAND_DEBUG"):
             here = mwtlib.until(sent) and here
         time.sleep(0.1)  # from the log to the socket
