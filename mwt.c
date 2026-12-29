@@ -8,7 +8,6 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/input-event-codes.h>
 #include <locale.h>
 #include <math.h>
 #include <poll.h>
@@ -46,6 +45,7 @@
 #include "input.h"
 #include "clip.h"
 #include "paste.h"
+#include "pointer.h"
 #include "sel.h"
 #include "shell.h"
 #include "util.h"
@@ -147,14 +147,10 @@ static struct {
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
 	int sync_fd; /* timerfd: synchronized output ends (frame.h FRAME6) */
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
-	bool drag_on; /* it is set */
 	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
 	struct pcursor text;
 	bool cursor_retry;        /* the last load failed: try again on the next enter */
-	double px, py;
-	int mcol, mrow;
-	struct buttons buttons;
-	struct input_axis axis; /* the wheel and touchpad, a wl_pointer.frame at a time */
+	struct pointer *ptr; /* where it is, what it holds, the wheel */
 
 	struct sel *sel; /* the selection and the clicks */
 	char *clip_text, *prim_text;
@@ -164,12 +160,7 @@ static struct {
 	struct zwp_primary_selection_offer_v1 *prim_offer;
 	struct clip *clip; /* the texts sent to readers and the paste under way */
 
-	struct wl_surface *ptr_surface; /* the surface the pointer is on */
-
 } t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
-
-static void ptr_let_go(struct wl_pointer *p, uint32_t serial);
-static void pointer_cell(int *col, int *row);
 
 /* What mwt refuses or drops of what the user did, on stderr */
 static void notice(const char *fmt, ...)
@@ -929,6 +920,13 @@ static void send_cells(void)
 		mwc_size_grid_v1_set_grid(t.grid, 2 * t.pad, 2 * t.pad, t.cw, t.ch);
 }
 
+/* The window as the pointer's events find it (pointer.h) */
+static struct pointer_in pointer_in(void)
+{
+	return (struct pointer_in){ .vt = t.vt, .sel = t.sel, .pad = t.pad, .cw = t.cw, .ch = t.ch,
+				    .height = t.height, .mods = input_mods(t.xkb_state) };
+}
+
 static void update_grid(void)
 {
 	int cols, rows;
@@ -944,9 +942,8 @@ static void update_grid(void)
 	}
 	t.cells_new = false;
 	send_min_size();
-	/* a smaller grid clamps the cell under a pointer that did not move */
-	if (t.ptr_surface && t.ptr_surface == t.surface)
-		pointer_cell(&t.mcol, &t.mrow);
+	const struct pointer_in in = pointer_in();
+	pointer_resized(t.ptr, &in);
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
 	 * (DRAW6), a new window size draws whole (a new buffer). sway
 	 * configures at each focus change, and that redrew every row. */
@@ -1172,67 +1169,25 @@ static const struct wl_keyboard_listener kb_listener = {
 
 /* ---- pointer ---------------------------------------------------------- */
 
-static bool mouse_mode(void)
+/* pointer_callbacks: pointer.h */
+static void pointer_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
+static void pointer_key(void *ud, const char *s, size_t n) { (void)ud; send_input(s, n); }
+static void pointer_changed(void *ud) { (void)ud; frame_changed(t.frame); }
+static void pointer_copy(void *ud) { (void)ud; copy_primary(); }
+static void pointer_paste(void *ud) { (void)ud; paste(true); }
+static void pointer_timer(void *ud, bool on)
 {
-	return input_mouse_mode(vt_mode(t.vt), input_mods(t.xkb_state));
-}
-
-static void mouse_report(int code, bool press)
-{
-	char buf[40];
-	pty_write(buf, input_mouse(vt_mode(t.vt), code, input_mods(t.xkb_state), press,
-				   t.mcol, t.mrow, buf, sizeof buf));
-}
-
-static void pointer_cell(int *col, int *row)
-{
-	input_cell(t.px, t.py, t.pad, t.cw, t.ch, vt_cols(t.vt), vt_rows(t.vt), col, row);
-}
-
-static void drag_timer(bool on)
-{
-	if (on == t.drag_on)
-		return; /* set: its ticks go on as they were */
+	(void)ud;
 	long long every = on ? drag_scroll_ms * MS : 0;
-	t.drag_on = on;
 	timer_set(t.drag_fd, every, every);
-}
-
-/* Which way a drag scrolls now (INPUT33): none once it ended. A leave ends it
- * too (ptr_leave). */
-static int drag_dir(void)
-{
-	if (!sel_dragging(t.sel))
-		return 0;
-	return input_drag_scroll(t.py, t.pad, t.ch, vt_rows(t.vt), t.height);
-}
-
-/* A tick: a row further and the selection's end with it, while the drag is
- * past the edge; the pointer resting there gets no motion. The tick looks
- * itself whether there is still a way to go, and the timer stops when not:
- * the drag ended, the pointer is back over the text or gone, a resize ended
- * the selection (SEL20), the view is at the end of the history. */
-static void drag_tick(void)
-{
-	int dir = drag_dir(), view = vt_view(t.vt);
-	if (dir)
-		vt_scroll_view(t.vt, dir);
-	if (vt_view(t.vt) == view) {
-		drag_timer(false);
-		return;
-	}
-	sel_drag(t.vt, t.sel, vt_view_abs(t.vt, t.mrow), t.mcol);
-	frame_changed(t.frame);
 }
 
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
 		      struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
 {
-	(void)d;
-	t.ptr_surface = s;
-	t.px = wl_fixed_to_double(x);
-	t.py = wl_fixed_to_double(y);
-	pointer_cell(&t.mcol, &t.mrow);
+	(void)d; (void)s; /* the window: mwt has no other a pointer can be over */
+	const struct pointer_in in = pointer_in();
+	pointer_enter(t.ptr, &in, wl_fixed_to_double(x), wl_fixed_to_double(y));
 	if (t.cursor_retry)
 		load_cursor_theme();
 	if (t.text.image) /* else the compositor's pointer stays */
@@ -1241,154 +1196,52 @@ static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
 
 static void ptr_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
 {
-	(void)d; (void)serial;
-	/* A leave from the window with a button down, as sway's hide_cursor
-	 * when-typing gives at any key: its release goes to no one, and the enter
-	 * comes after it. */
-	if (s && s == t.surface)
-		ptr_let_go(p, t.serial);
-	t.ptr_surface = NULL;
+	(void)d; (void)p; (void)serial; (void)s;
+	const struct pointer_in in = pointer_in();
+	pointer_leave(t.ptr, &in);
 }
 
 static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y)
 {
 	(void)d; (void)p; (void)time;
-	t.px = wl_fixed_to_double(x);
-	t.py = wl_fixed_to_double(y);
-	int col, row;
-	pointer_cell(&col, &row);
-	bool moved = input_moved(vt_mode(t.vt), col, row, t.mcol, t.mrow);
-	t.mcol = col;
-	t.mrow = row;
-
-	if (input_move(&t.buttons, mouse_mode())) {
-		int code = input_motion(vt_mode(t.vt), t.buttons.held & t.buttons.program, moved);
-		if (code >= 0)
-			mouse_report(code, true);
-		return;
-	}
-	if (!sel_dragging(t.sel))
-		return;
-	if (drag_dir()) /* the timer scrolls, at its rate, however the pointer moves */
-		drag_timer(true);
-	int64_t abs = vt_view_abs(t.vt, row);
-	if (sel_drag(t.vt, t.sel, abs, col))
-		frame_changed(t.frame);
+	const struct pointer_in in = pointer_in();
+	pointer_motion(t.ptr, &in, wl_fixed_to_double(x), wl_fixed_to_double(y));
 }
 
 static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t time,
 		       uint32_t button, uint32_t state)
 {
 	(void)d; (void)p;
-	int code, b = input_button_bit(button, &code);
-	if (b < 0)
-		return;
-	t.serial = serial;
-	bool press = state == WL_POINTER_BUTTON_STATE_PRESSED;
-	bool to_program = input_button(&t.buttons, b, press, mouse_mode());
-	if (to_program) {
-		char buf[40];
-		pty_write(buf, input_button_report(vt_mode(t.vt), code, input_mods(t.xkb_state),
-						   press, t.mcol, t.mrow, buf, sizeof buf));
-		return;
-	}
-	int64_t abs = vt_view_abs(t.vt, t.mrow);
-	if (b == 0 && press && sel_active(t.sel) && (input_mods(t.xkb_state) & VT_MOD_SHIFT)) {
-		sel_mark(t.vt, t.sel);
-		sel_extend(t.vt, t.sel, abs, t.mcol); /* Shift extends the selection */
-		sel_mark(t.vt, t.sel);
-		frame_changed(t.frame);
-	} else if (b == 0 && press) {
-		sel_mark(t.vt, t.sel);
-		sel_press(t.vt, t.sel, time, abs, t.mcol, (uint32_t)double_click_ms);
-		sel_mark(t.vt, t.sel);
-		frame_changed(t.frame);
-	} else if (b == 0) {
-		if (sel_let_go(t.sel))
-			copy_primary();
-	} else if (b == 1 && press) {
-		paste(true);
-	}
-}
-
-/* The buttons held count as let go, where their release will not come: a
- * program in mouse mode would wait for it, and a drag would go on with the
- * pointer's return, its view scrolling at an edge with no button down. */
-static void ptr_let_go(struct wl_pointer *p, uint32_t serial)
-{
-	static const uint32_t evdev[] = {
-		BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK,
-	};
-	for (size_t b = 0; b < LEN(evdev); b++)
-		if (t.buttons.held & 1u << b)
-			ptr_button(NULL, p, serial, 0, evdev[b], WL_POINTER_BUTTON_STATE_RELEASED);
-}
-
-/* one step of the wheel on axis a, positive down or right */
-static void wheel_step(uint32_t a, bool positive)
-{
-	bool sideways = a == WL_POINTER_AXIS_HORIZONTAL_SCROLL;
-	unsigned mods = input_mods(t.xkb_state);
-	switch (input_wheel(vt_mode(t.vt), mods, sideways)) {
-	case WHEEL_REPORT:
-		mouse_report(input_wheel_code(sideways, positive), true);
-		if (sideways) /* buttons 6 and 7 come up again, as in xterm; 4 and 5 not */
-			mouse_report(input_wheel_code(sideways, positive), false);
-		break;
-	case WHEEL_KEYS:
-		for (int i = 0; i < wheel_lines; i++) {
-			char seq[16];
-			size_t n = vt_key(t.vt, positive ? VT_KEY_DOWN : VT_KEY_UP, 0, seq, sizeof seq);
-			send_input(seq, n);
-		}
-		break;
-	case WHEEL_SCROLL: {
-		/* Shift: a page at a time */
-		int n = mods & VT_MOD_SHIFT ? vt_rows(t.vt) - 1 : wheel_lines;
-		vt_scroll_view(t.vt, positive ? -n : n);
-		frame_changed(t.frame);
-		break;
-	}
-	case WHEEL_NONE:
-		break;
-	}
-}
-
-static void axis_frame(void)
-{
-	int steps[2];
-	input_axis_frame(&t.axis, touchpad_step, steps);
-	for (uint32_t a = 0; a < 2; a++)
-		for (int i = steps[a] < 0 ? -steps[a] : steps[a]; i > 0; i--)
-			wheel_step(a, steps[a] > 0);
+	t.serial = serial; /* first: a copy is made with it */
+	const struct pointer_in in = pointer_in();
+	pointer_button(t.ptr, &in, time, button, state == WL_POINTER_BUTTON_STATE_PRESSED);
 }
 
 static void ptr_axis(void *d, struct wl_pointer *p, uint32_t time, uint32_t axis, wl_fixed_t v)
 {
-	(void)d; (void)time;
-	(void)p;
-	input_axis_value(&t.axis, axis, wl_fixed_to_double(v));
+	(void)d; (void)p; (void)time;
+	pointer_axis(t.ptr, axis, wl_fixed_to_double(v));
 }
 
 static void ptr_frame(void *d, struct wl_pointer *p)
 {
 	(void)d; (void)p;
-	axis_frame();
+	const struct pointer_in in = pointer_in();
+	pointer_frame(t.ptr, &in);
 }
 static void ptr_axis_source(void *d, struct wl_pointer *p, uint32_t s) { (void)d; (void)p; (void)s; }
 static void ptr_axis_stop(void *d, struct wl_pointer *p, uint32_t tm, uint32_t a)
 {
 	(void)d; (void)p; (void)tm;
-	input_axis_stop(&t.axis, a);
+	pointer_axis_stop(t.ptr, a);
 }
 /* A wheel's notches, 10 or 15 pixels each in the axis event of the same frame
  * (mutter, wlroots and KWin), which touchpad_step's 10 would make one or 1.5
- * steps: where a frame has notches, they count and the pixels do not
- * (input_axis_frame). */
+ * steps: where a frame has notches, they count and the pixels do not (INPUT29). */
 static void ptr_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t n)
 {
 	(void)d; (void)p;
-	input_axis_discrete(&t.axis, a, n);
+	pointer_axis_discrete(t.ptr, a, n);
 }
 
 /* bound at version 5, so the newer events are never sent */
@@ -1421,11 +1274,10 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 		if (t.pointer)
 			wl_pointer_add_listener(t.pointer, &ptr_listener, NULL);
 	} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && t.pointer) {
-		/* no release comes for buttons it held */
-		ptr_let_go(t.pointer, t.serial);
+		const struct pointer_in in = pointer_in();
+		pointer_leave(t.ptr, &in); /* no leave comes for one that is gone */
 		wl_pointer_release(t.pointer);
 		t.pointer = NULL;
-		t.ptr_surface = NULL;
 	}
 }
 
@@ -1784,10 +1636,16 @@ static void start_terminal(const char *font)
 				       .commit_shown = frame_commit_shown, .timer = frame_timer };
 	t.frame = t.draw ? frame_new(&fcb, t.draw, t.vt) : NULL;
 	t.clip = clip_new();
+	const struct pointer_callbacks pcb = { .report = pointer_report, .key = pointer_key,
+		.changed = pointer_changed, .copy = pointer_copy, .paste = pointer_paste,
+		.timer = pointer_timer };
+	const struct pointer_config pcfg = { .wheel_lines = wheel_lines, .touchpad_step = touchpad_step,
+		.double_ms = (uint32_t)double_click_ms };
+	t.ptr = pointer_new(&pcb, &pcfg);
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.draw || !t.frame || !t.clip || !t.sel || !t.out || !t.child)
+	if (!t.draw || !t.frame || !t.clip || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
 }
 
@@ -1956,8 +1814,10 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 		t.running = false; /* the pty may stay open, held by jobs */
 		t.shell_ended = true;
 	}
-	if ((fds[FD_DRAG].revents & POLLIN) && timer_ticks(t.drag_fd))
-		drag_tick(); /* ticks missed are not made up: a row a tick */
+	if ((fds[FD_DRAG].revents & POLLIN) && timer_ticks(t.drag_fd)) {
+		const struct pointer_in in = pointer_in();
+		pointer_tick(t.ptr, &in); /* ticks missed are not made up: a row a tick */
+	}
 	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
 		update_grid();
 	if ((fds[FD_SYNC].revents & POLLIN) && timer_ticks(t.sync_fd))
