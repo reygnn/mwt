@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o vt.o draw.o frame.o font.o box.o look.o input.o pointer.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,16 +54,17 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
-mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
-mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H)
+mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
 box.o: box.c box.h
 look.o: look.c look.h vt.h box.h
 input.o: input.c input.h vt.h
+keyboard.o: keyboard.c keyboard.h keyboard_priv.h input.h vt.h
 pointer.o: pointer.c pointer.h pointer_priv.h input.h sel.h vt.h
 paste.o: paste.c paste.h
 clip.o: clip.c clip.h clip_priv.h paste.h
@@ -109,6 +110,10 @@ test_look: build/t/test_look.o build/t/look.o build/t/box.o build/t/vt.o test_lo
 # compositor.
 test_input: build/t/test_input.o build/t/input.o build/t/vt.o test_input.c input.c input.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) $(shell pkg-config --libs xkbcommon) -lm
+
+# The keyboard at the window, with keymaps compiled here, no compositor.
+test_keyboard: build/t/test_keyboard.o build/t/keyboard.o build/t/input.o build/t/vt.o test_keyboard.c keyboard.c keyboard.h keyboard_priv.h input.c input.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
+	$(TEST_LINK) -Wl,--wrap=calloc,--wrap=xkb_state_new $(shell pkg-config --libs xkbcommon) -lm
 
 # What the pointer does, over the VT core and the selection, no compositor.
 test_pointer: build/t/test_pointer.o build/t/pointer.o build/t/input.o build/t/sel.o build/t/paste.o build/t/vt.o test_pointer.c pointer.c pointer.h pointer_priv.h input.c input.h sel.c sel.h sel_priv.h paste.c paste.h vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -159,7 +164,7 @@ test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
-# The unit tests (test_vt, test_look, test_input, test_pointer, test_paste, test_clip, test_sel,
+# The unit tests (test_vt, test_look, test_input, test_keyboard, test_pointer, test_paste, test_clip, test_sel,
 # test_shell, test_util, test_box, test_frame, test_draw, test_resize), mwt's
 # command line without a compositor (tests/args.sh), how it ends with its display
 # and its window and what it keeps of its buffers, against one of the test's own
@@ -174,10 +179,11 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
+check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
 	./test_vt
 	./test_look
 	./test_input
+	./test_keyboard
 	./test_pointer
 	./test_paste
 	./test_clip
@@ -432,7 +438,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

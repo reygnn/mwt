@@ -25,6 +25,7 @@
 *-client-protocol.h
 *-protocol.c
 /test_input
+/test_keyboard
 /test_pointer
 /test_paste
 /test_clip

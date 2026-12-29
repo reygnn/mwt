@@ -81,6 +81,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, data device, primary selection, mwc's size grid), keyboard and pointer events, pty, event loop; of a frame the buffers' memory, their pool and wl_buffer, and the commit |
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
+| `keyboard.c`, `keyboard.h`, `keyboard_priv.h` | the keyboard at the window: its keymap and modifiers, the focus, the repeat of a key held; xkbcommon, no Wayland, callbacks to `mwt.c`; the keymap and what is held are in `keyboard_priv.h`, for `keyboard.c` and `test_keyboard` |
 | `pointer.c`, `pointer.h`, `pointer_priv.h` | what the pointer over the window does: whose a button, a move and a step of the wheel are, the drag that scrolls the view, what is held as it leaves; no Wayland, callbacks to `mwt.c`; where it is and what it holds is in `pointer_priv.h`, for `pointer.c` and `test_pointer` |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
@@ -92,7 +93,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `protocols/` | `mwc-size-grid-v1.xml`, a copy of mwc's own protocol; `make evil` checks it against mwc's (`grid_protocol` in `tests/evil-mwc.sh`) |
 | `mwt.info` | terminfo; declares only what `vt.c` really does |
 | `config.h`, `version.h` | defaults; the version for `-v` and XTVERSION, with the commit from `build/gitversion.h` (the Makefile) |
-| `test_vt.c`, `test_look.c`, `test_input.c`, `test_pointer.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_frame.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor, and with `test_frame` in the font of `tests/simfont.h` |
+| `test_vt.c`, `test_look.c`, `test_input.c`, `test_keyboard.c`, `test_pointer.c`, `test_paste.c`, `test_clip.c`, `test_sel.c`, `test_shell.c`, `test_util.c`, `test_box.c`, `test_frame.c`, `test_draw.c` | unit tests, one a module; `test_vt`, `test_paste`, `test_clip`, `test_sel` and `test_draw` fail each allocation once through `--wrap`, `test_draw` draws in `tests/drawsim.h`, the window without a compositor, and with `test_frame` in the font of `tests/simfont.h` |
 | `test_resize.c` | `vt_resize()` against a model of the rules in `docs/RESIZE.md`, written from the rules, on random states |
 | `tests/replay.c` | plays recordings whole, byte by byte, in chunks and with resizes; the first three must end the same |
 | `tests/fuzz_vt.c` | libFuzzer harness; built with `-DFUZZ_STANDALONE` it is `fuzz_regress`. How to keep a finding: its head |
@@ -103,9 +104,9 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 Every other module gets at the terminal through the functions in `vt.h` (RULES.md
 VT32, VT44, VT48), and `mwt.c` at the drawing through those in `draw.h` (DRAW9), at
 the frames through those in `frame.h`, at the selection through those in `sel.h`, at
-the shell through those in `shell.h`, at the pointer through those in `pointer.h` and at the copies and pastes under way through
+the shell through those in `shell.h`, at the keyboard through those in `keyboard.h`, at the pointer through those in `pointer.h` and at the copies and pastes under way through
 those in `clip.h`: `struct vt`, `struct draw`, `struct frame`, `struct sel`,
-`struct pointer`, `struct out`, `struct child` and `struct clip` are defined in `X_priv.h` of their
+`struct keyboard`, `struct pointer`, `struct out`, `struct child` and `struct clip` are defined in `X_priv.h` of their
 module alone, which only its `X.c` and tests include (CHECK8).
 
 Only rows that look otherwise than when they were drawn last are drawn, and a frame

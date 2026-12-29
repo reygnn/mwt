@@ -51,8 +51,8 @@ section() {
 		built=check ;;
 	msan)
 		# The unit tests and the kept fuzz findings under clang's
-		# MemorySanitizer: a value read that was never set. Not test_input:
-		# xkbcommon is not built with it, and what it sets counts as unset.
+		# MemorySanitizer: a value read that was never set. Not test_input nor
+		# test_keyboard: xkbcommon is not built with it, and what it sets counts as unset.
 		# Its objects are cleaned away after, so no other section links them.
 		echo "=== unit tests, MemorySanitizer ==="
 		make clean >/dev/null

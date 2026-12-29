@@ -27,7 +27,6 @@
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 #include <xkbcommon/xkbcommon.h>
-#include <xkbcommon/xkbcommon-compose.h>
 
 #include "xdg-shell-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -43,6 +42,7 @@
 #include "font.h"
 #include "frame.h"
 #include "input.h"
+#include "keyboard.h"
 #include "clip.h"
 #include "paste.h"
 #include "pointer.h"
@@ -110,7 +110,7 @@ static struct {
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool cells_new;    /* a zoom's cells, not yet told to the program */
-	bool focused, running;
+	bool running;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
 	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
@@ -134,13 +134,9 @@ static struct {
 	struct out *out;     /* what waits for the pty */
 
 	/* keyboard */
-	struct xkb_context *xkb;
-	struct xkb_keymap *keymap;
-	struct xkb_state *xkb_state;
-	struct xkb_compose_state *compose;
+	struct keyboard *keys; /* its keymap, the focus, the key held */
 	struct wl_registry *registry;
-	int repeat_fd, repeat_rate, repeat_delay;
-	xkb_keycode_t repeat_key;
+	int repeat_fd; /* timerfd: the key held repeats */
 	uint32_t serial;
 
 	/* pointer */
@@ -240,9 +236,6 @@ static uint64_t timer_ticks(int fd)
 /* ---- pty output ------------------------------------------------------- */
 
 #define REPLY_BACKLOG_MAX (1024 * 1024) /* replies waiting for the pty */
-/* Repeats a stalled event loop owes are sent at once, at most this many: a
- * held key after a long stall should not flood the program. */
-#define REPEAT_BURST_MAX 32u
 #define PASTE_MAX_MIB 64                 /* a larger paste is dropped whole */
 #define PASTE_MAX ((size_t)PASTE_MAX_MIB << 20)
 #define PASTE_TURN_MAX (1024 * 1024)    /* read in one turn of the event loop */
@@ -258,19 +251,10 @@ static uint64_t timer_ticks(int fd)
 #define CHILD_POLL_MS 250
 /* the shell's time to end after SIGHUP when the window closes (CAVEATS.md) */
 #define HANGUP_GRACE_MS 2000
-/* key repeat until the compositor says (wl_keyboard.repeat_info) */
-#define REPEAT_RATE_DEFAULT 25  /* per second */
-#define REPEAT_DELAY_DEFAULT 600 /* ms */
-
 static void pty_write(const char *s, size_t n)
 {
 	if (!out_write(t.out, t.pty, s, n))
 		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
-}
-
-static void pty_puts(const char *s)
-{
-	pty_write(s, strlen(s));
 }
 
 /* user input: snap the view back to the live screen */
@@ -318,7 +302,7 @@ static const struct xdg_activation_token_v1_listener bell_token_listener = { bel
 static void vt_bell(void *ud)
 {
 	(void)ud;
-	if (t.focused || t.bell_asked || !t.activation || draw_shown(t.draw) < 0)
+	if (keyboard_focused(t.keys) || t.bell_asked || !t.activation || draw_shown(t.draw) < 0)
 		return;
 	struct xdg_activation_token_v1 *tok = xdg_activation_v1_get_activation_token(t.activation);
 	if (!tok) /* out of memory: the next BEL asks */
@@ -871,14 +855,8 @@ static void draw(void)
 {
 	const struct draw_in in = { .vt = t.vt, .sel = t.sel, .font = t.font,
 		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
-		.col = &t.col, .focused = t.focused };
+		.col = &t.col, .focused = keyboard_focused(t.keys) };
 	frame_draw(t.frame, &in, t.width, t.height);
-}
-
-static void stop_repeat(void)
-{
-	timer_set(t.repeat_fd, 0, 0);
-	t.repeat_key = 0;
 }
 
 /* ---- sizing ----------------------------------------------------------- */
@@ -924,7 +902,7 @@ static void send_cells(void)
 static struct pointer_in pointer_in(void)
 {
 	return (struct pointer_in){ .vt = t.vt, .sel = t.sel, .pad = t.pad, .cw = t.cw, .ch = t.ch,
-				    .height = t.height, .mods = input_mods(t.xkb_state) };
+				    .height = t.height, .mods = keyboard_mods(t.keys) };
 }
 
 static void update_grid(void)
@@ -1033,30 +1011,39 @@ static void load_cursor_theme(void)
 
 /* ---- keyboard --------------------------------------------------------- */
 
-
 static void view(int delta)
 {
 	vt_scroll_view(t.vt, delta);
 	frame_changed(t.frame);
 }
 
-/* Does what input_key asks. A key that raises a signal is one byte. */
-static void handle_key(xkb_keycode_t code, bool repeat)
+/* keyboard_callbacks: keyboard.h */
+static void keyboard_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
+static void keyboard_focus(void *ud, bool on)
 {
-	if (!t.xkb_state) {
-		if (t.compose)
-			xkb_compose_state_reset(t.compose);
-		return;
-	}
-	struct key_out k;
-	input_key(t.xkb_state, t.compose, t.vt, code, &k);
-	switch (k.act) {
+	(void)ud;
+	if (on)
+		t.bell_asked = false;
+	frame_changed(t.frame);
+}
+static void keyboard_timer(void *ud, int delay_ms, int rate)
+{
+	(void)ud;
+	timer_set(t.repeat_fd, delay_ms * MS, rate ? 1000000000 / rate : 0);
+}
+
+/* keyboard_callbacks.key: does what input_key asks. A key that raises a signal is
+ * one byte. */
+static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
+{
+	(void)ud;
+	switch (k->act) {
 	case DO_NONE: break;
 	case DO_TOO_LONG: notice("a key's text of 64 bytes or more is not sent"); break;
 	case DO_SEND:
-		if (k.n == 1)
-			drop_paste_for_signal((unsigned char)k.buf[0]);
-		send_input(k.buf, k.n);
+		if (k->n == 1)
+			drop_paste_for_signal((unsigned char)k->buf[0]);
+		send_input(k->buf, k->n);
 		break;
 	case DO_SELECT_ALL: select_all(); break;
 	case DO_COPY: copy_clipboard(); break;
@@ -1083,22 +1070,8 @@ static void kb_keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uin
 	close(fd);
 	if (map == MAP_FAILED)
 		return;
-	/* not past the mapping, should the compositor's NUL be missing */
-	struct xkb_keymap *km = xkb_keymap_new_from_buffer(t.xkb, map, strnlen(map, size),
-		XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	keyboard_keymap(t.keys, map, size);
 	munmap(map, size);
-	if (!km)
-		return;
-	/* the old pair stays unless the new one is whole: keys keep working */
-	struct xkb_state *st = xkb_state_new(km);
-	if (!st) {
-		xkb_keymap_unref(km);
-		return;
-	}
-	xkb_state_unref(t.xkb_state);
-	xkb_keymap_unref(t.keymap);
-	t.keymap = km;
-	t.xkb_state = st;
 }
 
 static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
@@ -1106,61 +1079,34 @@ static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
 {
 	(void)d; (void)kb; (void)keys; (void)s;
 	t.serial = serial;
-	t.focused = true;
-	t.bell_asked = false;
-	frame_changed(t.frame);
-	if (vt_mode(t.vt) & MODE_FOCUS)
-		pty_puts("\033[I");
+	keyboard_enter(t.keys);
 }
 
 static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s)
 {
 	(void)d; (void)kb; (void)serial; (void)s;
-	stop_repeat();
-	if (t.compose)
-		xkb_compose_state_reset(t.compose);
-	/* Shift let go elsewhere would still count, for Shift+wheel or a click */
-	input_leave(t.xkb_state);
-	if (!t.focused)
-		return;
-	t.focused = false;
-	frame_changed(t.frame);
-	if (vt_mode(t.vt) & MODE_FOCUS)
-		pty_puts("\033[O");
+	keyboard_leave(t.keys);
 }
 
 static void kb_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t time,
 		   uint32_t key, uint32_t state)
 {
 	(void)d; (void)kb; (void)time;
-	t.serial = serial;
-	xkb_keycode_t code = key + 8;
-	if (state != WL_KEYBOARD_KEY_STATE_PRESSED && code == t.repeat_key)
-		stop_repeat();
-	if (state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-		handle_key(code, false);
-		if (t.repeat_rate > 0 && t.keymap && xkb_keymap_key_repeats(t.keymap, code)) {
-			t.repeat_key = code;
-			/* 0 stops the timer: delay 0 would mean no repeat */
-			timer_set(t.repeat_fd, MAX(t.repeat_delay, 1) * MS,
-				  1000000000 / t.repeat_rate);
-		}
-	}
+	t.serial = serial; /* first: a copy is made with it */
+	keyboard_key(t.keys, key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
 }
 
 static void kb_modifiers(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t dep,
 			 uint32_t lat, uint32_t lock, uint32_t group)
 {
 	(void)d; (void)kb; (void)serial;
-	if (t.xkb_state)
-		xkb_state_update_mask(t.xkb_state, dep, lat, lock, 0, 0, group);
+	keyboard_modifiers(t.keys, dep, lat, lock, group);
 }
 
 static void kb_repeat_info(void *d, struct wl_keyboard *kb, int32_t rate, int32_t delay)
 {
 	(void)d; (void)kb;
-	t.repeat_rate = rate;
-	t.repeat_delay = delay;
+	keyboard_repeat(t.keys, rate, delay);
 }
 
 static const struct wl_keyboard_listener kb_listener = {
@@ -1265,7 +1211,7 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 			wl_keyboard_add_listener(t.keyboard, &kb_listener, NULL);
 	} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && t.keyboard) {
 		/* no leave comes for a keyboard that is gone: the focus goes with it */
-		kb_leave(NULL, t.keyboard, t.serial, NULL);
+		keyboard_leave(t.keys);
 		wl_keyboard_release(t.keyboard);
 		t.keyboard = NULL;
 	}
@@ -1652,22 +1598,19 @@ static void start_terminal(const char *font)
 /* The keyboard's tables and the timers */
 static void start_input(void)
 {
-	t.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-	if (!t.xkb) /* the compose table and every keymap need it */
+	struct xkb_context *xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!xkb) /* the compose table and every keymap need it */
 		die("cannot create an xkb context");
-	struct xkb_compose_table *ct = xkb_compose_table_new_from_locale(t.xkb,
-		input_compose_locale(), XKB_COMPOSE_COMPILE_NO_FLAGS);
-	if (ct) {
-		t.compose = xkb_compose_state_new(ct, XKB_COMPOSE_STATE_NO_FLAGS);
-		xkb_compose_table_unref(ct);
-	}
+	const struct keyboard_callbacks cb = { .key = keyboard_act, .focus = keyboard_focus,
+		.report = keyboard_report, .timer = keyboard_timer };
+	t.keys = keyboard_new(&cb, t.vt, xkb);
+	if (!t.keys)
+		die("out of memory");
 	t.repeat_fd = timer_new();
 	t.drag_fd = timer_new();
 	t.sync_fd = timer_new();
 	vt_set_sync_off(t.vt, t.sync_fd < 0); /* without it there is no 2026 (MWT2) */
 	t.resize_fd = timer_new();
-	t.repeat_rate = REPEAT_RATE_DEFAULT;
-	t.repeat_delay = REPEAT_DELAY_DEFAULT;
 }
 
 static void connect_display(void)
@@ -1802,12 +1745,8 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 		read_pty();
 	if (fds[FD_PTY].revents & POLLOUT)
 		out_flush(t.out, t.pty);
-	if (fds[FD_REPEAT].revents & POLLIN) {
-		uint64_t n = timer_ticks(t.repeat_fd);
-		if (t.repeat_key)
-			for (uint64_t i = 0; i < MIN(n, REPEAT_BURST_MAX); i++)
-				handle_key(t.repeat_key, true);
-	}
+	if (fds[FD_REPEAT].revents & POLLIN)
+		keyboard_tick(t.keys, timer_ticks(t.repeat_fd));
 	if (fds[FD_CLIP].revents & (POLLIN | POLLHUP | POLLERR))
 		read_paste();
 	if (fds[FD_CHILD].revents & POLLIN) {
