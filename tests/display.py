@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""How mwt ends with its display and its window (RULES.md MWT5, MWT6), against a
-compositor of the test's own, which sends what sway does not at a moment of its
-choice: a protocol error behind much else, a window closed before its first
-configure. Nothing is drawn. Run by make check; needs mwt built and cc.
+"""How mwt ends with its display and its window (RULES.md MWT5, MWT6), and what
+it keeps of its buffers (frame.h FRAME8), against a compositor of the test's own,
+which sends what sway does not at a moment of its choice: a protocol error behind
+much else, a window closed before its first configure, a buffer let go of with
+nothing drawn after. It shows nothing. Run by make check; needs mwt built and cc.
 
 libwayland before 1.23 reads 4 KiB at a time, and mwt takes the rest itself
 (read_display() in mwt.c). A newer one reads all there is: with it the case with
@@ -52,6 +53,10 @@ class Compositor:
         self.surface = self.xdg_surface = self.toplevel = self.shm = None
         self.serial = 0
         self.up = True
+        self.pools = set()  # the window's not destroyed
+        self.buffers = {}  # the same: width and height
+        self.shown = None  # the wl_buffer attached last
+        self.window = None  # the surface, also after its first commit
 
     def request(self, obj, opcode, body):
         """The answer to a request, b"" for most"""
@@ -70,9 +75,21 @@ class Compositor:
             self.objects[new] = name
             if name == "wl_shm":
                 self.shm = new
+        elif kind == "wl_shm" and opcode == 0:  # create_pool
+            self.objects[word(0)] = "wl_shm_pool"
+        elif kind == "wl_shm_pool" and opcode == 0:  # create_buffer
+            self.objects[word(0)] = "wl_buffer"
+            if word(5) == 1:  # XRGB: the window's, the cursor theme's are ARGB
+                self.pools.add(obj)
+                self.buffers[word(0)] = word(2), word(3)
+        elif kind == "wl_shm_pool" and opcode == 1:  # destroy
+            self.pools.discard(obj)
+        elif kind == "wl_buffer" and opcode == 0:  # destroy
+            self.buffers.pop(obj, None)
         elif kind == "xdg_wm_base" and opcode == 2:  # get_xdg_surface
             self.objects[word(0)] = "xdg_surface"
             self.xdg_surface, self.surface = word(0), word(1)
+            self.window = self.surface
         elif kind == "xdg_surface" and opcode == 1:  # get_toplevel
             self.toplevel = word(0)
         elif obj == self.surface and opcode == 6:  # commit
@@ -82,20 +99,22 @@ class Compositor:
                 self.up = False
                 return b""
             return out
+        elif obj == self.window and opcode == 1 and word(0):  # attach
+            self.shown = word(0)
         return b""
 
-    def configure(self):
-        return event(self.toplevel, 0, 0, 0, 0) + event(self.xdg_surface, 0, 1)
+    def configure(self, w=0, h=0):
+        return event(self.toplevel, 0, w, h, 0) + event(self.xdg_surface, 0, 1)
 
     def serve(self, conn, done):
         """Answers until mwt ends or done(), asked where mwt has said nothing for a
-        while, gives what to send last"""
+        while, gives what to send, and whether that is the last"""
         buf = b""
         while self.up:
             if not select.select([conn], [], [], 0.5)[0]:
-                last = done()
-                if last is not None:
-                    conn.sendall(last)
+                out, last = done()
+                conn.sendall(out)
+                if last:
                     return
                 continue
             try:
@@ -118,9 +137,11 @@ class Compositor:
             conn.sendall(out)
 
 
-def run(tmp, at_commit, last=None, env=None):
+def run(tmp, at_commit, *steps, env=None):
     """mwt in a Compositor: its exit code, None where it runs on, and its stderr.
-    last(c) is sent once mwt is quiet, and the display ends."""
+    Each time mwt is quiet the next of steps, a step(c), says what to send, or None
+    where mwt is not there yet: it is asked again. With the last the display ends."""
+    steps = list(steps)
     path = os.path.join(tmp, "wayland")
     if os.path.exists(path):
         os.unlink(path)
@@ -138,21 +159,64 @@ def run(tmp, at_commit, last=None, env=None):
         try:
             with s.accept()[0] as conn:
                 c = Compositor(at_commit)
+                c.pid = p.pid
                 quiet = [0]
 
                 def done():
                     quiet[0] += 1
                     if p.poll() is not None:
-                        return b""
-                    if last and c.toplevel and c.surface is None:  # a slow start is quiet too
-                        return last(c)
-                    return b"" if quiet[0] > 2 * WAIT else None
+                        return b"", True
+                    if steps and c.toplevel and c.surface is None:  # a slow start is quiet too
+                        out = steps[0](c)
+                        if out is not None:
+                            quiet[0] = 0
+                            del steps[0]
+                            return out, not steps
+                    return b"", quiet[0] > 2 * WAIT
                 c.serve(conn, done)
             err = p.communicate(timeout=WAIT)[1]
         except (subprocess.TimeoutExpired, socket.timeout):
             p.kill()
             return None, p.communicate()[1].decode(errors="replace")
         return p.returncode, err.decode(errors="replace")
+
+
+def kept(tmp):
+    """FRAME8: a window made large, then small, and the large buffer let go of only
+    then, with nothing drawn after"""
+    large, small = (1200, 900), (300, 200)
+    seen = {}
+
+    def grow(c):
+        return c.configure(*large) if c.shown else None
+
+    def shrink(c):
+        if c.buffers.get(c.shown) != large:
+            return None
+        seen["large"] = c.shown
+        return c.configure(*small)
+
+    def let_go(c):
+        if c.buffers.get(c.shown) != small:
+            return None
+        seen["held"] = sorted(c.buffers.values())
+        return event(seen["large"], 0)
+
+    def grow_again(c):
+        with open(f"/proc/{c.pid}/maps") as f:
+            maps = sum("memfd:mwt" in line for line in f)
+        seen["left"] = list(c.buffers.values()), len(c.pools), maps
+        return c.configure(*large) if seen["left"] == ([small], 1, 1) else None
+
+    def end(c):
+        seen["again"] = c.buffers.get(c.shown)
+        return b"" if seen["again"] == large else None
+    code, err = run(tmp, Compositor.configure, grow, shrink, let_go, grow_again, end)
+    check(seen.get("held") == [small, large], "made smaller, the large buffer held is kept",
+          f"{seen}, {code}, {err!r}")
+    check(seen.get("left") == ([small], 1, 1), "let go of, with nothing drawn after: its buffer, pool and memory go",
+          f"{seen}, {code}, {err!r}")
+    check(seen.get("again") == large and code == 125, "and at that size again there is one", f"{seen}, {code}, {err!r}")
 
 
 def main():
@@ -187,6 +251,8 @@ def main():
         code, err = run(tmp, lambda _: False, env=nofork)
         check(code == 125 and gone in err and "cannot start" not in err,
               "nor with the display gone, and mwt ends with 125", f"{code}, {err!r}")
+
+        kept(tmp)
     print("display: " + ("PASS" if not fails else f"{fails} checks failed"))
     return 1 if fails else 0
 

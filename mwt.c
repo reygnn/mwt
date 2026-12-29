@@ -699,6 +699,7 @@ static void buffer_free(struct buffer *b)
 	wl_buffer_destroy(b->wb);
 	wl_shm_pool_destroy(b->pool);
 	munmap(b->mem, b->size);
+	*b = (struct buffer){ 0 };
 }
 
 /* Once until a buffer is made again: a failing one fails each frame. */
@@ -765,6 +766,14 @@ static bool buffer_init(int i, int w, int h, int pictures)
 }
 
 /* ---- frame.h's callbacks ---------------------------------------------- */
+
+/* frame_callbacks.gone */
+static void frame_gone(void *ud, int i)
+{
+	(void)ud;
+	buffer_free(&t.bufs[i]);
+	draw_picture_gone(t.draw, i);
+}
 
 /* frame_callbacks.picture */
 static bool frame_picture(void *ud, int i, int w, int h)
@@ -1771,7 +1780,7 @@ static void start_terminal(const char *font)
 	dcb.way = draw_way;
 #endif
 	t.draw = draw_new(&dcb);
-	struct frame_callbacks fcb = { .picture = frame_picture, .commit = frame_commit,
+	struct frame_callbacks fcb = { .picture = frame_picture, .gone = frame_gone, .commit = frame_commit,
 				       .commit_shown = frame_commit_shown, .timer = frame_timer };
 	t.frame = t.draw ? frame_new(&fcb, t.draw, t.vt) : NULL;
 	t.clip = clip_new();

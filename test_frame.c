@@ -65,6 +65,15 @@ static bool picture(void *ud, int i, int pw, int ph)
 	return true;
 }
 
+static void gone(void *ud, int i)
+{
+	CHECK(ud == &w && draw_shown(w.d) == 1 - i);
+	asked("gone%d ", i);
+	free(w.mem[i]);
+	w.mem[i] = NULL;
+	draw_picture_gone(w.d, i);
+}
+
 static bool commit(void *ud, const struct draw_in *in, int i)
 {
 	CHECK(ud == &w && in == &w.in && draw_shown(w.d) == i); /* it is drawn */
@@ -117,7 +126,7 @@ static void begin(void)
 	w.d = draw_new(&(struct draw_callbacks){ .damage = damage, .scroll = scroll, .way = took });
 	if (!w.vt || !w.sel || !w.d)
 		abort();
-	w.f = frame_new(&(struct frame_callbacks){ .picture = picture, .commit = commit,
+	w.f = frame_new(&(struct frame_callbacks){ .picture = picture, .gone = gone, .commit = commit,
 		.commit_shown = commit_shown, .timer = timer, .ud = &w }, w.d, w.vt);
 	if (!w.f)
 		abort();
@@ -320,12 +329,71 @@ static void test_results(void)
 	ASKED("stop ");
 	/* but not one there was no memory for */
 	frame_released(w.f, 1);
+	ASKED("gone1 ");
 	w.no_memory = true;
 	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_NO_BUFFER);
 	ASKED("new1 ");
 	w.no_memory = false;
 	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
 	ASKED("new1 out1 ");
+	end();
+}
+
+static bool both_of(int pw, int ph)
+{
+	return draw_picture_is(w.d, 0, pw, ph) && draw_picture_is(w.d, 1, pw, ph);
+}
+
+/* FRAME8 */
+static void test_gone(void)
+{
+	/* two of the size: kept, whichever is let go of */
+	begin_shown();
+	say("a");
+	CHECK(draw() == FRAME_DRAWN);
+	ASKED("stop new1 out1 ");
+	frame_released(w.f, 0);
+	frame_released(w.f, 1);
+	ASKED("");
+	CHECK(both_of(W, H));
+	/* both free, and a frame of another size in the one shown: the other goes
+	 * with that */
+	frame_configure(w.f);
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
+	ASKED("stop new1 out1 gone0 ");
+	/* the one shown let go of stays, and there is no other to give back */
+	frame_released(w.f, 1);
+	ASKED("");
+	CHECK(draw_picture_is(w.d, 1, W + 1, H));
+	end();
+
+	/* the one of the size before is held as the frame goes out: it goes as it
+	 * is let go of, with nothing drawn after */
+	begin_shown();
+	frame_configure(w.f);
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
+	ASKED("stop new1 out1 ");
+	frame_released(w.f, 0);
+	ASKED("gone0 ");
+	/* made anew where the one shown is held */
+	frame_done(w.f);
+	say("b");
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
+	ASKED("stop new0 out0 ");
+	CHECK(both_of(W + 1, H));
+	end();
+
+	/* a size acked and not drawn yet: that of the picture shown counts */
+	begin_shown();
+	say("c");
+	CHECK(draw() == FRAME_DRAWN);
+	ASKED("stop new1 out1 ");
+	frame_configure(w.f);
+	w.no_memory = true;
+	frame_released(w.f, 0);
+	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_NO_BUFFER);
+	ASKED("stop new0 ");
+	CHECK(both_of(W, H));
 	end();
 }
 
@@ -471,6 +539,7 @@ int main(void)
 	test_sync_timer();
 	test_due();
 	test_results();
+	test_gone();
 	test_hold();
 	test_hold_ends();
 	test_no_memory();

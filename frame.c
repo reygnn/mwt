@@ -36,9 +36,18 @@ void frame_done(struct frame *f)
 	f->waits = false;
 }
 
+/* the picture not shown, where it is of no use: FRAME8 */
+static void give_back(struct frame *f)
+{
+	int other = 1 - draw_shown(f->draw);
+	if (!f->busy[other] && draw_picture_left(f->draw, other))
+		f->cb.gone(f->cb.ud, other);
+}
+
 void frame_released(struct frame *f, int i)
 {
 	f->busy[i] = false;
+	give_back(f);
 }
 
 bool frame_configured(const struct frame *f)
@@ -137,6 +146,7 @@ enum frame_result frame_draw(struct frame *f, const struct draw_in *in, int w, i
 	draw_frame(f->draw, in, i);
 	f->waits = f->cb.commit(f->cb.ud, in, i);
 	f->busy[i] = true;
+	give_back(f);
 	f->cw = in->cw;
 	f->ch = in->ch;
 	f->changed = false;

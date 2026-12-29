@@ -3,7 +3,7 @@
  * towards the compositor, without Wayland. draw.c draws the picture, mwt.c has
  * its memory and tells the compositor, through callbacks. test_frame checks it.
  *
- * The rules of frame.c are here, FRAME1 to FRAME7 (RULES.md 1.2). */
+ * The rules of frame.c are here, FRAME1 to FRAME8 (RULES.md 1.2). */
 #ifndef FRAME_H
 #define FRAME_H
 
@@ -17,6 +17,9 @@ struct frame_callbacks {
 	/* Picture i, 0 or 1, made anew at w x h pixels, and draw_picture_new()
 	 * told. False without the memory: the old one stays. */
 	bool (*picture)(void *ud, int i, int w, int h);
+	/* Picture i, not the one shown and not held, is done with: its memory
+	 * goes, and draw_picture_gone() is told (FRAME8). */
+	void (*gone)(void *ud, int i);
 	/* Picture i, just drawn from in, goes to the compositor, with a frame
 	 * callback asked for, the one asked for before it done with (MWT4).
 	 * Whether frame_done() will come: false without the memory for one. */
@@ -50,7 +53,12 @@ void frame_configure(struct frame *f);
 void frame_output(struct frame *f);
 /* The frame callback of the last commit came */
 void frame_done(struct frame *f);
-/* The compositor let go of picture i */
+/* The compositor let go of picture i, one that went out.
+ *
+ * FRAME8. Besides the picture shown the window keeps one of the same size, or one
+ * the compositor holds. Another is given back at once: as it is let go of, or as a
+ * frame of a new size goes out. So nothing of a larger window stays, whenever the
+ * compositor lets go of its buffers, and if nothing is drawn after. */
 void frame_released(struct frame *f, int i);
 /* The timer ran out: 2026 ends (FRAME6) */
 void frame_time_up(struct frame *f);
@@ -102,7 +110,9 @@ enum frame_result frame_draw(struct frame *f, const struct draw_in *in, int w, i
  *   the one not shown, made anew: where acked, and it is not of the frame's size
  *   none, until a release
  *
- * Of two free ones alike the one shown last, or the first before any.
+ * Of two free ones alike the one shown last, or the first before any. Two free
+ * ones of different sizes do not come about, FRAME8 leaves none; the order is
+ * right without that too.
  *
  * Anew though held, as waiting would stall each resize: sway holds the buffer
  * shown until the configure is committed, or for its timeout of 200 ms. The

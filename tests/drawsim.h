@@ -148,6 +148,7 @@ static void sim_reply(void *ud, const char *b, size_t n)
 static bool sim_drawing;
 
 static bool sim_picture(void *ud, int i, int w, int h);
+static void sim_gone(void *ud, int i);
 static bool sim_commit(void *ud, const struct draw_in *in, int i);
 static void sim_commit_shown(void *ud);
 static bool sim_timer(void *ud, int ms);
@@ -191,7 +192,7 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 	if (!s->vt)
 		return false;
 	vt_set_sync_stop(s->vt, true); /* as mwt.c's start_terminal() */
-	s->f = frame_new(&(struct frame_callbacks){ .picture = sim_picture, .commit = sim_commit,
+	s->f = frame_new(&(struct frame_callbacks){ .picture = sim_picture, .gone = sim_gone, .commit = sim_commit,
 			 .commit_shown = sim_commit_shown, .timer = sim_timer, .ud = s }, s->d, s->vt);
 	if (!s->f)
 		abort();
@@ -292,9 +293,10 @@ static void sim_all(struct sim *s)
 /* the compositor lets go of a picture it held */
 static void sim_release(struct sim *s, int i)
 {
-	if (s->busy[i])
-		frame_released(s->f, i);
+	if (!s->busy[i])
+		return;
 	s->busy[i] = false;
+	frame_released(s->f, i);
 }
 
 /* the last commit's frame callback comes */
@@ -375,6 +377,20 @@ static void sim_show(struct sim *s, int i)
 static bool sim_held(const struct sim *s)
 {
 	return vt_mode(s->vt) & MODE_SYNC;
+}
+
+/* frame_callbacks.gone: FRAME8 */
+static void sim_gone(void *ud, int i)
+{
+	struct sim *s = ud;
+	int shown = draw_shown(s->d);
+	if (i == shown || s->busy[i])
+		sim_fail(s, "a picture given back that is shown or held", i, shown);
+	if (!s->pool[i] || draw_picture_is(s->d, i, s->d->bufs[shown].w, s->d->bufs[shown].h))
+		sim_fail(s, "a picture given back that is of use, or was before", i, shown);
+	free(s->pool[i]);
+	s->pool[i] = NULL;
+	draw_picture_gone(s->d, i);
 }
 
 /* frame_callbacks.commit */
@@ -751,6 +767,10 @@ static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 		} else {
 			frame = sim_event(s, bits);
 		}
+		int other = 1 - s->last; /* FRAME8 */
+		if (s->last >= 0 && s->pool[other] && !s->busy[other] &&
+		    !draw_picture_is(s->d, other, s->d->bufs[s->last].w, s->d->bufs[s->last].h))
+			sim_fail(s, "a picture of another size than the one shown is left", other, op);
 		sim_tell(s, at, op, bits, p + at + 1, i - at - 1, frame);
 	}
 #undef SIM_ARGS

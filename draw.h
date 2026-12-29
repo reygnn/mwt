@@ -84,6 +84,10 @@ void draw_picture_new(struct draw *d, int i, uint32_t *pool, int pool_h, int w, 
 int draw_shown(const struct draw *d);
 /* Whether picture i is w x h pixels: false before it is made (DRAW9). */
 bool draw_picture_is(const struct draw *d, int i, int w, int h);
+/* Whether picture i is there and of another size than the one shown (DRAW9). */
+bool draw_picture_left(const struct draw *d, int i);
+/* Picture i, not the one shown, is there no more: its memory may go (DRAW9). */
+void draw_picture_gone(struct draw *d, int i);
 
 /* A frame is drawn in three steps. draw_begin() is the first, before the
  * frame's picture is picked, for a window of w x h pixels: it marks the rows of

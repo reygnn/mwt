@@ -19,7 +19,7 @@
  * the damage told from where the picture starts in its pool, are compared
  * with a full redraw (RULES.md DRAW1, DRAW2). A difference is a finding, said
  * with its frame and its pixel, and so is a frame that goes out when it may not,
- * or none where one is due (FRAME1 to FRAME7, MWT4). Sanitizers catch the rest
+ * or none where one is due (FRAME1 to FRAME8, MWT4). Sanitizers catch the rest
  * (DRAW7).
  *
  *   make fuzz FUZZ=draw           ten minutes, corpus in tests/fuzz/draw

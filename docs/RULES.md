@@ -1138,7 +1138,8 @@ counts, so a block cursor goes before the selection:
 ### 2.11 mwt: the window
 
 `mwt.c`; its tests are black-box tests in `tests/`, MWT5's and MWT6's in
-`tests/display.py`, which is the compositor itself.
+`tests/display.py`, which is the compositor itself, and there too that a buffer
+given back goes with its pool and its memory (FRAME8).
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
@@ -1265,8 +1266,10 @@ one of the frame before.
   of which size: its next frame draws it whole, also where it is the one shown.
   `draw_shown()` gives the one shown, that of the last `draw_frame()`, and -1
   before any; a frame begun and not drawn leaves it. `draw_picture_is()` says
-  whether one has a size, which none has before it is made. Without the memory
-  `draw_new()` gives NULL.
+  whether one has a size, which none has before it is made, and
+  `draw_picture_left()` whether one has another than the one shown.
+  `draw_picture_gone()` says that the one not shown is there no more, as before
+  it was made. Without the memory `draw_new()` gives NULL.
 
 
 ## 3. What the tests check

@@ -23,7 +23,7 @@ On the host (`make wayland` and the like) `VINPUT` is the one built in `MWC_DIR`
 | Target | |
 |---|---|
 | `make` | mwt |
-| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, how it ends with its display and its window (`tests/display.py`), and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what the containers take, the user's flags; headless, the Makefile lists them |
+| `make check` | the unit tests, `test_resize`, the kept fuzz findings and scenes (`tests/fuzz-regress`, `tests/fuzz-sel-regress`, `tests/fuzz-draw-regress`) under ASan and UBSan, mwt's command line, how it ends with its display and its window and what it keeps of its buffers (`tests/display.py`), and checks of the project itself: `compose.h` against Unicode (`tests/compose.py` writes it), the rules' names (CHECK1), that no module looks into another (CHECK8), what the containers take, the user's flags; headless, the Makefile lists them |
 | `make analyze` | GCC's static analyzer (`-fanalyzer`) over each module, a finding fails; a quarter of a minute |
 | `make replay` | about 290 recorded VT100 animations and ANSI files through the VT core; `REPORT=1` lists what mwt lacks |
 | `make fuzz` | libFuzzer, `FUZZ_TIME` seconds (600), on the VT core; `FUZZ=sel` on the selection (RULES.md CHECK7), `FUZZ=draw` on the drawing and when a frame goes out (CHECK12); clang on the host or the `make evil` container |
@@ -111,7 +111,8 @@ Only rows that look otherwise than when they were drawn last are drawn, and a fr
 without one goes out not at all (DRAW3). A block that moved up is not drawn anew: the
 whole picture starts further on in its pool, or the block is copied (DRAW4; util.h
 UTIL6, UTIL8). With two buffers the one drawn in first gets the rows it lacks from the
-one shown. Output follows frame callbacks (MWT4).
+one shown. Output follows frame callbacks (MWT4). A buffer of another size than the one
+shown goes once the compositor lets go of it (FRAME8).
 
 A compositor that draws with GL lets go of a buffer at once and gets the same one again;
 sway's pixman renderer, which `make evil` runs under, holds the one shown:
