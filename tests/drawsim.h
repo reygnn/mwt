@@ -309,6 +309,11 @@ static void sim_done(struct sim *s)
 static bool sim_picture(void *ud, int i, int w, int h)
 {
 	struct sim *s = ud;
+	for (int k = 0; k < 2; k++) /* FRAME1 */
+		if (!s->busy[k] && draw_picture_is(s->d, k, w, h))
+			sim_fail(s, "a picture made anew, and a free one has the size", i, k);
+	if (s->last >= 0 && i != s->last && !s->busy[s->last])
+		sim_fail(s, "the other one made anew, and the one shown last is free", i, s->last);
 	int pool_h = pool_rows(w, h, s->pictures);
 	if (!pool_h || (s->no_memory && s->last >= 0))
 		return false;
@@ -382,7 +387,7 @@ static bool sim_commit(void *ud, const struct draw_in *in, int i)
 		sim_fail(s, "the picture drawn is not the one shown", i, draw_shown(s->d));
 	if (s->busy[i])
 		sim_fail(s, "a picture the compositor holds was drawn in", i, 0);
-	if (s->last >= 0 && i != s->last && !s->busy[s->last])
+	if (s->last >= 0 && i != s->last && !s->busy[s->last] && draw_picture_is(s->d, s->last, s->w, s->h))
 		sim_fail(s, "drawn in the other one, and the one shown last is free", i, s->last); /* FRAME1 */
 	if (s->out && !s->acked)
 		sim_fail(s, "a picture went out before the last one's frame callback", i, 0);
@@ -467,16 +472,9 @@ static enum frame_result sim_draw(struct sim *s)
 		if (s->acked)
 			sim_fail(s, "a configure got no commit while 2026 is set", 0, 0);
 	} else {
-		/* the one FRAME1 takes: the one shown before the other, also where
-		 * that has the size and this does not */
-		for (int k = 0; k < 2; k++) {
-			int i = last == 1 ? 1 - k : k;
-			if (s->busy[i])
-				continue;
-			if (draw_picture_is(s->d, i, s->w, s->h) || !s->no_memory)
+		for (int i = 0; i < 2; i++)
+			if (!s->busy[i] && (draw_picture_is(s->d, i, s->w, s->h) || !s->no_memory))
 				sim_fail(s, "no picture to draw in, and one is free", i, 0);
-			break;
-		}
 		if (s->busy[0] && s->busy[1] && s->acked && !s->no_memory &&
 		    !draw_picture_is(s->d, 1 - last, s->w, s->h))
 			sim_fail(s, "both are held for a configure, and none made anew", last, 0);

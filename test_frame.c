@@ -169,15 +169,20 @@ static void test_frame_buffer(void)
 	static const struct {
 		int last; bool busy0, busy1, sized0, sized1, acked; int want;
 	} cases[] = {
-		/* the one shown last, let go of */
+		/* both free: the one shown last, where both have the size or none */
 		{ 0, false, false, true, true, false, 0 },
 		{ 1, false, false, true, true, false, 1 },
 		{ 1, false, false, false, false, true, 1 },
-		/* also where only the other one has the size */
-		{ 0, false, false, false, true, true, 0 },
+		{ 0, false, false, true, false, false, 0 },
+		/* the other one where it alone has the size */
+		{ 0, false, false, false, true, true, 1 },
+		{ 1, false, false, true, false, false, 0 },
 		/* held: the free one */
 		{ 0, true, false, true, true, false, 1 },
 		{ 1, false, true, true, true, true, 0 },
+		/* also where that has not the size, and the one held has */
+		{ 0, false, true, false, true, true, 0 },
+		{ 0, true, false, true, false, false, 1 },
 		/* none shown yet: the first free one */
 		{ -1, false, false, false, false, false, 0 },
 		{ -1, true, false, false, false, false, 1 },

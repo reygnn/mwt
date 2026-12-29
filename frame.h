@@ -97,14 +97,16 @@ enum frame_result frame_draw(struct frame *f, const struct draw_in *in, int w, i
  *
  * FRAME1. Of the window's two buffers a frame is drawn into the first of these:
  *
- *   the one shown last, where it is free
- *   a free one, the first of two
+ *   a free one of the frame's size
+ *   a free one, made anew
  *   the one not shown, made anew: where acked, and it is not of the frame's size
  *   none, until a release
  *
- * Made anew, as waiting would stall each resize: sway holds the buffer shown until
- * the configure is committed, or for its timeout of 200 ms. The compositor keeps
- * the memory it holds. */
+ * Of two free ones alike the one shown last, or the first before any.
+ *
+ * Anew though held, as waiting would stall each resize: sway holds the buffer
+ * shown until the configure is committed, or for its timeout of 200 ms. The
+ * compositor keeps the memory it holds. */
 int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked);
 
 /* ---- synchronized output ------------------------------------------------- */

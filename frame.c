@@ -59,14 +59,14 @@ bool frame_due_done(const struct frame *f) /* FRAME4 */
 /* FRAME1 */
 int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked)
 {
-	if (last >= 0 && !busy[last])
-		return last;
-	for (int i = 0; i < 2; i++)
-		if (!busy[i])
-			return i;
-	/* the other one made anew: the compositor keeps what it holds */
-	if (acked && last >= 0 && !sized[1 - last])
-		return 1 - last;
+	int i = last == 1, other = 1 - i;
+	if (!busy[i] && (sized[i] || busy[other] || !sized[other]))
+		return i;
+	if (!busy[other])
+		return other;
+	/* made anew: the compositor keeps what it holds */
+	if (acked && last >= 0 && !sized[other])
+		return other;
 	return -1;
 }
 
