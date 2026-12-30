@@ -107,15 +107,22 @@ class Seat(display.Compositor):
              ("wl_seat", 1): "wl_keyboard", ("wl_data_device_manager", 0): "wl_data_source",
              ("wl_data_device_manager", 1): "wl_data_device",
              ("zwp_primary_selection_device_manager_v1", 0): "primary_source",
-             ("zwp_primary_selection_device_manager_v1", 1): "primary_device"}
+             ("zwp_primary_selection_device_manager_v1", 1): "primary_device",
+             # of tests/window.py, in a compositor told to have more
+             ("zxdg_decoration_manager_v1", 1): "decoration",
+             ("mwc_size_grid_manager_v1", 1): "size_grid",
+             ("xdg_activation_v1", 1): "token"}
     ENDS = {("wl_seat", 3), ("wl_pointer", 1), ("wl_keyboard", 0), ("wl_data_source", 1),
             ("wl_data_device", 2), ("wl_data_offer", 2), ("primary_source", 1),
-            ("primary_device", 1), ("primary_offer", 1)}
+            ("primary_device", 1), ("primary_offer", 1), ("token", 4)}
 
-    def __init__(self, tmp, without=()):
-        super().__init__(lambda c: c.configure())
+    def __init__(self, tmp, without=(), more=(), args=(), env=None, first=None):
+        """without, more: globals; args: for mwt before the command; env: beside the
+        environment; first(self): what the first commit is answered with"""
+        super().__init__(first or (lambda c: c.configure()))
         # a global left out keeps its place, under a name mwt does not know
-        self.globals = [("none" if g in without else g, v) for g, v in self.globals]
+        self.globals = [("none" if g in without else g, v) for g, v in self.globals] + list(more)
+        self.log = []          # each request: the interface, "window" for its surface, the opcode, the body
         self.fds, self.inbuf = [], b""
         self.registry = None
         self.next_offer = 0xff000000
@@ -145,12 +152,13 @@ class Seat(display.Compositor):
             s.bind(p)
             s.listen(1)
             s.settimeout(WAIT)
-        e = dict(os.environ, XDG_RUNTIME_DIR=tmp, WAYLAND_DISPLAY="wayland", LC_ALL="C.UTF-8")
+        e = dict(os.environ, XDG_RUNTIME_DIR=tmp, WAYLAND_DISPLAY="wayland", LC_ALL="C.UTF-8",
+                 **(env or {}))
         e["ASAN_OPTIONS"] = ":".join(filter(None, (e.get("ASAN_OPTIONS"), "detect_leaks=0")))
         e.pop("WAYLAND_SOCKET", None)
         e.pop("WAYLAND_DEBUG", None)
         self.err = tempfile.TemporaryFile(dir=tmp)
-        self.p = subprocess.Popen([MWT, "-g", "80x24", sys.executable, os.path.abspath(__file__),
+        self.p = subprocess.Popen([MWT, "-g", "80x24", *args, sys.executable, os.path.abspath(__file__),
                                    "--relay", prog], env=e, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=self.err)
         self.conn = self.listen[0].accept()[0]
@@ -172,6 +180,7 @@ class Seat(display.Compositor):
             return body[4:4 + word(0) - 1].decode()
         kind = self.objects.get(obj)
         what = kind, opcode
+        self.log.append(({self.toplevel: "xdg_toplevel", self.window: "window"}.get(obj, kind), opcode, body))
         out = b""
         if what in self.MAKES:
             self.objects[word(0)] = self.MAKES[what]

@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""What mwt asks of the compositor for its window and does with what comes of it:
+the first size and later ones, the min size, the cells for mwc, the decoration, the
+title, the bell and the image of the pointer, against the compositor of
+tests/seat.py. It shows nothing and needs no sway: run by make check, with mwt
+built. Nothing waits for a time but where one is what is checked."""
+import os
+import struct
+import sys
+import tempfile
+import time
+
+import display
+import seat
+from display import check, event
+from seat import CTRL, SHIFT, WAIT, Seat
+
+# opcodes of the requests asked for here
+TITLE, APP_ID, MIN_SIZE, MAXIMIZED = (("xdg_toplevel", n) for n in (2, 3, 8, 9))
+SET_MODE = "decoration", 1
+SET_GRID = "size_grid", 1
+SET_CURSOR = "wl_pointer", 0
+ACK = "xdg_surface", 4
+COMMIT = "window", 6
+DECORATION, GRID, ACTIVATION = (("zxdg_decoration_manager_v1", 1), ("mwc_size_grid_manager_v1", 1),
+                                ("xdg_activation_v1", 1))
+RESIZING = 3  # xdg_toplevel's state
+RESIZE_DELAY = 0.1  # resize_delay_ms of config.h
+
+
+def words(body, n=None):
+    n = len(body) // 4 if n is None else n
+    return struct.unpack_from(f"={n}I", body)
+
+
+def text(body):
+    return body[4:4 + words(body, 1)[0] - 1].decode()
+
+
+def asked(s, what, since=0):
+    """The bodies of each such request from a place in the log on"""
+    return [b for k, o, b in s.log[since:] if (k, o) == what]
+
+
+def size_to(s, w, h, states=()):
+    """A configure, with a serial of its own: the bytes"""
+    s.serial += 1
+    arr = struct.pack(f"=I{len(states)}I", 4 * len(states), *states)
+    return (struct.pack("=III", s.toplevel, (8 + 8 + len(arr)) << 16, w) + struct.pack("=I", h) + arr
+            + event(s.xdg_surface, 0, s.serial))
+
+
+def grid(s, w, h):
+    return (w - 2 * s.pad) // s.cw, (h - 2 * s.pad) // s.ch
+
+
+def opening(tmp):
+    s = Seat(tmp, more=(DECORATION, GRID), args=("-a", "eine-app", "-T", "ein Titel", "-m"))
+    first = [(k, o) for k, o, _ in s.log].index(COMMIT)
+    before = [(k, o) for k, o, _ in s.log[:first]]
+    got = [text(b) for b in asked(s, APP_ID) + asked(s, TITLE)]
+    check(got == ["eine-app", "ein Titel"], "-a and -T, once each", got)
+    check(all(before.count(w) == 1 for w in (APP_ID, TITLE, MAXIMIZED, MIN_SIZE, SET_MODE, SET_GRID)),
+          "all the compositor is told of the window it has before the first commit", before)
+    got = [words(b) for b in asked(s, SET_MODE)]
+    check(got == [(2,)], "the decoration is the compositor's", got)
+    got = [words(b) for b in asked(s, SET_GRID)]
+    check(got == [(2 * s.pad, 2 * s.pad, s.cw, s.ch)], "the size grid: the padding and the cell", got)
+    got = s.picture[s.held][2:4], (s.cols, s.rows)
+    check(got == ((80 * s.cw + 2 * s.pad, 24 * s.ch + 2 * s.pad), (80, 24)),
+          "without a size of the compositor's: that of -g, the padding around it", got)
+    s.end()
+
+    long = "ü" * 3000
+    s = Seat(tmp, args=("-T", long))
+    got = asked(s, TITLE)
+    check(len(got) == 1 and long.startswith(text(got[0])) and 0 < len(got[0]) < 4096 and not asked(s, MAXIMIZED),
+          "a long title is cut between characters", [len(b) for b in got])
+    code = s.end()
+    check(code == 0, "a window closed: 0", code)
+
+
+def first_size(tmp):
+    s = Seat(tmp, first=lambda c: event(c.toplevel, 2, 400, 300) + c.configure())
+    w, h = s.picture[s.held][2:4]
+    check(w <= 400 and h <= 300 and (s.cols, s.rows) == grid(s, w, h) and s.cols > 20,
+          "the first size keeps to the bounds, in whole cells", (w, h, s.cols, s.rows))
+    s.end()
+    s = Seat(tmp, first=lambda c: c.configure(501, 303))
+    got = s.picture[s.held][2:4], (s.cols, s.rows)
+    check(got == ((501, 303), grid(s, 501, 303)), "one the compositor gives is taken as it is", got)
+    s.end()
+
+
+def sizes(tmp):
+    s = Seat(tmp, more=(GRID,))
+    n = len(s.log)
+    s.send(size_to(s, 703, 401))
+    s.taken()
+    got = s.size()[:2], words(asked(s, ACK)[-1])
+    s.until(lambda: s.picture[s.held][2:4] == (703, 401), "a picture of the new size")
+    check(got == (grid(s, 703, 401), (s.serial - 1,)), "a configure: acked, and the grid for it", got)
+    s.send(size_to(s, 703, 401) + size_to(s, 0, 0))
+    s.taken()
+    got = s.size()[:2], asked(s, MIN_SIZE, n), asked(s, SET_GRID, n)
+    check(got == (grid(s, 703, 401), [], []), "the same again, or no size: nothing new to tell", got)
+
+    cols, rows = got[0]
+    whole = cols * s.cw + 2 * s.pad, rows * s.ch + 2 * s.pad
+    got = s.until(lambda: s.picture[s.held][2:4] == whole, None, 3)
+    check(got and whole != (703, 401), "UTIL23: no size, with a size grid: the window's is cut to whole cells", whole)
+    s.send(size_to(s, 703, 401))
+    s.taken()
+
+    s.give_keymap()
+    s.focus()
+    n = len(s.log)
+    s.tap("pgup", SHIFT | CTRL)
+    s.cols, s.rows, s.cw, s.ch = s.size()
+    got = [words(b) for b in asked(s, MIN_SIZE, n)], [words(b) for b in asked(s, SET_GRID, n)]
+    want = [(s.cw + 2 * s.pad, s.ch + 2 * s.pad)], [(2 * s.pad, 2 * s.pad, s.cw, s.ch)]
+    check(got == want and (s.cols, s.rows) == grid(s, 703, 401),
+          "a zoom: the min size and the size grid of the new cells, once", (got, want))
+    s.end()
+
+    s = Seat(tmp)
+    s.send(size_to(s, 703, 401) + size_to(s, 0, 0))
+    s.taken()
+    got = s.until(lambda: s.picture[s.held][2:4] == (703, 401), None, 3)
+    check(got, "UTIL23: without one it stays as it is", s.picture[s.held][2:4])
+    s.end()
+
+
+def resizing(tmp):
+    """While the pointer resizes the window the grid waits for the size to rest"""
+    s = Seat(tmp)
+    old = s.cols, s.rows
+    for _ in range(20):  # till the machine is quick enough to see it wait
+        start = time.monotonic()
+        s.send(size_to(s, 900, 500, (RESIZING,)))
+        s.taken()
+        got = s.size()[:2]
+        if time.monotonic() - start < RESIZE_DELAY / 2:
+            break
+        s.send(size_to(s, 80 * s.cw + 2 * s.pad, 24 * s.ch + 2 * s.pad))
+        s.taken()
+    check(got == old, "resized with the pointer: the program is told nothing yet", got)
+    s.until(lambda: s.picture[s.held][2:4] == (900, 500), "the window has the size meanwhile")
+    s.until(lambda: s.size()[:2] == grid(s, 900, 500), "the size rests: the program is told")
+    s.send(size_to(s, 700, 400, (RESIZING,)) + size_to(s, 640, 390))
+    s.taken()
+    got = s.size()[:2]
+    check(got == grid(s, 640, 390), "the resize ends: at once", got)
+    s.end()
+
+
+def title(tmp):
+    s = Seat(tmp)
+    n = len(s.log)
+    s.say("\033]2;eins\033\\")
+    s.until(lambda: asked(s, TITLE, n), "the title")
+    s.say(b"".join(b"\033]2;t%d\a" % i for i in range(2000)))
+    s.until(lambda: text(asked(s, TITLE, n)[-1]) == "t1999", "the last title")
+    got = [text(b) for b in asked(s, TITLE, n)]
+    check(got[0] == "eins" and len(got) < 100, "of titles set at once the last goes out", len(got))
+    n = len(s.log)
+    s.say("x\r\n" * 50)
+    s.taken()
+    check(not asked(s, TITLE, n), "and once", len(asked(s, TITLE, n)))
+    s.end()
+
+
+def bell(tmp):
+    s = Seat(tmp, more=(ACTIVATION,))
+    s.give_keymap()
+
+    def tokens():
+        s.taken()  # what the output read asked for is here by then
+        return asked(s, ("xdg_activation_v1", 1))
+    s.focus()
+    s.say("\a")
+    check(not tokens(), "BEL with the focus asks for nothing", tokens())
+    s.focus(False)
+    s.say("\a\a")
+    s.say("\a")
+    got = [k for k, _, _ in s.log].count("token"), len(tokens()), words(asked(s, ("token", 2))[0])
+    check(got == (2, 1, (s.window,)), "without it, once: a token for the window", got)
+    s.send(event(s.obj("token"), 0, "marke"))
+    s.taken()
+    got = [(text(b), words(b)[-1]) for b in asked(s, ("xdg_activation_v1", 2))]
+    check(got == [("marke", s.window)] and not s.obj("token"), "which it is activated with, then destroyed", got)
+    s.say("\a")
+    check(len(tokens()) == 1, "and no more until the focus came back", tokens())
+    s.focus()
+    s.focus(False)
+    s.say("\a")
+    check(len(tokens()) == 2, "once it did, it asks again", tokens())
+    s.end()
+
+
+def cursor_file(path, size, hot):
+    """An Xcursor file of one size-pixel image, white"""
+    image = struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, hot[0], hot[1], 0) + b"\xff" * (4 * size * size)
+    with open(path, "wb") as f:
+        f.write(b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", 0xfffd0002, size, 28) + image)
+
+
+def cursor(tmp):
+    icons = os.path.join(tmp, "icons")
+    os.makedirs(os.path.join(icons, "eins", "cursors"))
+    cursor_file(os.path.join(icons, "eins", "cursors", "text"), 24, (5, 7))
+    s = Seat(tmp, env={"XCURSOR_PATH": icons, "XCURSOR_THEME": "eins", "XCURSOR_SIZE": "24"})
+    for _ in range(2):
+        s.enter(0, 0)
+        serial = s.serial
+        s.leave()
+    got = [words(b) for b in asked(s, SET_CURSOR)]
+    check([g[2:] for g in got] == [(5, 7)] * 2 and got[1][0] == serial and got[0][1] == got[1][1],
+          "the pointer's image is set at each enter with its serial and hotspot, on one surface", got)
+    s.end()
+
+
+def main():
+    tests = [opening, first_size, sizes, resizing, title, bell, cursor]
+    with tempfile.TemporaryDirectory(prefix="mwt-window.") as tmp:
+        for t in tests:
+            if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
+                continue
+            try:
+                t(tmp)
+            except Exception as e:  # what mwt did not do is one failure, the rest goes on
+                check(False, t.__name__, repr(e))
+    print("window: " + ("PASS" if not display.fails else f"{display.fails} checks failed"))
+    return 1 if display.fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
