@@ -36,6 +36,7 @@
 #include "config.h"
 #include "board.h"
 #include "box.h"
+#include "buffers.h"
 #include "draw.h"
 #include "look.h"
 #include "fail.h"
@@ -61,20 +62,6 @@ struct pcursor {
 	struct wl_surface *surface;
 	int hx, hy; /* hotspot */
 };
-
-/* What mwt has of a picture that the drawing knows by the same number: its
- * memory, and what the compositor has of it */
-struct buffer {
-	void *mem;
-	size_t size;              /* of mem, the pool's */
-	int w, h;                 /* the picture's */
-	struct wl_buffer *wb;
-	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
-};
-/* The pictures the window's pool has room for, and its memory once a screen of
- * text has scrolled by: a scroll moves the picture on in it and copies only at
- * its end. With 2 that is one copy a screen; 3 to 8 measured the same. */
-#define POOL_PICTURES 2
 
 static struct {
 	/* globals */
@@ -102,7 +89,7 @@ static struct {
 	struct wl_callback *frame_cb; /* the last frame's, to destroy (MWT4) */
 	struct draw *draw;
 	struct frame *frame; /* when a frame goes out, and in which of bufs */
-	struct buffer bufs[2]; /* its pictures, draw_shown() of them the one shown */
+	struct buffers *bufs; /* its pictures, draw_shown() of them the one shown */
 	int width, height; /* logical */
 	int cfg_w, cfg_h;
 	bool cfg_resizing; /* the configure's: resized with the pointer */
@@ -413,90 +400,11 @@ static uint32_t vt_color(void *ud, uint32_t c)
 	return c == COL_CURSOR ? t.col.cursor : look_rgb(c, t.palette, &t.col);
 }
 
-static void buffer_release(void *d, struct wl_buffer *wb)
+/* buffers_new()'s released */
+static void buffer_released(void *ud, int i)
 {
-	(void)wb;
-	frame_released(t.frame, (int)((struct buffer *)d - t.bufs));
-}
-static const struct wl_buffer_listener buffer_listener = { buffer_release };
-
-/* wl_shm pool sizes are int32 */
-static bool buffer_fits(int w, int h)
-{
-	return pool_rows(w, h, 1) > 0;
-}
-
-static void buffer_free(struct buffer *b)
-{
-	if (!b->wb)
-		return;
-	wl_buffer_destroy(b->wb);
-	wl_shm_pool_destroy(b->pool);
-	munmap(b->mem, b->size);
-	*b = (struct buffer){ 0 };
-}
-
-/* Once until a buffer is made again: a failing one fails each frame. */
-static bool buffer_told;
-static void buffer_failed(int w, int h, const char *what)
-{
-	if (!buffer_told)
-		notice("no %dx%d buffer: %s: %s", w, h, what, strerror(errno));
-	buffer_told = true;
-}
-
-/* A pool of `pictures` times w x h, less where 2 GiB do not hold them, and
- * buffer i the first picture in it. */
-static bool buffer_init(int i, int w, int h, int pictures)
-{
-	struct buffer *b = &t.bufs[i];
-	int pool_h = pool_rows(w, h, pictures);
-	if (!pool_h) {
-		static bool told;
-		if (!told)
-			notice("a %dx%d window needs a buffer over 2 GiB, not drawing", w, h);
-		told = true;
-		return false;
-	}
-	/* The new one whole first, and the old one goes only then: a failure leaves
-	 * it as it was. Freed early, it kept its old size over freed memory, and a
-	 * window back at that size drew into it. */
-	size_t size = (size_t)pool_h * w * 4;
-	int fd = memfd_create("mwt", MFD_CLOEXEC);
-	if (fd < 0) {
-		buffer_failed(w, h, "memfd_create");
-		return false;
-	}
-	void *data = MAP_FAILED;
-	struct wl_shm_pool *pool = NULL;
-	struct wl_buffer *wb = NULL;
-	const char *what = "ftruncate";
-	if (ftruncate(fd, (off_t)size) == 0) {
-		what = "mmap";
-		data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	}
-	if (data != MAP_FAILED) {
-		what = "wl_shm";
-		pool = wl_shm_create_pool(t.shm, fd, (int32_t)size);
-		if (pool)
-			wb = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, WL_SHM_FORMAT_XRGB8888);
-	}
-	if (!wb)
-		buffer_failed(w, h, what);
-	close(fd);
-	if (!wb) {
-		if (pool)
-			wl_shm_pool_destroy(pool);
-		if (data != MAP_FAILED)
-			munmap(data, size);
-		return false;
-	}
-	buffer_told = false;
-	buffer_free(b);
-	wl_buffer_add_listener(wb, &buffer_listener, b);
-	*b = (struct buffer){ .mem = data, .size = size, .w = w, .h = h, .wb = wb, .pool = pool };
-	draw_picture_new(t.draw, i, data, pool_h, w, h);
-	return true;
+	(void)ud;
+	frame_released(t.frame, i);
 }
 
 /* ---- frame.h's callbacks ---------------------------------------------- */
@@ -505,7 +413,7 @@ static bool buffer_init(int i, int w, int h, int pictures)
 static void frame_gone(void *ud, int i)
 {
 	(void)ud;
-	buffer_free(&t.bufs[i]);
+	buffers_drop(t.bufs, i);
 	draw_picture_gone(t.draw, i);
 }
 
@@ -513,8 +421,12 @@ static void frame_gone(void *ud, int i)
 static bool frame_picture(void *ud, int i, int w, int h)
 {
 	(void)ud;
-	if (buffer_init(i, w, h, POOL_PICTURES))
+	int rows;
+	void *mem = buffers_make(t.bufs, i, w, h, &rows);
+	if (mem) {
+		draw_picture_new(t.draw, i, mem, rows, w, h);
 		return true;
+	}
 	/* nothing shown yet: the window would never appear, the shell would run
 	 * unseen */
 	if (draw_shown(t.draw) < 0)
@@ -542,7 +454,7 @@ static bool frame_commit(void *ud, const struct draw_in *in, int i)
 #else
 	(void)in;
 #endif
-	wl_surface_attach(t.surface, t.bufs[i].wb, 0, 0);
+	wl_surface_attach(t.surface, buffers_wl(t.bufs, i), 0, 0);
 	if (t.frame_cb) /* drawn for a configure before the last frame was done (MWT4) */
 		wl_callback_destroy(t.frame_cb);
 	t.frame_cb = wl_surface_frame(t.surface);
@@ -568,21 +480,11 @@ static bool frame_timer(void *ud, int ms)
 
 /* ---- draw.h's callbacks ----------------------------------------------- */
 
-/* draw_callbacks.scroll: picture i's wl_buffer from pixel row off of its pool on.
- * The old one was released, or the picture would not be drawn in. False without
- * the memory for a wl_buffer, the old one kept. */
+/* draw_callbacks.scroll */
 static bool draw_scroll(void *ud, int i, int off)
 {
 	(void)ud;
-	struct buffer *b = &t.bufs[i];
-	struct wl_buffer *wb = wl_shm_pool_create_buffer(b->pool, off * b->w * 4, b->w, b->h,
-							 b->w * 4, WL_SHM_FORMAT_XRGB8888);
-	if (!wb)
-		return false;
-	wl_buffer_destroy(b->wb);
-	wl_buffer_add_listener(wb, &buffer_listener, b);
-	b->wb = wb;
-	return true;
+	return buffers_scroll(t.bufs, i, off);
 }
 
 /* draw_callbacks.damage */
@@ -1221,7 +1123,7 @@ static void start_terminal(const char *font)
 	t.pad = padding;
 	int init_w, init_h;
 	snap(t.init_cols, t.init_rows, &init_w, &init_h);
-	if (!buffer_fits(init_w, init_h)) {
+	if (!buffers_fit(init_w, init_h)) {
 		notice("-g %dx%d with this font needs a buffer over 2 GiB",
 			t.init_cols, t.init_rows);
 		exit(EXIT_MWT);
@@ -1239,6 +1141,7 @@ static void start_terminal(const char *font)
 #ifdef MWT_CHECK_REDRAW
 	dcb.way = draw_way;
 #endif
+	t.bufs = buffers_new(buffer_released, NULL);
 	t.draw = draw_new(&dcb);
 	struct frame_callbacks fcb = { .picture = frame_picture, .gone = frame_gone, .commit = frame_commit,
 				       .commit_shown = frame_commit_shown, .timer = frame_timer };
@@ -1254,7 +1157,7 @@ static void start_terminal(const char *font)
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
+	if (!t.bufs || !t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
 }
 
@@ -1287,6 +1190,7 @@ static void connect_display(void)
 		die_errno("the Wayland display is gone");
 	if (!t.compositor || !t.shm || !t.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
+	buffers_shm(t.bufs, t.shm);
 	load_cursor_theme();
 }
 

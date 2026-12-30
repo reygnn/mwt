@@ -78,7 +78,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `compose.h` | the letters a base and a mark make, for `vt.c`; written by `tests/compose.py` |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | what goes into a cell and is not the font's: box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill it, the box for a character no font has, where a fallback face's glyph goes; no FreeType |
-| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, the seat, mwc's size grid), what a key or a button asks for, pty, event loop; of a frame the buffers' memory, their pool and wl_buffer, and the commit |
+| `mwt.c` | Wayland (xdg-shell, xdg-decoration, xdg-activation, wl_shm, the seat, mwc's size grid), what a key or a button asks for, pty, event loop and the commit of a frame |
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `keyboard.c`, `keyboard.h`, `keyboard_priv.h` | the keyboard at the window: its keymap and modifiers, the focus, the repeat of a key held; xkbcommon, no Wayland, callbacks to `mwt.c`; the keymap and what is held are in `keyboard_priv.h`, for `keyboard.c` and `test_keyboard` |
@@ -87,6 +87,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
 | `options.c`, `options.h` | the command line; its tests are `tests/args.sh` |
 | `fail.c`, `fail.h` | what mwt says of itself on stderr and how it ends where it cannot go on; for `mwt.c` and the modules that speak Wayland |
+| `buffers.c`, `buffers.h` | the memory of the window's two pictures: a pool each, shared through wl_shm, and the wl_buffer in it, moved on by a scroll; its tests are `tests/display.py`, `tests/wayland.py` and `tests/pixel.py` |
 | `board.c`, `board.h` | the clipboard and the primary selection at the compositor: their devices, the source of what mwt copied, the offers of other clients; Wayland, nothing of the terminal; its tests are `tests/seat.py` and `tests/wayland.py` |
 | `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |
 | `shell.c`, `shell.h`, `shell_priv.h` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; what waits and the child are in `shell_priv.h`, for `shell.c` and `test_shell` |
