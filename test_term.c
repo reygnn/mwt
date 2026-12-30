@@ -241,6 +241,17 @@ static void test_pictures(void)
 	CHECK(frame_due(w.f));
 	end();
 
+	/* but for a configure acked, which waits only for a buffer (FRAME3) */
+	begin_shown();
+	quick = false;
+	say("\033[2J" SET "\033[H1" RESET SET "\033[H2");
+	SEEN("1 ");
+	frame_released(w.f, 1 - draw_shown(w.d));
+	frame_configure(w.f);
+	say("\033[H3" RESET SET "\033[H4");
+	SEEN("3 ");
+	end();
+
 	/* nor before the first configure, where there is no window to draw in */
 	begin();
 	say(SET "1" RESET SET);
