@@ -1,6 +1,6 @@
 /* pointer.h - what the pointer over the window does: whose a button, a move and
  * a step of the wheel are, the program's or the selection's, and the view's scroll
- * as a drag goes past the text. Without Wayland: mwt.c hands the events on and does
+ * as a drag goes past the text. Without Wayland: seat.c hands the events on, mwt.c does
  * what the callbacks say. What a report is made of is input.c's, what a selection
  * takes sel.c's. test_pointer checks it.
  *

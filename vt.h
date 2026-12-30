@@ -242,7 +242,7 @@ struct vt_shift vt_shift(const struct vt *vt);
 void vt_shift_taken(struct vt *vt);
 
 /* Keys that send an escape sequence or a control byte rather than text. The
- * display side maps its own key codes (xkb keysyms in mwt.c) onto these; the
+ * display side maps its own key codes (xkb keysyms in input.c) onto these; the
  * bytes themselves depend only on the key, the modifiers and the terminal's
  * modes, so they are worked out here and tested without a display. */
 enum vt_key {

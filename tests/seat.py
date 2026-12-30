@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""What mwt.c does with a seat: the keyboard and its repeat, the pointer, the
+"""What mwt does with a seat: the keyboard and its repeat, the pointer, the
 clipboard and the primary selection, against the compositor of tests/display.py
 with a seat of its own. What a key or a report is made of is input.c's and in
-test_input; here it is that mwt.c hands each event on, to whom and when. It shows
+test_input; here it is that seat.c hands each event on, to whom and when. It shows
 nothing and needs no sway: run by make check, with mwt built.
 
 Nothing waits for a time where something can be asked: mwt answers a ping once it

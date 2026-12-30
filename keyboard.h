@@ -1,6 +1,6 @@
 /* keyboard.h - the keyboard at the window: its keymap, the modifiers, the focus and
- * the repeat of a key held. Without Wayland: mwt.c hands the events on, does what a
- * key asks and has the timer, through callbacks. What a key is, is input.c's.
+ * the repeat of a key held. Without Wayland: seat.c hands the events on, mwt.c does
+ * what a key asks and has the timer, through callbacks. What a key is, is input.c's.
  * test_keyboard checks it.
  *
  * The rules of keyboard.c are here, KEYBOARD1 to KEYBOARD6 (RULES.md 1.2). */

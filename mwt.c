@@ -1,10 +1,10 @@
 /* mwt - minimal Wayland terminal
  *
- * One window, one pty, xdg-shell only. Server-side decorations via
- * xdg-decoration, clipboard via wl_data_device, primary selection via
- * primary-selection-unstable-v1. Rendering into wl_shm buffers: draw.c draws
- * the picture, only the rows that changed, and this file picks its buffer and
- * commits it. */
+ * One window, one pty, xdg-shell only. This file has the globals, the pty and the
+ * event loop, and joins the modules. window.c, buffers.c, seat.c and board.c speak
+ * to the compositor: the window, its wl_shm buffers, the keyboard and the pointer,
+ * the clipboard and the primary selection. draw.c draws the picture, only the rows
+ * that changed, and frame.c says when it goes out and in which buffer. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>

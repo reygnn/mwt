@@ -3,9 +3,10 @@
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
 `sel.c`, `shell.c`, `frame.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core,
 `vt.c`, what a cell looks like, `look.c`, and the window's pictures, `draw.c`; and of
-`mwt.c` and `board.c`, which speak Wayland, what their black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
-moving rows do to their joins, is in RESIZE.md. A rule has a name (`SEL8`,
-`INPUT22`) that a comment at the code and a test name.
+`mwt.c` and of `board.c`, `buffers.c`, `seat.c` and `window.c`, which speak Wayland
+for it, what their black-box tests hold (2.11). What `vt_resize()` does, and what
+writing, erasing and moving rows do to their joins, is in RESIZE.md. A rule has a name
+(`SEL8`, `INPUT22`) that a comment at the code and a test name.
 
 The rules of some modules are in their headers (2). `tests/rule_names.py -l` lists
 every rule with its place and its first words, `-l LOOK` those of a module.
@@ -32,9 +33,9 @@ drawn, what is read from a file. How it is done inside has none.
 ### 1.2 Names
 
 - A rule's name is its module's file name in capitals and a number: `SEL8` is
-  in `sel.c` or `sel.h` and in `test_sel.c`; `MWT1` in `mwt.c` and in a
-  black-box test of `tests/`. No name here can be read as one of
-  RESIZE.md, whose names are one capital and a number.
+  in `sel.c` or `sel.h` and in `test_sel.c`; `MWT1` in `mwt.c`, or in a module that
+  speaks Wayland for it, and in a black-box test of `tests/`. No name here can be
+  read as one of RESIZE.md, whose names are one capital and a number.
 - A number is given once. A rule that goes leaves its number unused: a gap
   in the numbers is a rule that went. A new rule gets the next number of its
   module, wherever it stands in the text.
@@ -1139,10 +1140,11 @@ counts, so a block cursor goes before the selection:
 
 ### 2.11 mwt: the window
 
-`mwt.c`; its tests are black-box tests in `tests/`, MWT5's and MWT6's in
+`mwt.c`, and what speaks Wayland for it: `window.c`, `buffers.c`, `seat.c` and
+`board.c`. The tests are black-box tests in `tests/`, MWT5's and MWT6's in
 `tests/display.py`, which is the compositor itself, and there too that a buffer
 given back goes with its pool and its memory (FRAME8). `tests/seat.py` is that
-compositor with a seat: MWT1 to MWT3, and what `mwt.c` hands on of the keyboard,
+compositor with a seat: MWT1 to MWT3, and what mwt hands on of the keyboard,
 the pointer and the clipboard, and `tests/window.py` what it asks of a compositor
 for its window and does with the sizes that come, all in `make check`.
 
@@ -1312,8 +1314,9 @@ one of the frame before.
   under way, the selection, the frames, the keyboard, the pointer and the shell what
   the `CLIP`, `SEL`, `FRAME`, `KEYBOARD`, `POINTER` and `SHELL` rules
   say, and what they keep can change without it. `tests/private.sh` checks at every
-  `make check` that no other module includes such a header. `board.c` has none:
-  `struct board` is in the file itself, as no test looks inside.
+  `make check` that no other module includes such a header. `board.c`,
+  `buffers.c`, `seat.c` and `window.c` have none: what each keeps is in the file
+  itself, as no test looks inside.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
