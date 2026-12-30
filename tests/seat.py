@@ -31,7 +31,7 @@ from display import MWT, WAIT, check, event
 
 SHIFT, CTRL = 1, 4  # the modifiers' bits in a keymap of the usual rules
 KEY = {"a": 30, "b": 48, "c": 46, "v": 47, "pgup": 104, "pgdn": 109, "home": 102, "end": 107,
-       "insert": 110, "shift": 42, "x": 45}
+       "insert": 110, "shift": 42, "x": 45, "y": 21}
 LEFT, RIGHT, MIDDLE, SIDE = 0x110, 0x111, 0x112, 0x113
 TEXT = "text/plain;charset=utf-8"
 
@@ -51,7 +51,7 @@ def relay(path):
 
     def send(kind, data):
         s.sendall(kind + struct.pack("=I", len(data)) + data)
-    send(b"D", b"")  # it is there
+    send(b"Z", fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))  # it is there, with this size
     while True:
         for fd in select.select([s, 0] if reading else [s], [], [])[0]:
             if fd == 0:
@@ -83,12 +83,12 @@ def fixed(v):
     return int(round(v * 256)) & 0xffffffff
 
 
-def keymap():
-    """The us layout as text, from libxkbcommon, which mwt has too"""
+def keymap(layout="us"):
+    """A layout as text, from libxkbcommon, which mwt has too"""
     x = ctypes.CDLL("libxkbcommon.so.0")
     for f in ("xkb_context_new", "xkb_keymap_new_from_names", "xkb_keymap_get_as_string"):
         getattr(x, f).restype = ctypes.c_void_p
-    names = (ctypes.c_char_p * 5)(b"evdev", b"pc105", b"us", b"", b"")
+    names = (ctypes.c_char_p * 5)(b"evdev", b"pc105", layout.encode(), b"", b"")
     km = x.xkb_keymap_new_from_names(ctypes.c_void_p(x.xkb_context_new(0)), names, 0)
     return ctypes.string_at(x.xkb_keymap_get_as_string(ctypes.c_void_p(km), 1)) + b"\0"
 
@@ -116,9 +116,10 @@ class Seat(display.Compositor):
             ("wl_data_device", 2), ("wl_data_offer", 2), ("primary_source", 1),
             ("primary_device", 1), ("primary_offer", 1), ("token", 4)}
 
-    def __init__(self, tmp, without=(), more=(), args=(), env=None, first=None):
+    def __init__(self, tmp, without=(), more=(), args=(), env=None, first=None, early=None):
         """without, more: globals; args: for mwt before the command; env: beside the
-        environment; first(self): what the first commit is answered with"""
+        environment; first(self): what the first commit is answered with; early(self):
+        called once the program runs, before a picture is waited for"""
         super().__init__(first or (lambda c: c.configure()))
         # a global left out keeps its place, under a name mwt does not know
         self.globals = [("none" if g in without else g, v) for g, v in self.globals] + list(more)
@@ -128,6 +129,7 @@ class Seat(display.Compositor):
         self.next_offer = 0xff000000
         self.pongs = set()
         self.frames = []       # callbacks asked for and not yet told
+        self.deaf = False      # told so, it reads nothing of mwt's
         self.busy = False      # told so, it answers no frame callback by itself
         self.commits = 0       # of the window with a buffer
         self.attached = None
@@ -166,6 +168,10 @@ class Seat(display.Compositor):
         self.prog = None
         self.until(lambda: select.select([self.listen[1]], [], [], 0)[0], "the program starts")
         self.prog = self.listen[1].accept()[0]
+        self.until(lambda: self.size_answer, "the program's first size")
+        self.size_start = self.size_answer[1], self.size_answer[0]
+        if early:
+            early(self)
         self.until(lambda: self.commits, "a first picture")
         self.sync()
         self.cols, self.rows, self.cw, self.ch = self.size()
@@ -230,7 +236,7 @@ class Seat(display.Compositor):
 
     def pump(self, timeout):
         """What came of mwt and of the program, waited for that long"""
-        for s in select.select([x for x in (self.conn, self.prog) if x], [], [], timeout)[0]:
+        for s in select.select([x for x in (None if self.deaf else self.conn, self.prog) if x], [], [], timeout)[0]:
             if s is self.prog:
                 self.relaybuf += s.recv(1 << 20)
                 while len(self.relaybuf) >= 5:
@@ -303,9 +309,15 @@ class Seat(display.Compositor):
         """The bytes the program got since the last, whole: mwt has taken what was
         sent, and what it wrote for that stands before the answer to a DSR"""
         self.taken()
-        self.tell(b"W", b"\033[5n")
+        return self.answered(b"")
+
+    def answered(self, data):
+        """Output of the program and a DSR behind it, which mwt has answered, with
+        nothing asked of its side towards the compositor: the bytes before the
+        answer. A key that repeats has more behind it, which stay."""
+        self.tell(b"W", data + b"\033[5n")
         self.until(lambda: b"\033[0n" in self.typed, "an answer to DSR")
-        got, _, self.typed = self.typed.partition(b"\033[0n")  # a key that repeats has more behind it
+        got, _, self.typed = self.typed.partition(b"\033[0n")
         return got
 
     def say(self, data):
@@ -328,12 +340,12 @@ class Seat(display.Compositor):
 
     # -- the keyboard
 
-    def give_keymap(self, text=None):
+    def give_keymap(self, text=None, fmt=1):
         text = keymap() if text is None else text
         with tempfile.TemporaryFile() as f:
             f.write(text)
             f.flush()
-            self.send(event(self.obj("wl_keyboard"), 0, 1, len(text)), f.fileno())
+            self.send(event(self.obj("wl_keyboard"), 0, fmt, len(text)), f.fileno())
         self.taken()
 
     def focus(self, on=True):
@@ -569,6 +581,14 @@ def seats(tmp):
     after = held()
     check(after[0] == before[0] and after[1] < before[1] + 10, "a keymap's file and mapping are let go of",
           (before, after))
+
+    for _ in range(5):
+        s.give_keymap(keymap("de"), fmt=0)
+    after = held()
+    s.tap("y")
+    typed = s.sync()
+    check(after[0] == before[0] and typed == b"y", "one of another format is let go of, and changes nothing",
+          (before, after, typed))
 
     s.send(event(s.obj("wl_seat"), 0, 3))  # as before
     s.taken()
@@ -895,6 +915,14 @@ def select_text(tmp):
     s.leave()
     got = s.copied("primary_device")
     check(got == b"one", "POINTER1: a drag ends as the pointer leaves, and is copied", got)
+    s.enter(0, 0)
+    s.button(LEFT, True)
+    s.move(2, 0)
+    s.focus()
+    serial = s.serial - 1  # focus() asked for a pong after it
+    s.leave()
+    got = s.selection["primary_device"][1]
+    check(got == serial, "a copy no key or button made has the serial of the focus, the last there was", (got, serial))
     s.enter(5, 0)
     s.move(6, 0)
     s.tap("c", SHIFT | CTRL)
@@ -1042,6 +1070,22 @@ def no_clipboard(tmp):
     s.end()
 
 
+def one_of_two(tmp):
+    """A compositor with one of the managers: that one works"""
+    for dev, other in (("wl_data_device", "zwp_primary_selection_device_manager_v1"),
+                       ("primary_device", "wl_data_device_manager")):
+        s = Seat(tmp, without=(other,))
+        s.give_keymap()
+        s.focus()
+        s.enter(0, 0)
+        s.say("\033[Hown")
+        s.drag((0, 0), (2, 0))
+        s.tap("c", SHIFT | CTRL)
+        got = s.copied(dev), s.sets
+        check(got == (b"own", 1), f"MWT1: {dev} without the other", got)
+        s.end()
+
+
 def pastes(tmp):
     """MWT3, SHELL's paste dropped for a signal"""
     s = Seat(tmp)
@@ -1090,7 +1134,7 @@ def synchronized(tmp):
 
 
 def main():
-    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
+    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, one_of_two, pastes, synchronized]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

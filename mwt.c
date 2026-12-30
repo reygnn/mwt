@@ -183,8 +183,7 @@ static void vt_reply(void *ud, const char *s, size_t n)
 }
 
 /* BEL asks for attention while the window has no focus. Not before it shows
- * (window_attention()). tests/bell.py does not cover this: a BEL that early is a
- * race. */
+ * (window_attention()). */
 static void vt_bell(void *ud)
 {
 	(void)ud;

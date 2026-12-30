@@ -5,6 +5,7 @@ title, the bell and the image of the pointer, against the compositor of
 tests/seat.py. It shows nothing and needs no sway: run by make check, with mwt
 built. Nothing waits for a time but where one is what is checked."""
 import os
+import resource
 import struct
 import sys
 import tempfile
@@ -82,9 +83,13 @@ def opening(tmp):
 
 def first_size(tmp):
     s = Seat(tmp, first=lambda c: event(c.toplevel, 2, 400, 300) + c.configure())
-    w, h = s.picture[s.held][2:4]
-    check(w <= 400 and h <= 300 and (s.cols, s.rows) == grid(s, w, h) and s.cols > 20,
-          "the first size keeps to the bounds, in whole cells", (w, h, s.cols, s.rows))
+    cols, rows = grid(s, 400, 300)
+    got = s.picture[s.held][2:4], (s.cols, s.rows)
+    check(got == ((cols * s.cw + 2 * s.pad, rows * s.ch + 2 * s.pad), (cols, rows)),
+          "the first size is the largest of whole cells within the bounds", got)
+    s.end()
+    s = Seat(tmp, first=lambda c: size_to(c, 640, 390, (RESIZING,)))
+    check(s.size_start == grid(s, 640, 390), "the program starts with it, though it comes of a resize", s.size_start)
     s.end()
     s = Seat(tmp, first=lambda c: c.configure(501, 303))
     got = s.picture[s.held][2:4], (s.cols, s.rows)
@@ -121,6 +126,13 @@ def sizes(tmp):
     want = [(s.cw + 2 * s.pad, s.ch + 2 * s.pad)], [(2 * s.pad, 2 * s.pad, s.cw, s.ch)]
     check(got == want and (s.cols, s.rows) == grid(s, 703, 401),
           "a zoom: the min size and the size grid of the new cells, once", (got, want))
+    wrong = []
+    for _ in range(8):  # among them steps that change one side of the cell only
+        s.tap("pgdn", SHIFT | CTRL)
+        cw, ch = s.size()[2:]
+        if words(asked(s, MIN_SIZE)[-1]) != (cw + 2 * s.pad, ch + 2 * s.pad):
+            wrong.append((cw, ch))
+    check(not wrong, "at each step the min size is that of the cell", wrong)
     s.end()
 
     s = Seat(tmp)
@@ -258,6 +270,81 @@ def title(tmp):
     s.say("x\r\n" * 50)
     s.taken()
     check(not asked(s, TITLE, n), "and once", len(asked(s, TITLE, n)))
+
+    # one request a turn would fill libwayland's buffer, which ends the connection
+    # before 1.23
+    n = len(s.log)
+    s.deaf = True
+    for i in range(400):
+        s.answered(b"\033]2;%05d" % i + b"t" * 900 + b"\a")
+        time.sleep(0.003)  # the next is of another turn
+    s.deaf = False
+    s.until(lambda: asked(s, TITLE, n) and text(asked(s, TITLE, n)[-1]).startswith("00399"), "the last title")
+    got = len(asked(s, TITLE, n))
+    check(got < 400, "a compositor that does not read gets the last title, not all, once it does", got)
+    s.end()
+
+
+def early_bell(tmp):
+    """Before the window shows a BEL asks for nothing"""
+    def early(s):
+        s.answered(b"\a")
+        s.taken()
+        check(not asked(s, ("xdg_activation_v1", 1)) and not s.commits, "BEL before the window shows: nothing",
+              (s.commits, asked(s, ("xdg_activation_v1", 1))))
+        s.send(s.configure())
+    s = Seat(tmp, more=(ACTIVATION,), first=lambda c: b"", early=early)
+    s.say("\a")
+    s.taken()
+    check(len(asked(s, ("xdg_activation_v1", 1))) == 1, "and is not made up for: the next one asks", "")
+    s.end()
+
+    s = Seat(tmp)
+    s.say("\a")
+    s.taken()
+    code = s.end()
+    check(code == 0, "BEL in a compositor without xdg-activation: nothing", code)
+
+
+def no_buffer(tmp):
+    """A picture without a file for its memory, by a limit of the files mwt may have"""
+    s = Seat(tmp)
+    s.until(lambda: not s.frames, "")
+    pid = s.p.pid
+
+    def limit(n):
+        return resource.prlimit(pid, resource.RLIMIT_NOFILE, (n, was[1]))
+    was = resource.prlimit(pid, resource.RLIMIT_NOFILE)
+
+    def said():
+        return s.stderr().count("buffer: memfd_create")
+
+    def size(w, h):
+        s.send(size_to(s, w, h))
+        s.taken()
+        s.taken()
+    n, held = s.commits, s.picture[s.held][2:4]
+    limit(len(os.listdir(f"/proc/{pid}/fd")))
+    for i in range(3):
+        size(700 + i, 400)
+    got = said(), s.commits - n, s.picture[s.held][2:4]
+    check(got == (1, 0, held), "without a buffer the picture there was stays, said once", got)
+    limit(was[0])
+    size(710, 400)
+    s.until(lambda: s.picture[s.held][2:4] == (710, 400), "a picture once there is a buffer")
+    s.until(lambda: not s.frames, "")
+    limit(len(os.listdir(f"/proc/{pid}/fd")))
+    for i in range(3):
+        size(720 + i, 400)
+    check(said() == 2, "and the next time it is said again", said())
+    limit(was[0])
+    size(730, 400)
+    s.until(lambda: s.picture[s.held][2:4] == (730, 400), "a picture again")
+    n = s.commits
+    for i in range(3):
+        size(30000 + i, 30000)
+    got = s.stderr().count("over 2 GiB"), s.commits - n
+    check(got == (1, 0), "nor is there one over 2 GiB, said once", got)
     s.end()
 
 
@@ -312,13 +399,23 @@ def cursor(tmp):
     got = [words(b) for b in asked(s, SET_CURSOR)]
     check([g[2:] for g in got] == [(5, 7)] * 2 and got[1][0] == serial and got[0][1] == got[1][1],
           "the pointer's image is set at each enter with its serial and hotspot, on one surface", got)
+    for name in "xterm", "left_ptr", "default":
+        theme = os.path.join(icons, "nur-" + name)
+        os.makedirs(os.path.join(theme, "cursors"))
+        cursor_file(os.path.join(theme, "cursors", name), {48: (3, 9)})
+        o = Seat(tmp, env={"XCURSOR_PATH": icons, "XCURSOR_THEME": "nur-" + name, "XCURSOR_SIZE": "48"})
+        o.enter(0, 0)
+        o.taken()
+        got = [words(b)[2:] for b in asked(o, SET_CURSOR)]
+        check(got == [(3, 9)], f"a theme without a text cursor: its {name}", got)
+        o.end()
     size = [words(b)[1:3] for b in asked(s, ("wl_surface", 1))], len(asked(s, ("wl_surface", 6)))
     check(size[1] == 1 and len(size[0]) == 1, "its surface has it, committed once", size)
     s.end()
 
 
 def main():
-    tests = [opening, first_size, sizes, resizing, pacing, scrolling, title, bell, cursor]
+    tests = [opening, first_size, sizes, resizing, pacing, scrolling, no_buffer, title, early_bell, bell, cursor]
     with tempfile.TemporaryDirectory(prefix="mwt-window.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

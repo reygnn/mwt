@@ -1,7 +1,8 @@
 /* buffers.h - the memory of the window's two pictures, shared with the compositor
  * through wl_shm: a pool for each and the wl_buffer in it. Which of them a frame
  * takes is frame.c's, what is drawn in it draw.c's; both know them by the same
- * numbers. tests/display.py checks it, and tests/wayland.py without memory. */
+ * numbers. tests/display.py and tests/window.py check it, and tests/wayland.py
+ * without memory. */
 #ifndef BUFFERS_H
 #define BUFFERS_H
 

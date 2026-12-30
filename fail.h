@@ -8,7 +8,7 @@
  * not start, any other code is the command's */
 #define EXIT_MWT 125
 
-/* What mwt refuses or drops of what the user did */
+/* What mwt refuses or drops of what the user did, cut at 511 bytes */
 __attribute__((format(printf, 1, 2)))
 void notice(const char *fmt, ...);
 
