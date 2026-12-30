@@ -55,54 +55,56 @@
 static struct {
 	/* globals */
 	struct wl_display *display;
+	struct wl_registry *registry;
 	struct wl_shm *shm;
 	struct window_globals g; /* those the window is made of */
 	struct wl_data_device_manager *ddm;
 	struct zwp_primary_selection_device_manager_v1 *psm;
 
+	/* the event loop */
+	bool running;
+	bool shell_ended; /* it ended for the shell, not for the window */
+	bool failed;      /* it ended for mwt: the display lost, poll failing */
+
+	/* its timers, timerfds */
+	int repeat_fd; /* the key held repeats */
+	int drag_fd;   /* a drag past the top or bottom scrolls on */
+	int sync_fd;   /* synchronized output ends (frame.h FRAME6) */
+	int resize_fd; /* the grid follows a window resized with the pointer, or a zoom key held */
+
 	/* window */
 	struct window *window;
 	struct draw *draw;
-	struct frame *frame; /* when a frame goes out, and in which of bufs */
+	struct frame *frame;  /* when a frame goes out, and in which of bufs */
 	struct buffers *bufs; /* its pictures, draw_shown() of them the one shown */
-	int width, height; /* logical */
-	bool cells_new;    /* a zoom's cells, not yet told to the program */
-	bool running;
-	bool shell_ended; /* the loop ended for the shell, not for the window */
-	bool failed;      /* it ended for mwt: the display lost, poll failing */
+	int width, height;    /* logical */
 	int init_cols, init_rows;
 
 	/* font and grid, in buffer pixels */
 	struct font *font;
-	const char *font_spec;   /* its pattern, for a zoom */
+	const char *font_spec;    /* its pattern, for a zoom */
 	double font_pt, font_pt0; /* its size, and the one mwt started with */
 	int cw, ch, ascent, pad;
-	uint32_t palette[256]; /* 0 to 15 from col, the rest fixed */
-	struct look_colors col; /* config.h */
+	bool cells_new;           /* a zoom's cells, not yet told to the program */
+	uint32_t palette[256];    /* 0 to 15 from col, the rest fixed */
+	struct look_colors col;   /* config.h */
 
-	/* terminal */
+	/* terminal and shell */
 	struct vt *vt;
-	struct term term; /* what the shell's output goes to: vt, and what follows of it */
+	struct term term;    /* what the shell's output goes to: vt, and what follows of it */
 	int pty;
 	struct child *child; /* its pidfd: the shell can end while jobs keep the pty open */
 	struct out *out;     /* what waits for the pty */
 
-	/* keyboard */
+	/* input */
+	struct seat *seat;     /* whose events the next two are told */
 	struct keyboard *keys; /* its keymap, the focus, the key held */
-	struct wl_registry *registry;
-	int repeat_fd; /* timerfd: the key held repeats */
+	struct pointer *ptr;   /* where it is, what it holds, the wheel */
 
-	/* pointer */
-	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
-	int sync_fd; /* timerfd: synchronized output ends (frame.h FRAME6) */
-	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
-	struct pointer *ptr; /* where it is, what it holds, the wheel */
-	struct seat *seat;   /* whose events both are told */
-
-	struct sel *sel; /* the selection and the clicks */
+	/* selection and clipboard */
+	struct sel *sel;     /* the selection and the clicks */
 	struct board *board; /* the clipboard and the primary selection */
-	struct clip *clip; /* the texts sent to readers and the paste under way */
-
+	struct clip *clip;   /* the texts sent to readers and the paste under way */
 } t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
 
 /* ---- timers ----------------------------------------------------------- */
