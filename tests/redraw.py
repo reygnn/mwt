@@ -181,7 +181,7 @@ class Scene:
         region below the first row, DL) while a selection is made, or one ends:
         in the frame that has both, the block moves with the selection's rows
         (draw_shift), and the rows its pixels went to are drawn anew where it
-        ended (vt_moved). A selection ends by a click while a writer scrolls,
+        ended (term_moved). A selection ends by a click while a writer scrolls,
         so that the end and a move fall between the same two frames."""
         r, rows = self.r, self.rows
         top = r.choice([1, 1, 2, 3]) if rows > 4 else 1

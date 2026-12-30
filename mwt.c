@@ -3,8 +3,9 @@
  * One window, one pty, xdg-shell only. This file has the globals, the pty and the
  * event loop, and joins the modules. window.c, buffers.c, seat.c and board.c speak
  * to the compositor: the window, its wl_shm buffers, the keyboard and the pointer,
- * the clipboard and the primary selection. draw.c draws the picture, only the rows
- * that changed, and frame.c says when it goes out and in which buffer. */
+ * the clipboard and the primary selection. term.c says what the program's output
+ * does to all this, draw.c draws the picture, only the rows that changed, and
+ * frame.c says when it goes out and in which buffer. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>

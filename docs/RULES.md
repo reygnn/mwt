@@ -1146,7 +1146,8 @@ counts, so a block cursor goes before the selection:
 given back goes with its pool and its memory (FRAME8). `tests/seat.py` is that
 compositor with a seat: MWT1 to MWT3, and what mwt hands on of the keyboard,
 the pointer and the clipboard, and `tests/window.py` what it asks of a compositor
-for its window and does with the sizes that come, all in `make check`.
+for its window and does with the sizes that come, all in `make check`. The
+picture MWT2 has drawn amid output is `term.c`'s, and `test_term.c` checks it.
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
@@ -1330,11 +1331,12 @@ one of the frame before.
   `make fuzz FUZZ=draw` plays scenes under libFuzzer (`tests/fuzz_draw.c`) in
   the window of `tests/drawsim.h`, which does only what a compositor can: a size
   comes with a configure, the grid follows at once or later, and grid and cells
-  change as in `mwt.c`. Its output goes through `term.c`. What the compositor holds and waits for is kept there
-  apart from `frame.c`, and what that does is held against it. Its findings stay
-  in `tests/fuzz-draw-regress`, which `make check` plays through the same
-  checks, saying the ways those scenes take. That `mwt.c` tells `frame.c` of each
-  thing that is new it does not see: the black-box tests do.
+  change as in `mwt.c`. Its output goes through `term.c`. What the compositor
+  holds and waits for is kept there apart from `frame.c`, and what that does is
+  held against it. Its findings stay in `tests/fuzz-draw-regress`, which
+  `make check` plays through the same checks, saying the ways those scenes take.
+  That `mwt.c` tells `frame.c` of each thing that is new it does not see: the
+  black-box tests do.
 - **CHECK13. Against xterm.** A rule can be wrong, and a test made from it is
   wrong with it: `make xterm` (`tests/xterm.py`) asks a terminal not written
   from these rules, with random output. Where the two differ the rule is

@@ -1,10 +1,10 @@
 /* tests/drawsim.h - a window without a compositor, for test_draw.c and
  * tests/fuzz_draw.c: frame.c and draw.c over the VT core and the selection, the
- * output through term.c, with the font of tests/simfont.h. What mwt.c does with the compositor is done here
- * to memory: a picture made, committed, and let go of. What a compositor shows
- * is kept beside the pictures: at a commit the rectangles told as damage are
- * copied from the picture, read where the scroll callback last put its start in
- * the pool.
+ * output through term.c, with the font of tests/simfont.h. What mwt.c does with
+ * the compositor is done here to memory: a picture made, committed, and let go of.
+ * What a compositor shows is kept beside the pictures: at a commit the rectangles
+ * told as damage are copied from the picture, read where the scroll callback last
+ * put its start in the pool.
  *
  * After each frame the picture and that screen are compared with a full
  * redraw (draw_check()), and so they are where there is nothing
