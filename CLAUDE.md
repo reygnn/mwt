@@ -86,7 +86,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
 | `options.c`, `options.h` | the command line; its tests are `tests/args.sh` |
-| `fail.c`, `fail.h` | what mwt says of itself on stderr and how it ends where it cannot go on; for `mwt.c` and the modules that speak Wayland |
+| `fail.c`, `fail.h` | what mwt says of itself on stderr and how it ends where it cannot go on; for `mwt.c`, `options.c` and the modules that speak Wayland |
 | `window.c`, `window.h` | the window at the compositor: xdg-shell, xdg-decoration, xdg-activation, mwc's size grid, the title, the frame callback and the commit; its tests are `tests/window.py`, `tests/display.py` and `tests/wayland.py` |
 | `seat.c`, `seat.h` | the seat: its keyboard and pointer as they come and go, their events handed to `keyboard.c` and `pointer.c`, the image of the pointer; its tests are `tests/seat.py`, `tests/window.py` and `tests/wayland.py` |
 | `buffers.c`, `buffers.h` | the memory of the window's two pictures: a pool each, shared through wl_shm, and the wl_buffer in it, moved on by a scroll; its tests are `tests/display.py`, `tests/window.py`, `tests/wayland.py` and `tests/pixel.py` |

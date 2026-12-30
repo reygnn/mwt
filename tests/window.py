@@ -217,7 +217,7 @@ def pacing(tmp):
 
 
 def rgb(c):
-    """A color of the 256, from 16 on: the cube, then the greys"""
+    """A color of the 256, from 16 on: the cube, then the grays"""
     if c >= 232:
         return (8 + 10 * (c - 232)) * 0x010101
     level = (0, 95, 135, 175, 215, 255)

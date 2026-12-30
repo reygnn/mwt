@@ -1,6 +1,6 @@
 /* fail.h - what mwt says of itself on stderr, and how it ends where it cannot go
- * on. Only mwt.c and what speaks for it use it: a module without Wayland says a
- * failure in what it returns. */
+ * on. Only mwt.c, options.c and the modules that speak Wayland use it: any other
+ * says a failure in what it returns. */
 #ifndef FAIL_H
 #define FAIL_H
 
