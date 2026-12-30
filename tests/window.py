@@ -154,6 +154,47 @@ def resizing(tmp):
     s.end()
 
 
+def rgb(c):
+    """A color of the 256, from 16 on: the cube, then the greys"""
+    if c >= 232:
+        return (8 + 10 * (c - 232)) * 0x010101
+    level = (0, 95, 135, 175, 215, 255)
+    c -= 16
+    return level[c // 36] << 16 | level[c // 6 % 6] << 8 | level[c % 6]
+
+
+def scrolling(tmp):
+    """A screen that scrolls moves its picture on in its pool, and is right there and
+    back at the pool's start"""
+    s = Seat(tmp)
+
+    def color(i):  # of a line: told apart from those near it
+        return 16 + i % 240
+
+    def line(i):
+        return f"\033[48;5;{color(i)}m\033[2K{i}"
+
+    def shows(last):
+        """The picture is that of the lines up to this one, and lies in its pool"""
+        mem, off, _, h, stride = s.picture[s.held]
+        return (off + h * stride <= len(mem)
+                and all(s.pixel(s.cols - 1, r) == rgb(color(last - s.rows + 1 + r)) for r in range(s.rows)))
+    s.say("\033[?25l\033[2J\033[H" + "\r\n".join(line(i) for i in range(s.rows)))
+    s.until(lambda: shows(s.rows - 1), "a picture of the lines")
+    offs, wrong, most = set(), [], 0
+    for i in range(s.rows, 3 * s.rows):
+        s.say("\r\n" + line(i))
+        if not s.until(lambda: shows(i), None, 3):
+            wrong.append(i)
+            break
+        offs.add(s.picture[s.held][1])
+        most = max(most, len(s.buffers))
+    check(not wrong, "each line keeps its color as it scrolls by", wrong)
+    check(len(offs) > s.rows and 0 in offs, "the picture moves on in its pool and comes back", sorted(offs)[:5])
+    check(most <= 2 and len(s.pools) <= 2, "two wl_buffers and two pools, no more", (most, len(s.pools)))
+    s.end()
+
+
 def title(tmp):
     s = Seat(tmp)
     n = len(s.log)
@@ -221,7 +262,7 @@ def cursor(tmp):
 
 
 def main():
-    tests = [opening, first_size, sizes, resizing, title, bell, cursor]
+    tests = [opening, first_size, sizes, resizing, scrolling, title, bell, cursor]
     with tempfile.TemporaryDirectory(prefix="mwt-window.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
