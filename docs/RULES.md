@@ -1,8 +1,9 @@
 # Rules
 
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
-`sel.c`, `shell.c`, `frame.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core, `vt.c`, what a cell looks
-like, `look.c`, and the window's pictures, `draw.c`; and of `mwt.c` what its black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
+`sel.c`, `shell.c`, `frame.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core,
+`vt.c`, what a cell looks like, `look.c`, and the window's pictures, `draw.c`; and of
+`mwt.c` and `board.c`, which speak Wayland, what their black-box tests hold (2.11). What `vt_resize()` does, and what writing, erasing and
 moving rows do to their joins, is in RESIZE.md. A rule has a name (`SEL8`,
 `INPUT22`) that a comment at the code and a test name.
 
@@ -84,7 +85,8 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`CLIP` in `clip.h`, `FRAME` in `frame.h`, `KEYBOARD` in `keyboard.h`, `PASTE` in `paste.h`, `POINTER` in `pointer.h`, `SHELL` in `shell.h`,
+`BOARD` in `board.h`, `CLIP` in `clip.h`, `FRAME` in `frame.h`, `KEYBOARD` in
+`keyboard.h`, `PASTE` in `paste.h`, `POINTER` in `pointer.h`, `SHELL` in `shell.h`,
 `UTIL` in `util.h`.
 
 ### 2.1 box: what fills a cell and is not the font's
@@ -1300,14 +1302,16 @@ one of the frame before.
   copies only what it held; its findings stay in `tests/fuzz-sel-regress`.
 - **CHECK8. What a module keeps is its own.** It is in `X_priv.h`, which only
   `X.c` includes and the tests that look inside: `vt.h` names `struct vt`,
-  `draw.h` `struct draw`, `frame.h` `struct frame`, `keyboard.h` `struct keyboard`, `pointer.h` `struct pointer`, `clip.h` `struct clip`, `sel.h` `struct sel` and
+  `draw.h` `struct draw`, `frame.h` `struct frame`, `keyboard.h` `struct keyboard`,
+  `pointer.h` `struct pointer`, `clip.h` `struct clip`, `sel.h` `struct sel` and
   `shell.h` `struct out` and `struct child`, and none says what is in it, so
   that code of another module that reads or sets a field does not build. Of the
   VT core it takes the marks as VT44 says, the lines as VT32 and the rest as
   VT48, of the drawing what DRAW3, DRAW6 and DRAW9 say, of copies and pastes
-  under way, the selection, the frames and the shell what the `CLIP`, `SEL`,
-  `FRAME` and `SHELL` rules say, and what they keep can change without it. `tests/private.sh`
-  checks at every `make check` that no other module includes such a header.
+  under way, the selection, the frames, the keyboard, the pointer and the shell what
+  the `CLIP`, `SEL`, `FRAME`, `KEYBOARD`, `POINTER` and `SHELL` rules
+  say, and what they keep can change without it. `tests/private.sh` checks at every
+  `make check` that no other module includes such a header.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)

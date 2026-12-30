@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,10 +54,10 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
-mwt-esctest: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
+mwt-esctest: mwt.c config.h $(VERSION_H) vt.h board.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
 
-mwt.o: mwt.c config.h $(VERSION_H) vt.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H)
+mwt.o: mwt.c config.h $(VERSION_H) vt.h board.h box.h clip.h draw.h font.h frame.h look.h input.h keyboard.h paste.h pointer.h sel.h shell.h util.h $(PROTO_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
@@ -68,6 +68,7 @@ keyboard.o: keyboard.c keyboard.h keyboard_priv.h input.h vt.h
 pointer.o: pointer.c pointer.h pointer_priv.h input.h sel.h vt.h
 paste.o: paste.c paste.h
 clip.o: clip.c clip.h clip_priv.h paste.h
+board.o: board.c board.h clip.h paste.h primary-selection-unstable-v1-client-protocol.h
 sel.o: sel.c sel.h sel_priv.h vt.h paste.h
 shell.o: shell.c shell.h shell_priv.h paste.h
 frame.o: frame.c frame.h frame_priv.h draw.h font.h look.h sel.h vt.h box.h

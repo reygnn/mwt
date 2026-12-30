@@ -112,11 +112,12 @@ class Seat(display.Compositor):
             ("wl_data_device", 2), ("wl_data_offer", 2), ("primary_source", 1),
             ("primary_device", 1), ("primary_offer", 1)}
 
-    def __init__(self, tmp, geometry="80x24", caps=3):
+    def __init__(self, tmp, without=()):
         super().__init__(lambda c: c.configure())
+        # a global left out keeps its place, under a name mwt does not know
+        self.globals = [("none" if g in without else g, v) for g, v in self.globals]
         self.fds, self.inbuf = [], b""
         self.registry = None
-        self.caps, self.caps_first = caps, caps
         self.next_offer = 0xff000000
         self.pongs = set()
         self.frames = []       # callbacks asked for and not yet told
@@ -133,6 +134,7 @@ class Seat(display.Compositor):
         self.relaybuf = b""
         self.serial = 100
         self.pressed = None    # the serial of the last button's event
+        self.serial_key = None  # and of the last key pressed
         self.time = 1000
         path, prog = os.path.join(tmp, "wayland"), os.path.join(tmp, "relay")
         for p in (path, prog):
@@ -148,7 +150,7 @@ class Seat(display.Compositor):
         e.pop("WAYLAND_SOCKET", None)
         e.pop("WAYLAND_DEBUG", None)
         self.err = tempfile.TemporaryFile(dir=tmp)
-        self.p = subprocess.Popen([MWT, "-g", geometry, sys.executable, os.path.abspath(__file__),
+        self.p = subprocess.Popen([MWT, "-g", "80x24", sys.executable, os.path.abspath(__file__),
                                    "--relay", prog], env=e, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=self.err)
         self.conn = self.listen[0].accept()[0]
@@ -178,7 +180,7 @@ class Seat(display.Compositor):
         elif what == ("wl_display", 1):
             self.registry = word(0)
         elif what == ("wl_registry", 0) and word(0) == self.SEAT:
-            out = event(struct.unpack_from("=I", body, len(body) - 4)[0], 0, self.caps)
+            out = event(struct.unpack_from("=I", body, len(body) - 4)[0], 0, 3)
         elif what == ("wl_shm", 0):
             fd = self.fds.pop(0)
             self.pool[word(0)] = mmap.mmap(fd, word(1), prot=mmap.PROT_READ)
@@ -330,7 +332,10 @@ class Seat(display.Compositor):
         self.send(event(self.obj("wl_keyboard"), 5, rate, delay))
 
     def key(self, name, down):
-        self.send(event(self.obj("wl_keyboard"), 3, self.next(), self.time, KEY[name], int(down)))
+        serial = self.next()
+        if down:
+            self.serial_key = serial
+        self.send(event(self.obj("wl_keyboard"), 3, serial, self.time, KEY[name], int(down)))
 
     def tap(self, name, mods=0):
         self.mods(mods)
@@ -479,7 +484,7 @@ def keys(tmp):
     check(s.sync() == b"", "a key before there is a keymap: nothing", "")
     s.give_keymap(b"no keymap\0")
     s.tap("a")
-    check(s.sync() == b"", "nor with one that does not compile", "")
+    check(s.sync() == b"", "KEYBOARD1: nor with one that does not compile", "")
     s.give_keymap()
     s.tap("a")
     s.tap("b", SHIFT)
@@ -488,7 +493,7 @@ def keys(tmp):
     s.give_keymap(b"no keymap\0")
     s.tap("a")
     got = s.sync()
-    check(got == b"a", "a keymap that does not compile leaves the one before", got)
+    check(got == b"a", "KEYBOARD1: a keymap that does not compile leaves the one before", got)
 
     # INPUT2
     s.mods(SHIFT)
@@ -503,12 +508,12 @@ def keys(tmp):
     s.focus(False)
     s.focus()
     got = s.sync()
-    check(got == b"\033[O\033[I", "mode 1004: the focus going and coming is reported", got)
+    check(got == b"\033[O\033[I", "KEYBOARD2: in mode 1004 the focus going and coming is reported", got)
     s.focus(False)
     s.send(event(s.obj("wl_seat"), 0, 1))  # the keyboard goes
     s.taken()
     got = s.sync()
-    check(got == b"\033[O" and not s.obj("wl_keyboard"), "a keyboard that goes without the focus reports nothing more", got)
+    check(got == b"\033[O" and not s.obj("wl_keyboard"), "KEYBOARD2: a keyboard that goes without the focus reports nothing more", got)
     s.send(event(s.obj("wl_seat"), 0, 3))
     s.taken()
     s.focus()
@@ -541,7 +546,7 @@ def repeats(tmp):
     s.sync()
     some("the key pressed last repeats")
     got = s.sync()
-    check(set(got) == {ord("b")}, "the key pressed last repeats, no other", got)
+    check(set(got) == {ord("b")}, "KEYBOARD4: the key pressed last repeats, no other", got)
     s.key("a", False)
     s.taken()
     s.sync()
@@ -556,7 +561,7 @@ def repeats(tmp):
     s.taken()
     s.sync()
     got = count(0.2)
-    check(got == b"", "letting go of the key ends it", got)
+    check(got == b"", "KEYBOARD4: letting go of the key ends it", got)
     s.key("shift", False)
 
     s.key("a", True)
@@ -570,7 +575,7 @@ def repeats(tmp):
     s.repeat(0, 50)
     s.key("a", True)
     got = count(0.2)
-    check(got == b"a", "a rate of 0: once", got)
+    check(got == b"a", "KEYBOARD3: a rate of 0: once", got)
     s.key("a", False)
 
     s.repeat(100, 0)
@@ -684,7 +689,7 @@ def mouse(tmp):
     s.leave()
     got = s.sync()
     check(got == b"\033[<0;6;6M\033[<2;6;6M\033[<0;6;6m\033[<2;6;6m",
-          "the pointer leaves with buttons down: they are let go", got)
+          "POINTER1: the pointer leaves with buttons down: they are let go", got)
     s.enter(2, 2)
     s.button(LEFT, False)
     got = s.sync()
@@ -704,7 +709,7 @@ def mouse(tmp):
     s.button(LEFT, True)
     s.button(LEFT, False)
     got = s.sync()
-    check(got == b"\033[<0;20;5M\033[<0;20;5m", "a smaller window clamps the cell of a pointer at rest", got)
+    check(got == b"\033[<0;20;5M\033[<0;20;5m", "POINTER2: a smaller window clamps the cell of a pointer at rest", got)
     s.end()
 
 
@@ -747,7 +752,7 @@ def select_text(tmp):
     s.move(2, 0)
     s.leave()
     got = s.copied("primary_device")
-    check(got == b"one", "a drag ends as the pointer leaves, and is copied", got)
+    check(got == b"one", "POINTER1: a drag ends as the pointer leaves, and is copied", got)
     s.enter(5, 0)
     s.move(6, 0)
     s.tap("c", SHIFT | CTRL)
@@ -770,7 +775,7 @@ def select_text(tmp):
     first = 2 * s.rows
     # the drag began at the first cell, which is then its last
     check(int(got[0][4:]) < first and got[-1] == b"l" and len(got) == first + 2 - int(got[0][4:]) + 1,
-          "INPUT33: a drag held above the text goes on into the history", got)
+          "POINTER5: a drag held above the text goes on into the history", got)
     s.end()
 
 
@@ -789,10 +794,10 @@ def clipboard(tmp):
         paste()
         got = s.sync(), len(s.received)
         check(got == (b"", 0), f"{dev}: nothing mwt takes", got)
-        o = s.offer(dev, ["image/png", "STRING", TEXT])
+        o = s.offer(dev, ["TEXT", "image/png", TEXT, "text/plain"])
         paste()
         got = [r[:2] for r in s.received]
-        check(got == [(o, TEXT)], f"{dev}: the best of the types is asked for", got)
+        check(got == [(o, TEXT)], f"BOARD4: {dev}: the best of the types is asked for", got)
         if not got:
             continue
         s.give(b"von dort\n")
@@ -800,31 +805,43 @@ def clipboard(tmp):
         got = s.sync()
         check(got == b"von dort\r", f"{dev}: a paste", got)
         s.offer(dev, [TEXT])
-        check(o not in s.objects, f"{dev}: the offer before is destroyed", "")
+        check(o not in s.objects, f"BOARD5: {dev}: the offer before is destroyed", "")
         s.send(event(s.obj(dev), 1 if dev == "primary_device" else 5, 0))
         s.taken()
         paste()
         got = s.sync(), len(s.received), [k for k in s.objects.values() if k.endswith("_offer")]
         check(got == (b"", 0, []), f"{dev}: and the last, once there is none", got)
 
+    # nothing but blanks is no copy
+    n = s.sets
+    s.drag((20, 5), (30, 5))
+    s.tap("c", SHIFT | CTRL)
+    check(s.sets == n, "BOARD2: an empty text changes nothing", s.sets - n)
+
     # its own copy
     s.say("\033[Hown")
     s.drag((0, 0), (2, 0))
     s.tap("c", SHIFT | CTRL)
     clip, prim = s.selection["wl_data_device"], s.selection["primary_device"]
-    check(clip and s.copied("wl_data_device") == b"own" and s.mimes[clip[0]] == s.mimes[prim[0]],
-          "Ctrl+Shift+C copies it, in the types of the primary selection", clip)
+    check(clip and s.copied("wl_data_device") == b"own" and clip[1] == s.serial_key and s.mimes[clip[0]] == s.mimes[prim[0]],
+          "BOARD2: Ctrl+Shift+C copies it, in the types of the primary selection", clip)
     s.say("\033[?2004h")
     s.tap("v", SHIFT | CTRL)
     s.click(MIDDLE)
     got = s.sync(), len(s.received)
-    check(got == (b"\033[200~own\033[201~" * 2, 0), "mwt's own text is pasted without asking anyone", got)
+    check(got == (b"\033[200~own\033[201~" * 2, 0), "BOARD4: mwt's own text is pasted without asking anyone", got)
     s.drag((0, 0), (1, 0))
     s.tap("c", SHIFT | CTRL)
     got = clip[0] in s.objects, prim[0] in s.objects, s.copied("wl_data_device"), s.copied("primary_device")
-    check(got == (False, False, b"ow", b"ow"), "a new copy takes the place of the source before", got)
+    check(got == (False, False, b"ow", b"ow"), "BOARD2: a new copy takes the place of the source before", got)
+    # the compositor offers mwt its own copy as it does any other client's
     o = s.offer("wl_data_device", [TEXT])
     s.offer("primary_device", [TEXT])
+    s.sync()
+    s.tap("v", SHIFT | CTRL)
+    s.click(MIDDLE)
+    got = s.sync(), len(s.received)
+    check(got == (b"\033[200~ow\033[201~" * 2, 0), "BOARD4: its own copy counts before an offer of it", got)
     s.send(event(s.selection["wl_data_device"][0], 2) + event(s.selection["primary_device"][0], 1))
     s.taken()
     s.tap("v", SHIFT | CTRL)
@@ -838,21 +855,46 @@ def clipboard(tmp):
     got = a in s.objects, b in s.objects
     s.send(event(s.obj("wl_data_device"), 2))
     s.taken()
-    check(got == (False, True) and b not in s.objects, "what is dragged over the window is let go of", got)
+    check(got == (False, True) and b not in s.objects, "BOARD5: what is dragged over the window is let go of", got)
 
-    # MWT1
+    # MWT1, BOARD1
+    s.tap("c", SHIFT | CTRL)
+    s.offer("wl_data_device", [TEXT])
     s.offer("primary_device", [TEXT])
     s.send(event(s.registry, 1, s.SEAT))
     s.taken()
     left = [k for k in s.objects.values() if "seat" in k or "device" in k and "manager" not in k
             or k.endswith("_offer") or k in ("wl_pointer", "wl_keyboard")]
-    check(not left, "MWT1: a seat that goes takes all of it along", left)
+    check(not left, "MWT1, BOARD1: a seat that goes takes all of it along", left)
     # and a global behind it, which is no reason to ask again
     s.send(event(s.registry, 0, s.SEAT, "wl_seat", 5) + event(s.registry, 0, 99, "wl_output", 4))
     s.taken()
     s.taken()
     got = [k for k in s.objects.values() if "device" in k and "manager" not in k]
-    check(sorted(got) == ["primary_device", "wl_data_device"], "and the next one's devices are asked for once", got)
+    check(sorted(got) == ["primary_device", "wl_data_device"], "MWT1: and the next one's devices are asked for once", got)
+    s.focus()
+    s.sync()
+    s.tap("v", SHIFT | CTRL)
+    s.tap("insert", SHIFT)
+    got = s.sync(), len(s.received)
+    check(got == (b"\033[200~ow\033[201~", 0), "BOARD1: what mwt copied is still its own, an offer is gone", got)
+    s.end()
+
+
+def no_clipboard(tmp):
+    """A compositor without the managers: nothing to copy to, nothing to paste"""
+    s = Seat(tmp, without=("wl_data_device_manager", "zwp_primary_selection_device_manager_v1"))
+    s.give_keymap()
+    s.focus()
+    s.enter(0, 0)
+    s.say("\033[Hown")
+    s.drag((0, 0), (2, 0))
+    s.tap("c", SHIFT | CTRL)
+    s.tap("v", SHIFT | CTRL)
+    s.click(MIDDLE)
+    s.tap("a")
+    got = s.sync(), s.sets
+    check(got == (b"a", 0), "BOARD2: without a clipboard a copy and a paste do nothing", got)
     s.end()
 
 
@@ -904,7 +946,7 @@ def synchronized(tmp):
 
 
 def main():
-    tests = [keys, repeats, view, zoom, mouse, select_text, clipboard, pastes, synchronized]
+    tests = [keys, repeats, view, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

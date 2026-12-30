@@ -414,7 +414,7 @@ def test_no_memory_later(mouse):
         pass
     copy("zwei")
     check(first and pasted(True, "zwei") and pasted(False, "zwei") and win.proc.poll() is None,
-          "no memory for a new source: the old one sends the new text",
+          "BOARD3: no memory for a new source: the old one sends the new text",
           f"first copied: {first}, mwt ended with {win.proc.poll()}")
     os.unlink(flag)
     win.close()

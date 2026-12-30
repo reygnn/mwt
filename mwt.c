@@ -36,6 +36,7 @@
 
 #include "config.h"
 #include "version.h"
+#include "board.h"
 #include "box.h"
 #include "draw.h"
 #include "look.h"
@@ -52,7 +53,6 @@
 #include "vt.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 /* a mouse pointer image on a surface of its own */
@@ -90,10 +90,7 @@ static struct {
 	struct mwc_size_grid_manager_v1 *grid_mgr; /* mwc's own, NULL elsewhere */
 	struct mwc_size_grid_v1 *grid;             /* the window's cells, told to it */
 	struct wl_data_device_manager *ddm;
-	struct wl_data_device *ddev;
 	struct zwp_primary_selection_device_manager_v1 *psm;
-	struct zwp_primary_selection_device_v1 *pdev;
-	bool ddev_asked, pdev_asked; /* of this seat (MWT1) */
 	struct xdg_activation_v1 *activation;
 	bool bell_asked; /* BEL since the focus went: once is enough */
 
@@ -149,11 +146,7 @@ static struct {
 	struct pointer *ptr; /* where it is, what it holds, the wheel */
 
 	struct sel *sel; /* the selection and the clicks */
-	char *clip_text, *prim_text;
-	struct wl_data_source *clip_src;
-	struct zwp_primary_selection_source_v1 *prim_src;
-	struct wl_data_offer *clip_offer, *dnd_offer;
-	struct zwp_primary_selection_offer_v1 *prim_offer;
+	struct board *board; /* the clipboard and the primary selection */
 	struct clip *clip; /* the texts sent to readers and the paste under way */
 
 } t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
@@ -378,90 +371,12 @@ static void sel_clear(void)
 		frame_changed(t.frame);
 }
 
-/* ---- clipboard and primary selection ---------------------------------- */
+/* ---- copy and paste ---------------------------------------------------- */
 
-/* an offer's rank before any of its types is known, and of a type not in mimes */
-#define MIME_NONE MIME_COUNT
-
-static void ds_target(void *d, struct wl_data_source *s, const char *m) { (void)d; (void)s; (void)m; }
-static void ds_send(void *d, struct wl_data_source *s, const char *m, int fd)
+/* With t.serial, of the key or button that asked for it */
+static void copy(enum board_which which)
 {
-	(void)d; (void)s; (void)m;
-	clip_send(t.clip, t.clip_text, fd);
-}
-static void ds_cancelled(void *d, struct wl_data_source *s)
-{
-	(void)d;
-	if (s == t.clip_src)
-		t.clip_src = NULL;
-	wl_data_source_destroy(s);
-}
-static void ds_noop(void *d, struct wl_data_source *s) { (void)d; (void)s; }
-static void ds_action(void *d, struct wl_data_source *s, uint32_t a) { (void)d; (void)s; (void)a; }
-static const struct wl_data_source_listener ds_listener = {
-	ds_target, ds_send, ds_cancelled, ds_noop, ds_noop, ds_action,
-};
-
-static void ps_send(void *d, struct zwp_primary_selection_source_v1 *s, const char *m, int fd)
-{
-	(void)d; (void)s; (void)m;
-	clip_send(t.clip, t.prim_text, fd);
-}
-static void ps_cancelled(void *d, struct zwp_primary_selection_source_v1 *s)
-{
-	(void)d;
-	if (s == t.prim_src)
-		t.prim_src = NULL;
-	zwp_primary_selection_source_v1_destroy(s);
-}
-static const struct zwp_primary_selection_source_v1_listener ps_listener = {
-	ps_send, ps_cancelled,
-};
-
-static void copy_clipboard(void)
-{
-	char *s = selection_text();
-	if (!s || !*s || !t.ddev) {
-		free(s);
-		return;
-	}
-	free(t.clip_text);
-	t.clip_text = s;
-	/* The new source first: out of memory the old one stays, and as it sends
-	 * clip_text, the clipboard has the new text all the same. */
-	struct wl_data_source *src = wl_data_device_manager_create_data_source(t.ddm);
-	if (!src)
-		return;
-	if (t.clip_src)
-		wl_data_source_destroy(t.clip_src);
-	t.clip_src = src;
-	for (size_t i = 0; i < LEN(mimes); i++)
-		wl_data_source_offer(t.clip_src, mimes[i]);
-	wl_data_source_add_listener(t.clip_src, &ds_listener, NULL);
-	wl_data_device_set_selection(t.ddev, t.clip_src, t.serial);
-}
-
-static void copy_primary(void)
-{
-	char *s = selection_text();
-	if (!s || !*s || !t.pdev) {
-		free(s);
-		return;
-	}
-	free(t.prim_text);
-	t.prim_text = s;
-	/* as copy_clipboard: the old source stays when there is no new one */
-	struct zwp_primary_selection_source_v1 *src =
-		zwp_primary_selection_device_manager_v1_create_source(t.psm);
-	if (!src)
-		return;
-	if (t.prim_src)
-		zwp_primary_selection_source_v1_destroy(t.prim_src);
-	t.prim_src = src;
-	for (size_t i = 0; i < LEN(mimes); i++)
-		zwp_primary_selection_source_v1_offer(t.prim_src, mimes[i]);
-	zwp_primary_selection_source_v1_add_listener(t.prim_src, &ps_listener, NULL);
-	zwp_primary_selection_device_v1_set_selection(t.pdev, t.prim_src, t.serial);
+	board_copy(t.board, which, selection_text(), t.serial);
 }
 
 /* Everything down to the last row with text: the scrollback and the screen, on
@@ -471,7 +386,7 @@ static void select_all(void)
 	if (!sel_all(t.vt, t.sel))
 		return;
 	frame_changed(t.frame);
-	copy_primary();
+	copy(BOARD_PRIMARY);
 }
 
 static void paste_text(const char *s, size_t n)
@@ -494,125 +409,15 @@ static void paste_text(const char *s, size_t n)
 	free(buf);
 }
 
-/* offers carry their best mime rank as user data */
-static void offer_offer(void *d, struct wl_data_offer *o, const char *mime)
+static void paste(enum board_which which)
 {
-	(void)o;
-	int *rank = d;
-	*rank = MIN(*rank, mime_rank(mime));
-}
-static void offer_actions(void *d, struct wl_data_offer *o, uint32_t a) { (void)d; (void)o; (void)a; }
-static const struct wl_data_offer_listener offer_listener = {
-	offer_offer, offer_actions, offer_actions,
-};
-
-static void destroy_offer(struct wl_data_offer *o)
-{
-	if (!o)
-		return;
-	free(wl_data_offer_get_user_data(o));
-	wl_data_offer_destroy(o);
-}
-
-static void dd_data_offer(void *d, struct wl_data_device *dd, struct wl_data_offer *o)
-{
-	(void)d; (void)dd;
-	/* out of memory the offer gets no rank and no listener: its events go
-	 * unheard, and a paste from it does nothing (paste) */
-	int *rank = malloc(sizeof *rank);
-	if (!rank)
-		return;
-	*rank = MIME_NONE;
-	wl_data_offer_add_listener(o, &offer_listener, rank);
-}
-static void dd_enter(void *d, struct wl_data_device *dd, uint32_t serial,
-		     struct wl_surface *s, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *o)
-{
-	(void)d; (void)dd; (void)serial; (void)s; (void)x; (void)y;
-	destroy_offer(t.dnd_offer);
-	t.dnd_offer = o; /* drag and drop is not supported */
-}
-static void dd_leave(void *d, struct wl_data_device *dd)
-{
-	(void)d; (void)dd;
-	destroy_offer(t.dnd_offer);
-	t.dnd_offer = NULL;
-}
-static void dd_motion(void *d, struct wl_data_device *dd, uint32_t tm, wl_fixed_t x, wl_fixed_t y)
-{
-	(void)d; (void)dd; (void)tm; (void)x; (void)y;
-}
-static void dd_drop(void *d, struct wl_data_device *dd) { (void)d; (void)dd; }
-static void dd_selection(void *d, struct wl_data_device *dd, struct wl_data_offer *o)
-{
-	(void)d; (void)dd;
-	destroy_offer(t.clip_offer);
-	t.clip_offer = o;
-}
-static const struct wl_data_device_listener dd_listener = {
-	dd_data_offer, dd_enter, dd_leave, dd_motion, dd_drop, dd_selection,
-};
-
-static void poffer_offer(void *d, struct zwp_primary_selection_offer_v1 *o, const char *mime)
-{
-	(void)o;
-	int *rank = d;
-	*rank = MIN(*rank, mime_rank(mime));
-}
-static const struct zwp_primary_selection_offer_v1_listener poffer_listener = {
-	poffer_offer,
-};
-
-static void pd_data_offer(void *d, struct zwp_primary_selection_device_v1 *pd,
-			  struct zwp_primary_selection_offer_v1 *o)
-{
-	(void)d; (void)pd;
-	int *rank = malloc(sizeof *rank); /* out of memory as in dd_data_offer */
-	if (!rank)
-		return;
-	*rank = MIME_NONE;
-	zwp_primary_selection_offer_v1_add_listener(o, &poffer_listener, rank);
-}
-static void pd_selection(void *d, struct zwp_primary_selection_device_v1 *pd,
-			 struct zwp_primary_selection_offer_v1 *o)
-{
-	(void)d; (void)pd;
-	if (t.prim_offer) {
-		free(zwp_primary_selection_offer_v1_get_user_data(t.prim_offer));
-		zwp_primary_selection_offer_v1_destroy(t.prim_offer);
+	const char *text;
+	switch (board_paste(t.board, which, &text)) {
+	case BOARD_NOTHING: break;
+	case BOARD_OWN: paste_text(text, strlen(text)); break;
+	case BOARD_ASKED: wl_display_flush(t.display); break;
+	case BOARD_NO_PIPE: notice("paste dropped: no pipe: %s", strerror(errno)); break;
 	}
-	t.prim_offer = o;
-}
-static const struct zwp_primary_selection_device_v1_listener pd_listener = {
-	pd_data_offer, pd_selection,
-};
-
-static void paste(bool primary)
-{
-	if (primary && t.prim_src && t.prim_text) {
-		paste_text(t.prim_text, strlen(t.prim_text));
-		return;
-	}
-	if (!primary && t.clip_src && t.clip_text) {
-		paste_text(t.clip_text, strlen(t.clip_text));
-		return;
-	}
-	int *rank = primary ?
-		(t.prim_offer ? zwp_primary_selection_offer_v1_get_user_data(t.prim_offer) : NULL) :
-		(t.clip_offer ? wl_data_offer_get_user_data(t.clip_offer) : NULL);
-	if (!rank || *rank >= (int)LEN(mimes))
-		return;
-	int fd = clip_receive(t.clip);
-	if (fd < 0) {
-		notice("paste dropped: no pipe: %s", strerror(errno));
-		return;
-	}
-	if (primary)
-		zwp_primary_selection_offer_v1_receive(t.prim_offer, mimes[*rank], fd);
-	else
-		wl_data_offer_receive(t.clip_offer, mimes[*rank], fd);
-	close(fd); /* the source has its own */
-	wl_display_flush(t.display);
 }
 
 /* A source may never stop writing: the rest waits for the next turn of the event
@@ -1046,9 +851,9 @@ static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 		send_input(k->buf, k->n);
 		break;
 	case DO_SELECT_ALL: select_all(); break;
-	case DO_COPY: copy_clipboard(); break;
-	case DO_PASTE: paste(false); break;
-	case DO_PASTE_PRIMARY: paste(true); break;
+	case DO_COPY: copy(BOARD_CLIPBOARD); break;
+	case DO_PASTE: paste(BOARD_CLIPBOARD); break;
+	case DO_PASTE_PRIMARY: paste(BOARD_PRIMARY); break;
 	case DO_VIEW_PAGE_UP: view(vt_rows(t.vt) - 1); break;
 	case DO_VIEW_PAGE_DOWN: view(-(vt_rows(t.vt) - 1)); break;
 	case DO_VIEW_TOP: view(vt_history(t.vt)); break;
@@ -1119,8 +924,8 @@ static const struct wl_keyboard_listener kb_listener = {
 static void pointer_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
 static void pointer_key(void *ud, const char *s, size_t n) { (void)ud; send_input(s, n); }
 static void pointer_changed(void *ud) { (void)ud; frame_changed(t.frame); }
-static void pointer_copy(void *ud) { (void)ud; copy_primary(); }
-static void pointer_paste(void *ud) { (void)ud; paste(true); }
+static void pointer_copy(void *ud) { (void)ud; copy(BOARD_PRIMARY); }
+static void pointer_paste(void *ud) { (void)ud; paste(BOARD_PRIMARY); }
 static void pointer_timer(void *ud, bool on)
 {
 	(void)ud;
@@ -1227,42 +1032,11 @@ static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
 	}
 }
 
-/* The clipboard and primary selection devices, once there are a seat and
- * managers: asked for once a seat, as the keyboard and the pointer once its
- * capabilities (MWT1). */
-static void seat_devices(void)
-{
-	if (t.seat && t.ddm && !t.ddev_asked) {
-		t.ddev_asked = true;
-		t.ddev = lacking(wl_data_device_manager_get_data_device(t.ddm, t.seat), "clipboard");
-		if (t.ddev)
-			wl_data_device_add_listener(t.ddev, &dd_listener, NULL);
-	}
-	if (t.seat && t.psm && !t.pdev_asked) {
-		t.pdev_asked = true;
-		t.pdev = lacking(zwp_primary_selection_device_manager_v1_get_device(t.psm, t.seat),
-				 "primary selection");
-		if (t.pdev)
-			zwp_primary_selection_device_v1_add_listener(t.pdev, &pd_listener, NULL);
-	}
-}
-
 /* The seat went away: let go of it and all that hangs on it, so a later one binds. */
 static void seat_gone(void)
 {
 	seat_caps(NULL, t.seat, 0);
-	dd_leave(NULL, NULL);
-	dd_selection(NULL, NULL, NULL);
-	pd_selection(NULL, NULL, NULL);
-	if (t.ddev) {
-		wl_data_device_release(t.ddev);
-		t.ddev = NULL;
-	}
-	if (t.pdev) {
-		zwp_primary_selection_device_v1_destroy(t.pdev);
-		t.pdev = NULL;
-	}
-	t.ddev_asked = t.pdev_asked = false; /* a new seat asks anew (MWT1) */
+	board_seat_gone(t.board);
 	wl_seat_release(t.seat);
 	t.seat = NULL;
 }
@@ -1361,6 +1135,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 		if (t.seat) { /* out of memory: as before one came */
 			t.seat_name = name;
 			wl_seat_add_listener(t.seat, &seat_listener, NULL);
+			board_seat(t.board, t.seat);
 		}
 	} else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
 		t.deco_mgr = lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),
@@ -1368,9 +1143,11 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 	} else if (!strcmp(iface, wl_data_device_manager_interface.name) && ver >= 3) {
 		t.ddm = lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),
 				"clipboard");
+		board_managers(t.board, t.ddm, t.psm);
 	} else if (!strcmp(iface, zwp_primary_selection_device_manager_v1_interface.name)) {
 		t.psm = lacking(wl_registry_bind(r, name,
 			&zwp_primary_selection_device_manager_v1_interface, 1), "primary selection");
+		board_managers(t.board, t.ddm, t.psm);
 	} else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
 		t.activation = lacking(wl_registry_bind(r, name, &xdg_activation_v1_interface, 1),
 				       "activation");
@@ -1378,7 +1155,6 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 		t.grid_mgr = lacking(wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1),
 				     "size grid");
 	}
-	seat_devices();
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t name)
 {
@@ -1582,6 +1358,7 @@ static void start_terminal(const char *font)
 				       .commit_shown = frame_commit_shown, .timer = frame_timer };
 	t.frame = t.draw ? frame_new(&fcb, t.draw, t.vt) : NULL;
 	t.clip = clip_new();
+	t.board = t.clip ? board_new(t.clip) : NULL;
 	const struct pointer_callbacks pcb = { .report = pointer_report, .key = pointer_key,
 		.changed = pointer_changed, .copy = pointer_copy, .paste = pointer_paste,
 		.timer = pointer_timer };
@@ -1591,7 +1368,7 @@ static void start_terminal(const char *font)
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.draw || !t.frame || !t.clip || !t.ptr || !t.sel || !t.out || !t.child)
+	if (!t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
 }
 
