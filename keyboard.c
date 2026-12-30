@@ -106,6 +106,8 @@ void keyboard_repeat(struct keyboard *k, int rate, int delay_ms)
 {
 	k->rate = rate;
 	k->delay = delay_ms;
+	if (rate <= 0 && k->held)
+		stop_repeat(k); /* KEYBOARD5 */
 }
 
 void keyboard_tick(struct keyboard *k, uint64_t n) /* KEYBOARD6 */

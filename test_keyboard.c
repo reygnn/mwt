@@ -289,6 +289,17 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	keyboard_key(w.k, KEY_A, true);
 	keyboard_tick(w.k, 1);
 	ASKED("a ");
+	/* a rate of 0 with a key held: it ends, and the next one does not begin */
+	keyboard_repeat(w.k, 40, 200);
+	keyboard_key(w.k, KEY_A, true);
+	keyboard_repeat(w.k, 0, 200);
+	keyboard_tick(w.k, 1);
+	keyboard_key(w.k, KEY_B, true);
+	keyboard_tick(w.k, 1);
+	ASKED("a timer200/40 stop b ");
+	keyboard_repeat(w.k, 40, 200); /* nor does it go on once there is a rate again */
+	keyboard_tick(w.k, 1);
+	ASKED("");
 	end();
 }
 

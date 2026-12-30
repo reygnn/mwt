@@ -85,7 +85,8 @@ void keyboard_key(struct keyboard *k, uint32_t evdev, bool press);
 /* wl_keyboard.repeat_info.
  *
  * KEYBOARD5. 25 a second after 600 ms until the compositor says. What it says holds
- * from the next press on. */
+ * from the next press on. Only a rate of 0 holds at once: it ends a repeat that
+ * runs. */
 void keyboard_repeat(struct keyboard *k, int rate, int delay_ms);
 #define REPEAT_RATE_DEFAULT 25   /* per second */
 #define REPEAT_DELAY_DEFAULT 600 /* ms */
