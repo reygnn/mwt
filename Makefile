@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o fail.o options.o buffers.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o fail.o options.o buffers.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o term.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,7 +54,7 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # what mwt.c includes
-MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h util.h window.h $(PROTO_H)
+MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h term.h util.h window.h $(PROTO_H)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
 mwt-esctest: mwt.c $(MWT_H) $(filter-out mwt.o,$(OBJ))
@@ -80,6 +80,7 @@ board.o: board.c board.h clip.h fail.h paste.h primary-selection-unstable-v1-cli
 sel.o: sel.c sel.h sel_priv.h vt.h paste.h
 shell.o: shell.c shell.h shell_priv.h paste.h
 frame.o: frame.c frame.h frame_priv.h draw.h font.h look.h sel.h vt.h box.h
+term.o: term.c term.h draw.h font.h frame.h look.h sel.h vt.h box.h
 util.o: util.c util.h
 
 # each from its XML, made again when that changes
@@ -101,9 +102,9 @@ build/t1/%.o: %.c | build/gitversion.h
 	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
 build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
 # draw.c with draw_check() and the ways told, which the tests of it ask for
-build/t/draw.o build/t/test_draw.o: TEST_DEFS = -DMWT_CHECK_REDRAW
+build/t/draw.o build/t/term.o build/t/test_draw.o build/t/test_term.o: TEST_DEFS = -DMWT_CHECK_REDRAW
 build/t1/tests/fuzz_sel.o: TEST_DEFS = -DFUZZ_STANDALONE
-build/t1/draw.o: TEST_DEFS = -DMWT_CHECK_REDRAW
+build/t1/draw.o build/t1/term.o: TEST_DEFS = -DMWT_CHECK_REDRAW
 build/t1/tests/fuzz_draw.o: TEST_DEFS = -DFUZZ_STANDALONE -DMWT_CHECK_REDRAW
 -include $(wildcard build/t/*.d build/t1/*.d build/t1/tests/*.d)
 TEST_LINK = $(CC) $(TEST_CFLAGS) -o $@ $(filter %.o,$^)
@@ -158,6 +159,10 @@ test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
 test_frame: build/t/test_frame.o build/t/frame.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_frame.c tests/simfont.h frame.c frame.h frame_priv.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=calloc -lm
 
+# What output does to the terminal, the selection and the frames, without a compositor.
+test_term: build/t/test_term.o build/t/term.o build/t/frame.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/util.o test_term.c tests/simfont.h term.c term.h frame.c frame.h frame_priv.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h util.c util.h font.h $(VERSION_H)
+	$(TEST_LINK) -lm
+
 # Box drawing and block elements at many cell sizes: where lines meet the edges,
 # how thick they are, how blocks tile; no font.
 test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
@@ -167,14 +172,14 @@ test_box: build/t/test_box.o build/t/box.o test_box.c box.c box.h
 # and what a compositor would show of it against a full redraw, a row's pixels,
 # every way a frame comes to its picture; each allocation of draw.c fails
 # through --wrap.
-test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/frame.o build/t/util.o test_draw.c tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h frame_priv.h util.c util.h font.h $(VERSION_H)
+test_draw: build/t/test_draw.o build/t/draw.o build/t/vt.o build/t/sel.o build/t/paste.o build/t/look.o build/t/box.o build/t/frame.o build/t/term.o build/t/util.o test_draw.c tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h frame_priv.h term.c term.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -lm
 
 test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_keyboard, test_pointer, test_paste, test_clip, test_sel,
-# test_shell, test_util, test_box, test_frame, test_draw, test_resize), mwt's
+# test_shell, test_util, test_box, test_frame, test_term, test_draw, test_resize), mwt's
 # command line without a compositor (tests/args.sh), how it ends with its display
 # and its window and what it keeps of its buffers, against one of the test's own
 # (tests/display.py), what it does with a keyboard, a pointer and the clipboard
@@ -188,7 +193,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
+check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
 	./test_vt
 	./test_look
 	./test_input
@@ -201,6 +206,7 @@ check: test_vt test_look test_input test_keyboard test_pointer test_paste test_c
 	./test_util
 	./test_box
 	./test_frame
+	./test_term
 	./test_draw
 	./test_resize
 	tests/args.sh
@@ -268,9 +274,9 @@ fuzz_sel_regress: build/t1/tests/fuzz_sel.o build/t1/sel.o build/t1/vt.o build/t
 	$(TEST_LINK) -O1
 
 fuzz_draw_regress: build/t1/tests/fuzz_draw.o build/t1/draw.o build/t1/vt.o build/t1/sel.o \
-		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/frame.o build/t1/util.o tests/fuzz_draw.c \
+		build/t1/paste.o build/t1/look.o build/t1/box.o build/t1/frame.o build/t1/term.o build/t1/util.o tests/fuzz_draw.c \
 		tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h \
-		box.c box.h frame.c frame.h frame_priv.h util.c util.h font.h $(VERSION_H)
+		box.c box.h frame.c frame.h frame_priv.h term.c term.h util.c util.h font.h $(VERSION_H)
 	$(TEST_LINK) -O1 -lm
 
 test_replay: tests/replay.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
@@ -300,10 +306,10 @@ fuzz_sel: tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_p
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
-fuzz_draw: tests/fuzz_draw.c tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h frame_priv.h util.c util.h font.h $(VERSION_H)
+fuzz_draw: tests/fuzz_draw.c tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h frame_priv.h term.c term.h util.c util.h font.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
-		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c frame.c util.c -lm
+		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c frame.c term.c util.c -lm
 
 fuzz:
 	FUZZ=$(FUZZ) FUZZ_TIME=$(FUZZ_TIME) tests/fuzz.sh
@@ -448,7 +454,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

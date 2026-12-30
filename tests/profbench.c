@@ -24,7 +24,7 @@ static void no_reply(void *ud, const char *buf, size_t len)
 	(void)len;
 }
 
-/* what mwt's vt_renumber() and vt_moved() do, as far as it is in sel.c: one
+/* what term_renumber() and term_moved() do, as far as it is in sel.c: one
  * being dragged never ends there (SEL19) */
 static struct sel sel;
 

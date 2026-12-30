@@ -1,6 +1,6 @@
 /* tests/drawsim.h - a window without a compositor, for test_draw.c and
- * tests/fuzz_draw.c: frame.c and draw.c over the VT core and the selection, with
- * the font of tests/simfont.h. What mwt.c does with the compositor is done here
+ * tests/fuzz_draw.c: frame.c and draw.c over the VT core and the selection, the
+ * output through term.c, with the font of tests/simfont.h. What mwt.c does with the compositor is done here
  * to memory: a picture made, committed, and let go of. What a compositor shows
  * is kept beside the pictures: at a commit the rectangles told as damage are
  * copied from the picture, read where the scroll callback last put its start in
@@ -41,6 +41,7 @@
 #include "draw_priv.h"
 #include "frame.h"
 #include "simfont.h"
+#include "term.h"
 #include "util.h"
 
 /* no picture has it: each pixel drawn has its top byte set */
@@ -56,6 +57,7 @@ struct sim {
 	uint32_t palette[256];
 	struct look_colors col;
 	struct frame *f;
+	struct term term;
 	int w, h;          /* the window's size, as the last configure gave it */
 	bool acked;        /* a configure not yet committed */
 	int last;          /* the picture shown, -1 before any: as draw_shown() has it */
@@ -113,31 +115,6 @@ static void sim_way(void *ud, enum way w)
 	((struct sim *)ud)->ways[w]++;
 }
 
-/* as mwt.c's sel_clear() */
-static void sim_sel_clear(struct sim *s)
-{
-	sel_end(s->vt, s->sel);
-}
-
-/* as mwt.c's vt_moved() and vt_renumber() */
-static void sim_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
-{
-	struct sim *s = ud;
-	bool went;
-	if (sel_rows_moved(s->vt, s->sel, lo, hi, n, &went) == SEL_ENDS) {
-		if (went)
-			s->ways[WAY_SEL_ENDS]++;
-		sim_sel_clear(s);
-	}
-}
-
-static void sim_renumber(void *ud, int64_t from, int64_t n)
-{
-	struct sim *s = ud;
-	if (sel_renumber(s->vt, s->sel, from, n))
-		sim_sel_clear(s);
-}
-
 static void sim_reply(void *ud, const char *b, size_t n)
 {
 	(void)ud, (void)b, (void)n;
@@ -152,6 +129,7 @@ static void sim_gone(void *ud, int i);
 static bool sim_commit(void *ud, const struct draw_in *in, int i);
 static void sim_commit_shown(void *ud);
 static bool sim_timer(void *ud, int ms);
+static void sim_term_picture(void *ud);
 static void sim_configure(struct sim *s, int w, int h);
 
 /* the grid that fits the window, as mwt.c's update_grid() takes it */
@@ -184,8 +162,8 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 						  .way = sim_way, .ud = s });
 	if (!s->d)
 		abort();
-	struct vt_callbacks cb = { .write = sim_reply, .moved = sim_moved,
-				   .renumber = sim_renumber, .ud = s };
+	struct vt_callbacks cb = { .write = sim_reply, .moved = term_moved,
+				   .renumber = term_renumber, .ud = &s->term };
 	int cols, rows;
 	sim_fit(s, &cols, &rows);
 	s->in.vt = s->vt = vt_new(cols, rows, hist, &cb);
@@ -196,6 +174,8 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 			 .commit_shown = sim_commit_shown, .timer = sim_timer, .ud = s }, s->d, s->vt);
 	if (!s->f)
 		abort();
+	s->term = (struct term){ .vt = s->vt, .sel = s->sel, .draw = s->d, .frame = s->f,
+				 .picture = sim_term_picture, .ud = s };
 	sim_configure(s, w, h);
 	return true;
 }
@@ -524,14 +504,9 @@ static enum frame_result sim_frame(struct sim *s)
 	return sim_draw(s);
 }
 
-/* as mwt.c's output_done() */
-static void sim_output_done(struct sim *s)
+/* term_written() was called: some output came, and 2026 has a timer where it is set */
+static void sim_written(struct sim *s)
 {
-	if (sel_overwritten(s->sel, s->vt))
-		sim_sel_clear(s);
-	sel_refit(s->vt, s->sel);
-	vt_changed_start(s->vt);
-	frame_output(s->f);
 	s->output = true;
 	if (sim_held(s) != s->timer)
 		sim_fail(s, s->timer ? "a timer runs, and 2026 is not set" : "2026 is set, and no timer ends it", 0, 0);
@@ -539,20 +514,22 @@ static void sim_output_done(struct sim *s)
 		sim_fail(s, "2026 is set after a timer that could not be", 0, 0);
 }
 
-/* a read of output, as mwt.c's read_pty() and got_output() */
+/* term.picture */
+static void sim_term_picture(void *ud)
+{
+	struct sim *s = ud;
+	if (!frame_due(s->f))
+		sim_fail(s, "a picture is to be drawn amid output, and no frame is due", 0, 0);
+	sim_written(s);
+	sim_turn(s, true);
+}
+
+/* a read of output, as mwt.c's read_pty() */
 static void sim_write(struct sim *s, const char *buf, size_t n)
 {
-	do {
-		sel_hold(s->vt, s->sel);
-		size_t k = vt_write(s->vt, buf, n);
-		buf += k;
-		n -= k;
-		if (vt_sync_stopped(s->vt)) {
-			sim_output_done(s);
-			sim_turn(s, true);
-		}
-	} while (n);
-	sim_output_done(s);
+	term_write(&s->term, buf, n);
+	term_written(&s->term);
+	sim_written(s);
 }
 
 static void sim_puts(struct sim *s, const char *text)

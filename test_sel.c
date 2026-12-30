@@ -1626,7 +1626,7 @@ static void test_moved(void)
 }
 
 /* CHECK7: the same output, written whole and a byte at a time, as mwt
- * reads it (read_pty(): the callbacks, then SEL18, then counted anew): the
+ * reads it (term.c: the callbacks, then SEL18, then counted anew): the
  * selection, done or dragged, and the press before end the same */
 static struct sel split_sel;
 static struct vt *split_vt_now; /* the VT core the callbacks are of */

@@ -144,7 +144,7 @@ static void end(void)
 	free(w.mem[1]);
 }
 
-/* a read of output, as mwt.c's read_pty() */
+/* a read of output, as far as it is the frames' (term_written()) */
 static void say(const char *s)
 {
 	vt_write(w.vt, s, strlen(s));

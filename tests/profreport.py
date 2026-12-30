@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 prefix, binary = sys.argv[1:3]
-FUNCS = ["read_pty", "vt_write", "scroll_up", "push_hist", "draw", "draw_begin", "draw_frame", "draw_row", "blit",
+FUNCS = ["read_pty", "term_write", "vt_write", "scroll_up", "push_hist", "draw", "draw_begin", "draw_frame", "draw_row", "blit",
          "font_glyph"]
 
 maps = []

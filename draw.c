@@ -582,7 +582,7 @@ bool draw_check(const struct draw *d, const struct draw_in *in, int *x, int *y)
  * has a copy: the other is more than this move behind then, and takes all of
  * the picture. The block is drawn anew instead in a grid taller than the buffer.
  * A selection moves with its text (SEL19), and the rows it marked move with
- * theirs; one that ends with the move marks where its rows went (vt_moved()). */
+ * theirs; one that ends with the move marks where its rows went (term_moved()). */
 static void draw_shift(struct draw *d, const struct draw_in *in, struct draw_buf *b,
 		       const struct draw_buf *last)
 {

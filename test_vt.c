@@ -6288,7 +6288,7 @@ static void test_vt46_sync_stop(void)
 }
 
 /* VT46: called on from each stop, the VT core ends as one that took all at
- * once without stops; random output in random reads, as got_output() of mwt.c
+ * once without stops; random output in random reads, as term_write()
  * writes them */
 static void test_vt46_random(void)
 {

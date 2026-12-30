@@ -1,7 +1,7 @@
 # Rules
 
 What the headless modules promise: `box.c`, `input.c`, `paste.c`,
-`sel.c`, `shell.c`, `frame.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core,
+`sel.c`, `shell.c`, `frame.c`, `term.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core,
 `vt.c`, what a cell looks like, `look.c`, and the window's pictures, `draw.c`; and of
 `mwt.c` and of `board.c`, `buffers.c`, `seat.c` and `window.c`, which speak Wayland
 for it, what their black-box tests hold (2.11). What `vt_resize()` does, and what
@@ -1298,7 +1298,7 @@ one of the frame before.
 - **CHECK7. However output falls into reads.** What output does is the same
   whether it comes in one read or a byte at a time: `test_sel.c` writes
   random output, scrolls, regions, erases and switches both ways, as
-  `read_pty()` handles a read, and compares the selection, done or dragged,
+  `term.c` handles a read, and compares the selection, done or dragged,
   and the press before. `make fuzz FUZZ=sel` does it under libFuzzer
   (`tests/fuzz_sel.c`), with reads of the lengths the input says too, at
   sizes and with resizes the input says, and that a selection that is done
@@ -1316,7 +1316,8 @@ one of the frame before.
   say, and what they keep can change without it. `tests/private.sh` checks at every
   `make check` that no other module includes such a header. `board.c`,
   `buffers.c`, `seat.c` and `window.c` have none: what each keeps is in the file
-  itself, as no test looks inside.
+  itself, as no test looks inside. `term.c` keeps nothing: `struct term` names
+  what it brings together, and is `mwt.c`'s.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
@@ -1329,7 +1330,7 @@ one of the frame before.
   `make fuzz FUZZ=draw` plays scenes under libFuzzer (`tests/fuzz_draw.c`) in
   the window of `tests/drawsim.h`, which does only what a compositor can: a size
   comes with a configure, the grid follows at once or later, and grid and cells
-  change as in `mwt.c`. What the compositor holds and waits for is kept there
+  change as in `mwt.c`. Its output goes through `term.c`. What the compositor holds and waits for is kept there
   apart from `frame.c`, and what that does is held against it. Its findings stay
   in `tests/fuzz-draw-regress`, which `make check` plays through the same
   checks, saying the ways those scenes take. That `mwt.c` tells `frame.c` of each

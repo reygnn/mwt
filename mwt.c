@@ -44,6 +44,7 @@
 #include "seat.h"
 #include "sel.h"
 #include "shell.h"
+#include "term.h"
 #include "util.h"
 #include "vt.h"
 #include "window.h"
@@ -80,6 +81,7 @@ static struct {
 
 	/* terminal */
 	struct vt *vt;
+	struct term term; /* what the shell's output goes to: vt, and what follows of it */
 	int pty;
 	struct child *child; /* its pidfd: the shell can end while jobs keep the pty open */
 	struct out *out;     /* what waits for the pty */
@@ -191,34 +193,6 @@ static void vt_bell(void *ud)
 		window_attention(t.window);
 }
 
-static void sel_clear(void);
-
-/* A region from the first row scrolled into the history: what is below it
- * keeps its place on the screen, and so must the selection and the click
- * that may become a double click on it. Without, the
- * selection slipped onto the line above while its pixels stayed. */
-static void vt_renumber(void *ud, int64_t from, int64_t n)
-{
-	(void)ud;
-	/* new lines came in between its lines: not what was selected (SEL19) */
-	if (sel_renumber(t.vt, t.sel, from, n))
-		sel_clear();
-}
-
-/* Rows scrolled in place: a selection there goes with its text and loses the
- * lines that went; it ends where it lies across the rows' first or last
- * (SEL19), with the rows marked that it is drawn otherwise on (SEL21). */
-static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
-{
-	(void)ud;
-	bool went;
-	if (sel_rows_moved(t.vt, t.sel, lo, hi, n, &went) == SEL_ENDS) {
-		if (went)
-			draw_took(t.draw, WAY_SEL_ENDS);
-		sel_clear();
-	}
-}
-
 static void vt_title(void *ud, const char *s)
 {
 	(void)ud;
@@ -233,12 +207,6 @@ static char *selection_text(void)
 	if (!s && sel_active(t.sel))
 		notice("no memory for the selection");
 	return s;
-}
-
-static void sel_clear(void)
-{
-	if (sel_end(t.vt, t.sel))
-		frame_changed(t.frame);
 }
 
 /* ---- copy and paste ---------------------------------------------------- */
@@ -695,39 +663,12 @@ static void spawn(char **argv)
 		die_errno("cannot start the shell");
 }
 
-/* What output read so far changed: the selection, what is drawn, the timer of
- * synchronized output */
-static void output_done(void)
-{
-	/* the program wrote into a selected line or switched screens: the
-	 * selection goes, the primary selection keeps what was selected (SEL18) */
-	if (sel_overwritten(t.sel, t.vt))
-		sel_clear();
-	sel_refit(t.vt, t.sel); /* one being dragged, over the text as it is now (SEL22) */
-	vt_changed_start(t.vt);
-	frame_output(t.frame);
-}
-
-/* A reset of synchronized output ends a picture of the program's: the last
- * one of what came at once is drawn before the output after it, which may
- * set the mode again, where a frame can go out now (MWT2, VT49). Where none
- * can, it is not drawn. */
-static void got_output(void *ud, const char *s, size_t n)
+/* term.picture: a frame that is due in the middle of the output read */
+static void term_picture(void *ud)
 {
 	(void)ud;
-	while (n) {
-		sel_hold(t.vt, t.sel); /* what vt_moved() and vt_renumber() are told of (SEL26) */
-		size_t k = vt_write(t.vt, s, n);
-		s += k;
-		n -= k;
-		if (!vt_sync_stopped(t.vt))
-			continue; /* all of it taken */
-		output_done();
-		if (frame_due(t.frame)) {
-			draw();
-			wl_display_flush(t.display);
-		}
-	}
+	draw();
+	wl_display_flush(t.display);
 }
 
 /* Stops after a megabyte or a while, whichever is first, so that a flood leaves room
@@ -738,7 +679,7 @@ static void read_pty(void)
 	static char buf[65536];
 	struct shell_turn turn = {
 		buf, sizeof buf, READ_TURN_MAX, READ_TURN_MS, READ_PAUSE_US,
-		wl_display_get_fd(t.display), got_output, NULL
+		wl_display_get_fd(t.display), term_write, &t.term
 	};
 	bool gone = false;
 	size_t total = shell_read(t.pty, &turn, &gone);
@@ -746,9 +687,8 @@ static void read_pty(void)
 		t.running = false; /* the child is gone */
 		t.shell_ended = true;
 	}
-	if (!total)
-		return;
-	output_done();
+	if (total)
+		term_written(&t.term);
 }
 
 /* ---- main ------------------------------------------------------------- */
@@ -791,8 +731,8 @@ static void start_terminal(const char *font)
 	}
 
 	struct vt_callbacks cb = { .write = vt_reply, .title = vt_title, .color = vt_color,
-				   .bell = vt_bell, .renumber = vt_renumber,
-				   .moved = vt_moved };
+				   .bell = vt_bell, .renumber = term_renumber,
+				   .moved = term_moved, .ud = &t.term };
 	t.vt = vt_new(t.init_cols, t.init_rows, histsize, &cb);
 	if (!t.vt)
 		die("out of memory");
@@ -823,6 +763,8 @@ static void start_terminal(const char *font)
 	t.child = child_new();
 	if (!t.window || !t.bufs || !t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
+	t.term = (struct term){ .vt = t.vt, .sel = t.sel, .draw = t.draw, .frame = t.frame,
+				.picture = term_picture };
 }
 
 /* The keyboard's tables and the timers */

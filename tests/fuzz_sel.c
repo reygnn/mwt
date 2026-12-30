@@ -1,5 +1,5 @@
 /* fuzz_sel.c - coverage-guided fuzzing of the selection over the VT core,
- * with libFuzzer: what read_pty() does with a read, and update_grid() with a
+ * with libFuzzer: what term.c does with a read, and update_grid() with a
  * resize, done by sel.c against the VT core's callbacks.
  *
  * The first six bytes pick the screen (main or alternate), the selection (done
@@ -9,7 +9,7 @@
  * rounds split by the bytes FF FE: each round after the first begins with two
  * bytes of a new size and six of a new selection, as the first six but the
  * screen. The output goes into three terminals: one read, reads whose lengths
- * come from the input itself, a byte a read. Each read as read_pty() takes it:
+ * come from the input itself, a byte a read. Each read as term.c takes it:
  * the callbacks move or end the selection, SEL18 ends it, one being dragged is
  * made anew over the text (SEL22), then counting starts anew. A resize ends it
  * and the press before (SEL20). After each round:
@@ -57,7 +57,7 @@ static struct run *cur; /* the run the callbacks are for */
 static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	bool went; /* as mwt's vt_moved() */
+	bool went; /* as term_moved() */
 	enum sel_moved m = sel_rows_moved(cur->vt, &cur->sel, lo, hi, n, &went);
 	if (m == SEL_ENDS)
 		cur->sel.active = cur->sel.dragging = false;
@@ -101,7 +101,7 @@ static void start(struct run *r, int cols, int rows, int hist, bool alt)
 	vt_changed_start(r->vt);
 }
 
-/* one read, as read_pty() takes it */
+/* one read, as term_write() and term_written() take it */
 static void read_one(struct run *r, const uint8_t *d, size_t n)
 {
 	cur = r;
