@@ -949,6 +949,23 @@ def select_text(tmp):
     s.end()
 
 
+def select_scrolled(tmp):
+    """SEL16, SEL19: a selection goes with its lines as the output scrolls them"""
+    s = Seat(tmp)
+    s.give_keymap()
+    s.focus()
+    s.enter(0, 0)
+    for out, name, what in ((b"\033[2;5r\033[5;1H\n", "one", "in place"),
+                            (b"\033[1;3r\033[3;1H\n", "two", "as what is above goes into the history")):
+        s.say("\033[r\033[2J\033[H" + "\r\n".join(f"{name}-{i}" for i in range(6)))
+        s.drag((0, 3), (4, 3))
+        s.say(out)
+        s.tap("c", SHIFT | CTRL)
+        got = s.copied("wl_data_device")
+        check(got == name.encode() + b"-3", f"SEL16, SEL19: selected text moved {what} stays selected", got)
+    s.end()
+
+
 def clipboard(tmp):
     s = Seat(tmp)
     s.give_keymap()
@@ -1134,7 +1151,7 @@ def synchronized(tmp):
 
 
 def main():
-    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, one_of_two, pastes, synchronized]
+    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, select_scrolled, clipboard, no_clipboard, one_of_two, pastes, synchronized]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
