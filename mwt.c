@@ -12,7 +12,6 @@
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
-#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -35,16 +34,17 @@
 #include "mwc-size-grid-v1-client-protocol.h"
 
 #include "config.h"
-#include "version.h"
 #include "board.h"
 #include "box.h"
 #include "draw.h"
 #include "look.h"
+#include "fail.h"
 #include "font.h"
 #include "frame.h"
 #include "input.h"
 #include "keyboard.h"
 #include "clip.h"
+#include "options.h"
 #include "paste.h"
 #include "pointer.h"
 #include "sel.h"
@@ -151,52 +151,6 @@ static struct {
 
 } t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
 
-/* What mwt refuses or drops of what the user did, on stderr */
-static void notice(const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	fputs("mwt: ", stderr);
-	vfprintf(stderr, fmt, ap);
-	fputc('\n', stderr);
-	va_end(ap);
-}
-
-/* mwt's own failure, as with env and timeout: 126 and 127 say the command did
- * not start, any other code is the command's */
-#define EXIT_MWT 125
-
-static void die(const char *msg)
-{
-	fprintf(stderr, "mwt: %s\n", msg);
-	exit(EXIT_MWT);
-}
-
-/* die, with what errno says */
-static void die_errno(const char *msg)
-{
-	fprintf(stderr, "mwt: %s: %s\n", msg, strerror(errno));
-	exit(EXIT_MWT);
-}
-
-/* An object libwayland makes for a request, NULL when it has no memory for
- * it: at the start, where there is nothing to go on with. */
-static void *made(void *proxy)
-{
-	if (!proxy)
-		die("out of memory");
-	return proxy;
-}
-
-/* The same for one mwt runs without: what hangs on it is not there, and
- * stderr says what. tests/failproxy.c makes them fail. */
-static void *lacking(void *proxy, const char *what)
-{
-	if (!proxy)
-		fprintf(stderr, "mwt: no %s: out of memory\n", what);
-	return proxy;
-}
-
 /* ---- timers ----------------------------------------------------------- */
 
 #define MS 1000000LL /* in the nanoseconds of timer_set() */
@@ -247,7 +201,7 @@ static uint64_t timer_ticks(int fd)
 static void pty_write(const char *s, size_t n)
 {
 	if (!out_write(t.out, t.pty, s, n))
-		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
+		notice("%zu bytes to the program dropped: out of memory", n);
 }
 
 /* user input: snap the view back to the live screen */
@@ -274,7 +228,7 @@ static void vt_reply(void *ud, const char *s, size_t n)
 {
 	(void)ud;
 	if (!out_reply(t.out, t.pty, s, n, REPLY_BACKLOG_MAX))
-		fprintf(stderr, "mwt: %zu bytes to the program dropped: out of memory\n", n);
+		notice("%zu bytes to the program dropped: out of memory", n);
 }
 
 /* A token without a serial: sway marks the window urgent rather than focus
@@ -361,7 +315,7 @@ static char *selection_text(void)
 {
 	char *s = sel_text(t.vt, t.sel);
 	if (!s && sel_active(t.sel))
-		fputs("mwt: no memory for the selection\n", stderr);
+		notice("no memory for the selection");
 	return s;
 }
 
@@ -487,7 +441,7 @@ static bool buffer_told;
 static void buffer_failed(int w, int h, const char *what)
 {
 	if (!buffer_told)
-		fprintf(stderr, "mwt: no %dx%d buffer: %s: %s\n", w, h, what, strerror(errno));
+		notice("no %dx%d buffer: %s: %s", w, h, what, strerror(errno));
 	buffer_told = true;
 }
 
@@ -500,7 +454,7 @@ static bool buffer_init(int i, int w, int h, int pictures)
 	if (!pool_h) {
 		static bool told;
 		if (!told)
-			fprintf(stderr, "mwt: a %dx%d window needs a buffer over 2 GiB, not drawing\n", w, h);
+			notice("a %dx%d window needs a buffer over 2 GiB, not drawing", w, h);
 		told = true;
 		return false;
 	}
@@ -584,7 +538,7 @@ static bool frame_commit(void *ud, const struct draw_in *in, int i)
 #ifdef MWT_CHECK_REDRAW
 	int x, y;
 	if (!draw_check(t.draw, in, &x, &y))
-		fprintf(stderr, "mwt: redraw check failed at %d,%d\n", x, y);
+		notice("redraw check failed at %d,%d", x, y);
 #else
 	(void)in;
 #endif
@@ -650,7 +604,7 @@ static void draw_way(void *ud, enum way w)
 	};
 	static bool said[WAY_COUNT];
 	if (!said[w])
-		fprintf(stderr, "mwt: redraw way: %s\n", name[w]);
+		notice("redraw way: %s", name[w]);
 	said[w] = true;
 }
 #endif
@@ -716,7 +670,7 @@ static void update_grid(void)
 	grid_size(t.width, t.height, t.pad, t.cw, t.ch, VT_MAX_COLS, VT_MAX_ROWS, &cols, &rows);
 	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
 		if (!vt_resize(t.vt, cols, rows))
-			fprintf(stderr, "mwt: no memory for %dx%d, staying at %dx%d\n",
+			notice("no memory for %dx%d, staying at %dx%d",
 				cols, rows, vt_cols(t.vt), vt_rows(t.vt));
 		sel_resized(t.vt, t.sel); /* also where the old grid stays (SEL20) */
 		tell_size();
@@ -1172,8 +1126,7 @@ static void spawn(char **argv)
 		"/usr/share/terminfo", "/usr/lib/terminfo", NULL };
 	const char *term = has_terminfo(term_name, dirs) ? term_name : "xterm-256color";
 	if (term != term_name)
-		fprintf(stderr, "mwt: no terminfo for '%s', using %s "
-			"(run 'tic -x mwt.info')\n", term_name, term);
+		notice("no terminfo for '%s', using %s (run 'tic -x mwt.info')", term_name, term);
 	if (!child_spawn(t.child, &t.pty, argv, term, vt_cols(t.vt), vt_rows(t.vt),
 			 MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535)))
 		die_errno("cannot start the shell");
@@ -1237,73 +1190,6 @@ static void read_pty(void)
 
 /* ---- main ------------------------------------------------------------- */
 
-/* asked for with -h: on stdout, and no failure */
-_Noreturn static void usage(bool asked)
-{
-	fprintf(asked ? stdout : stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] "
-		"[-g COLSxROWS] [-m] [-e] [command [args...]]\n");
-	exit(asked ? 0 : EXIT_MWT);
-}
-
-/* What the command line and config.h ask for of the window and the command */
-struct options {
-	const char *app_id, *title, *font;
-	bool maximized;
-	char **cmd; /* NULL: the shell */
-};
-
-/* The size asked for goes to t.init_cols and t.init_rows. */
-static struct options parse_options(int argc, char **argv)
-{
-	struct options o = { .app_id = default_app_id, .title = default_title, .font = font_spec };
-	t.init_cols = default_cols;
-	t.init_rows = default_rows;
-	int opt;
-	/* at: optind before the option, which getopt moves on once a word ends */
-	for (int at = optind; (opt = getopt(argc, argv, MWT_OPTS)) != -1; at = optind) {
-		switch (opt) {
-		case 'v':
-			puts("mwt " MWT_VERSION);
-			exit(0);
-		case 'f': o.font = optarg; break;
-		case 'a':
-			if (!app_id_ok(optarg)) {
-				fprintf(stderr, "mwt: -a takes an app-id without blanks, colons or controls\n");
-				usage(false);
-			}
-			o.app_id = optarg;
-			break;
-		case 'T': o.title = optarg; break;
-		case 'm': o.maximized = true; break;
-		case 'g':
-			switch (parse_geometry(optarg, VT_MAX_COLS, VT_MAX_ROWS,
-					       &t.init_cols, &t.init_rows)) {
-			case GEOM_RANGE:
-				fprintf(stderr, "mwt: -g takes 1x1 up to %dx%d\n",
-					VT_MAX_COLS, VT_MAX_ROWS);
-				usage(false);
-				break;
-			case GEOM_SYNTAX:
-				usage(false);
-				break;
-			}
-			break;
-		case 'e': /* the rest is the command */
-			if (optind == at) { /* -evim: the word goes on after -e */
-				fprintf(stderr, "mwt: -e is a word of its own, the command the words after it\n");
-				usage(false);
-			}
-			goto done;
-		case 'h': usage(true);
-		default: usage(false);
-		}
-	}
-done:
-	if (optind < argc)
-		o.cmd = argv + optind;
-	return o;
-}
-
 /* What the program that started mwt left it, the locale and the signals, set for
  * mwt and the shell */
 static void start_process(void)
@@ -1336,7 +1222,7 @@ static void start_terminal(const char *font)
 	int init_w, init_h;
 	snap(t.init_cols, t.init_rows, &init_w, &init_h);
 	if (!buffer_fits(init_w, init_h)) {
-		fprintf(stderr, "mwt: -g %dx%d with this font needs a buffer over 2 GiB\n",
+		notice("-g %dx%d with this font needs a buffer over 2 GiB",
 			t.init_cols, t.init_rows);
 		exit(EXIT_MWT);
 	}
@@ -1507,7 +1393,7 @@ static bool read_display(short revents)
 			for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
 				;
 		int e = wl_display_get_error(t.display);
-		fprintf(stderr, "mwt: the Wayland display is gone%s%s\n", e ? ": " : "",
+		notice("the Wayland display is gone%s%s", e ? ": " : "",
 			e ? strerror(e) : "");
 		t.failed = true;
 		return false;
@@ -1562,7 +1448,7 @@ static void loop(void)
 			 * poll() is not restarted, SA_RESTART or not */
 			if (errno == EINTR)
 				continue;
-			fprintf(stderr, "mwt: poll: %s\n", strerror(errno));
+			notice("poll: %s", strerror(errno));
 			t.failed = true;
 			break;
 		}
@@ -1588,7 +1474,11 @@ int main(int argc, char **argv)
 	if (!stdio_fill()) /* before anything is opened or printed (UTIL10) */
 		die_errno("cannot open /dev/null");
 	start_token_drop(); /* before the shell starts */
-	const struct options o = parse_options(argc, argv);
+	struct options o = { .app_id = default_app_id, .title = default_title, .font = font_spec,
+			     .cols = default_cols, .rows = default_rows };
+	options_parse(&o, argc, argv);
+	t.init_cols = o.cols;
+	t.init_rows = o.rows;
 
 	start_process();
 	start_terminal(o.font);

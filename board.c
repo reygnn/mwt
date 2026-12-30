@@ -1,12 +1,12 @@
 /* board.c - see board.h */
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
 #include "primary-selection-unstable-v1-client-protocol.h"
 
 #include "board.h"
+#include "fail.h"
 #include "paste.h"
 
 struct board {
@@ -239,19 +239,16 @@ static void ask_devices(struct board *b)
 {
 	if (b->seat && b->ddm && !b->asked[BOARD_CLIPBOARD]) {
 		b->asked[BOARD_CLIPBOARD] = true;
-		b->ddev = wl_data_device_manager_get_data_device(b->ddm, b->seat);
+		b->ddev = lacking(wl_data_device_manager_get_data_device(b->ddm, b->seat), "clipboard");
 		if (b->ddev)
 			wl_data_device_add_listener(b->ddev, &dd_listener, b);
-		else
-			fputs("mwt: no clipboard: out of memory\n", stderr);
 	}
 	if (b->seat && b->psm && !b->asked[BOARD_PRIMARY]) {
 		b->asked[BOARD_PRIMARY] = true;
-		b->pdev = zwp_primary_selection_device_manager_v1_get_device(b->psm, b->seat);
+		b->pdev = lacking(zwp_primary_selection_device_manager_v1_get_device(b->psm, b->seat),
+				  "primary selection");
 		if (b->pdev)
 			zwp_primary_selection_device_v1_add_listener(b->pdev, &pd_listener, b);
-		else
-			fputs("mwt: no primary selection: out of memory\n", stderr);
 	}
 }
 

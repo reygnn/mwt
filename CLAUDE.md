@@ -85,6 +85,8 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `pointer.c`, `pointer.h`, `pointer_priv.h` | what the pointer over the window does: whose a button, a move and a step of the wheel are, the drag that scrolls the view, what is held as it leaves; no Wayland, callbacks to `mwt.c`; where it is and what it holds is in `pointer_priv.h`, for `pointer.c` and `test_pointer` |
 | `paste.c` | what a paste becomes: UTF-8 checks, decoding, the control filter, the brackets; the clipboard's types |
 | `clip.c`, `clip.h`, `clip_priv.h` | copies and pastes on their way through pipes, fed from the event loop: up to 16 readers of what is copied, one paste read a turn at a time; no Wayland; what is under way is in `clip_priv.h`, for `clip.c` and `test_clip` |
+| `options.c`, `options.h` | the command line; its tests are `tests/args.sh` |
+| `fail.c`, `fail.h` | what mwt says of itself on stderr and how it ends where it cannot go on; for `mwt.c` and the modules that speak Wayland |
 | `board.c`, `board.h` | the clipboard and the primary selection at the compositor: their devices, the source of what mwt copied, the offers of other clients; Wayland, nothing of the terminal; its tests are `tests/seat.py` and `tests/wayland.py` |
 | `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |
 | `shell.c`, `shell.h`, `shell_priv.h` | the shell on its pty: what waits to be written, its output read in turns, the paste dropped for a signal; spawn, reap, hang up; what waits and the child are in `shell_priv.h`, for `shell.c` and `test_shell` |
