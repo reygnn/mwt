@@ -78,7 +78,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `compose.h` | the letters a base and a mark make, for `vt.c`; written by `tests/compose.py` |
 | `font.c` | fontconfig and FreeType, four styles, fallback faces, glyph cache |
 | `box.c` | what goes into a cell and is not the font's: box drawing and block elements (U+2500 to U+259F) and the DEC scan lines (U+23BA to U+23BD) drawn to fill it, the box for a character no font has, where a fallback face's glyph goes; no FreeType |
-| `mwt.c` | the globals and the seat, what a key or a button asks for, pty, event loop |
+| `mwt.c` | the globals, what a key or a button asks for, pty, event loop |
 | `draw.c`, `draw.h`, `draw_priv.h` | the pictures of the window in memory: a frame drawn from the VT core, the selection and the font, the rows the picture shown has, two pictures kept alike, a block moved in its pool; damage and the wl_buffer of a scroll through callbacks; no Wayland; what it keeps is in `draw_priv.h`, for `draw.c` and the tests that look inside |
 | `input.c` | what keys and the mouse send: xkbcommon with Compose, shortcuts, mouse reports; no Wayland |
 | `keyboard.c`, `keyboard.h`, `keyboard_priv.h` | the keyboard at the window: its keymap and modifiers, the focus, the repeat of a key held; xkbcommon, no Wayland, callbacks to `mwt.c`; the keymap and what is held are in `keyboard_priv.h`, for `keyboard.c` and `test_keyboard` |
@@ -88,6 +88,7 @@ esctest is GPL. The containers have no network, so fetch on the host first with
 | `options.c`, `options.h` | the command line; its tests are `tests/args.sh` |
 | `fail.c`, `fail.h` | what mwt says of itself on stderr and how it ends where it cannot go on; for `mwt.c` and the modules that speak Wayland |
 | `window.c`, `window.h` | the window at the compositor: xdg-shell, xdg-decoration, xdg-activation, mwc's size grid, the title, the frame callback and the commit; its tests are `tests/window.py`, `tests/display.py` and `tests/wayland.py` |
+| `seat.c`, `seat.h` | the seat: its keyboard and pointer as they come and go, their events handed to `keyboard.c` and `pointer.c`, the image of the pointer; its tests are `tests/seat.py`, `tests/window.py` and `tests/wayland.py` |
 | `buffers.c`, `buffers.h` | the memory of the window's two pictures: a pool each, shared through wl_shm, and the wl_buffer in it, moved on by a scroll; its tests are `tests/display.py`, `tests/wayland.py` and `tests/pixel.py` |
 | `board.c`, `board.h` | the clipboard and the primary selection at the compositor: their devices, the source of what mwt copied, the offers of other clients; Wayland, nothing of the terminal; its tests are `tests/seat.py` and `tests/wayland.py` |
 | `sel.c`, `sel.h`, `sel_priv.h` | the selection over the VT core's lines: words, lines, clicks, drags, its text; what it keeps is in `sel_priv.h`, for `sel.c` and the tests that look inside |

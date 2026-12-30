@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o fail.o options.o buffers.o window.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o fail.o options.o buffers.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,7 +54,7 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # what mwt.c includes
-MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h sel.h shell.h util.h window.h $(PROTO_H)
+MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h util.h window.h $(PROTO_H)
 
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
 mwt-esctest: mwt.c $(MWT_H) $(filter-out mwt.o,$(OBJ))
@@ -63,6 +63,7 @@ mwt-esctest: mwt.c $(MWT_H) $(filter-out mwt.o,$(OBJ))
 mwt.o: mwt.c $(MWT_H)
 fail.o: fail.c fail.h
 window.o: window.c window.h fail.h util.h vt.h $(PROTO_H)
+seat.o: seat.c seat.h board.h clip.h fail.h input.h keyboard.h pointer.h sel.h util.h vt.h
 buffers.o: buffers.c buffers.h fail.h util.h
 options.o: options.c options.h fail.h util.h vt.h $(VERSION_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)

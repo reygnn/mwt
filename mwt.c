@@ -7,9 +7,6 @@
  * commits it. */
 #define _GNU_SOURCE
 #include <errno.h>
-#include <fcntl.h>
-#include <locale.h>
-#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -18,14 +15,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <sys/mman.h>
 #include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <wayland-client.h>
-#include <wayland-cursor.h>
-#include <xkbcommon/xkbcommon.h>
 
 #include "xdg-shell-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -35,19 +29,19 @@
 
 #include "config.h"
 #include "board.h"
-#include "box.h"
 #include "buffers.h"
 #include "draw.h"
-#include "look.h"
 #include "fail.h"
 #include "font.h"
 #include "frame.h"
 #include "input.h"
 #include "keyboard.h"
+#include "look.h"
 #include "clip.h"
 #include "options.h"
 #include "paste.h"
 #include "pointer.h"
+#include "seat.h"
 #include "sel.h"
 #include "shell.h"
 #include "util.h"
@@ -55,24 +49,12 @@
 #include "window.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
-#define LEN(a) (sizeof(a) / sizeof((a)[0]))
-
-/* a mouse pointer image on a surface of its own */
-struct pcursor {
-	struct wl_cursor_image *image;
-	struct wl_surface *surface;
-	int hx, hy; /* hotspot */
-};
 
 static struct {
 	/* globals */
 	struct wl_display *display;
 	struct wl_shm *shm;
 	struct window_globals g; /* those the window is made of */
-	struct wl_seat *seat;
-	uint32_t seat_name;        /* its registry name, for global_remove */
-	struct wl_keyboard *keyboard;
-	struct wl_pointer *pointer;
 	struct wl_data_device_manager *ddm;
 	struct zwp_primary_selection_device_manager_v1 *psm;
 
@@ -106,16 +88,13 @@ static struct {
 	struct keyboard *keys; /* its keymap, the focus, the key held */
 	struct wl_registry *registry;
 	int repeat_fd; /* timerfd: the key held repeats */
-	uint32_t serial;
 
 	/* pointer */
 	int drag_fd;  /* timerfd: a drag past the top or bottom scrolls on */
 	int sync_fd; /* timerfd: synchronized output ends (frame.h FRAME6) */
 	int resize_fd; /* timerfd: the grid follows a window resized with the pointer, or a zoom key held */
-	struct wl_cursor_theme *cursor_theme; /* kept: the cursor's buffer is its */
-	struct pcursor text;
-	bool cursor_retry;        /* the last load failed: try again on the next enter */
 	struct pointer *ptr; /* where it is, what it holds, the wheel */
+	struct seat *seat;   /* whose events both are told */
 
 	struct sel *sel; /* the selection and the clicks */
 	struct board *board; /* the clipboard and the primary selection */
@@ -265,10 +244,10 @@ static void sel_clear(void)
 
 /* ---- copy and paste ---------------------------------------------------- */
 
-/* With t.serial, of the key or button that asked for it */
+/* With the serial of the key or button that asked for it */
 static void copy(enum board_which which)
 {
-	board_copy(t.board, which, selection_text(), t.serial);
+	board_copy(t.board, which, selection_text(), seat_serial(t.seat));
 }
 
 /* Everything down to the last row with text: the scrollback and the screen, on
@@ -474,8 +453,9 @@ static void tell_size(void)
 }
 
 /* The window as the pointer's events find it (pointer.h) */
-static struct pointer_in pointer_in(void)
+static struct pointer_in pointer_in(void *ud)
 {
+	(void)ud;
 	return (struct pointer_in){ .vt = t.vt, .sel = t.sel, .pad = t.pad, .cw = t.cw, .ch = t.ch,
 				    .height = t.height, .mods = keyboard_mods(t.keys) };
 }
@@ -499,7 +479,7 @@ static void update_grid(void)
 	int w, h;
 	snap(1, 1, &w, &h);
 	window_min_size(t.window, w, h);
-	const struct pointer_in in = pointer_in();
+	const struct pointer_in in = pointer_in(NULL);
 	pointer_resized(t.ptr, &in);
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
 	 * (DRAW6), a new window size draws whole (a new buffer). sway
@@ -539,53 +519,6 @@ static void zoom(int delta, bool later)
 		return;
 	}
 	update_grid();
-}
-
-/* The first image of the first of names the theme has, or NULL. */
-static struct wl_cursor_image *cursor_find(struct wl_cursor_theme *theme,
-					   const char *const *names, size_t n)
-{
-	for (size_t i = 0; theme && i < n; i++) {
-		struct wl_cursor *c = wl_cursor_theme_get_cursor(theme, names[i]);
-		if (c && c->image_count)
-			return c->images[0];
-	}
-	return NULL;
-}
-
-/* img on pc's surface, made if need be; false when there is none or no buffer. */
-static bool cursor_put(struct pcursor *pc, struct wl_cursor_image *img)
-{
-	struct wl_buffer *wb = img ? wl_cursor_image_get_buffer(img) : NULL;
-	if (!wb)
-		return false;
-	if (!pc->surface)
-		pc->surface = wl_compositor_create_surface(t.g.compositor);
-	if (!pc->surface) /* out of memory: the compositor's pointer, tried again */
-		return false;
-	pc->hx = (int)img->hotspot_x;
-	pc->hy = (int)img->hotspot_y;
-	wl_surface_attach(pc->surface, wb, 0, 0);
-	wl_surface_damage_buffer(pc->surface, 0, 0, INT32_MAX, INT32_MAX);
-	wl_surface_commit(pc->surface);
-	pc->image = img;
-	return true;
-}
-
-/* The theme, loaded once: at the start and, should that fail, at each enter
- * until it works. */
-static void load_cursor_theme(void)
-{
-	int px = pointer_size(getenv("XCURSOR_SIZE"));
-	struct wl_cursor_theme *theme = wl_cursor_theme_load(getenv("XCURSOR_THEME"), px, t.shm);
-	static const char *const text[] = { "text", "xterm", "left_ptr", "default" };
-	t.cursor_retry = !cursor_put(&t.text, cursor_find(theme, text, LEN(text)));
-	if (t.cursor_retry) {
-		if (theme)
-			wl_cursor_theme_destroy(theme);
-		return;
-	}
-	t.cursor_theme = theme;
 }
 
 /* ---- keyboard --------------------------------------------------------- */
@@ -638,60 +571,6 @@ static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 	}
 }
 
-static void kb_keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32_t size)
-{
-	(void)d; (void)kb;
-	if (fmt != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) {
-		close(fd);
-		return;
-	}
-	char *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-	close(fd);
-	if (map == MAP_FAILED)
-		return;
-	keyboard_keymap(t.keys, map, size);
-	munmap(map, size);
-}
-
-static void kb_enter(void *d, struct wl_keyboard *kb, uint32_t serial,
-		     struct wl_surface *s, struct wl_array *keys)
-{
-	(void)d; (void)kb; (void)keys; (void)s;
-	t.serial = serial;
-	keyboard_enter(t.keys);
-}
-
-static void kb_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s)
-{
-	(void)d; (void)kb; (void)serial; (void)s;
-	keyboard_leave(t.keys);
-}
-
-static void kb_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t time,
-		   uint32_t key, uint32_t state)
-{
-	(void)d; (void)kb; (void)time;
-	t.serial = serial; /* first: a copy is made with it */
-	keyboard_key(t.keys, key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
-}
-
-static void kb_modifiers(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t dep,
-			 uint32_t lat, uint32_t lock, uint32_t group)
-{
-	(void)d; (void)kb; (void)serial;
-	keyboard_modifiers(t.keys, dep, lat, lock, group);
-}
-
-static void kb_repeat_info(void *d, struct wl_keyboard *kb, int32_t rate, int32_t delay)
-{
-	(void)d; (void)kb;
-	keyboard_repeat(t.keys, rate, delay);
-}
-
-static const struct wl_keyboard_listener kb_listener = {
-	kb_keymap, kb_enter, kb_leave, kb_key, kb_modifiers, kb_repeat_info,
-};
-
 /* ---- pointer ---------------------------------------------------------- */
 
 /* pointer_callbacks: pointer.h */
@@ -707,115 +586,7 @@ static void pointer_timer(void *ud, bool on)
 	timer_set(t.drag_fd, every, every);
 }
 
-static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
-		      struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
-{
-	(void)d; (void)s; /* the window: mwt has no other a pointer can be over */
-	const struct pointer_in in = pointer_in();
-	pointer_enter(t.ptr, &in, wl_fixed_to_double(x), wl_fixed_to_double(y));
-	if (t.cursor_retry)
-		load_cursor_theme();
-	if (t.text.image) /* else the compositor's pointer stays */
-		wl_pointer_set_cursor(p, serial, t.text.surface, t.text.hx, t.text.hy);
-}
-
-static void ptr_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
-{
-	(void)d; (void)p; (void)serial; (void)s;
-	const struct pointer_in in = pointer_in();
-	pointer_leave(t.ptr, &in);
-}
-
-static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y)
-{
-	(void)d; (void)p; (void)time;
-	const struct pointer_in in = pointer_in();
-	pointer_motion(t.ptr, &in, wl_fixed_to_double(x), wl_fixed_to_double(y));
-}
-
-static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t time,
-		       uint32_t button, uint32_t state)
-{
-	(void)d; (void)p;
-	t.serial = serial; /* first: a copy is made with it */
-	const struct pointer_in in = pointer_in();
-	pointer_button(t.ptr, &in, time, button, state == WL_POINTER_BUTTON_STATE_PRESSED);
-}
-
-static void ptr_axis(void *d, struct wl_pointer *p, uint32_t time, uint32_t axis, wl_fixed_t v)
-{
-	(void)d; (void)p; (void)time;
-	pointer_axis(t.ptr, axis, wl_fixed_to_double(v));
-}
-
-static void ptr_frame(void *d, struct wl_pointer *p)
-{
-	(void)d; (void)p;
-	const struct pointer_in in = pointer_in();
-	pointer_frame(t.ptr, &in);
-}
-static void ptr_axis_source(void *d, struct wl_pointer *p, uint32_t s) { (void)d; (void)p; (void)s; }
-static void ptr_axis_stop(void *d, struct wl_pointer *p, uint32_t tm, uint32_t a)
-{
-	(void)d; (void)p; (void)tm;
-	pointer_axis_stop(t.ptr, a);
-}
-/* A wheel's notches, 10 or 15 pixels each in the axis event of the same frame
- * (mutter, wlroots and KWin), which touchpad_step's 10 would make one or 1.5
- * steps: where a frame has notches, they count and the pixels do not (INPUT29). */
-static void ptr_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t n)
-{
-	(void)d; (void)p;
-	pointer_axis_discrete(t.ptr, a, n);
-}
-
-/* bound at version 5, so the newer events are never sent */
-static const struct wl_pointer_listener ptr_listener = {
-	.enter = ptr_enter, .leave = ptr_leave, .motion = ptr_motion,
-	.button = ptr_button, .axis = ptr_axis, .frame = ptr_frame,
-	.axis_source = ptr_axis_source, .axis_stop = ptr_axis_stop,
-	.axis_discrete = ptr_axis_discrete,
-};
-
-/* ---- seat, shell, registry -------------------------------------------- */
-
-/* Out of memory for a keyboard or a pointer there is none, until the seat
- * tells its capabilities again: as good as never, so stderr says it. */
-static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
-{
-	(void)d;
-	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !t.keyboard) {
-		t.keyboard = lacking(wl_seat_get_keyboard(s), "keyboard");
-		if (t.keyboard)
-			wl_keyboard_add_listener(t.keyboard, &kb_listener, NULL);
-	} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && t.keyboard) {
-		/* no leave comes for a keyboard that is gone: the focus goes with it */
-		keyboard_leave(t.keys);
-		wl_keyboard_release(t.keyboard);
-		t.keyboard = NULL;
-	}
-	if ((caps & WL_SEAT_CAPABILITY_POINTER) && !t.pointer) {
-		t.pointer = lacking(wl_seat_get_pointer(s), "pointer");
-		if (t.pointer)
-			wl_pointer_add_listener(t.pointer, &ptr_listener, NULL);
-	} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && t.pointer) {
-		const struct pointer_in in = pointer_in();
-		pointer_leave(t.ptr, &in); /* no leave comes for one that is gone */
-		wl_pointer_release(t.pointer);
-		t.pointer = NULL;
-	}
-}
-
-/* The seat went away: let go of it and all that hangs on it, so a later one binds. */
-static void seat_gone(void)
-{
-	seat_caps(NULL, t.seat, 0);
-	board_seat_gone(t.board);
-	wl_seat_release(t.seat);
-	t.seat = NULL;
-}
-static void seat_name(void *d, struct wl_seat *s, const char *n) { (void)d; (void)s; (void)n; }
-static const struct wl_seat_listener seat_listener = { seat_caps, seat_name };
+/* ---- shell, registry -------------------------------------------------- */
 
 static void wm_ping(void *d, struct xdg_wm_base *wm, uint32_t serial)
 {
@@ -883,15 +654,8 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 	} else if (!strcmp(iface, xdg_wm_base_interface.name)) {
 		t.g.wm_base = made(wl_registry_bind(r, name, &xdg_wm_base_interface, MIN(ver, 5)));
 		xdg_wm_base_add_listener(t.g.wm_base, &wm_listener, NULL);
-	} else if (!strcmp(iface, wl_seat_interface.name) && !t.seat) {
-		if (ver < 5)
-			die("wl_seat version 5 required");
-		t.seat = lacking(wl_registry_bind(r, name, &wl_seat_interface, 5), "seat");
-		if (t.seat) { /* out of memory: as before one came */
-			t.seat_name = name;
-			wl_seat_add_listener(t.seat, &seat_listener, NULL);
-			board_seat(t.board, t.seat);
-		}
+	} else if (!strcmp(iface, wl_seat_interface.name)) {
+		seat_global(t.seat, r, name, ver);
 	} else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
 		t.g.decoration = lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),
 				     "decoration");
@@ -914,8 +678,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 static void reg_remove(void *d, struct wl_registry *r, uint32_t name)
 {
 	(void)d; (void)r;
-	if (t.seat && name == t.seat_name)
-		seat_gone();
+	seat_global_gone(t.seat, name);
 }
 static const struct wl_registry_listener reg_listener = { reg_global, reg_remove };
 
@@ -1072,7 +835,8 @@ static void start_input(void)
 	const struct keyboard_callbacks cb = { .key = keyboard_act, .focus = keyboard_focus,
 		.report = keyboard_report, .timer = keyboard_timer };
 	t.keys = keyboard_new(&cb, t.vt, xkb);
-	if (!t.keys)
+	t.seat = t.keys ? seat_new(t.keys, t.ptr, t.board, pointer_in, NULL) : NULL;
+	if (!t.seat)
 		die("out of memory");
 	t.repeat_fd = timer_new();
 	t.drag_fd = timer_new();
@@ -1093,7 +857,7 @@ static void connect_display(void)
 	if (!t.g.compositor || !t.shm || !t.g.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
 	buffers_shm(t.bufs, t.shm);
-	load_cursor_theme();
+	seat_cursor(t.seat, t.g.compositor, t.shm);
 }
 
 /* The window up to its first commit, and the compositor's answer to it */
@@ -1196,7 +960,7 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 		t.shell_ended = true;
 	}
 	if ((fds[FD_DRAG].revents & POLLIN) && timer_ticks(t.drag_fd)) {
-		const struct pointer_in in = pointer_in();
+		const struct pointer_in in = pointer_in(NULL);
 		pointer_tick(t.ptr, &in); /* ticks missed are not made up: a row a tick */
 	}
 	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
