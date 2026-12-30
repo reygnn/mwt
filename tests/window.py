@@ -127,7 +127,7 @@ def sizes(tmp):
     check(got == want and (s.cols, s.rows) == grid(s, 703, 401),
           "a zoom: the min size and the size grid of the new cells, once", (got, want))
     wrong = []
-    for _ in range(8):  # among them steps that change one side of the cell only
+    for _ in range(8):  # among them steps that change the cell's height only
         s.tap("pgdn", SHIFT | CTRL)
         cw, ch = s.size()[2:]
         if words(asked(s, MIN_SIZE)[-1]) != (cw + 2 * s.pad, ch + 2 * s.pad):
@@ -140,6 +140,50 @@ def sizes(tmp):
     s.taken()
     got = s.until(lambda: s.picture[s.held][2:4] == (703, 401), None, 3)
     check(got, "UTIL23: without one it stays as it is", s.picture[s.held][2:4])
+    s.end()
+
+
+def flat_font(pid, tmp):
+    """The font a mwt has open, copied with lines of 5/8 of its size rather than more
+    than all of it: the environment for a mwt that has no other"""
+    with open(f"/proc/{pid}/maps", encoding="utf-8") as f:
+        path = next(line.split(None, 5)[5].strip() for line in f if line.strip().endswith((".ttf", ".otf")))
+    with open(path, "rb") as f:
+        font = bytearray(f.read())
+    tables = {font[at:at + 4].decode(): struct.unpack_from(">I", font, at + 8)[0]
+              for at in range(12, 12 + 16 * struct.unpack_from(">H", font, 4)[0], 16)}
+    em = struct.unpack_from(">H", font, tables["head"] + 18)[0]
+    struct.pack_into(">3h", font, tables["hhea"] + 4, em // 2, -em // 8, 0)  # ascent, descent, gap
+    font[tables["OS/2"] + 63] &= 0x7f  # USE_TYPO_METRICS: those of OS/2 instead
+    own = os.path.join(tmp, "flat")
+    os.makedirs(own)
+    with open(os.path.join(own, "flat" + path[-4:]), "wb") as f:
+        f.write(font)
+    conf = os.path.join(tmp, "flat.conf")
+    with open(conf, "w", encoding="utf-8") as f:
+        f.write(f"<fontconfig><dir>{own}</dir><cachedir>{tmp}/flat-cache</cachedir></fontconfig>")
+    return {"FONTCONFIG_FILE": conf}
+
+
+def wider(tmp):
+    """A zoom that changes the cell's width and not its height, as a step of a usual
+    font never does: its lines are higher than it is large"""
+    s = Seat(tmp)
+    env = flat_font(s.p.pid, tmp)
+    s.end()
+    s = Seat(tmp, env=env)
+    s.give_keymap()
+    s.focus()
+    cells = [(s.cw, s.ch)]
+    for _ in range(10):
+        n = len(s.log)
+        s.tap("pgup", SHIFT | CTRL)
+        cells.append(s.size()[2:])
+        if cells[-1][1] == cells[-2][1] and cells[-1][0] != cells[-2][0]:
+            break
+    got, want = [words(b) for b in asked(s, MIN_SIZE, n)], [tuple(v + 2 * s.pad for v in cells[-1])]
+    check(cells[-1][1] == cells[-2][1] and got == want, "a zoom that changes the cell's width only: a min size too",
+          (cells, got))
     s.end()
 
 
@@ -415,7 +459,7 @@ def cursor(tmp):
 
 
 def main():
-    tests = [opening, first_size, sizes, resizing, pacing, scrolling, no_buffer, title, early_bell, bell, cursor]
+    tests = [opening, first_size, sizes, wider, resizing, pacing, scrolling, no_buffer, title, early_bell, bell, cursor]
     with tempfile.TemporaryDirectory(prefix="mwt-window.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
