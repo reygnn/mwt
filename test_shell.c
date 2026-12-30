@@ -1403,7 +1403,8 @@ static void test_hangup(void)
 	signal(SIGCHLD, SIG_DFL);
 }
 
-/* mwt's exit code: the child's, or 0 when mwt hung up on it (SHELL17, SHELL19, SHELL20) */
+/* mwt's exit code: the child's, or 0 when mwt hung up on it (SHELL17, SHELL19,
+ * SHELL20) */
 static void test_exit_code(void)
 {
 	struct child c;
@@ -1564,8 +1565,9 @@ static void read_bounds(void)
 	close(p[1]);
 }
 
-/* A turn of reading: a short read waits, what comes meanwhile is read in the
- * same turn, a readable stop fd ends it, EOF or EIO tell the program has gone (SHELL9 to SHELL11) */
+/* A turn of reading: a short read waits, what comes meanwhile is read in the same
+ * turn, a readable stop fd ends it, EOF or EIO tell the program has gone (SHELL9 to
+ * SHELL11) */
 static void test_read_turn(void)
 {
 	static char buf[65536];

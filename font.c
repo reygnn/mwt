@@ -424,13 +424,12 @@ static struct face *found(struct font *f, struct face *fc)
 	return fc;
 }
 
-/* find or load a face that has cp; NULL if none on the system, or with *oom
- * set if one could not be loaded for want of memory, or would be loaded within
- * RETRY_MS of that: a face further on would be kept for cp, though a later call
- * may load the right one. Monospaced faces
- * first, open or not, by fontconfig's FC_SPACING: their glyphs are drawn for a
- * grid and need less fitting (CAVEATS.md, Fonts). The style faces
- * that fit were tried before; one that does not comes last, from the font's
+/* find or load a face that has cp; NULL if none on the system, or with *oom set if
+ * one could not be loaded for want of memory, or would be loaded within RETRY_MS of
+ * that: a face further on would be kept for cp, though a later call may load the
+ * right one. Monospaced faces first, open or not, by fontconfig's FC_SPACING: their
+ * glyphs are drawn for a grid and need less fitting (CAVEATS.md, Fonts). The style
+ * faces that fit were tried before; one that does not comes last, from the font's
  * own file: U+27BF, only in DejaVu's bold file, would be bold in regular. */
 static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *oom)
 {

@@ -607,9 +607,9 @@ static void window_frame_done(void *ud)
 
 /* The versions mwt needs are those of libwayland 1.10 (2016), which every
  * compositor since offers: wl_compositor 4, wl_seat 5 for its frames and the
- * releases of its devices, wl_data_device_manager 3 for its device's release
- * (2). The compositor, the seat and the data device manager are bound at
- * exactly those, so no code asks for a version. Without a data device manager at 3 mwt has no
+ * releases of its devices, wl_data_device_manager 3 for its device's release (2).
+ * The compositor, the seat and the data device manager are bound at exactly those,
+ * so no code asks for a version. Without a data device manager at 3 mwt has no
  * clipboard and does without, as without one at all. */
 static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 		       const char *iface, uint32_t ver)

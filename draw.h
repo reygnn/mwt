@@ -1,8 +1,8 @@
 /* draw.h - the pictures of the window in memory, without Wayland: buffers.c makes
  * them, frame.c picks the one of a frame, draw.c draws it from the VT core, the
- * selection and the font, and window.c tells the compositor. Only the rows that changed are
- * drawn, and of two pictures shown in turn each starts as the other ended.
- * What it promises: docs/RULES.md 2.12, DRAW1 and on. */
+ * selection and the font, and window.c tells the compositor. Only the rows that
+ * changed are drawn, and of two pictures shown in turn each starts as the other
+ * ended. What it promises: docs/RULES.md 2.12, DRAW1 and on. */
 #ifndef DRAW_H
 #define DRAW_H
 

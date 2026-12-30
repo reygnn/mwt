@@ -1,18 +1,18 @@
 /* tests/font_ftmem.c - a glyph whose memory failed is drawn the next time: each
- * allocation font_glyph makes for it fails once in turn, FreeType's own
- * (through an FT_Memory, FT_Init_FreeType taken by --wrap) and font.c's
- * (malloc through --wrap). The glyph then is the one made with memory or empty
- * and lost, never empty and kept; asked again it is the one made with memory,
- * and so is another glyph of its face. FreeType out of memory in FT_Load_Glyph
- * or FT_Render_Glyph once cached the glyph empty for good. The face and what
- * the autohinter measures of it once are loaded first, with the glyph at the
- * other width: FreeType does not say when memory failed there, and the face's
- * glyphs may then look otherwise until the font is opened anew. Then the same
- * for the fallback face that has the glyph, each allocation of its FT_New_Face
- * and its FcFontRenderPrepare failed once (both taken by --wrap): that once gave the glyph of the next font that has it, and
- * kept it. Asked again, a second later by font.c's clock, set here: a face is
- * not loaded within one of a failure. Needs fallback faces, one too large for
- * its cells among them; make fonts runs it. */
+ * allocation font_glyph makes for it fails once in turn, FreeType's own (through an
+ * FT_Memory, FT_Init_FreeType taken by --wrap) and font.c's (malloc through
+ * --wrap). The glyph then is the one made with memory or empty and lost, never
+ * empty and kept; asked again it is the one made with memory, and so is another
+ * glyph of its face. FreeType out of memory in FT_Load_Glyph or FT_Render_Glyph
+ * once cached the glyph empty for good. The face and what the autohinter measures
+ * of it once are loaded first, with the glyph at the other width: FreeType does not
+ * say when memory failed there, and the face's glyphs may then look otherwise until
+ * the font is opened anew. Then the same for the fallback face that has the glyph,
+ * each allocation of its FT_New_Face and its FcFontRenderPrepare failed once (both
+ * taken by --wrap): that once gave the glyph of the next font that has it, and kept
+ * it. Asked again, a second later by font.c's clock, set here: a face is not loaded
+ * within one of a failure. Needs fallback faces, one too large for its cells among
+ * them; make fonts runs it. */
 static long long clock_ms;
 #define NOW_MS() clock_ms
 #include "../font.c"

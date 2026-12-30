@@ -1,9 +1,9 @@
 /* tests/font_cache.c - the glyph cache keeps to its limits, and output cannot
- * choose glyphs that pile up in its hash table. font.c is built in
- * here with small ones, so that a few hundred glyphs empty the cache many
- * times; this file can then look at the cache itself. Latin glyphs reach the
- * limit in bytes, empty ones, the spaces from U+2000 on in each style and
- * width, the limit in glyphs. A glyph drawn again after that must come back as it was, and
+ * choose glyphs that pile up in its hash table. font.c is built in here with
+ * small ones, so that a few hundred glyphs empty the cache many times; this
+ * file can then look at the cache itself. Latin glyphs reach the limit in
+ * bytes, empty ones, the spaces from U+2000 on in each style and width, the
+ * limit in glyphs. A glyph drawn again after that must come back as it was, and
  * under sanitizers (make font_cache) nothing may leak. Needs a font with Latin
  * glyphs, as the image of make evil has. */
 #define GLYPH_CACHE_MAX 64

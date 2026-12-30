@@ -21,11 +21,11 @@
  * set (FRAME7), a configure is committed with a picture of its size (FRAME6), a
  * hold has a timer that ends it, and what came is due until it is drawn (FRAME5).
  *
- * Only what a compositor can do: a picture is held from its commit until it
- * is let go of (sim_release()), and a new size
- * comes with a configure. The grid changes as in mwt.c's update_grid(), and the
- * cells through draw_cells_new(). That mwt.c tells of each thing that is new
- * (frame_changed()) is not seen here: sim_frame() says so before each frame.
+ * Only what a compositor can do: a picture is held from its commit until it is let
+ * go of (sim_release()), and a new size comes with a configure. The grid changes as
+ * in mwt.c's update_grid(), and the cells through draw_cells_new(). That mwt.c
+ * tells of each thing that is new (frame_changed()) is not seen here: sim_frame()
+ * says so before each frame.
  *
  * Built with -DMWT_CHECK_REDRAW, for draw_check() and the ways. */
 #ifndef DRAWSIM_H

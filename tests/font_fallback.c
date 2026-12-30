@@ -1,11 +1,11 @@
 /* tests/font_fallback.c - glyphs of fallback faces, fitted to their cells,
- * monospaced faces first (CAVEATS.md, Fonts). Each is drawn inside its one or two cells: one too large
- * smaller and centered, one that fits at its own size; the faces keep their size
- * after a glyph was drawn smaller, and the font's own faces are not fitted.
- * A monospaced face that has a character draws it, also where a proportional
- * face opened before has it too. font.c is built in so that this file can ask
- * which face drew what. Needs the fonts of make fonts: NanumGothic and Droid
- * Sans Fallback proportional, D2Coding monospaced, Symbola for emoji. */
+ * monospaced faces first (CAVEATS.md, Fonts). Each is drawn inside its one or two
+ * cells: one too large smaller and centered, one that fits at its own size; the
+ * faces keep their size after a glyph was drawn smaller, and the font's own faces
+ * are not fitted. A monospaced face that has a character draws it, also where a
+ * proportional face opened before has it too. font.c is built in so that this file
+ * can ask which face drew what. Needs the fonts of make fonts: NanumGothic and
+ * Droid Sans Fallback proportional, D2Coding monospaced, Symbola for emoji. */
 /* font.c's clock, which mono_oom sets */
 static long long clock_ms;
 #define NOW_MS() clock_ms

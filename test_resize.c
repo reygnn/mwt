@@ -1,16 +1,16 @@
 /* test_resize.c - vt_resize() against a model of docs/RESIZE.md (A11).
  *
- * The model is written from the rules, not from vt.c: slow and plain, a row at
- * a time. A random state is made by random output; then up to four resizes,
- * with output between them now and then, and after each the model's main
- * screen, history, row numbers, alternate screen, cursors and saved cursors are
- * compared with what vt_resize() gave, and the marks of the prompts. Rules:
- * 1.1, R1 to R5, P2 to P4, C1, C2, V1 to V5, I3, H1, H3, H5, X1, X2, A4; and
- * A1 for each state, through other widths and back. After each resize every cell keeps what RULES.md VT1 and VT2 promise
- * the modules, and a run over the controls and the code points without width
- * checks them where they can break. The model reads the state through the rows,
- * the history's row interface, the cursors and the row behind the alternate
- * screen (S6).
+ * The model is written from the rules, not from vt.c: slow and plain, a row at a
+ * time. A random state is made by random output; then up to four resizes, with
+ * output between them now and then, and after each the model's main screen,
+ * history, row numbers, alternate screen, cursors and saved cursors are compared
+ * with what vt_resize() gave, and the marks of the prompts. Rules: 1.1, R1 to R5,
+ * P2 to P4, C1, C2, V1 to V5, I3, H1, H3, H5, X1, X2, A4; and A1 for each state,
+ * through other widths and back. After each resize every cell keeps what RULES.md
+ * VT1 and VT2 promise the modules, and a run over the controls and the code points
+ * without width checks them where they can break. The model reads the state through
+ * the rows, the history's row interface, the cursors and the row behind the
+ * alternate screen (S6).
  *
  * What it reports is fixed in vt.c or in the rules; it is not changed here to
  * fit the code. MODEL_SEEDS sets the rounds (default 20000). */

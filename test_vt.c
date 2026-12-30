@@ -669,14 +669,13 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
 	       sa->titles == sb->titles && !strcmp(sa->title, sb->title);
 }
 
-/* What "the same state" compares after a resize (RESIZE.md, section 3): every
- * row of the main screen with its cells, where its line goes on and whether a
- * prompt begins in it (S9); every row
- * of the history as the row interface gives it; the cursor, the saved cursor
- * and the row behind the alternate screen; the rows in the history and the
- * number of the first one. Not the alternate screen and its cursors, nor the
- * scroll region and the view, which a resize resets, nor what is to be
- * redrawn; the tab stops, which it leaves alone, are compared. NULL, or what
+/* What "the same state" compares after a resize (RESIZE.md, section 3): every row
+ * of the main screen with its cells, where its line goes on and whether a prompt
+ * begins in it (S9); every row of the history as the row interface gives it; the
+ * cursor, the saved cursor and the row behind the alternate screen; the rows in the
+ * history and the number of the first one. Not the alternate screen and its
+ * cursors, nor the scroll region and the view, which a resize resets, nor what is
+ * to be redrawn; the tab stops, which it leaves alone, are compared. NULL, or what
  * differs. */
 
 static const char *same_cells(const struct cell *a, const struct cell *b, int n)
@@ -3834,12 +3833,11 @@ static const char *pri_row(struct vt *vt, int r)
 	return s;
 }
 
-/* Another height (RESIZE.md 2.6,
- * V1 to V5): the end of the text stays on the screen in a shorter
- * window, rows go into the history from the top as far as the cursor's row
- * stays, and what is below the screen then is lost. Each case is rows "r1"
- * to "r5" of six, the cursor's row, the new height: the first row shown, how
- * many went into the history, and the cursor's row then. */
+/* Another height (RESIZE.md 2.6, V1 to V5): the end of the text stays on the screen
+ * in a shorter window, rows go into the history from the top as far as the cursor's
+ * row stays, and what is below the screen then is lost. Each case is rows "r1" to
+ * "r5" of six, the cursor's row, the new height: the first row shown, how many went
+ * into the history, and the cursor's row then. */
 static void test_height(void)
 {
 	struct vt *vt;

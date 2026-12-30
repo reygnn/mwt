@@ -1,11 +1,12 @@
-/* tests/failproxy.c - LD_PRELOAD for tests/wayland.py: libwayland has no
- * memory for an object. A request that makes an object of an interface named
- * in FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as libwayland
- * does when its calloc fails; with FAIL_PROXY_WHILE only while that file is
- * there; with FAIL_PROXY_TIMES=n only the first n requests that would fail,
- * of all those interfaces together. Every other request goes on to libwayland with its arguments, read
- * by the request's signature as libwayland reads them: the interface of the
- * object it is sent to is one a request before it made an object of. */
+/* tests/failproxy.c - LD_PRELOAD for tests/wayland.py: libwayland has no memory for
+ * an object. A request that makes an object of an interface named in
+ * FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as libwayland does
+ * when its calloc fails; with FAIL_PROXY_WHILE only while that file is there; with
+ * FAIL_PROXY_TIMES=n only the first n requests that would fail, of all those
+ * interfaces together. Every other request goes on to libwayland with its
+ * arguments, read by the request's signature as libwayland reads them: the
+ * interface of the object it is sent to is one a request before it made an object
+ * of. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <stdarg.h>

@@ -142,10 +142,9 @@ static inline unsigned cell_marks(const struct draw_in *in, int col, int span, i
 	return flags;
 }
 
-/* What draw_row() draws a row from beside its cells: the cursor, the
- * columns of the selection on it, as sel_covers() takes them,
- * and what the numbers of underline colors stand for (VT42). The size
- * changes only with a full redraw. */
+/* What draw_row() draws a row from beside its cells: the cursor, the columns of the
+ * selection on it, as sel_covers() takes them, and what the numbers of underline
+ * colors stand for (VT42). The size changes only with a full redraw. */
 struct row_marks {
 	int64_t sel_lo, sel_hi;
 	unsigned ul_moved;

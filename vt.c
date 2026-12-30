@@ -225,7 +225,6 @@ static void mark_row(struct vt *vt, int y)
 		vt->dirty[y + vt->view] = true;
 }
 
-
 void vt_changed_start(struct vt *vt)
 {
 	for (int y = 0; y < vt->rows; y++)
@@ -420,7 +419,8 @@ HOT static bool hist_room_for(struct vt *vt, int slot, int len)
 	return true;
 }
 
-/* The row goes into the history as it is, its join too (RESIZE.md H1); at the limit the oldest row goes (H3), and the numbers count on (H5). */
+/* The row goes into the history as it is, its join too (RESIZE.md H1); at the limit
+ * the oldest row goes (H3), and the numbers count on (H5). */
 HOT static void push_hist(struct vt *vt, const struct row *row)
 {
 	if (vt->hist_cap <= 0)
@@ -625,10 +625,10 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 		tell(vt, orig, n);
 }
 
-/* Rows orig to vt.bot move down by n, orig in the region as for scroll_up();
- * the last n go, and n new ones come in above. The row above them is followed by a new one then, and so is the
- * history's newest above the first row; the last that stays by what is
- * below the region, or by nothing: their lines end (RESIZE.md J5). */
+/* Rows orig to vt.bot move down by n, orig in the region as for scroll_up(); the
+ * last n go, and n new ones come in above. The row above them is followed by a new
+ * one then, and so is the history's newest above the first row; the last that stays
+ * by what is below the region, or by nothing: their lines end (RESIZE.md J5). */
 HOT static void scroll_down(struct vt *vt, int orig, int n)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
@@ -1516,9 +1516,9 @@ static bool put(struct vt *vt, uint32_t cp)
 }
 
 /* REP: n copies of cp, a character w cells wide, a row at a time, as n calls of
- * put() would leave them, each written (RESIZE.md W1); in insert mode each row moves once rather than n
- * times. Without autowrap the cursor stops at the edge, and what comes after
- * writes the same cell again: nothing more to do. */
+ * put() would leave them, each written (RESIZE.md W1); in insert mode each row
+ * moves once rather than n times. Without autowrap the cursor stops at the edge,
+ * and what comes after writes the same cell again: nothing more to do. */
 static void rep_row(struct vt *vt, uint32_t cp, int w, int n)
 {
 	struct vt_cursor *c = &vt->c;
@@ -1974,10 +1974,10 @@ static void set_private_mode(struct vt *vt, int m, bool on)
 /* DECRQM answer for a private mode: 1 set, 2 reset, 3 permanently set, 4
  * permanently reset, 0 unknown. 4 is for the DEC and xterm modes mwt knows of but
  * does not have, so setting them never takes (blink, 132 columns, reverse screen,
- * margins, other mouse encodings...). 3 is for 1007, xterm's alternate scroll, which
- * mwt always has, and for 1035, xterm's "ignore the keypad
- * mode with NumLock": mwt's keypad always sends what it sends without that mode,
- * see CAVEATS.md. 2027 stays unknown until grapheme clusters are in: see TODO. */
+ * margins, other mouse encodings...). 3 is for 1007, xterm's alternate scroll,
+ * which mwt always has, and for 1035, xterm's "ignore the keypad mode with
+ * NumLock": mwt's keypad always sends what it sends without that mode, see
+ * CAVEATS.md. 2027 stays unknown until grapheme clusters are in: see TODO. */
 static int private_mode_state(const struct vt *vt, int m) /* VT23 */
 {
 	unsigned bit;
@@ -2377,10 +2377,10 @@ static char *osc_field(char **s)
 	return f;
 }
 
-/* Colors are only answered, not changed: they are config.h's, the user's
- * choice. OSC 4 takes pairs "N;spec"; OSC 10 to 12
- * take a list in which each further entry is the next number, as in xterm, so
- * "10;?;?" asks for the foreground and the background. */
+/* Colors are only answered, not changed: they are config.h's, the user's choice.
+ * OSC 4 takes pairs "N;spec"; OSC 10 to 12 take a list in which each further entry
+ * is the next number, as in xterm, so "10;?;?" asks for the foreground and the
+ * background. */
 static void osc_colors(struct vt *vt, int num, char *args) /* VT30 */
 {
 	if (!vt->cb.color)
@@ -2438,8 +2438,9 @@ static void osc_dispatch(struct vt *vt)
 	int num;
 	if (!osc_number(vt->osc, 999, &num))
 		return;
-	/* a title that did not fit is cut (VT31); a query is not answered in
-	 * part (VT30), and a prompt's mark not taken (P1). A number of at most 999 before the ';' (VT9) */
+	/* a title that did not fit is cut (VT31); a query is not answered in part
+	 * (VT30), and a prompt's mark not taken (P1). A number of at most 999
+	 * before the ';' (VT9) */
 	if ((num == 0 || num == 2) && vt->cb.title)
 		vt->cb.title(vt->cb.ud, semi + 1);
 	else if (vt->osc_full)

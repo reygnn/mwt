@@ -68,7 +68,8 @@ static struct wl_cursor_image *cursor_find(struct wl_cursor_theme *theme,
 	return NULL;
 }
 
-/* img on the pointer's surface, made if need be; false when there is none or no buffer. */
+/* img on the pointer's surface, made if need be; false when there is none or no
+ * buffer. */
 static bool cursor_put(struct seat *s, struct wl_cursor_image *img)
 {
 	struct wl_buffer *wb = img ? wl_cursor_image_get_buffer(img) : NULL;
