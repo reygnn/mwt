@@ -37,6 +37,7 @@ static struct {
 	bool out;        /* the compositor is not done with the last frame */
 	unsigned ended;  /* how often WAY_SEL_ENDS was told */
 	char seen[200];
+	char amid[80];   /* what was selected in the last of them */
 } w;
 
 static bool picture(void *ud, int i, int pw, int ph)
@@ -112,6 +113,9 @@ static void amid(void *ud)
 	CHECK(ud == &w && frame_due(w.f));
 	size_t n = strlen(w.seen);
 	snprintf(w.seen + n, sizeof w.seen - n, "%s%s ", row(0), sel_active(w.sel) ? "*" : "");
+	char *text = sel_text(w.vt, w.sel);
+	snprintf(w.amid, sizeof w.amid, "%s", text ? text : "");
+	free(text);
 	CHECK(frame_draw(w.f, &w.in, W, H) == FRAME_DRAWN);
 	if (quick)
 		take();
@@ -304,11 +308,11 @@ static void test_refit(void)
 	CHECK(selected("abcd"));
 	end();
 
-	/* also as the picture amid the output shows it: its rows are marked, or the next
-	 * full look at it differs */
+	/* and so shows it the picture amid the output */
 	begin_shown();
 	pick(2, 2, 3, 2, 3, true);
 	say(SET "\033[3;6Hcd" RESET SET);
+	CHECK(!strcmp(w.amid, "abcd"));
 	int x, y;
 	CHECK(draw_check(w.d, &w.in, &x, &y));
 	CHECK(selected("abcd"));
@@ -334,6 +338,13 @@ static void test_moved(void)
 	/* and again in the same read, after a picture */
 	say("\033[1;1H" SET RESET "\033[5;1H\n");
 	CHECK(!strcmp(row(1), "r3 ab") && selected("r3 ab"));
+	end();
+
+	/* from the last row of the region too */
+	begin_shown();
+	pick(1, 4, 0, 4, 4, false);
+	say("\033[2;5r\033[5;1H\n");
+	CHECK(selected("r4 ab"));
 	end();
 
 	/* its first row goes: the others stay selected */
@@ -373,6 +384,20 @@ static void test_moved(void)
 	end();
 }
 
+/* SEL26, after a picture too: a line being dragged that grew by the row above, which
+ * scrolls in the same read. Told of the old range alone, that row kept its colors. */
+static void test_hold_anew(void)
+{
+	begin_shown();
+	pick(3, 4, 3, 4, 3, true);
+	say(SET "\033[4;6Hcdefgh" RESET "\033[2;4r\033[4;1H\n");
+	SEEN("r0 ab* ");
+	show();
+	int x, y;
+	CHECK(draw_check(w.d, &w.in, &x, &y));
+	end();
+}
+
 /* CHECK7: a read split anywhere does the same */
 static void test_split(void)
 {
@@ -408,6 +433,7 @@ int main(void)
 	test_overwritten();
 	test_refit();
 	test_moved();
+	test_hold_anew();
 	test_split();
 	printf("test_term: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
