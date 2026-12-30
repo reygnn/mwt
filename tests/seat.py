@@ -304,8 +304,8 @@ class Seat(display.Compositor):
         sent, and what it wrote for that stands before the answer to a DSR"""
         self.taken()
         self.tell(b"W", b"\033[5n")
-        self.until(lambda: self.typed.endswith(b"\033[0n"), "an answer to DSR")
-        got, self.typed = self.typed[:-4], b""
+        self.until(lambda: b"\033[0n" in self.typed, "an answer to DSR")
+        got, _, self.typed = self.typed.partition(b"\033[0n")  # a key that repeats has more behind it
         return got
 
     def say(self, data):
