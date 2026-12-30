@@ -26,7 +26,7 @@ static int failures, checks;
 enum { SHIFT = 1, CTRL = 4 };
 
 static struct xkb_context *ctx;
-static char *us, *de; /* keymaps as text */
+static char *us, *de, *two; /* keymaps as text: two has both */
 
 static struct {
 	struct vt *vt;
@@ -192,6 +192,17 @@ static void test_modifiers(void)
 	keyboard_modifiers(w.k, SHIFT | CTRL, 0, 0, 0);
 	CHECK(keyboard_mods(w.k) == (VT_MOD_SHIFT | VT_MOD_CTRL));
 	ASKED("A B C ");
+
+	/* the layout in effect, of a keymap with two */
+	give(two);
+	keyboard_modifiers(w.k, 0, 0, 0, 1);
+	tap(KEY_Y);
+	keyboard_modifiers(w.k, 0, 0, 0, 0);
+	tap(KEY_Y);
+	ASKED("z y ");
+
+	give(us);
+	keyboard_modifiers(w.k, SHIFT | CTRL, 0, 0, 0);
 	keyboard_key(w.k, KEY_C, true);
 	char want[20];
 	snprintf(want, sizeof want, "do%d ", DO_COPY);
@@ -281,6 +292,18 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	end();
 }
 
+/* KEYBOARD1: a key held as the keymap changes */
+static void test_keymap_held(void)
+{
+	begin(us);
+	keyboard_key(w.k, KEY_Y, true);
+	give(de);
+	keyboard_tick(w.k, 1);
+	keyboard_key(w.k, KEY_Y, false);
+	ASKED("y timer600/25 z+ stop ");
+	end();
+}
+
 static void test_stall(void) /* KEYBOARD6 */
 {
 	begin(us);
@@ -329,14 +352,17 @@ int main(void)
 	xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL); /* keymaps that do not compile */
 	us = keymap("us");
 	de = keymap("de");
+	two = keymap("us,de");
 	test_keymap();
 	test_modifiers();
 	test_focus();
 	test_repeat();
+	test_keymap_held();
 	test_stall();
 	test_no_memory();
 	free(us);
 	free(de);
+	free(two);
 	xkb_context_unref(ctx);
 	printf("test_keyboard: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

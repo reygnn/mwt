@@ -379,6 +379,13 @@ class Seat(display.Compositor):
         self.button(b, True, ms)
         self.button(b, False, 1)
 
+    def finger(self, pixels, stop=False):
+        """A touchpad: pixels alone in a frame, and the finger taken off with them"""
+        p = self.obj("wl_pointer")
+        self.next()
+        self.send(event(p, 4, self.time, 0, fixed(pixels))
+                  + (event(p, 7, self.time, 0) if stop else b"") + event(p, 5))
+
     def wheel(self, notches, axis=0):
         """As wlroots sends a notch: the count, then 15 pixels"""
         p = self.obj("wl_pointer")
@@ -447,10 +454,12 @@ class Seat(display.Compositor):
 
     # -- the picture
 
-    def pixel(self, col, row):
-        """What the window shows near the corner of a cell"""
+    def pixel(self, col, row, middle=False):
+        """What the window shows near the corner of a cell, or in its middle"""
         mem, off, _, _, stride = self.picture[self.held]
         x, y = self.pad + col * self.cw + 1, self.pad + row * self.ch + 1
+        if middle:
+            x, y = map(int, self.at(col, row))
         return struct.unpack_from("=I", mem, off + y * stride + 4 * x)[0] & 0xffffff
 
     def end(self):
@@ -638,6 +647,75 @@ def view(tmp):
     s.wheel(1)
     got = s.sync()
     check(got == b"\033[B" * 3, "INPUT27: on the alternate screen the wheel is arrow keys", got)
+    s.end()
+
+
+def seam(tmp):
+    """What mwt.c makes of the callbacks of pointer.h and keyboard.h, which
+    test_pointer and test_keyboard only see called"""
+    s = Seat(tmp)
+    s.give_keymap()
+    s.focus()
+    s.enter(0, 0)
+    lines(s, 3 * s.rows)
+
+    def top():
+        s.drag((0, 0), (6, 0))
+        return int(s.copied("primary_device")[4:])
+
+    def drawn(what, get, was):
+        """The picture is another there than it was, with nothing else to draw it"""
+        got = s.until(lambda: get() != was, None, 2)
+        check(got, what, hex(get()))
+
+    def still():
+        """No picture is under way: the one shown stays"""
+        n = None
+        while n != s.commits:
+            n = s.commits
+            s.until(lambda: False, None, 0.1)
+
+    s.wheel(-1)
+    up = top()
+    check(up == 2 * s.rows - 3, "the view is up in the history", up)
+    s.say("\033[?1004h")
+    s.focus(False)
+    s.focus()
+    got = s.sync(), top()
+    check(got == (b"\033[O\033[I", up), "a report of the focus leaves the view", got)
+    s.say("\033[?1004l\033[?1000;1006h")
+    s.click(LEFT)
+    got = s.sync()
+    s.say("\033[?1000l")
+    check(got == b"\033[<0;7;1M\033[<0;7;1m" and top() == up, "a report of the mouse leaves the view", got)
+
+    s.finger(-6)
+    s.finger(-6)
+    got = top()
+    check(got == up - 3, "INPUT29: a touchpad's pixels are a step at touchpad_step", got)
+    s.finger(-6, stop=True)
+    s.finger(-6)
+    got = top()
+    check(got == up - 3, "INPUT31: the finger taken off ends what is left of one", got)
+
+    s.tap("end", SHIFT)
+    s.say("\033[2J\033[H")  # the cursor alone, on the first cell
+    s.move(5, 3)
+    still()
+    was = s.pixel(5, 3)
+    s.button(LEFT, True)
+    s.move(8, 3)
+    s.button(LEFT, False)
+    drawn("a selection made is drawn", lambda: s.pixel(6, 3), was)
+    still()
+    was = s.pixel(0, 0, True)
+    s.focus(False)
+    drawn("the cursor is another without the focus", lambda: s.pixel(0, 0, True), was)
+    still()
+    out = s.pixel(0, 0, True)
+    s.focus()
+    drawn("and another with it", lambda: s.pixel(0, 0, True), out)
+    check(s.pixel(0, 0, True) == was, "the one from before", hex(was))
     s.end()
 
 
@@ -861,13 +939,15 @@ def clipboard(tmp):
     s.tap("c", SHIFT | CTRL)
     s.offer("wl_data_device", [TEXT])
     s.offer("primary_device", [TEXT])
+    s.offer("wl_data_device", [TEXT], "drag")
     s.send(event(s.registry, 1, s.SEAT))
     s.taken()
     left = [k for k in s.objects.values() if "seat" in k or "device" in k and "manager" not in k
             or k.endswith("_offer") or k in ("wl_pointer", "wl_keyboard")]
     check(not left, "MWT1, BOARD1: a seat that goes takes all of it along", left)
-    # and a global behind it, which is no reason to ask again
-    s.send(event(s.registry, 0, s.SEAT, "wl_seat", 5) + event(s.registry, 0, 99, "wl_output", 4))
+    # and a manager of each behind it, which is no reason to ask again
+    s.send(event(s.registry, 0, s.SEAT, "wl_seat", 5)
+           + b"".join(event(s.registry, 0, 4 + i, *s.globals[4 + i]) for i in range(2)))
     s.taken()
     s.taken()
     got = [k for k in s.objects.values() if "device" in k and "manager" not in k]
@@ -946,7 +1026,7 @@ def synchronized(tmp):
 
 
 def main():
-    tests = [keys, repeats, view, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
+    tests = [keys, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

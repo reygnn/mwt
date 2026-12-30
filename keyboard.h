@@ -46,7 +46,8 @@ void keyboard_free(struct keyboard *k);
  *
  * KEYBOARD1. It is taken whole or not at all: one that does not compile leaves the
  * one before, and its keys go on. It ends at a NUL, or at n where the compositor's
- * is missing. Before the first a key does nothing. */
+ * is missing. Before the first a key does nothing. A key held as a new one comes goes
+ * on repeating, as the key it is in that. */
 void keyboard_keymap(struct keyboard *k, const char *map, size_t n);
 
 /* wl_keyboard.modifiers */

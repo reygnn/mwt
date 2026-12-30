@@ -172,8 +172,9 @@ static void test_select(void) /* POINTER3, POINTER4 */
 
 	w.in.mods = 0;
 	button(BTN_MIDDLE, true, 10);
-	button(BTN_MIDDLE, false, 10);
 	ASKED("paste ");
+	button(BTN_MIDDLE, false, 10);
+	ASKED("");
 	button(BTN_RIGHT, true, 10);
 	button(BTN_RIGHT, false, 10);
 	button(BTN_SIDE, true, 10);

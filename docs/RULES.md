@@ -1311,7 +1311,8 @@ one of the frame before.
   under way, the selection, the frames, the keyboard, the pointer and the shell what
   the `CLIP`, `SEL`, `FRAME`, `KEYBOARD`, `POINTER` and `SHELL` rules
   say, and what they keep can change without it. `tests/private.sh` checks at every
-  `make check` that no other module includes such a header.
+  `make check` that no other module includes such a header. `board.c` has none:
+  `struct board` is in the file itself, as no test looks inside.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
