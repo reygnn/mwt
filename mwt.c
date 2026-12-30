@@ -52,6 +52,7 @@
 #include "shell.h"
 #include "util.h"
 #include "vt.h"
+#include "window.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
@@ -66,41 +67,25 @@ struct pcursor {
 static struct {
 	/* globals */
 	struct wl_display *display;
-	struct wl_compositor *compositor;
 	struct wl_shm *shm;
-	struct xdg_wm_base *wm_base;
+	struct window_globals g; /* those the window is made of */
 	struct wl_seat *seat;
 	uint32_t seat_name;        /* its registry name, for global_remove */
 	struct wl_keyboard *keyboard;
 	struct wl_pointer *pointer;
-	struct zxdg_decoration_manager_v1 *deco_mgr;
-	struct mwc_size_grid_manager_v1 *grid_mgr; /* mwc's own, NULL elsewhere */
-	struct mwc_size_grid_v1 *grid;             /* the window's cells, told to it */
 	struct wl_data_device_manager *ddm;
 	struct zwp_primary_selection_device_manager_v1 *psm;
-	struct xdg_activation_v1 *activation;
-	bool bell_asked; /* BEL since the focus went: once is enough */
 
 	/* window */
-	struct wl_surface *surface;
-	struct xdg_surface *xsurface;
-	struct xdg_toplevel *toplevel;
-	struct zxdg_toplevel_decoration_v1 *deco;
-	struct wl_callback *frame_cb; /* the last frame's, to destroy (MWT4) */
+	struct window *window;
 	struct draw *draw;
 	struct frame *frame; /* when a frame goes out, and in which of bufs */
 	struct buffers *bufs; /* its pictures, draw_shown() of them the one shown */
 	int width, height; /* logical */
-	int cfg_w, cfg_h;
-	bool cfg_resizing; /* the configure's: resized with the pointer */
 	bool cells_new;    /* a zoom's cells, not yet told to the program */
 	bool running;
 	bool shell_ended; /* the loop ended for the shell, not for the window */
 	bool failed;      /* it ended for mwt: the display lost, poll failing */
-	int bounds_w, bounds_h; /* configure_bounds: the most the first size may be */
-	int min_w, min_h;  /* the last min size sent */
-	char title[VT_OSC_MAX]; /* the last one the program set, to send once a turn */
-	bool title_new;
 	int init_cols, init_rows;
 
 	/* font and grid, in buffer pixels */
@@ -218,33 +203,14 @@ static void vt_reply(void *ud, const char *s, size_t n)
 		notice("%zu bytes to the program dropped: out of memory", n);
 }
 
-/* A token without a serial: sway marks the window urgent rather than focus
- * it; mwc marks its desktop if that is not the one shown. */
-static void bell_token_done(void *d, struct xdg_activation_token_v1 *tok, const char *token)
-{
-	(void)d;
-	xdg_activation_v1_activate(t.activation, token, t.surface);
-	xdg_activation_token_v1_destroy(tok);
-}
-static const struct xdg_activation_token_v1_listener bell_token_listener = { bell_token_done };
-
-/* BEL asks for attention while the window has no focus, once until it gets it
- * back: a program ringing in a loop sends no more. Not before the window shows:
- * compositors take a token then as where to start it (sway: the workspace
- * focused now). tests/bell.py does not cover this: a BEL that early is a
+/* BEL asks for attention while the window has no focus. Not before it shows
+ * (window_attention()). tests/bell.py does not cover this: a BEL that early is a
  * race. */
 static void vt_bell(void *ud)
 {
 	(void)ud;
-	if (keyboard_focused(t.keys) || t.bell_asked || !t.activation || draw_shown(t.draw) < 0)
-		return;
-	struct xdg_activation_token_v1 *tok = xdg_activation_v1_get_activation_token(t.activation);
-	if (!tok) /* out of memory: the next BEL asks */
-		return;
-	t.bell_asked = true;
-	xdg_activation_token_v1_add_listener(tok, &bell_token_listener, NULL);
-	xdg_activation_token_v1_set_surface(tok, t.surface);
-	xdg_activation_token_v1_commit(tok);
+	if (!keyboard_focused(t.keys) && draw_shown(t.draw) >= 0)
+		window_attention(t.window);
 }
 
 static void sel_clear(void);
@@ -275,25 +241,10 @@ static void vt_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 	}
 }
 
-/* Only noted: a program may set thousands in one read, and each would be a
- * request; the event loop sends the last one once a turn (send_title). */
 static void vt_title(void *ud, const char *s)
 {
 	(void)ud;
-	snprintf(t.title, sizeof t.title, "%s", s);
-	t.title_new = true;
-}
-
-/* true when it sent one. Called only once the compositor has read all mwt sent
- * before: a compositor that falls behind would otherwise get one more each turn,
- * and libwayland before 1.23 ends the connection when its buffer is full. */
-static bool send_title(void)
-{
-	bool sent = t.title_new && t.toplevel;
-	if (sent)
-		xdg_toplevel_set_title(t.toplevel, t.title);
-	t.title_new = false;
-	return sent;
+	window_title(t.window, s);
 }
 
 /* ---- selection -------------------------------------------------------- */
@@ -434,15 +385,6 @@ static bool frame_picture(void *ud, int i, int w, int h)
 	return false;
 }
 
-static void callback_done(void *d, struct wl_callback *cb, uint32_t time)
-{
-	(void)d; (void)time;
-	wl_callback_destroy(cb);
-	t.frame_cb = NULL;
-	frame_done(t.frame);
-}
-static const struct wl_callback_listener callback_listener = { callback_done };
-
 /* frame_callbacks.commit */
 static bool frame_commit(void *ud, const struct draw_in *in, int i)
 {
@@ -454,21 +396,14 @@ static bool frame_commit(void *ud, const struct draw_in *in, int i)
 #else
 	(void)in;
 #endif
-	wl_surface_attach(t.surface, buffers_wl(t.bufs, i), 0, 0);
-	if (t.frame_cb) /* drawn for a configure before the last frame was done (MWT4) */
-		wl_callback_destroy(t.frame_cb);
-	t.frame_cb = wl_surface_frame(t.surface);
-	if (t.frame_cb) /* out of memory: no pacing, the next change draws (MWT4) */
-		wl_callback_add_listener(t.frame_cb, &callback_listener, NULL);
-	wl_surface_commit(t.surface);
-	return t.frame_cb;
+	return window_show(t.window, buffers_wl(t.bufs, i));
 }
 
 /* frame_callbacks.commit_shown */
 static void frame_commit_shown(void *ud)
 {
 	(void)ud;
-	wl_surface_commit(t.surface);
+	window_commit(t.window);
 }
 
 /* frame_callbacks.timer */
@@ -491,7 +426,7 @@ static bool draw_scroll(void *ud, int i, int off)
 static void draw_damage(void *ud, int x, int y, int w, int h)
 {
 	(void)ud;
-	wl_surface_damage_buffer(t.surface, x, y, w, h);
+	window_damage(t.window, x, y, w, h);
 }
 
 #ifdef MWT_CHECK_REDRAW
@@ -527,19 +462,6 @@ static void snap(int cols, int rows, int *w, int *h)
 	snap_size(cols, rows, t.cw, t.ch, t.pad, w, h);
 }
 
-/* One cell at least: a compositor's resize may otherwise make the window smaller
- * than the padding, a grid of 1x1 in no space. Sent when it changes. */
-static void send_min_size(void)
-{
-	int w, h;
-	snap(1, 1, &w, &h);
-	if (t.toplevel && (w != t.min_w || h != t.min_h)) {
-		xdg_toplevel_set_min_size(t.toplevel, w, h);
-		t.min_w = w;
-		t.min_h = h;
-	}
-}
-
 /* The pty's size: the grid, and in pixels the grid's, as VTE: a program that
  * divides them by the columns and rows gets the cell's size, also where the
  * window leaves a strip beside the cells. */
@@ -549,14 +471,6 @@ static void tell_size(void)
 			      MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535) };
 	if (t.pty >= 0)
 		ioctl(t.pty, TIOCSWINSZ, &ws);
-}
-
-/* The cells, where the compositor asks for them (mwc): for the sizes it picks
- * from now on, the one the window has stays (mwc_size_grid_v1.set_grid). */
-static void send_cells(void)
-{
-	if (t.grid)
-		mwc_size_grid_v1_set_grid(t.grid, 2 * t.pad, 2 * t.pad, t.cw, t.ch);
 }
 
 /* The window as the pointer's events find it (pointer.h) */
@@ -580,7 +494,11 @@ static void update_grid(void)
 		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
 	}
 	t.cells_new = false;
-	send_min_size();
+	/* One cell at least: a compositor's resize may otherwise make the window
+	 * smaller than the padding, a grid of 1x1 in no space. */
+	int w, h;
+	snap(1, 1, &w, &h);
+	window_min_size(t.window, w, h);
 	const struct pointer_in in = pointer_in();
 	pointer_resized(t.ptr, &in);
 	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
@@ -612,7 +530,7 @@ static void zoom(int delta, bool later)
 	t.font = f;
 	t.font_pt = pt;
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
-	send_cells();
+	window_cells(t.window, t.pad, t.cw, t.ch);
 	draw_cells_new(t.draw, t.vt);
 	t.cells_new = true;
 	frame_changed(t.frame);
@@ -642,7 +560,7 @@ static bool cursor_put(struct pcursor *pc, struct wl_cursor_image *img)
 	if (!wb)
 		return false;
 	if (!pc->surface)
-		pc->surface = wl_compositor_create_surface(t.compositor);
+		pc->surface = wl_compositor_create_surface(t.g.compositor);
 	if (!pc->surface) /* out of memory: the compositor's pointer, tried again */
 		return false;
 	pc->hx = (int)img->hotspot_x;
@@ -684,7 +602,7 @@ static void keyboard_focus(void *ud, bool on)
 {
 	(void)ud;
 	if (on)
-		t.bell_asked = false;
+		window_attention_given(t.window);
 	frame_changed(t.frame);
 }
 static void keyboard_timer(void *ud, int delay_ms, int rate)
@@ -906,64 +824,45 @@ static void wm_ping(void *d, struct xdg_wm_base *wm, uint32_t serial)
 }
 static const struct xdg_wm_base_listener wm_listener = { wm_ping };
 
-static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
+/* window_callbacks.configure */
+static void window_configured(void *ud, struct size_asked asked, bool resizing)
 {
-	(void)d;
-	xdg_surface_ack_configure(xs, serial);
+	(void)ud;
 	bool first = !frame_configured(t.frame);
 	frame_configure(t.frame);
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
-	const struct size_asked asked = { .w = t.cfg_w, .h = t.cfg_h, .first = first,
-		.cols = t.init_cols, .rows = t.init_rows,
-		.bounds_w = t.bounds_w, .bounds_h = t.bounds_h,
-		.on_grid = t.grid /* not the manager: one without a grid has none */ };
+	asked.first = first;
+	asked.cols = t.init_cols;
+	asked.rows = t.init_rows;
 	window_size(&asked, t.pad, t.cw, t.ch, &t.width, &t.height); /* UTIL23 */
 	/* While the pointer resizes the window, the grid, the shell's redraws
 	 * and the reflow and cuts of RESIZE.md 2.4 wait until the size rests or
 	 * the resize ends: the window shows the grid it has meanwhile, cut or
 	 * with a strip beside it, as update_grid() keeps one without the memory
 	 * for another. */
-	if (t.cfg_resizing && !first && resize_delay_ms > 0 && t.resize_fd >= 0) {
+	if (resizing && !first && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
 		return;
 	}
 	/* a timer still running finds the grid at the size already */
 	update_grid();
 }
-static const struct xdg_surface_listener xs_listener = { xs_configure };
 
-static void tl_configure(void *d, struct xdg_toplevel *tl, int32_t w, int32_t h,
-			 struct wl_array *states)
+/* window_callbacks.close */
+static void window_closed(void *ud)
 {
-	(void)d; (void)tl;
-	t.cfg_w = w;
-	t.cfg_h = h;
-	t.cfg_resizing = false;
-	const uint32_t *s;
-	wl_array_for_each(s, states)
-		if (*s == XDG_TOPLEVEL_STATE_RESIZING)
-			t.cfg_resizing = true;
-}
-static void tl_close(void *d, struct xdg_toplevel *tl)
-{
-	(void)d; (void)tl;
+	(void)ud;
 	t.running = false;
 }
-static void tl_bounds(void *d, struct xdg_toplevel *tl, int32_t w, int32_t h)
+
+/* window_callbacks.frame_done */
+static void window_frame_done(void *ud)
 {
-	(void)d; (void)tl;
-	t.bounds_w = w;
-	t.bounds_h = h;
+	(void)ud;
+	frame_done(t.frame);
 }
-static void tl_caps(void *d, struct xdg_toplevel *tl, struct wl_array *c)
-{
-	(void)d; (void)tl; (void)c;
-}
-static const struct xdg_toplevel_listener tl_listener = {
-	tl_configure, tl_close, tl_bounds, tl_caps,
-};
 
 /* The versions mwt needs are those of libwayland 1.10 (2016), which every
  * compositor since offers: wl_compositor 4, wl_seat 5 for its frames and the
@@ -978,12 +877,12 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 	if (!strcmp(iface, wl_compositor_interface.name)) {
 		if (ver < 4)
 			die("wl_compositor version 4 required");
-		t.compositor = made(wl_registry_bind(r, name, &wl_compositor_interface, 4));
+		t.g.compositor = made(wl_registry_bind(r, name, &wl_compositor_interface, 4));
 	} else if (!strcmp(iface, wl_shm_interface.name)) {
 		t.shm = made(wl_registry_bind(r, name, &wl_shm_interface, 1));
 	} else if (!strcmp(iface, xdg_wm_base_interface.name)) {
-		t.wm_base = made(wl_registry_bind(r, name, &xdg_wm_base_interface, MIN(ver, 5)));
-		xdg_wm_base_add_listener(t.wm_base, &wm_listener, NULL);
+		t.g.wm_base = made(wl_registry_bind(r, name, &xdg_wm_base_interface, MIN(ver, 5)));
+		xdg_wm_base_add_listener(t.g.wm_base, &wm_listener, NULL);
 	} else if (!strcmp(iface, wl_seat_interface.name) && !t.seat) {
 		if (ver < 5)
 			die("wl_seat version 5 required");
@@ -994,7 +893,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 			board_seat(t.board, t.seat);
 		}
 	} else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
-		t.deco_mgr = lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),
+		t.g.decoration = lacking(wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1),
 				     "decoration");
 	} else if (!strcmp(iface, wl_data_device_manager_interface.name) && ver >= 3) {
 		t.ddm = lacking(wl_registry_bind(r, name, &wl_data_device_manager_interface, 3),
@@ -1005,10 +904,10 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 			&zwp_primary_selection_device_manager_v1_interface, 1), "primary selection");
 		board_managers(t.board, t.ddm, t.psm);
 	} else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
-		t.activation = lacking(wl_registry_bind(r, name, &xdg_activation_v1_interface, 1),
+		t.g.activation = lacking(wl_registry_bind(r, name, &xdg_activation_v1_interface, 1),
 				       "activation");
 	} else if (!strcmp(iface, mwc_size_grid_manager_v1_interface.name)) {
-		t.grid_mgr = lacking(wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1),
+		t.g.size_grid = lacking(wl_registry_bind(r, name, &mwc_size_grid_manager_v1_interface, 1),
 				     "size grid");
 	}
 }
@@ -1141,6 +1040,9 @@ static void start_terminal(const char *font)
 #ifdef MWT_CHECK_REDRAW
 	dcb.way = draw_way;
 #endif
+	const struct window_callbacks wcb = { .configure = window_configured, .close = window_closed,
+					      .frame_done = window_frame_done };
+	t.window = window_new(&wcb, &t.g);
 	t.bufs = buffers_new(buffer_released, NULL);
 	t.draw = draw_new(&dcb);
 	struct frame_callbacks fcb = { .picture = frame_picture, .gone = frame_gone, .commit = frame_commit,
@@ -1157,7 +1059,7 @@ static void start_terminal(const char *font)
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.bufs || !t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
+	if (!t.window || !t.bufs || !t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
 }
 
@@ -1188,7 +1090,7 @@ static void connect_display(void)
 	wl_registry_add_listener(t.registry, &reg_listener, NULL);
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
-	if (!t.compositor || !t.shm || !t.wm_base)
+	if (!t.g.compositor || !t.shm || !t.g.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
 	buffers_shm(t.bufs, t.shm);
 	load_cursor_theme();
@@ -1197,39 +1099,12 @@ static void connect_display(void)
 /* The window up to its first commit, and the compositor's answer to it */
 static void open_window(const struct options *o)
 {
-	/* One message each: a long one would overflow its size field. */
-	static char app_id[VT_OSC_MAX], title[VT_OSC_MAX];
-	snprintf(app_id, sizeof app_id, "%.*s", (int)utf8_clip(o->app_id, sizeof app_id - 1), o->app_id);
-	snprintf(title, sizeof title, "%.*s", (int)utf8_clip(o->title, sizeof title - 1), o->title);
-
-	t.surface = made(wl_compositor_create_surface(t.compositor));
-	t.xsurface = made(xdg_wm_base_get_xdg_surface(t.wm_base, t.surface));
-	xdg_surface_add_listener(t.xsurface, &xs_listener, NULL);
-	t.toplevel = made(xdg_surface_get_toplevel(t.xsurface));
-	xdg_toplevel_add_listener(t.toplevel, &tl_listener, NULL);
-	xdg_toplevel_set_app_id(t.toplevel, app_id);
-	xdg_toplevel_set_title(t.toplevel, title);
-	/* before the first commit: the window comes up maximized, not moved there */
-	if (o->maximized)
-		xdg_toplevel_set_maximized(t.toplevel);
-	send_min_size();
-	/* The cells, where the compositor asks for them (mwc): it then picks sizes of
-	 * whole cells in a resize, and mwt goes on taking each size as it comes. Before
-	 * the first commit, for the sizes from the first one on. */
-	if (t.grid_mgr)
-		t.grid = lacking(mwc_size_grid_manager_v1_get_size_grid(t.grid_mgr, t.toplevel),
-				 "size grid");
-	send_cells();
-	if (t.deco_mgr) {
-		t.deco = lacking(zxdg_decoration_manager_v1_get_toplevel_decoration(t.deco_mgr, t.toplevel),
-				 "decoration");
-		if (t.deco) /* as without the manager */
-			zxdg_toplevel_decoration_v1_set_mode(t.deco,
-				ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
-	}
+	struct window_ask ask = { .app_id = o->app_id, .title = o->title, .maximized = o->maximized,
+				  .pad = t.pad, .cw = t.cw, .ch = t.ch };
+	snap(1, 1, &ask.min_w, &ask.min_h);
 	/* before the roundtrip: a close in it would be lost */
 	t.running = true;
-	wl_surface_commit(t.surface);
+	window_open(t.window, &ask);
 	/* gone here, the command must not start: it would be hung up at once (MWT6) */
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
@@ -1256,7 +1131,7 @@ static bool flush_display(void)
 	while (wl_display_prepare_read(t.display) != 0)
 		wl_display_dispatch_pending(t.display);
 	bool wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
-	if (!wl_out && send_title())
+	if (!wl_out && window_send_title(t.window))
 		wl_out = wl_display_flush(t.display) < 0 && errno == EAGAIN;
 	return wl_out;
 }
