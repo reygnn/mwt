@@ -1,7 +1,7 @@
 /* clip.h - the bytes of a copy and of a paste on their way through pipes, fed
- * from the event loop, without Wayland: mwt.c asks for them and is asked,
- * test_clip checks the rest headless. What the bytes of a paste become is
- * paste.c's.
+ * from the event loop, without Wayland: board.c starts them, as it is asked for a
+ * copy or a paste, and mwt.c polls and takes what came. What the bytes of a paste
+ * become is paste.c's. test_clip checks it headless.
  *
  * The rules of clip.c are here, CLIP1 to CLIP9 (RULES.md 1.2). SIGPIPE is ignored
  * by the caller. */

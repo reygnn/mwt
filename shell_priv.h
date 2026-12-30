@@ -1,5 +1,6 @@
 /* shell_priv.h - what waits for the pty, and the child. For shell.c and the tests
- * that look inside; mwt.c has the functions of shell.h (RULES.md CHECK8) */
+ * that look inside; every other module has the functions of shell.h (RULES.md
+ * CHECK8) */
 #ifndef SHELL_PRIV_H
 #define SHELL_PRIV_H
 

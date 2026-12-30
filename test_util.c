@@ -1,4 +1,4 @@
-/* test_util.c - util.c, the small pieces of mwt.c without Wayland: make check */
+/* test_util.c - util.c, the small pieces without Wayland: make check */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -135,7 +135,7 @@ static void test_pool(void)
 	CHECK(pool_rows(-1, 100, 2) == 0 && pool_rows(100, -1, 2) == 0);
 }
 
-/* A picture kept as mwt.c keeps it, in a pool whose rows each say which row of
+/* A picture kept as draw.c keeps it, in a pool whose rows each say which row of
  * all that scrolled by they show: after any scrolls the picture lies in the
  * pool and shows the last h, and nothing was copied while there was room
  * (UTIL8). */

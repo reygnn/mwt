@@ -1,6 +1,6 @@
 /* sel_priv.h - what a selection keeps, and the steps its functions are made of.
- * For sel.c and the tests that look inside; draw.c and mwt.c have the functions
- * of sel.h (RULES.md CHECK8) */
+ * For sel.c and the tests that look inside; every other module has the
+ * functions of sel.h (RULES.md CHECK8) */
 #ifndef SEL_PRIV_H
 #define SEL_PRIV_H
 

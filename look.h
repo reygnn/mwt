@@ -34,7 +34,7 @@ void look_palette(uint32_t pal[256], const uint32_t sixteen[16]);
 
 /* look_rgb(), look_readable() and look_cell() are here, inline: draw_row()
  * asks for each cell twice, and a call into look.c for each took a full
- * screen at 60 Hz 7 % more CPU than the same lines inline in mwt.c. Each
+ * screen at 60 Hz 7 % more CPU than the same lines inline. Each
  * file that includes this has its own look_readable() cache. */
 
 /* 0xrrggbb of a cell's color (LOOK2). */

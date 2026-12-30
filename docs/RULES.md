@@ -223,8 +223,8 @@ dashed.
 
 ### 2.2 input: keys, the mouse and the wheel
 
-`input.h`, `input.c`, `test_input.c`. `mwt.c` gives it the xkb state and does
-what it answers.
+`input.h`, `input.c`, `test_input.c`. `keyboard.c` asks it with the xkb state,
+`pointer.c` with the cell and the button, and `mwt.c` does what a key asks.
 
 A key is named here by what it gives on `us`: "the key of `[`" is the one right
 of `p`, whatever the layout has there. A **Latin layout** gives Latin letters on
@@ -1246,8 +1246,8 @@ one of the frame before.
   whole, also one of the window's size that had the old grid. It sees that
   itself: nobody tells it of a resize. A grid that changed and is back before a
   frame is the one of the picture shown, and its rows are drawn as they are
-  marked. After `draw_cells_new()` the next frame draws its picture whole, though grid and
-  size stay and no output comes: both pictures hold the old cells'.
+  marked. After `draw_cells_new()` the next frame draws its picture whole, though
+  grid and size stay and no output comes: both pictures hold the old cells'.
 - **DRAW7.** A frame writes nothing outside its picture's pool, whatever the
   grid and the window are: a grid taller or wider than the picture, as while
   a window is made smaller and where there was no memory for the smaller

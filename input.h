@@ -1,5 +1,6 @@
-/* input.h - what keys and the mouse send, without Wayland: mwt.c feeds it the
- * xkb state and does what it says, test_input checks it headless.
+/* input.h - what keys and the mouse send, without Wayland: keyboard.c
+ * asks it with the xkb state, pointer.c with the cell and the button, and mwt.c does
+ * what a key asks. test_input checks it headless.
  *
  * The rules, INPUT1 to INPUT38, are in docs/RULES.md 2.2, how cells are
  * counted in 1.3. */

@@ -947,13 +947,13 @@ static void test_renumber_chain(void)
 /* ---- a selection copies the same text while nobody overwrites its cells ----
  *
  * Random output against the VT core and sel.c, with the renumber callback as
- * mwt.c has it. Each line of a selection carries a token of its own, Q, three
+ * term.c has it. Each line of a selection carries a token of its own, Q, three
  * letters and Z; the output writes no capitals, so a token is found only
  * where its line went. Before each piece of output a plain model says which
  * lines it may change: from the cursor, the region and the screen in use, as
  * the operation reads in the code (vt.c), wider where unsure, the rows next
  * to it for their joins too. Lines it may change end the selection, as do a
- * resize and the other screen, which clear it in mwt.c. Otherwise every token
+ * resize (SEL20) and the other screen (SEL18). Otherwise every token
  * is found again, in a row each, one under the other, the lines as they were,
  * and the selection on them, copying the same text; only lines that fell off
  * the history's far end may be gone, from its first on. So the line numbers
@@ -1336,13 +1336,13 @@ static void test_property(void)
 			uint64_t scrolled = vt->scrolled;
 			memset(P.touched, 0, sizeof P.touched);
 			P.all_hist = false;
-			if (what == 0) { /* mwt.c clears it at a resize */
+			if (what == 0) { /* a resize ends it (SEL20) */
 				int c = 8 + (int)rnd(24), r = 2 + (int)rnd(10);
 				char d[16];
 				vt_resize(vt, c, r);
 				p_log("resize", d, (size_t)snprintf(d, sizeof d, "%dx%d", c, r));
 				ends = true;
-			} else if (what == 1) { /* and at the other screen */
+			} else if (what == 1) { /* and so does the other screen (SEL18) */
 				const char *s = vt->mode & MODE_ALTSCREEN ? "\033[?1049l" : "\033[?1049h";
 				vt_write(vt, s, strlen(s));
 				p_log("output", s, strlen(s));

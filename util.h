@@ -1,5 +1,5 @@
-/* util.h - small pieces of mwt.c without Wayland, which test_util checks: the
- * command line, sizes, a buffer's pool and the start.
+/* util.h - small pieces without Wayland that mwt.c and the modules share: the
+ * command line, sizes, a buffer's pool and the start. test_util checks them.
  *
  * The rules of util.c are here, UTIL1 to UTIL25 (RULES.md 1.2). */
 #ifndef UTIL_H

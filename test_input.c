@@ -1090,7 +1090,7 @@ static void test_button_report(void)
 	CHECK(input_button_report(0, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(SGR, 0, 0, false, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(MODE_MOUSE_ANY, 0, 0, false, 5, 2, buf, sizeof buf) == 6);
-	/* INPUT22: nor a press, which mwt.c asks for only with a mode */
+	/* INPUT22: nor a press, which pointer.c asks for only with a mode */
 	CHECK(input_button_report(0, 0, 0, true, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 0);
 	CHECK(input_button_report(BTN | SGR, 0, 0, true, 5, 2, buf, sizeof buf) == 9 &&

@@ -1,5 +1,6 @@
 /* clip_priv.h - what is under way of copies and pastes. For clip.c and the tests
- * that look inside; mwt.c has the functions of clip.h (RULES.md CHECK8) */
+ * that look inside; every other module has the functions of clip.h (RULES.md
+ * CHECK8) */
 #ifndef CLIP_PRIV_H
 #define CLIP_PRIV_H
 

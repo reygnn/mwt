@@ -386,7 +386,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	/* scroll through all of the history and back */
 	vt_scroll_view(b, HIST);
 	check(b);
-	/* history lines keep the width they had, mwt.c clips them; reading
+	/* history lines keep the width they had, draw.c clips them; reading
 	 * every cell lets ASan see that len cells are really there */
 	unsigned sum = 0;
 	for (int r = 0; r < b->rows; r++) {

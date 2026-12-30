@@ -1,5 +1,6 @@
 /* frame_priv.h - what a window has out and what it waits for. For frame.c and the
- * tests that look inside; mwt.c has the functions of frame.h (RULES.md CHECK8) */
+ * tests that look inside; every other module has the functions of frame.h (RULES.md
+ * CHECK8) */
 #ifndef FRAME_PRIV_H
 #define FRAME_PRIV_H
 

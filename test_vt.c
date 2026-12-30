@@ -1100,8 +1100,8 @@ static void shown_row(const struct vt *vt, int r, struct cell *out)
 		out[x] = l && x < len ? l[x] : (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 }
 
-/* A frame as mwt.c draws one: the block that moved up moved in the picture,
- * then the rows marked drawn anew; the marks taken as mwt.c takes them (VT44) */
+/* A frame as draw.c draws one: the block that moved up moved in the picture,
+ * then the rows marked drawn anew; the marks taken as draw.c takes them (VT44) */
 static void shift_frame(struct vt *vt, struct cell *pic)
 {
 	int c = vt->cols;

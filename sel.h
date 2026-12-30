@@ -1,6 +1,7 @@
-/* sel.h - the selection over the VT core's lines, without Wayland: mwt.c feeds
- * it the pointer and draws it, test_sel checks it headless. Lines are absolute
- * (vt_abs_line), so a selection stays on its text while the screen scrolls. */
+/* sel.h - the selection over the VT core's lines, without Wayland: pointer.c gives
+ * it the presses and the drags, term.c the output, and draw.c draws it. test_sel
+ * checks it headless. Lines are absolute (vt_abs_line()), so a selection stays on
+ * its text while the screen scrolls. */
 #ifndef SEL_H
 #define SEL_H
 

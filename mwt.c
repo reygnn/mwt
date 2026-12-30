@@ -134,16 +134,16 @@ static uint64_t timer_ticks(int fd)
 	return read(fd, &n, sizeof n) == sizeof n ? n : 0;
 }
 
-/* ---- pty output ------------------------------------------------------- */
+/* ---- limits ----------------------------------------------------------- */
 
 #define REPLY_BACKLOG_MAX (1024 * 1024) /* replies waiting for the pty */
 #define PASTE_MAX_MIB 64                 /* a larger paste is dropped whole */
 #define PASTE_MAX ((size_t)PASTE_MAX_MIB << 20)
 #define PASTE_TURN_MAX (1024 * 1024)    /* read in one turn of the event loop */
-/* pty output in one turn: this long or this much, whichever first (read_pty) */
+/* pty output in one turn: this long or this much, whichever first (read_pty()) */
 #define READ_TURN_MS 16
 #define READ_TURN_MAX (1024 * 1024)
-/* The pause after a short read in a flood (shell_read): yes and seq take half
+/* The pause after a short read in a flood (shell_read()): yes and seq take half
  * the CPU and end 25 to 35 % later. Shorter measures the same, as the timer
  * slack sleeps about 50 µs anyway. */
 #define READ_PAUSE_US 50
@@ -152,6 +152,9 @@ static uint64_t timer_ticks(int fd)
 #define CHILD_POLL_MS 250
 /* the shell's time to end after SIGHUP when the window closes (CAVEATS.md) */
 #define HANGUP_GRACE_MS 2000
+
+/* ---- to the pty, and vt.h's callbacks --------------------------------- */
+
 static void pty_write(const char *s, size_t n)
 {
 	if (!out_write(t.out, t.pty, s, n))
@@ -169,7 +172,7 @@ static void send_input(const char *s, size_t n)
 }
 
 /* A key that raises a signal must not wait behind a paste the program does not
- * read: the rest of the paste goes first (out_drop). */
+ * read: the rest of the paste goes first (out_drop()). */
 static void drop_paste_for_signal(unsigned char c)
 {
 	if (!shell_signal_drops(t.out, clip_receiving(t.clip), t.pty, c))
@@ -234,7 +237,7 @@ static void paste_text(const char *s, size_t n)
 	/* Counted as UTF-8, where a byte that was none takes two, and with what
 	 * still waits for the program: pasting again into one that does not read
 	 * would grow without end. mwt's own selection comes here without passing
-	 * read_paste; a paste larger by itself is caught here as well. */
+	 * read_paste(); a paste larger by itself is caught here as well. */
 	if (out_waiting(t.out) + n > PASTE_MAX) {
 		notice("paste dropped: %d MiB would wait for the program", PASTE_MAX_MIB);
 		return;
@@ -449,23 +452,22 @@ static void update_grid(void)
 	window_min_size(t.window, w, h);
 	const struct pointer_in in = pointer_in(NULL);
 	pointer_resized(t.ptr, &in);
-	/* No vt_mark_all: a new grid is marked by vt_resize and drawn whole
-	 * (DRAW6), a new window size draws whole (a new buffer). sway
-	 * configures at each focus change, and that redrew every row. */
+	/* No vt_mark_all(): vt_resize() marks a new grid, which is drawn whole
+	 * (DRAW6), and a new window size has a new buffer. A configure with
+	 * neither, as sway's at each focus change, marks none. */
 	frame_changed(t.frame);
 }
 
-/* The font delta steps larger or smaller, or as mwt started with for 0 (UTIL24).
- * The window keeps its size, as every size is the compositor's: the cells are
- * new, so the grid is, with all a window of another size brings (update_grid,
- * RESIZE.md), and each step is such a size. Where the grid stays, as in a
- * window of few large cells, the picture is drawn anew all the same and the
- * program hears of the cells' pixels. A key's repeat (later) changes the font
- * at once and the grid as a resize with the pointer does, once the steps rest
- * resize_delay_ms: a key held does not send the program a size for each. The
- * first press takes its grid at once, or it showed the old grid in the new
- * cells for that long. Without the memory for the font: as it was. The window
- * has its size by then: keys come with the focus, and that once it shows. */
+/* The font delta steps larger or smaller, or as mwt started with for 0 (UTIL24);
+ * without the memory for it all stays as it was. The window keeps its size, as every
+ * size is the compositor's: the cells are new, so the grid is, with all a window of
+ * another size brings (update_grid(), RESIZE.md). It has its size by then: keys come
+ * with the focus, and that once it shows.
+ *
+ * later, for a key's repeat: the font changes at once and the grid as in a resize
+ * with the pointer, once the steps rest resize_delay_ms, so that a key held does not
+ * send the program a size for each. The first press takes its grid at once: the
+ * window would otherwise show the old grid in the new cells for that long. */
 static void zoom(int delta, bool later)
 {
 	double pt = zoom_size(t.font_pt, t.font_pt0, delta, zoom_step_pt, zoom_min_pt, zoom_max_pt);
@@ -480,7 +482,7 @@ static void zoom(int delta, bool later)
 	font_metrics(f, &t.cw, &t.ch, &t.ascent);
 	window_cells(t.window, t.pad, t.cw, t.ch);
 	draw_cells_new(t.draw, t.vt);
-	t.cells_new = true;
+	t.cells_new = true; /* told also where the grid stays, as with few large cells */
 	frame_changed(t.frame);
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
@@ -512,7 +514,7 @@ static void keyboard_timer(void *ud, int delay_ms, int rate)
 	timer_set(t.repeat_fd, delay_ms * MS, rate ? 1000000000 / rate : 0);
 }
 
-/* keyboard_callbacks.key: does what input_key asks. A key that raises a signal is
+/* keyboard_callbacks.key: does what input_key() asks. A key that raises a signal is
  * one byte. */
 static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 {
@@ -554,7 +556,7 @@ static void pointer_timer(void *ud, bool on)
 	timer_set(t.drag_fd, every, every);
 }
 
-/* ---- shell, registry -------------------------------------------------- */
+/* ---- window.h's callbacks, the registry ------------------------------- */
 
 static void wm_ping(void *d, struct xdg_wm_base *wm, uint32_t serial)
 {

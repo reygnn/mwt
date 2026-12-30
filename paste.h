@@ -1,6 +1,6 @@
 /* paste.h - what a paste becomes on its way to the program, and the clipboard's
- * types, without Wayland: mwt.c reads and writes the pipes, test_paste checks
- * the rest headless.
+ * types, without Wayland: clip.c has the pipes, board.c asks for the types.
+ * test_paste checks it headless.
  *
  * The rules of paste.c are here, PASTE1 to PASTE12 (RULES.md 1.2). */
 #ifndef PASTE_H

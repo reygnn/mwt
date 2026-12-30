@@ -1,6 +1,6 @@
 /* draw_priv.h - what the drawing keeps: the window's two pictures and what is
- * known of them. For draw.c and the tests that look inside; mwt.c has the
- * functions of draw.h (RULES.md CHECK8) */
+ * known of them. For draw.c and the tests that look inside; every other module
+ * has the functions of draw.h (RULES.md CHECK8) */
 #ifndef DRAW_PRIV_H
 #define DRAW_PRIV_H
 

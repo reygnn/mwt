@@ -1,5 +1,6 @@
 /* keyboard_priv.h - the keymap and what is held. For keyboard.c and the tests that
- * look inside; mwt.c has the functions of keyboard.h (RULES.md CHECK8) */
+ * look inside; every other module has the functions of keyboard.h (RULES.md
+ * CHECK8) */
 #ifndef KEYBOARD_PRIV_H
 #define KEYBOARD_PRIV_H
 

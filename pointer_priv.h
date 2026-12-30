@@ -1,5 +1,6 @@
 /* pointer_priv.h - where the pointer is and what it holds. For pointer.c and the
- * tests that look inside; mwt.c has the functions of pointer.h (RULES.md CHECK8) */
+ * tests that look inside; every other module has the functions of pointer.h (RULES.md
+ * CHECK8) */
 #ifndef POINTER_PRIV_H
 #define POINTER_PRIV_H
 
