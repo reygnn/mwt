@@ -72,10 +72,10 @@ def opening(tmp):
     s.end()
 
     long = "ü" * 3000
-    s = Seat(tmp, args=("-T", long))
-    got = asked(s, TITLE)
-    check(len(got) == 1 and long.startswith(text(got[0])) and 0 < len(got[0]) < 4096 and not asked(s, MAXIMIZED),
-          "a long title is cut between characters", [len(b) for b in got])
+    s = Seat(tmp, args=("-a", long, "-T", long))
+    got = asked(s, APP_ID) + asked(s, TITLE)
+    check(len(got) == 2 and all(long.startswith(text(b)) and 0 < len(b) < 4096 for b in got)
+          and not asked(s, MAXIMIZED), "a long app-id and a long title are cut between characters", [len(b) for b in got])
     code = s.end()
     check(code == 0, "a window closed: 0", code)
 
@@ -158,6 +158,7 @@ def pacing(tmp):
     """MWT4, FRAME7: when a picture goes out, by a compositor that is not done with
     the one before"""
     s = Seat(tmp)
+    s.say("\r\n" * 3)
     for i in range(3):  # both of its pictures drawn whole once
         n = s.commits
         s.say(str(i))
@@ -174,8 +175,10 @@ def pacing(tmp):
           (s.commits - n, len(s.frames)))
     damaged = [words(b) for b in asked(s, ("window", 9), since)]
     w, h = s.picture[s.held][2:4]
-    check(damaged and all(x + dx <= w and y + dy <= h and dy < h for x, y, dx, dy in damaged),
-          "the compositor is told what is new of it, a row and not the whole", damaged)
+    row = s.pad + 3 * s.ch
+    check(damaged and all(x + dx <= w and y + dy <= h and dy < h for x, y, dx, dy in damaged)
+          and any(y <= row and row + s.ch <= y + dy for _, y, _, dy in damaged),
+          "the compositor is told what is new of it, its row and not the whole", (row, damaged))
     s.send(size_to(s, w + 40, h + 40))
     s.until(lambda: s.commits == n + 2, "MWT4: a configure is answered with a picture all the same")
     old, new = s.frames

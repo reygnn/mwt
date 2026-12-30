@@ -206,8 +206,10 @@ def kept(tmp):
     def grow_again(c):
         with open(f"/proc/{c.pid}/maps") as f:
             maps = sum("memfd:mwt" in line for line in f)
-        seen["left"] = list(c.buffers.values()), len(c.pools), maps
-        return c.configure(*large) if seen["left"] == ([small], 1, 1) else None
+        fds = f"/proc/{c.pid}/fd"  # one left open keeps the memory as a mapping does
+        files = sum("memfd:mwt" in os.readlink(os.path.join(fds, n)) for n in os.listdir(fds))
+        seen["left"] = list(c.buffers.values()), len(c.pools), maps, files
+        return c.configure(*large) if seen["left"] == ([small], 1, 1, 0) else None
 
     def end(c):
         seen["again"] = c.buffers.get(c.shown)
@@ -215,7 +217,7 @@ def kept(tmp):
     code, err = run(tmp, Compositor.configure, grow, shrink, let_go, grow_again, end)
     check(seen.get("held") == [small, large], "made smaller, the large buffer held is kept",
           f"{seen}, {code}, {err!r}")
-    check(seen.get("left") == ([small], 1, 1), "let go of, with nothing drawn after: its buffer, pool and memory go",
+    check(seen.get("left") == ([small], 1, 1, 0), "let go of, with nothing drawn after: its buffer, pool and memory go",
           f"{seen}, {code}, {err!r}")
     check(seen.get("again") == large and code == 125, "and at that size again there is one", f"{seen}, {code}, {err!r}")
 
