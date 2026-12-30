@@ -128,6 +128,7 @@ class Seat(display.Compositor):
         self.next_offer = 0xff000000
         self.pongs = set()
         self.frames = []       # callbacks asked for and not yet told
+        self.busy = False      # told so, it answers no frame callback by itself
         self.commits = 0       # of the window with a buffer
         self.attached = None
         self.held = None       # the buffer shown
@@ -217,9 +218,15 @@ class Seat(display.Compositor):
                 if self.held not in (None, self.attached):
                     out += event(self.held, 0)
                 self.held, self.attached = self.attached, None
-            out += b"".join(event(f, 0, 0) + event(1, 1, f) for f in self.frames)
-            self.frames = []
+            if not self.busy:
+                out += self.frames_done()
         return super().request(obj, opcode, body) + out
+
+    def frames_done(self):
+        """What tells the callbacks asked for so far, which are then told"""
+        out = b"".join(event(f, 0, 0) + event(1, 1, f) for f in self.frames)
+        self.frames = []
+        return out
 
     def pump(self, timeout):
         """What came of mwt and of the program, waited for that long"""

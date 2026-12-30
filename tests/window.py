@@ -154,6 +154,53 @@ def resizing(tmp):
     s.end()
 
 
+def pacing(tmp):
+    """MWT4, FRAME7: when a picture goes out, by a compositor that is not done with
+    the one before"""
+    s = Seat(tmp)
+    for i in range(3):  # both of its pictures drawn whole once
+        n = s.commits
+        s.say(str(i))
+        s.until(lambda: s.commits > n, "a picture")
+    s.until(lambda: not s.frames, "")
+    s.busy = True
+    n, since = s.commits, len(s.log)
+    s.say("eins")
+    s.until(lambda: s.commits == n + 1, "a picture")
+    s.say("zwei")
+    s.say("drei")
+    s.taken()
+    check(s.commits == n + 1 and len(s.frames) == 1, "MWT4: the next picture waits for the callback",
+          (s.commits - n, len(s.frames)))
+    damaged = [words(b) for b in asked(s, ("window", 9), since)]
+    w, h = s.picture[s.held][2:4]
+    check(damaged and all(x + dx <= w and y + dy <= h and dy < h for x, y, dx, dy in damaged),
+          "the compositor is told what is new of it, a row and not the whole", damaged)
+    s.send(size_to(s, w + 40, h + 40))
+    s.until(lambda: s.commits == n + 2, "MWT4: a configure is answered with a picture all the same")
+    old, new = s.frames
+    s.send(event(old, 0, 0) + event(1, 1, old))
+    s.frames = [new]
+    s.say("vier")
+    s.taken()
+    check(s.commits == n + 2, "MWT4: the callback of the picture before that ends no wait", s.commits - n)
+    s.send(s.frames_done())
+    s.until(lambda: s.commits == n + 3, "MWT4: that of the last one does")
+    s.busy = False
+    s.send(s.frames_done())
+    s.until(lambda: not s.frames, "")
+
+    s.say("\033[?2026h")
+    n, since = s.commits, len(s.log)
+    s.send(size_to(s, w + 40, h + 40))
+    s.taken()
+    s.taken()
+    got = s.commits - n, len(asked(s, COMMIT, since)), len(asked(s, ACK, since))
+    check(got == (0, 1, 1), "FRAME7: a configure in synchronized output: acked, with the picture shown", got)
+    s.say("\033[?2026l")
+    s.end()
+
+
 def rgb(c):
     """A color of the 256, from 16 on: the cube, then the greys"""
     if c >= 232:
@@ -262,7 +309,7 @@ def cursor(tmp):
 
 
 def main():
-    tests = [opening, first_size, sizes, resizing, scrolling, title, bell, cursor]
+    tests = [opening, first_size, sizes, resizing, pacing, scrolling, title, bell, cursor]
     with tempfile.TemporaryDirectory(prefix="mwt-window.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
