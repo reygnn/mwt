@@ -550,6 +550,39 @@ def keys(tmp):
     s.end()
 
 
+def seats(tmp):
+    """The seat's devices, asked for once and let go of whole"""
+    s = Seat(tmp)
+    s.give_keymap()
+    s.focus()
+
+    def held():
+        s.taken()
+        with open(f"/proc/{s.p.pid}/maps", encoding="utf-8") as f:
+            return len(os.listdir(f"/proc/{s.p.pid}/fd")), len(f.readlines())
+    for _ in range(3):  # what xkbcommon keeps of one it keeps no more of after
+        s.give_keymap()
+    before = held()
+    big = keymap() + bytes(1 << 20)  # its mapping is of its own
+    for _ in range(20):
+        s.give_keymap(big)
+    after = held()
+    check(after[0] == before[0] and after[1] < before[1] + 10, "a keymap's file and mapping are let go of",
+          (before, after))
+
+    s.send(event(s.obj("wl_seat"), 0, 3))  # as before
+    s.taken()
+    s.send(event(s.registry, 0, 99, "wl_seat", 5) + event(s.registry, 1, 98))
+    s.taken()
+    s.taken()
+    got = sorted(k for k in s.objects.values() if k in ("wl_seat", "wl_keyboard", "wl_pointer"))
+    s.tap("a")
+    typed = s.sync()
+    check(got == ["wl_keyboard", "wl_pointer", "wl_seat"] and typed == b"a",
+          "the same capabilities again, a second seat and a global gone change nothing", (got, typed))
+    s.end()
+
+
 def repeats(tmp):
     """A key held, and what ends its repeat"""
     s = Seat(tmp)
@@ -610,6 +643,12 @@ def repeats(tmp):
     s.key("a", True)
     got = count(0.2)
     check(got == b"a", "KEYBOARD3: a rate of 0: once", got)
+    s.key("a", False)
+
+    s.repeat(100, 60000)
+    s.key("a", True)
+    got = count(0.9)
+    check(got == b"a", "KEYBOARD3: nothing before the delay is over", got)
     s.key("a", False)
 
     s.repeat(100, 0)
@@ -1051,7 +1090,7 @@ def synchronized(tmp):
 
 
 def main():
-    tests = [keys, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
+    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, clipboard, no_clipboard, pastes, synchronized]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

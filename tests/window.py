@@ -286,18 +286,22 @@ def bell(tmp):
     s.end()
 
 
-def cursor_file(path, size, hot):
-    """An Xcursor file of one size-pixel image, white"""
-    image = struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, hot[0], hot[1], 0) + b"\xff" * (4 * size * size)
+def cursor_file(path, images):
+    """An Xcursor file: images of a size with their hotspot, white"""
+    head, body = b"", b""
+    at = 16 + 12 * len(images)
+    for size, (hx, hy) in images.items():
+        head += struct.pack("<3I", 0xfffd0002, size, at + len(body))
+        body += struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, hx, hy, 0) + b"\xff" * (4 * size * size)
     with open(path, "wb") as f:
-        f.write(b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", 0xfffd0002, size, 28) + image)
+        f.write(b"Xcur" + struct.pack("<3I", 16, 0x10000, len(images)) + head + body)
 
 
 def cursor(tmp):
     icons = os.path.join(tmp, "icons")
     os.makedirs(os.path.join(icons, "eins", "cursors"))
-    cursor_file(os.path.join(icons, "eins", "cursors", "text"), 24, (5, 7))
-    s = Seat(tmp, env={"XCURSOR_PATH": icons, "XCURSOR_THEME": "eins", "XCURSOR_SIZE": "24"})
+    cursor_file(os.path.join(icons, "eins", "cursors", "text"), {24: (1, 2), 48: (5, 7)})
+    s = Seat(tmp, env={"XCURSOR_PATH": icons, "XCURSOR_THEME": "eins", "XCURSOR_SIZE": "48"})
     for _ in range(2):
         s.enter(0, 0)
         serial = s.serial
@@ -305,6 +309,8 @@ def cursor(tmp):
     got = [words(b) for b in asked(s, SET_CURSOR)]
     check([g[2:] for g in got] == [(5, 7)] * 2 and got[1][0] == serial and got[0][1] == got[1][1],
           "the pointer's image is set at each enter with its serial and hotspot, on one surface", got)
+    size = [words(b)[1:3] for b in asked(s, ("wl_surface", 1))], len(asked(s, ("wl_surface", 6)))
+    check(size[1] == 1 and len(size[0]) == 1, "its surface has it, committed once", size)
     s.end()
 
 
