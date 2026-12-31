@@ -323,6 +323,10 @@ void sel_hold(struct vt *vt, const struct sel *s)
 		hi = MAX(hi, s->clicks.abs);
 	}
 	vt_hold(vt, lo, hi);
+	if (s->active && !s->dragging) /* output ends no other by its lines (SEL18) */
+		vt_watch(vt, s->ra, s->rb);
+	else
+		vt_watch(vt, INT64_MAX, INT64_MIN);
 }
 
 bool sel_renumber_ends(struct sel *s, int64_t from, int64_t n)
@@ -392,7 +396,7 @@ void sel_resized(struct vt *vt, struct sel *s)
 }
 
 /* SEL19 */
-enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t hi, int64_t n)
+enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
 {
 	if (!s->active && !s->dragging)
 		return SEL_STAYS;
@@ -404,10 +408,6 @@ enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t
 			return SEL_STAYS;
 		if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)
 			return SEL_ENDS; /* across lo or hi, or all of it went */
-		/* output into a line of it that then went in the same write: as if
-		 * each byte were a read of its own, where SEL18 ended it (VT39) */
-		if (vt && vt_went_changed(vt, s->ra, s->rb))
-			return SEL_ENDS;
 		if (s->ra < first || s->rb > last) /* from the first that stayed, or to the last */
 			r = SEL_CUT;
 	}
@@ -429,7 +429,7 @@ enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t 
 	sel_clicks_moved(&s->clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
 	sel_mark(vt, s);
 	int64_t a = s->ra, b = s->rb;
-	enum sel_moved m = sel_moved(s, vt, lo, hi, n);
+	enum sel_moved m = sel_moved(s, lo, hi, n);
 	*went = false;
 	if (m == SEL_ENDS) {
 		int64_t from, to;
@@ -455,7 +455,7 @@ bool sel_overwritten(const struct sel *s, const struct vt *vt)
 	/* all of its lines fell out of the history: none of it is left (SEL18) */
 	if (s->rb < vt_abs_first(vt))
 		return true;
-	return vt_changed(vt, s->ra, s->rb);
+	return vt_changed(vt);
 }
 
 /* SEL17: on the alternate screen from the screen's first row */

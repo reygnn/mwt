@@ -203,9 +203,14 @@ int vt_apart(uint32_t cp, uint32_t out[VT_APART_MAX]);
  * nothing is looked at here. */
 int vt_abs_wraps(const struct vt *vt, int64_t abs);
 void vt_scroll_view(struct vt *vt, int delta); /* +up into history */
-/* Whether output changed the cells of one of the absolute lines lo to hi of
- * the screen shown since vt_changed_start(), or switched screens (VT38). */
-bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi);
+/* Lines lo to hi are watched, by a selection that output into them ends:
+ * vt_changed() says whether it did. INT64_MAX to INT64_MIN for none, as at first.
+ * Said as vt_hold() is, before a vt_write() and anew in the callback, as the lines
+ * moved; what changed until then stays said (VT38). */
+void vt_watch(struct vt *vt, int64_t lo, int64_t hi);
+/* Whether output changed the cells of a line while it was watched, since
+ * vt_changed_start() (VT38) */
+bool vt_changed(const struct vt *vt);
 /* Whether the screens were switched since vt_changed_start(), also there and
  * back (VT38). */
 bool vt_switched(const struct vt *vt);
@@ -215,10 +220,7 @@ bool vt_switched(const struct vt *vt);
  * first. Said before a vt_write() and anew in the callback, as the lines
  * moved (VT39). */
 void vt_hold(struct vt *vt, int64_t lo, int64_t hi);
-/* While cb.moved tells a move: whether lines lo to hi, as the move counts
- * them, meet the first to the last line that went in it changed (VT39). */
-bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi);
-/* Nothing changed from here on, on either screen (VT38). */
+/* Nothing changed and no switch from here on (VT38). */
 void vt_changed_start(struct vt *vt);
 void vt_mark_all(struct vt *vt);
 

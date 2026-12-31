@@ -20,9 +20,6 @@ struct row {
 	 * cells behind it are blanks an erase left, always: whatever writes
 	 * there ends the line in this row (RESIZE.md I2, J3b). */
 	int wrap;
-	/* Output changed its cells since vt_changed_start() (VT38): a byte in the
-	 * padding before c, set where text goes, as cheap as that */
-	bool changed;
 	/* A shell's prompt begins in this row of the main screen: OSC 133 ; A
 	 * came with the cursor in it (RESIZE.md S9, P1). The row's own: it moves
 	 * with it and goes with it (P2). Never set on the alternate screen. */
@@ -102,27 +99,13 @@ struct vt {
 
 	struct vt_callbacks cb;
 	bool allow_checksum;      /* answer DECRQCRA; it lets programs read the screen */
-	/* the lines held, vt_hold(): a scroll of others is not told (VT39). At
-	 * the end, where they move none of the fields a write uses all the time. */
-	int64_t hold_lo, hold_hi;
-	/* the first and last line, as the move told last counts them, of the rows
-	 * that went in it with their changed set; INT64_MAX and INT64_MIN for
-	 * none (VT39). The rows that go are the first or the last of the move's,
-	 * so a selection that keeps some meets these only where it held one. */
-	int64_t went_lo, went_hi;
-	/* What output changed besides the rows' own changed, since
-	 * vt_changed_start() (VT38): hist_chg, per slot, whether a line that
-	 * went into the history from chg_from on was changed; the history's
-	 * lines ED 3 erased, from erased_lo to below erased_hi; a switch of
-	 * screens. */
-	uint8_t *hist_chg;
-	int64_t chg_from, erased_lo, erased_hi;
-	/* the first and last line that fell out of the history's far end after
-	 * output changed it, since vt_changed_start(); INT64_MAX and INT64_MIN
-	 * for none. Lines fall out from the oldest on, so a selection that keeps
-	 * some meets these only where it held one (VT38). */
-	int64_t fell_lo, fell_hi;
-	bool chg_switched;
+	/* What a selection asks of its lines, all the VT core knows of one. At the
+	 * end, where they move none of the fields a write uses all the time. */
+	int64_t hold_lo, hold_hi;   /* vt_hold(): a scroll of others is not told (VT39) */
+	int64_t watch_lo, watch_hi; /* vt_watch() (VT38) */
+	bool watched;               /* there are lines watched: asked first, at each write */
+	bool changed;               /* output changed one since vt_changed_start() */
+	bool switched;              /* and switched the screens */
 
 	/* The colors of underlines (VT40): cell.ul k is ul_col[k - 1], of
 	 * ul_n; ul_hash finds a color's k, ul_hcap slots, 0 for none. ul_new:

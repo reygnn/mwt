@@ -199,7 +199,6 @@ static struct row **alloc_screen(int cols, int rows)
 			return NULL;
 		}
 		s[r]->used = s[r]->wrap = 0; /* nothing written, and it ends here */
-		s[r]->changed = false;
 		s[r]->prompt = false;
 		fill(s[r]->c, 0, cols, b);
 	}
@@ -225,47 +224,38 @@ static void mark_row(struct vt *vt, int y)
 		vt->dirty[y + vt->view] = true;
 }
 
-void vt_changed_start(struct vt *vt)
+/* Output changed rows a to b, from the screen's first on, those above it below 0:
+ * noted where one is watched (VT38). Hardly ever is there any, so this is asked
+ * first. */
+static inline void note(struct vt *vt, int a, int b)
 {
-	for (int y = 0; y < vt->rows; y++)
-		vt->pri[y]->changed = vt->alt[y]->changed = false;
-	vt->chg_from = (int64_t)vt->scrolled;
-	vt->erased_lo = vt->erased_hi = 0;
-	vt->fell_lo = INT64_MAX;
-	vt->fell_hi = INT64_MIN;
-	vt->chg_switched = false;
+	if (!vt->watched)
+		return;
+	int64_t s = (int64_t)vt->scrolled;
+	vt->changed |= vt->watch_lo <= s + b && vt->watch_hi >= s + a;
+}
+
+void vt_watch(struct vt *vt, int64_t lo, int64_t hi)
+{
+	vt->watch_lo = lo;
+	vt->watch_hi = hi;
+	vt->watched = lo <= hi;
+}
+
+bool vt_changed(const struct vt *vt)
+{
+	return vt->changed;
 }
 
 /* VT38 */
 bool vt_switched(const struct vt *vt)
 {
-	return vt->chg_switched;
+	return vt->switched;
 }
 
-bool vt_changed(const struct vt *vt, int64_t lo, int64_t hi)
+void vt_changed_start(struct vt *vt)
 {
-	if (lo > hi)
-		return false;
-	if (vt->chg_switched) /* every line shows another screen's */
-		return true;
-	int64_t s = (int64_t)vt->scrolled;
-	if (hi >= s && lo < s + vt->rows) { /* compared first: lo - s may not fit */
-		int y0 = lo <= s ? 0 : (int)(lo - s);
-		int y1 = hi >= s + vt->rows - 1 ? vt->rows - 1 : (int)(hi - s);
-		for (int y = y0; y <= y1; y++)
-			if (vt->line[y]->changed)
-				return true;
-	}
-	/* the history: ED 3, or a line that went in changed since the start */
-	if (vt->erased_lo < vt->erased_hi && lo < vt->erased_hi && hi >= vt->erased_lo)
-		return true;
-	if (vt->fell_lo <= vt->fell_hi && lo <= vt->fell_hi && hi >= vt->fell_lo) /* changed, then out */
-		return true;
-	int64_t from = MAX(MAX(lo, vt->chg_from), s - vt->hist_count), to = MIN(hi, s - 1);
-	for (int64_t x = from; x <= to; x++)
-		if (vt->hist_chg[(vt->hist_head + vt->hist_cap - (s - x)) % vt->hist_cap])
-			return true;
-	return false;
+	vt->changed = vt->switched = false;
 }
 
 /* every row drawn anew (VT33) */
@@ -358,7 +348,7 @@ static void clear_line(struct vt *vt, int y, int x0, int x1)
 	if (x1 == vt->cols - 1)
 		vt->line[y]->wrap = 0;
 	mark_row(vt, y);
-	vt->line[y]->changed = true;
+	note(vt, y, y);
 }
 
 /* ED erased rows a to b - 1 of the screen shown whole, not the cursor's alone:
@@ -383,12 +373,8 @@ static void hist_unwrap(struct vt *vt)
 	if ((vt->mode & MODE_ALTSCREEN) || vt->hist_count == 0)
 		return;
 	int slot = (vt->hist_head - 1 + vt->hist_cap) % vt->hist_cap;
-	if (vt->hist_wrap[slot]) {
-		/* its line ends there now: it is copied otherwise, and it is the
-		 * newest, the one before chg_from at the oldest (VT38) */
-		vt->hist_chg[slot] = 1;
-		vt->chg_from = MIN(vt->chg_from, (int64_t)vt->scrolled - 1);
-	}
+	if (vt->hist_wrap[slot])
+		note(vt, -1, -1); /* its line ends there now: it is copied otherwise (VT38) */
 	vt->hist_wrap[slot] = 0;
 	/* and it keeps what push_hist() keeps of a row that ends its line: the
 	 * cells before the join that were no content go */
@@ -426,15 +412,6 @@ HOT static void push_hist(struct vt *vt, const struct row *row)
 	if (vt->hist_cap <= 0)
 		return;
 	int len = hist_cells(row), slot = vt->hist_head;
-	/* the oldest line falls out at a full history: one changed since the
-	 * start stays changed (VT38), as the slot takes another */
-	if (vt->hist_count == vt->hist_cap && vt->hist_chg[slot]) {
-		int64_t old = (int64_t)vt->scrolled - vt->hist_cap;
-		if (old >= vt->chg_from) {
-			vt->fell_lo = MIN(vt->fell_lo, old);
-			vt->fell_hi = MAX(vt->fell_hi, old);
-		}
-	}
 	struct cell *dst = hist_room_for(vt, slot, len) ? vt->hist[slot] : NULL;
 	/* out of memory the line goes in empty: it still scrolled off, and
 	 * skipping it would shift every line number a selection holds */
@@ -445,7 +422,6 @@ HOT static void push_hist(struct vt *vt, const struct row *row)
 	vt->hist_head = (slot + 1) % vt->hist_cap;
 	if (vt->hist_count < vt->hist_cap)
 		vt->hist_count++;
-	vt->hist_chg[slot] = row->changed; /* its line in the history (VT38) */
 	vt->scrolled++;
 	if (vt->view > 0) { /* keep the viewed text in place (VT32) */
 		int v = vt->view;
@@ -516,13 +492,13 @@ void vt_scroll_view(struct vt *vt, int delta)
 
 /* ---- scrolling -------------------------------------------------------- */
 
-/* The line of row l ends there: what followed it went or is another now. A
- * row that went on is copied otherwise from now on (SEL8), so it changed
- * (VT38). */
-static inline void end_line(struct row *l)
+/* The line of screen row y ends there: what followed it went or is another now. A
+ * row that went on is copied otherwise from now on (SEL8), so it changed (VT38). */
+static inline void end_line(struct vt *vt, int y)
 {
-	l->changed |= l->wrap != 0; /* without a branch: 2 to 3 % of text, SGR 7 % */
-	l->wrap = 0;
+	if (vt->watched && vt->line[y]->wrap)
+		note(vt, y, y);
+	vt->line[y]->wrap = 0;
 }
 
 void vt_hold(struct vt *vt, int64_t lo, int64_t hi)
@@ -531,30 +507,12 @@ void vt_hold(struct vt *vt, int64_t lo, int64_t hi)
 	vt->hold_hi = hi;
 }
 
-/* Whether rows orig to vt.bot, about to scroll in place by n, up for n > 0,
- * have a line that is held: then the move is told (VT39). Before the rows
- * turn: those that go are still where they were, and the ones output changed
- * are noted for vt_went_changed(). */
-static inline bool held(struct vt *vt, int orig, int n)
+/* Whether rows orig to vt.bot, about to scroll in place, have a line that is
+ * held: then the move is told (VT39) */
+static inline bool held(const struct vt *vt, int orig)
 {
 	int64_t s = (int64_t)vt->scrolled;
-	if (vt->hold_hi < s + orig || vt->hold_lo > s + vt->bot || !vt->cb.moved)
-		return false;
-	vt->went_lo = INT64_MAX;
-	vt->went_hi = INT64_MIN;
-	int g0 = n > 0 ? orig : vt->bot + n + 1, g1 = n > 0 ? orig + n - 1 : vt->bot;
-	for (int r = g0; r <= g1; r++) {
-		if (!vt->line[r]->changed)
-			continue;
-		vt->went_lo = MIN(vt->went_lo, s + r);
-		vt->went_hi = s + r;
-	}
-	return true;
-}
-
-bool vt_went_changed(const struct vt *vt, int64_t lo, int64_t hi)
-{
-	return vt->went_lo <= vt->went_hi && lo <= vt->went_hi && hi >= vt->went_lo;
+	return vt->hold_hi >= s + orig && vt->hold_lo <= s + vt->bot && vt->cb.moved;
 }
 
 /* whether rows that scroll up from orig go into the history (RESIZE.md H1) */
@@ -588,12 +546,12 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (!goes_on)
-		end_line(vt->line[vt->bot]);
+		end_line(vt, vt->bot);
 	if (orig > 0)
-		end_line(vt->line[orig - 1]);
+		end_line(vt, orig - 1);
 	/* Into the history the lines keep their text, its count moves on, and the
-	 * rows below the region, a changed one too (VT38), count n more; in
-	 * place, also without a history to take them, the text is n lines up.
+	 * rows below the region count n more; in place, also without a history
+	 * to take them, the text is n lines up.
 	 * What held one of these lines goes with it (VT39). */
 	bool told;
 	if (into_hist(vt, orig)) {
@@ -602,7 +560,7 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 		told = vt->bot < vt->rows - 1 &&
 		       vt->hold_hi > (int64_t)vt->scrolled - n + vt->bot;
 	} else {
-		told = held(vt, orig, n);
+		told = held(vt, orig);
 	}
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[orig], n * sizeof *tmp);
@@ -611,8 +569,7 @@ HOT static void scroll_up(struct vt *vt, int orig, int n, bool goes_on)
 	memcpy(&vt->line[vt->bot - n + 1], tmp, n * sizeof *tmp);
 	for (int r = vt->bot - n + 1; r <= vt->bot; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt));
-		vt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */
-		vt->line[r]->changed = false; /* a new line: nothing held it */
+		vt->line[r]->prompt = false; /* a new line: no prompt begins in it (P2) */
 	}
 	/* Scrolled back, push_hist moved the view: the rows below the region
 	 * did not change, but they are shown n rows lower now. No block is
@@ -633,12 +590,12 @@ HOT static void scroll_down(struct vt *vt, int orig, int n)
 {
 	n = CLAMP(n, 0, vt->bot - orig + 1);
 	if (orig > 0)
-		end_line(vt->line[orig - 1]);
+		end_line(vt, orig - 1);
 	else
 		hist_unwrap(vt);
 	if (n <= vt->bot - orig)
-		end_line(vt->line[vt->bot - n]);
-	bool told = held(vt, orig, -n);
+		end_line(vt, vt->bot - n);
+	bool told = held(vt, orig);
 	struct row *tmp[n];
 	memcpy(tmp, &vt->line[vt->bot - n + 1], n * sizeof *tmp);
 	memmove(&vt->line[orig + n], &vt->line[orig],
@@ -646,8 +603,7 @@ HOT static void scroll_down(struct vt *vt, int orig, int n)
 	memcpy(&vt->line[orig], tmp, n * sizeof *tmp);
 	for (int r = orig; r < orig + n; r++) {
 		fill_row(vt->line[r], 0, vt->cols, blank(vt));
-		vt->line[r]->prompt = false;  /* a new line: no prompt begins in it (P2) */
-		vt->line[r]->changed = false; /* a new line: nothing held it */
+		vt->line[r]->prompt = false; /* a new line: no prompt begins in it (P2) */
 	}
 	dirty_range(vt, orig, vt->bot);
 	if (told)
@@ -801,7 +757,7 @@ static void set_altscreen(struct vt *vt, bool on, bool clear)
 	}
 	vt->view = 0;
 	vt_mark_all(vt);
-	vt->chg_switched = true; /* every line shows the other screen (VT38) */
+	vt->switched = true; /* every line shows the other screen (VT38) */
 }
 
 /* DECSTR, as RESIZE.md 2.9 says; mouse, focus, bracketed paste and the
@@ -856,8 +812,7 @@ void vt_reset(struct vt *vt)
 	}
 	vt->view = 0;
 	vt_mark_all(vt);
-	for (int r = 0; r < vt->rows; r++) /* both screens erased (VT38) */
-		vt->pri[r]->changed = vt->alt[r]->changed = true;
+	note(vt, 0, vt->rows - 1); /* erased (VT38) */
 }
 
 /* the size clamped; NULL with nothing allocated; as after RIS (VT34) */
@@ -873,20 +828,17 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 	vt->line = vt->pri;
 	vt->dirty = calloc(vt->rows, sizeof *vt->dirty);
 	vt->tabs = calloc(VT_MAX_COLS, sizeof *vt->tabs);
-	vt->went_lo = INT64_MAX;
-	vt->went_hi = INT64_MIN;
 	vt_hold(vt, INT64_MAX, INT64_MIN); /* none (VT39) */
+	vt_watch(vt, INT64_MAX, INT64_MIN); /* nor (VT38) */
 	vt->hist_cap = MAX(histsize, 0);
 	if (vt->hist_cap) {
 		vt->hist = calloc(vt->hist_cap, sizeof *vt->hist);
 		vt->hist_len = calloc(vt->hist_cap, sizeof *vt->hist_len);
 		vt->hist_room = calloc(vt->hist_cap, sizeof *vt->hist_room);
 		vt->hist_wrap = calloc(vt->hist_cap, sizeof *vt->hist_wrap);
-		vt->hist_chg = calloc(vt->hist_cap, sizeof *vt->hist_chg);
 	}
 	if (!vt->pri || !vt->alt || !vt->dirty || !vt->tabs ||
-	    (vt->hist_cap && (!vt->hist || !vt->hist_len || !vt->hist_room || !vt->hist_wrap ||
-			      !vt->hist_chg))) {
+	    (vt->hist_cap && (!vt->hist || !vt->hist_len || !vt->hist_room || !vt->hist_wrap))) {
 		vt_free(vt);
 		return NULL;
 	}
@@ -907,7 +859,6 @@ void vt_free(struct vt *vt)
 	free(vt->hist_len);
 	free(vt->hist_room);
 	free(vt->hist_wrap);
-	free(vt->hist_chg);
 	free(vt->dirty);
 	free(vt->tabs);
 	free(vt->ul_col);
@@ -1194,17 +1145,14 @@ static bool reflow(struct vt *vt, int cols, int rows, int *py, struct vt_cursor 
 	rf.buf = malloc((size_t)cols * sizeof *rf.buf);
 	struct row **nalt = copy_screen(vt, vt->alt, ashift, cols, rows, 0);
 	bool *ndirty = calloc(rows, sizeof *ndirty);
-	uint8_t *nchg = NULL;
 	if (vt->hist_cap) {
 		rf.hist = calloc(vt->hist_cap, sizeof *rf.hist);
 		rf.hist_len = calloc(vt->hist_cap, sizeof *rf.hist_len);
 		rf.hist_room = calloc(vt->hist_cap, sizeof *rf.hist_room);
 		rf.hist_wrap = calloc(vt->hist_cap, sizeof *rf.hist_wrap);
-		nchg = calloc(vt->hist_cap, sizeof *nchg);
 	}
 	rf.nomem = !rf.scr || !rf.buf || !nalt || !ndirty ||
-		   (vt->hist_cap && (!rf.hist || !rf.hist_len || !rf.hist_room || !rf.hist_wrap ||
-				     !nchg));
+		   (vt->hist_cap && (!rf.hist || !rf.hist_len || !rf.hist_room || !rf.hist_wrap));
 	if (!rf.nomem)
 		reflow_walk(&rf);
 	free(rf.buf);
@@ -1218,7 +1166,6 @@ static bool reflow(struct vt *vt, int cols, int rows, int *py, struct vt_cursor 
 		free(rf.hist_len);
 		free(rf.hist_room);
 		free(rf.hist_wrap);
-		free(nchg);
 		return false;
 	}
 
@@ -1233,12 +1180,10 @@ static bool reflow(struct vt *vt, int cols, int rows, int *py, struct vt_cursor 
 		free(vt->hist_len);
 		free(vt->hist_room);
 		free(vt->hist_wrap);
-		free(vt->hist_chg);
 		vt->hist = rf.hist;
 		vt->hist_len = rf.hist_len;
 		vt->hist_room = rf.hist_room;
 		vt->hist_wrap = rf.hist_wrap;
-		vt->hist_chg = nchg;
 		vt->hist_count = nh;
 		vt->hist_head = nh % vt->hist_cap;
 		vt->scrolled = (uint64_t)(first + top);
@@ -1428,7 +1373,7 @@ static void put_mark(struct vt *vt, uint32_t mark)
 		l->attr |= ATTR_APART;
 	l->cp = cp;
 	mark_row(vt, c->y);
-	row->changed = true;
+	note(vt, c->y, c->y);
 }
 
 /* Format characters of width 0 that are not marks on the one before: those
@@ -1480,7 +1425,8 @@ static bool put(struct vt *vt, uint32_t cp)
 			/* a row that ended its line goes on now: it is copied with
 			 * its blanks from here on (SEL8), so it changed (VT38) */
 			int join = gap ? vt->cols - 1 : vt->cols;
-			l->changed |= l->wrap != join; /* without a branch, as end_line() */
+			if (vt->watched && l->wrap != join)
+				note(vt, c->y, c->y);
 			l->wrap = join;
 			touch(l, l->wrap);
 		}
@@ -1509,7 +1455,7 @@ static bool put(struct vt *vt, uint32_t cp)
 	}
 	wrote(row, c->x + w);
 	mark_row(vt, c->y);
-	row->changed = true;
+	note(vt, c->y, c->y);
 	vt->lastcp = orig;
 	advance(vt, c->x + w, wrap); /* behind it, or a wrap pending (VT10) */
 	return true;
@@ -2188,7 +2134,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		shift_right(vt, l, c->x, n);
 		fill_row(l, c->x, c->x + n, blank(vt));
 		mark_row(vt, c->y);
-		l->changed = true;
+		note(vt, c->y, c->y);
 		c->wrapnext = false;
 		break;
 	case 'A': moveto(vt, c->x, MAX(c->y - n, c->y >= vt->top ? vt->top : 0)); break;
@@ -2234,12 +2180,8 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			c->wrapnext = false;
 			break;
 		case 3: /* from either screen (RESIZE.md H4) */
-			if (vt->hist_count) { /* the history's lines are the main screen's (VT38) */
-				int64_t first = (int64_t)vt->scrolled - vt->hist_count;
-				/* after another ED 3 the lines in the history follow on */
-				vt->erased_lo = vt->erased_hi > vt->erased_lo ? vt->erased_lo : first;
-				vt->erased_hi = (int64_t)vt->scrolled;
-			}
+			if (vt->hist_count) /* the history's lines are the main screen's (VT38) */
+				note(vt, -vt->hist_count, -1);
 			vt->hist_count = 0;
 			vt->view = 0;
 			vt_mark_all(vt);
@@ -2282,7 +2224,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		memmove(&l->c[c->x], &l->c[c->x + n], (size_t)(vt->cols - c->x - n) * sizeof *l->c);
 		fill_row(l, vt->cols - n, vt->cols, blank(vt)); /* E3, E1 */
 		mark_row(vt, c->y);
-		l->changed = true;
+		note(vt, c->y, c->y);
 		c->wrapnext = false;
 		break;
 	case 'S':
@@ -2713,7 +2655,7 @@ static size_t put_ascii(struct vt *vt, const unsigned char *s, size_t n)
 	}
 	wrote(row, x1 + 1);
 	mark_row(vt, c->y);
-	row->changed = true;
+	note(vt, c->y, c->y);
 	vt->lastcp = s[k - 1];
 	advance(vt, x1 + 1, vt->mode & MODE_AUTOWRAP);
 	return k;
@@ -2774,7 +2716,7 @@ HOT static size_t put_utf8(struct vt *vt, const unsigned char *s, size_t n)
 	}
 	wrote(row, x1 + 1);
 	mark_row(vt, c->y);
-	row->changed = true;
+	note(vt, c->y, c->y);
 	vt->lastcp = cps[k - 1];
 	advance(vt, x1 + 1, vt->mode & MODE_AUTOWRAP);
 	return i;

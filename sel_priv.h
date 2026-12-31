@@ -44,9 +44,8 @@ bool sel_renumber_ends(struct sel *s, int64_t from, int64_t n);
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n);
 
 /* sel_rows_moved() for the selection alone, and for the press before alone;
- * neither marks a row. Without vt it is not asked whether output changed a line
- * that went. SEL19, SEL11. */
-enum sel_moved sel_moved(struct sel *s, const struct vt *vt, int64_t lo, int64_t hi, int64_t n);
+ * neither marks a row. SEL19, SEL11. */
+enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n);
 void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n);
 
 #endif

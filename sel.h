@@ -76,7 +76,8 @@ bool sel_end(struct vt *vt, struct sel *s);
 void sel_refit(struct vt *vt, struct sel *s);
 
 /* The VT core tells when a line moves that s or the press before is on, and of
- * no other (vt_hold()): to be said before each vt_write(). As the lines move in
+ * no other (vt_hold()), and notes output into a line of one that is done
+ * (vt_watch()): to be said before each vt_write(). As the lines move in
  * it, sel_renumber() and sel_rows_moved() say it anew (SEL26). */
 void sel_hold(struct vt *vt, const struct sel *s);
 
@@ -92,11 +93,10 @@ bool sel_renumber(struct vt *vt, struct sel *s, int64_t from, int64_t n);
  * longer part of it, and it begins in column 0 of the first that stayed or
  * ends with the last that stayed: SEL_CUT. Outside lo to hi it is not touched.
  * SEL_ENDS when it lies across lo or hi, where other lines came in between its
- * own, when all of it went, or when output changed a line of it that went
- * (vt_went_changed()): the caller ends it. Of one being dragged each end in the
- * lines that stayed goes along, one in a line that went goes to the nearest
- * that stayed, column 0 of the first or the end of the last, and it never ends:
- * lines that come in between its ends are part of it (SEL19). */
+ * own, or when all of it went: the caller ends it. Of one being dragged each
+ * end in the lines that stayed goes along, one in a line that went goes to the
+ * nearest that stayed, column 0 of the first or the end of the last, and it
+ * never ends: lines that come in between its ends are part of it (SEL19). */
 enum sel_moved { SEL_STAYS, SEL_ENDS, SEL_CUT };
 
 /* Lines lo to hi scrolled in place by n, as vt_callbacks.moved says it: the

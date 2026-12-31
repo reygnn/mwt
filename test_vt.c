@@ -4759,11 +4759,12 @@ static void test_vt47_marks(void)
 	struct vt *vt = mk(10, 3, 0);
 	w(vt, "\033[4;31mu\033[m");
 	vt_changed_start(vt);
+	vt_watch(vt, 0, 0);
 	memset(vt->dirty, 0, 3 * sizeof *vt->dirty);
 	w(vt, "\xcc\x88");
 	struct cell c = vt->line[0]->c[0];
 	CHECK(c.cp == 0xfc && c.fg == 1 && (c.attr & ATTR_UNDERLINE) && (c.attr & ATTR_APART));
-	CHECK(vt->dirty[0] && vt->line[0]->changed && vt->c.x == 1);
+	CHECK(vt->dirty[0] && vt_changed(vt) && vt->c.x == 1);
 	vt_free(vt);
 	/* every letter: one cell, and apart what came */
 	vt = mk(10, 3, 0);
@@ -5912,74 +5913,112 @@ static void test_vt32_view(void)
 	vt_free(vt);
 }
 
-/* VT34: vt_new()'s size, and a terminal as new */
-/* VT38: whether each line of the history and the screen changed, counted
- * from vt->scrolled, against want: one char a line from line -nhist on, 'x'
- * for changed; lines beyond it are not. "*" for every line, beyond too, as
- * after a switch of screens. Also asked as one range, and after
- * vt_changed_start() none is. */
-static void changed_lines(struct vt *vt, const char *what, int nhist, const char *want)
+/* VT38: one line watched, which goes with its text as a selection does */
+static struct {
+	struct vt *vt;
+	int64_t line;
+	bool gone; /* it scrolled out in place */
+} watch;
+
+static void watch_line(void)
 {
-	int64_t s = (int64_t)vt->scrolled, first = s - (vt->hist_count > nhist ? (int64_t)vt->hist_count : nhist);
-	bool any = false;
-	for (int64_t l = first - 2; l < s + vt->rows + 2; l++) {
-		int64_t k = l - s + nhist;
-		bool exp = !strcmp(want, "*") || (k >= 0 && k < (int64_t)strlen(want) && want[k] == 'x');
-		bool got = vt_changed(vt, l, l);
-		any |= got;
-		if (got != exp) {
-			fprintf(stderr, "VT38 %s: line %lld %s\n", what, (long long)(l - s),
-				got ? "changed" : "did not change");
-			CHECK(!"VT38");
-		}
-	}
-	CHECK(vt_changed(vt, first - 2, s + vt->rows + 2) == any);
-	CHECK(!vt_changed(vt, s + 1, s)); /* no lines */
-	/* every line, and beyond: the screens were switched, and so said */
-	if (vt_switched(vt) != !strcmp(want, "*")) {
-		fprintf(stderr, "VT38 %s: %s\n", what, vt_switched(vt) ? "switched" : "not switched");
-		CHECK(!"VT38");
-	}
-	vt_changed_start(vt);
-	CHECK(!vt_changed(vt, INT64_MIN, INT64_MAX)); /* none until more output */
-	CHECK(!vt_switched(vt));
+	int64_t lo = watch.gone ? INT64_MAX : watch.line, hi = watch.gone ? INT64_MIN : watch.line;
+	vt_hold(watch.vt, lo, hi);
+	vt_watch(watch.vt, lo, hi);
 }
 
-/* after setup, what output changed: screen rows want_lo to want_hi, counted
- * from vt->scrolled as it is afterwards; want_lo > want_hi for none, ALL for
- * every line */
+static void watch_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
+{
+	(void)ud;
+	CHECK(watch.line >= lo && watch.line <= hi); /* told of no other (VT39) */
+	watch.line -= n;
+	watch.gone = watch.line < lo || watch.line > hi;
+	watch_line();
+}
+
+static void watch_renumber(void *ud, int64_t from, int64_t n)
+{
+	(void)ud;
+	if (watch.line >= from)
+		watch.line += n;
+	watch_line();
+}
+
+/* VT38: which lines out changes in cols x rows after setup. Each line there is then,
+ * and two above the history's first, is watched in a terminal of its own, and
+ * looked for in want where its text is after out: a character a line, 'x' for
+ * changed, those before '|' above the screen, the last just above it. Behind '>'
+ * those that scrolled out in place, from the first on. What want leaves out did not
+ * change. "*": the screens were switched, and so said. */
+static void changed_lines(const char *what, int cols, int rows, int hist, const char *setup,
+			  const char *out, const char *want)
+{
+	static const struct vt_callbacks cb = { .moved = watch_moved, .renumber = watch_renumber };
+	const char *bar = strchr(want, '|'), *went = strchr(want, '>');
+	bool all = !strcmp(want, "*");
+	int len = (int)(went ? went - want : (int64_t)strlen(want)), x = 0, seen = 0, gone = 0;
+	for (const char *p = want; *p; p++)
+		x += *p == 'x';
+	for (int i = 0;; i++) {
+		struct vt *vt = watch.vt = vt_new(cols, rows, hist, &cb);
+		w(vt, setup);
+		vt_changed_start(vt);
+		watch.line = vt_abs_first(vt) - 2 + i;
+		watch.gone = false;
+		if (watch.line >= (int64_t)vt->scrolled + rows) {
+			vt_free(vt);
+			break;
+		}
+		watch_line();
+		CHECK(!vt_changed(vt) && !vt_switched(vt)); /* nothing yet */
+		w(vt, out);
+		bool exp = false, got = vt_changed(vt);
+		if (!all && !watch.gone) {
+			int64_t k = watch.line - (int64_t)vt->scrolled + (bar - want);
+			k += k >= bar - want; /* the bar itself */
+			exp = k >= 0 && k < len && want[k] == 'x';
+		} else if (watch.gone) {
+			gone++;
+			exp = went && gone <= (int)strlen(went + 1) && went[gone] == 'x';
+		}
+		seen += exp;
+		if ((!all && got != exp) || vt_switched(vt) != all) {
+			fprintf(stderr, "VT38 %s: line %lld%s %s, %s\n", what,
+				(long long)(watch.line - (int64_t)vt->scrolled), watch.gone ? " (gone)" : "",
+				got ? "changed" : "did not change", vt_switched(vt) ? "switched" : "not switched");
+			CHECK(!"VT38");
+		}
+		checks++;
+		vt_changed_start(vt);
+		CHECK(!vt_changed(vt) && !vt_switched(vt)); /* none until more output */
+		vt_free(vt);
+	}
+	if (!all && seen != x) {
+		fprintf(stderr, "VT38 %s: %d of the %d changed lines of the test were there before\n", what, seen, x);
+		CHECK(!"VT38");
+	}
+}
+
+/* the same in 10x5, the screen rows want_lo to want_hi, as they are after out;
+ * want_lo > want_hi for none, ALL for a switch of screens */
 #define ALL -1000, 1000
 static void changed_case(const char *what, int hist, const char *setup, const char *out,
 			 int want_lo, int want_hi)
 {
-	struct vt *vt = mk(10, 5, hist);
-	w(vt, setup);
-	vt_changed_start(vt);
-	w(vt, out);
-	int nhist = (int)vt->hist_count;
-	char want[VT_MAX_ROWS + 64] = "*";
+	char want[16] = "*";
 	if (want_lo > -1000) {
-		for (int k = 0; k < nhist + vt->rows; k++)
-			want[k] = k - nhist >= want_lo && k - nhist <= want_hi ? 'x' : '.';
-		want[nhist + vt->rows] = 0;
+		want[0] = want_lo == -1 ? 'x' : '.';
+		want[1] = '|';
+		for (int y = 0; y < 5; y++)
+			want[2 + y] = y >= want_lo && y <= want_hi ? 'x' : '.';
+		want[7] = 0;
 	}
-	changed_lines(vt, what, nhist, want);
-	vt_free(vt);
+	changed_lines(what, 10, 5, hist, setup, out, want);
 }
 
-/* the same, with each line given: those before '|' above the screen */
-static void changed_mask(const char *what, const char *setup, const char *out, const char *mask)
+static void changed_mask(const char *what, const char *setup, const char *out, const char *want)
 {
-	struct vt *vt = mk(10, 5, 100);
-	w(vt, setup);
-	vt_changed_start(vt);
-	w(vt, out);
-	char want[64];
-	const char *bar = strchr(mask, '|');
-	int nhist = (int)(bar - mask);
-	snprintf(want, sizeof want, "%.*s%s", nhist, mask, bar + 1);
-	changed_lines(vt, what, nhist, want);
-	vt_free(vt);
+	changed_lines(what, 10, 5, 100, setup, out, want);
 }
 
 static void test_vt38_changed(void)
@@ -6048,13 +6087,12 @@ static void test_vt38_changed(void)
 	changed_mask("ED 3, then a line into the history", "\033[5;1H\n\n",
 		     "\033[3J\033[1;1Hc\033[5;1H\n", "xxx|.....");
 
-	/* A scroll in place changes no line: a changed row keeps its byte where
-	 * its text goes, and a row that comes in new has none, also where it
-	 * was a changed row that went */
+	/* A scroll in place changes no line: one that changed has where its text goes,
+	 * and also where it went */
 	changed_mask("a changed row goes up with its text", "\033[2;4r", "\033[3;1Hx\033[S", "|.x...");
 	changed_mask("a changed row goes down with its text", "\033[2;4r", "\033[3;1Hx\033[T", "|...x.");
-	changed_mask("a changed row scrolled out, SU", "\033[2;4r", "\033[2;1Hx\033[S", "|.....");
-	changed_mask("a changed row scrolled out, SD", "\033[2;4r", "\033[4;1Hx\033[T", "|.....");
+	changed_mask("a changed row scrolled out, SU", "\033[2;4r", "\033[2;1Hx\033[S", "|.....>x");
+	changed_mask("a changed row scrolled out, SD", "\033[2;4r", "\033[4;1Hx\033[T", "|.....>x");
 	/* A row whose line ends where it went on, or goes on where it ended, is
 	 * copied otherwise (SEL8): it changed. The row above a region that
 	 * scrolls, up or down; the last row of a region that scrolls up; the
@@ -6084,81 +6122,76 @@ static void test_vt38_changed(void)
 
 	/* a region from the first row into the history: a line changed below it
 	 * goes with its text, the region's lines keep theirs */
-	struct vt *vt = mk(10, 5, 100);
-	w(vt, "\033[1;3r\033[5;1Hy");
-	w(vt, "\033[3;1H\n\n");
-	CHECK(vt->hist_count == 2 && renum_rows == 2);
-	changed_lines(vt, "a region into the history, a line below", 2, "......x");
-	vt_free(vt);
+	changed_mask("a region into the history, a line below", "\033[1;3r", "\033[5;1Hy\033[3;1H\n\n",
+		     "..|....x");
 	/* two ED 3 with lines between: all their lines */
 	changed_mask("ED 3 twice", "\033[5;1H\n\n", "\033[3J\033[5;1H\n\n\n\033[3J", "xxxxx|.....");
+	/* of the lines that go in place each for itself: the first and the last of
+	 * them, and none that did not change, up and down, in one scroll or in two */
+	changed_mask("the first and the last that go", "", "\033[2;5r\033[2;1Hx\033[4;1Hy\033[3S", "|.....>x.x");
+	changed_mask("the last that goes, one behind it", "\033[2;5r", "\033[3;1Hx\033[4;1Hy\033[2S",
+		     "|.x...>.x");
+	changed_mask("the first that goes down", "\033[2;5r", "\033[3;1Hx\033[4;1Hy\033[2T", "|....x>x.");
+	changed_mask("gone in the second scroll", "\033[2;5r", "\033[3;1Hx\033[S\033[S", "|.....>.x");
+	changed_mask("changed between two scrolls", "\033[2;5r", "\033[S\033[2;1Hx\033[S", "|.....>.x");
 
-	/* lines that fall out of a full history after output changed them stay
-	 * changed: from the first to the last such one; unchanged ones do not */
-	vt = mk(10, 5, 3);
-	int64_t l0 = (int64_t)vt->scrolled;
-	w(vt, "\033[1;1Hx\033[3;1Hy\033[5;1H\n\n\n\n\n\n\n\n");
-	CHECK(vt_abs_first(vt) == l0 + 5);
-	CHECK(vt_changed(vt, l0, l0) && vt_changed(vt, l0 + 1, l0 + 1) && vt_changed(vt, l0 + 2, l0 + 2));
-	CHECK(!vt_changed(vt, l0 + 3, l0 + 4) && !vt_changed(vt, INT64_MIN, l0 - 1));
-	vt_changed_start(vt);
-	w(vt, "\n\n\n\n\n");
-	CHECK(!vt_changed(vt, INT64_MIN, INT64_MAX)); /* unchanged, they fall out unmarked */
-	vt_free(vt);
-	/* one line alone that falls out changed; and after another start only
-	 * those since: the one between the two did not change */
-	vt = mk(10, 5, 3);
-	l0 = (int64_t)vt->scrolled;
-	w(vt, "\033[1;1Hx\033[5;1H\n\n\n\n\n");
-	CHECK(vt_abs_first(vt) == l0 + 2);
-	CHECK(vt_changed(vt, l0, l0) && !vt_changed(vt, l0 + 1, l0 + 1));
-	vt_changed_start(vt);
-	w(vt, "\033[1;1Hy\033[5;1H\n\n\n\n\n\n");
-	CHECK(vt_changed(vt, l0 + 5, l0 + 5) && !vt_changed(vt, l0, l0 + 4));
-	/* nor does ED 3 change lines that were gone before it */
-	vt_changed_start(vt);
+	/* lines that fall out of a full history after output changed them have
+	 * changed still, and no other */
+	changed_lines("two that fell out", 10, 5, 3, "", "\033[1;1Hx\033[3;1Hy\033[5;1H\n\n\n\n\n\n\n\n",
+		      "x.x.....|.....");
+	changed_lines("lines that fall out unchanged", 10, 5, 3, "x\033[5;1H\n\n\n", "\n\n\n\n\n", "|.....");
+	changed_lines("one, after others before the start", 10, 5, 3, "\033[1;1Hx\033[5;1H\n\n\n\n\n",
+		      "\033[1;1Hy\033[5;1H\n\n\n\n\n\n", "x.....|.....");
+	changed_lines("ED 3, not those gone before it", 10, 5, 3, "\033[5;1H\n\n\n\n\n\n\n\n", "\033[3J",
+		      "xxx|.....");
+	changed_lines("changed before the start, then out", 10, 5, 3, "\033[1;1Hx\033[5;1H\n", "\n\n\n", "|.....");
+	changed_lines("changed, then ED 3, then its slot taken", 5, 2, 2, "", "a\r\n\n\033[3J\n\n\nb\n\n\n\n",
+		      "x.......|..");
+	/* the history's newest changes as its line ends, not the one before it */
+	changed_lines("the newest before ED 2", 10, 5, 10, "\033[4;1Hx\033[5;1Habcdefghijkl\n\n\n\n", "\033[2J",
+		      "....x|xxxxx");
+
+	/* more lines than one, meeting it at either end; none; ones beside it, and
+	 * too far away for an int */
+	static const struct { int64_t lo, hi; bool changed; } of[] = {
+		{ 2, 2, true }, { 0, 2, true }, { 2, 4, true }, { 0, 4, true }, { INT64_MIN, INT64_MAX, true },
+		{ INT64_MIN, 2, true }, { 2, INT64_MAX, true }, { 0, 1, false }, { 3, 4, false },
+		{ INT64_MIN, 1, false }, { 3, INT64_MAX, false }, { 3, 2, false }, { INT64_MAX, INT64_MIN, false },
+		{ ((int64_t)1 << 32) + 2, ((int64_t)1 << 32) + 2, false },
+		{ -((int64_t)1 << 32) + 2, -((int64_t)1 << 32) + 2, false },
+	};
+	for (size_t i = 0; i < sizeof of / sizeof *of; i++) {
+		struct vt *vt = mk(10, 5, 3);
+		vt_watch(vt, of[i].lo, of[i].hi);
+		w(vt, "\033[3;1Hx");
+		CHECK(vt_changed(vt) == of[i].changed);
+		/* what changed stays said as other lines are watched, or none */
+		vt_watch(vt, INT64_MAX, INT64_MIN);
+		CHECK(vt_changed(vt) == of[i].changed);
+		vt_changed_start(vt);
+		w(vt, "\033[3;1Hy");
+		CHECK(!vt_changed(vt));
+		vt_free(vt);
+	}
+	/* ED 3 without a line in the history changes none, not the first row either */
+	struct vt *vt = mk(10, 5, 3);
+	vt_watch(vt, -1, 0);
 	w(vt, "\033[3J");
-	CHECK(vt_changed(vt, l0 + 8, l0 + 8) && !vt_changed(vt, l0, l0 + 7));
+	CHECK(!vt_changed(vt));
 	vt_free(vt);
-	/* the line below the screen, and ones too far away for an int */
+	/* a new terminal watches none */
 	vt = mk(10, 5, 3);
-	w(vt, "x");
-	CHECK(vt_changed(vt, 0, 5) && !vt_changed(vt, 5, 5) && !vt_changed(vt, 1, 5));
-	CHECK(!vt_changed(vt, (int64_t)1 << 32, (int64_t)1 << 32) &&
-	      !vt_changed(vt, -((int64_t)1 << 32), -((int64_t)1 << 32)));
-	vt_free(vt);
-	/* the history's newest changes as its line ends, the one before it that
-	 * changed before the start does not */
-	vt = mk(10, 5, 10);
-	w(vt, "\033[4;1Hx\033[5;1Habcdefghijkl\n\n\n\n");
-	vt_changed_start(vt);
-	w(vt, "\033[2J");
-	l0 = (int64_t)vt->scrolled;
-	CHECK(vt->hist_count == 5 && vt_changed(vt, l0 - 1, l0 - 1) && !vt_changed(vt, l0 - 2, l0 - 2));
-	vt_free(vt);
-	/* one changed before the start that falls out after it: counted then */
-	vt = mk(10, 5, 3);
-	w(vt, "\033[1;1Hx\033[5;1H\n");
-	l0 = (int64_t)vt->scrolled - 1;
-	vt_changed_start(vt);
-	w(vt, "\n\n\n");
-	CHECK(vt_abs_first(vt) > l0 && !vt_changed(vt, INT64_MIN, INT64_MAX));
+	w(vt, "x\033[2J\033c");
+	CHECK(!vt_changed(vt));
 	vt_free(vt);
 
-	/* a resize starts anew, a row written as a region scrolled */
+	/* a resize starts anew, after a write as after a switch of screens */
 	vt = mk(10, 5, 100);
+	vt_watch(vt, INT64_MIN, INT64_MAX);
 	w(vt, "x");
-	CHECK(vt_resize(vt, 12, 6) && !vt_changed(vt, INT64_MIN, INT64_MAX));
-	w(vt, "\033[2;4r\033[4;1H\n");
-	CHECK(vt_resize(vt, 10, 5) && !vt_changed(vt, INT64_MIN, INT64_MAX));
-	/* and lines that went into the history meanwhile are none, nor changed */
-	w(vt, "\033[r\033[5;1Habcdefghijkl\033[1;1Hx");
-	CHECK(vt_resize(vt, 4, 5) && vt->hist_count > 0 && !vt_changed(vt, INT64_MIN, INT64_MAX));
-	/* nor a switch of screens or an ED 3 before it */
+	CHECK(vt_changed(vt) && vt_resize(vt, 12, 6) && !vt_changed(vt));
 	w(vt, "\033[?1049h\033[?1049l");
-	CHECK(vt_resize(vt, 6, 5) && !vt_changed(vt, INT64_MIN, INT64_MAX));
-	w(vt, "\033[3J");
-	CHECK(vt_resize(vt, 5, 5) && !vt_changed(vt, INT64_MIN, INT64_MAX));
+	CHECK(vt_switched(vt) && vt_resize(vt, 6, 5) && !vt_switched(vt) && !vt_changed(vt));
 	vt_free(vt);
 }
 
@@ -6191,42 +6224,6 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
 	}
 	checks++;
 	vt_free(vt);
-}
-
-/* VT39: while a move is told, the lines of it, as it counts them, that went
- * after output changed them: from vt_went_changed() line by line, counted
- * from the move's first, "-" for none */
-static struct vt *went_vt;
-static char went_log[128];
-static void went_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
-{
-	(void)ud, (void)n;
-	size_t l = strlen(went_log);
-	snprintf(went_log + l, sizeof went_log - l, "[");
-	for (int64_t x = lo; x <= hi; x++) {
-		l = strlen(went_log);
-		snprintf(went_log + l, sizeof went_log - l, "%s", vt_went_changed(went_vt, x, x) ? "x" : ".");
-	}
-	l = strlen(went_log);
-	snprintf(went_log + l, sizeof went_log - l, "]");
-}
-
-static void went_case(const char *what, const char *setup, const char *out, const char *want)
-{
-	struct vt_callbacks cb = { .moved = went_moved };
-	went_vt = vt_new(10, 6, 100, &cb);
-	vt_hold(went_vt, INT64_MIN, INT64_MAX);
-	w(went_vt, "\033[?1049h");
-	w(went_vt, setup);
-	vt_changed_start(went_vt);
-	went_log[0] = 0;
-	w(went_vt, out);
-	if (strcmp(went_log, want)) {
-		fprintf(stderr, "VT39 %s: \"%s\", expected \"%s\"\n", what, went_log, want);
-		CHECK(!"VT39 went");
-	}
-	checks++;
-	vt_free(went_vt);
 }
 
 /* VT46: with sync_stop, vt_write() stops after the sequence that resets
@@ -6658,27 +6655,6 @@ static void test_vt21_sync_off(void)
 	vt_free(vt);
 }
 
-static void test_vt39_went(void)
-{
-	went_case("a changed row goes up", "", "\033[1;1Hx\033[6;1H\n", "[x.....]");
-	went_case("one that did not change", "", "\033[2;1Hx\033[6;1H\n", "[......]");
-	went_case("each scroll by itself, its row the first then", "", "\033[2;1Hx\033[6;1H\n\n", "[......][x.....]");
-	/* the first and the last of them, and what is between with them */
-	went_case("the first and the last that go", "", "\033[1;1Hx\033[3;1Hy\033[3S", "[xxx...]");
-	went_case("the last that goes, not one behind it", "", "\033[2;1Hx\033[3;1Hy\033[2S", "[.x....]");
-	went_case("the first that goes down", "", "\033[4;1Hx\033[5;1Hy\033[2T", "[....x.]");
-	went_case("a changed row goes down", "", "\033[6;1Hx\033[1;1H\033M", "[.....x]");
-	went_case("two going down, one after the other", "", "\033[5;1Hy\033[6;1Hx\033[1;1H\033M\033M",
-		  "[.....x][.....x]");
-	went_case("a region's", "\033[2;4r", "\033[2;1Hx\033[S", "[x..]");
-	went_case("one that came in and changed goes as any", "", "\033[6;1H\nx\n\n\n\n\n\n",
-		  "[......][......][......][......][......][......][x.....]");
-	went_case("each move by itself", "", "\033[1;1Hx\033[6;1H\n\033[1;1H\033M", "[x.....][......]");
-	/* a move's lines are its own: not from the ones of the move before */
-	went_case("up, then down", "a\r\nb\r\nc\r\nd\r\ne\r\nf",
-		  "\033[1;1Hx\033[S\033[6;1Hy\033[T", "[x.....][.....x]");
-}
-
 /* VT39: while a move or renumber is told, the core is as it left it: the
  * text of line l of a move is in l - n, that of line l of a renumber in
  * l + n; logged as "m TEXT;" and "r TEXT;", the first four characters, of
@@ -6934,6 +6910,7 @@ static void test_vt39_held(void)
 	vt_free(vt);
 }
 
+/* VT34: vt_new()'s size, and a terminal as new */
 static void test_vt34_new(void)
 {
 	static const struct { int c, r, h, wc, wr, wh; } cases[] = {
@@ -7210,8 +7187,12 @@ static void test_vt3_limits(void)
 	CHECK(!bad && vt->c.wrapnext);
 	/* VT38: it changed the line, as a run of ASCII does */
 	vt_changed_start(vt);
+	vt_watch(vt, 1, 1);
 	w(vt, "\r\xc3\xa9");
-	CHECK(vt_changed(vt, 0, 0) && !vt_changed(vt, 1, 1));
+	CHECK(!vt_changed(vt));
+	vt_watch(vt, 0, 0);
+	w(vt, "\r\xc3\xa9");
+	CHECK(vt_changed(vt));
 	vt_free(vt);
 }
 
@@ -7279,15 +7260,6 @@ static void test_edges(void)
 		vt_drawn(vt, r);
 	w(vt, "\033[1;5r\033[5;1H\n\033[1;3r\033[3;1H\n");
 	CHECK(vt_marked(vt, 3) && vt_marked(vt, 4) && !vt_marked(vt, 5));
-	vt_free(vt);
-	/* VT38: a changed line that ED 3 took is not one that fell out later, when
-	 * its slot takes another: the lines between it and the next that does are as
-	 * they were */
-	vt = mk(5, 2, 2);
-	vt_changed_start(vt);
-	w(vt, "a\r\n\n\033[3J\n\n\nb\n\n\n\n");
-	CHECK(vt->scrolled == 8 && vt_changed(vt, 0, 0) && vt_changed(vt, 5, 5));
-	CHECK(!vt_changed(vt, 1, 4));
 	vt_free(vt);
 	/* EL 1 and ED 1 in the first column take that one cell (VT17) */
 	vt = mk(5, 3, 0);
@@ -7518,7 +7490,6 @@ int main(void)
 	test_vt34_new();
 	test_vt38_changed();
 	test_vt39_moved();
-	test_vt39_went();
 	test_vt45_sync_n();
 	test_vt21_sync_off();
 	test_vt46_sync_stop();

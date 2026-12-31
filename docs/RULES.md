@@ -558,8 +558,8 @@ Backspace with Ctrl alone is as xterm's: vim inserts `^_` for its form.
   below it does not end it, which xterm, kitty and Alacritty keep too. One
   being dragged does not end by that: its text is taken when it is let go, and
   what comes after ends it then. A line of it that output changed and that
-  then scrolled out in place in the same write ends it too
-  (`vt_went_changed()`), as where the change came in a read of its own. One
+  then scrolled out in place in the same write ends it too, as where the
+  change came in a read of its own. One
   that is done ends as well when all its lines have fallen out of the
   history, as when all of it scrolled out in place (SEL19); with some still
   there it keeps those (SEL6). A switch of screens ends any, also one being
@@ -625,7 +625,9 @@ Backspace with Ctrl alone is as xterm's: vim inserts `^_` for its form.
   on its cell counts on.
 - **SEL26.** `sel_hold()` tells the VT core which lines move something here
   (VT39): from the first to the last of the range, of one selected or being
-  dragged, and of the press before (SEL11), as far as there are any. What
+  dragged, and of the press before (SEL11), as far as there are any. And which
+  end it where output changes them (VT38, SEL18): the range of one that is done,
+  and of no other. What
   writes says it before each `vt_write()`; in it only the two callbacks change
   them, so `sel_renumber()` and `sel_rows_moved()` say it anew themselves.
 
@@ -1006,30 +1008,26 @@ Keys (`vt_key()`):
   them, but before `CSI Z` of BackTab. Other modifiers change none of them.
 - **VT37.** `vt_key()` writes nothing and gives 0 for a key it does not know,
   or where the bytes do not fit; 16 bytes always fit.
-- **VT38.** `vt_changed()` says whether output changed the cells of one of the
-  absolute lines asked for, of the screen shown, since `vt_changed_start()`,
-  which starts both screens anew. Each line by itself: a line between two that
-  changed has not. A character written, an erase (EL, ED, ECH; ED 3 the lines
-  the history held, of the main screen), a character inserted or deleted, and
-  RIS, which erases both screens. A row whose line ends where it went on, or
-  goes on where it ended, has changed as well, for it is copied otherwise
+- **VT38.** A selection ends where output changes a line of it (SEL18), and
+  the VT core knows no more of it than `vt_watch()` says: the first and the last
+  line watched, at first none. `vt_changed()` says whether output changed the
+  cells of a line while it was watched, since `vt_changed_start()`. It is noted
+  as the line changes, so it holds wherever that goes then: along in place, out
+  of the region, into the history, out of its far end. Each line by itself: one
+  between two that changed has not. A character written, an erase (EL, ED, ECH;
+  ED 3 the lines the history held, of the main screen), a character inserted or
+  deleted, and RIS, which erases the screen. A row whose line ends where it went
+  on, or goes on where it ended, has changed as well, for it is copied otherwise
   (SEL8): the row above rows that scroll, or the history's newest above them;
   the history's newest where the screen is erased from its first cell or by
   `RIS` (J7); the last row of a region that scrolls up, and the last that stays of rows
-  that scroll down; the row a character leaves that does not fit (J1, J2). A switch of
-  screens (47, 1047, 1049, and `RIS` on the alternate screen) changes every
-  line, also there and back in one write, so that nothing depends on how the
-  output falls into reads, and `vt_switched()` says that there was one. Not a
-  scroll. Into the history its lines keep their text and their count moves on,
-  a line changed before keeps that in the history, and a changed line below
-  the region goes with its text as a renumber says. A line that falls out of
-  the history's far end after output changed it has changed still: lines
-  from the first to the last such one, which a selection that keeps some of
-  its lines meets only where it held one, as lines fall out from the oldest
-  on. In place its rows keep
-  their text, and what had changed has where it is now; a row that comes in
-  new has not, and VT39 says where the rows went. Not a move of the cursor nor
-  what only draws anew (DECSCUSR, a soft reset). A resize starts it anew.
+  that scroll down; the row a character leaves that does not fit (J1, J2). Not a
+  scroll, whose lines keep their text: who watches one is told where it is
+  then (VT39), and says it anew. Not a move of the cursor nor what only draws
+  anew (DECSCUSR, a soft reset). A switch of screens (47, 1047, 1049, and `RIS`
+  on the alternate screen) is said by `vt_switched()`, watched or not, also there
+  and back in one write, so that nothing depends on how the output falls into
+  reads. A resize starts both anew.
 - **VT39.** What scrolls is told to whoever holds its lines: `vt_hold()` says
   which, from the first to the last, and a scroll that reaches none of them is
   not told. At first there are none.
@@ -1047,12 +1045,8 @@ Keys (`vt_key()`):
   of the main screen where there is no history to take them. Each scroll is
   told by itself, at once: the screen, the line count, the rows' marks and the
   block that moved (VT44) are as it left them, so that what the display marks
-  for it lands on the rows it means (VT33). While a move is told,
-  `vt_went_changed()` says whether lines, as the move counts them, meet the
-  first to the last that went in it after output changed them (VT38): the rows
-  that go are the first or the last of the move's, so a selection that keeps
-  some of its lines meets these only where it held one. Without the callback
-  nothing is told.
+  for it lands on the rows it means (VT33). Without the callback nothing is
+  told.
 
 
 ### 2.10 look: what a cell looks like
