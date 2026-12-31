@@ -1639,6 +1639,13 @@ static void read_left(void)
 	int64_t t0 = mono_us();
 	CHECK(shell_read(p[0], &turn, &gone) == 15 && got_calls == 5);
 	CHECK(mono_us() - t0 >= 200000 && mono_us() - t0 < 700000);
+	/* and after one whose rest ends the turn (SHELL24): the next turn reads at once */
+	turn.ms = 0;
+	CHECK(write(p[1], "0123", 4) == 4);
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && shell_left(&turn));
+	t0 = mono_us();
+	CHECK(shell_read(p[0], &turn, &gone) == 1 && !shell_left(&turn));
+	CHECK(mono_us() - t0 >= 200000);
 	/* nor after a long read, however short its last piece is */
 	static char large[SHELL_SHORT_READ + 3];
 	CHECK(write(p[1], large, sizeof large) == (ssize_t)sizeof large);

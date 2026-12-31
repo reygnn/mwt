@@ -406,14 +406,14 @@ size_t shell_read(int fd, struct shell_turn *turn, bool *gone)
 		size_t k = turn->got(turn->ud, turn->buf + turn->at, turn->len - turn->at);
 		turn->at += k;
 		total += k;
-		if (rest && !shell_left(turn)) /* the caller may draw now (SHELL24) */
-			break;
 		/* After the first read too: the writer may share the CPU, and
 		 * the next read would find nothing yet. An echo waits once (SHELL10). */
 		if (!shell_left(turn) && turn->len < SHELL_SHORT_READ && turn->pause_us > 0) {
 			struct timespec ts = { 0, (long)turn->pause_us * 1000 };
 			nanosleep(&ts, NULL);
 		}
+		if (rest && !shell_left(turn)) /* the caller may draw now (SHELL24) */
+			break;
 		struct pollfd p = { turn->stop_fd, POLLIN, 0 };
 		if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */
 			break;
