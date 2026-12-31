@@ -417,6 +417,8 @@ HOT static void push_hist(struct vt *vt, const struct row *row)
 	 * skipping it would shift every line number a selection holds */
 	if (dst)
 		memcpy(dst, row->c, len * sizeof *dst);
+	else if (len)
+		note(vt, 0, 0); /* what it held is gone (VT38) */
 	vt->hist_len[slot] = dst ? len : 0;
 	vt->hist_wrap[slot] = dst ? row->wrap : 0;
 	vt->hist_head = (slot + 1) % vt->hist_cap;

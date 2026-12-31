@@ -761,6 +761,28 @@ static bool overwritten_by(struct sel s, const char *out)
 	return r;
 }
 
+/* SEL18: a selected line that goes into the history without the memory for it ends the
+ * selection, or that would copy nothing */
+static void test_lost(void)
+{
+	for (int fails = 0; fails < 2; fails++) {
+		struct vt *vt = mk(12, 5, 10);
+		vt_write(vt, "text\033[5;1H", 10);
+		struct sel s = fit(vt, sel_of(SEL_LINE, 0, 0, 0, 0));
+		vt_changed_start(vt);
+		sel_hold(vt, &s);
+		countdown = fails ? 0 : -1;
+		injected = false;
+		vt_write(vt, "\n", 1);
+		countdown = -1;
+		CHECK(injected == (fails == 1) && sel_overwritten(&s, vt) == (fails == 1));
+		char *t = sel_text(vt, &s);
+		CHECK(t && !strcmp(t, fails ? "" : "text"));
+		free(t);
+		vt_free(vt);
+	}
+}
+
 /* The first row of 12 columns after setup, selected: its text is before;
  * after out it would be after. Whether out ends the selection. */
 static bool join_ends(const char *setup, const char *out, const char *before, const char *after)
@@ -2296,6 +2318,7 @@ int main(void)
 	test_range();
 	test_range_wide();
 	test_overwritten();
+	test_lost();
 	test_fell_out();
 	test_covers();
 	test_text();

@@ -6179,6 +6179,27 @@ static void test_vt38_changed(void)
 	w(vt, "\033[3J");
 	CHECK(!vt_changed(vt));
 	vt_free(vt);
+	/* a line that goes into the history without the memory for it is empty there: it
+	 * changed, and neither the next one nor one that had nothing in it */
+	static const struct { int line; const char *text; bool changed; } lost[] = {
+		{ 0, "ab", true }, { 1, "ab", false }, { 0, "", false },
+	};
+	for (size_t i = 0; i < sizeof lost / sizeof *lost; i++) {
+		vt = mk(10, 5, 3);
+		w(vt, lost[i].text);
+		w(vt, "\r\ncd\033[5;1H");
+		vt_changed_start(vt);
+		vt_watch(vt, lost[i].line, lost[i].line);
+		countdown = 0;
+		injected = false;
+		w(vt, "\n");
+		countdown = -1;
+		int len = -1;
+		vt_abs_line(vt, 0, &len);
+		CHECK(injected && vt->hist_count == 1 && len == 0);
+		CHECK(vt_changed(vt) == lost[i].changed);
+		vt_free(vt);
+	}
 	/* a new terminal watches none */
 	vt = mk(10, 5, 3);
 	w(vt, "x\033[2J\033c");
