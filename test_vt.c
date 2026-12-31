@@ -6285,9 +6285,9 @@ static void test_vt46_sync_stop(void)
 	}
 }
 
-/* VT50: with rep_stop, vt_write() stops after the REP that brings its cells to
- * VT_REP_STOP, and called on from each stop ends as without */
-static void test_vt50_rep_stop(void)
+/* VT50: with work_stop, vt_write() stops after the sequence that brings its cells
+ * to VT_WORK_STOP, and called on from each stop ends as without */
+static void test_vt50_work_stop(void)
 {
 	/* 100x40: a REP of 65535 is cut to 81 rows (W1), 8100 cells and the rest
 	 * of a row: 8135, so that the ninth of them passes 65536 */
@@ -6298,8 +6298,8 @@ static void test_vt50_rep_stop(void)
 		memcpy(out + i * LEN, rep, LEN);
 	memcpy(out + REPS * LEN, "end", 3);
 	struct vt *whole = mk(100, 40, 50), *vt = mk(100, 40, 50);
-	CHECK(vt_write(whole, out, sizeof out) == sizeof out); /* without rep_stop all of it */
-	vt_set_rep_stop(vt, true);
+	CHECK(vt_write(whole, out, sizeof out) == sizeof out); /* without work_stop all of it */
+	vt_set_work_stop(vt, true);
 	CHECK(vt_write(vt, out, sizeof out) == 9 * LEN && !vt_sync_stopped(vt));
 	/* counted from each call on */
 	CHECK(vt_write(vt, out + 9 * LEN, sizeof out - 9 * LEN) == 9 * LEN);
@@ -6317,7 +6317,7 @@ static void test_vt50_rep_stop(void)
 		memcpy(out + i * LEN, rep, LEN);
 	/* 65536 to the cell are enough: 64 of 1024 */
 	struct vt *even = mk(64, 40, 50);
-	vt_set_rep_stop(even, true);
+	vt_set_work_stop(even, true);
 	char exact[64 * 8 + 1];
 	for (int i = 0; i < 64; i++)
 		memcpy(exact + i * 8, "x\033[1024b", 8);
@@ -6346,6 +6346,71 @@ static void test_vt50_rep_stop(void)
 	CHECK(vt_write(vt, two, n) == 2 * SETS + MUCH && !vt_sync_stopped(vt));
 	CHECK(vt_write(vt, two + 2 * SETS + MUCH, 2 * SETS + 1) == 2 * SETS && vt_sync_stopped(vt));
 	vt_free(whole);
+	vt_free(vt);
+}
+
+/* VT50: the rows that scroll out or are erased count as well, those of the region
+ * alone, and a stop at a picture does not begin the count anew */
+static void test_vt50_rows(void)
+{
+	/* 128x64: 8192 cells a screen, eight of them stop */
+	static const struct { const char *before, *out; int n; } rows[] = {
+		{ "", "\033[99S", 8 }, { "", "\033[99T", 8 },
+		{ "", "\033[32S", 16 }, { "", "\033[32T", 16 },
+		{ "\033[33;64r", "\033[99S", 16 }, { "\033[33;64r", "\033[99T", 16 },
+		{ "\033[H", "\033[99L", 8 }, { "\033[H", "\033[99M", 8 },
+		{ "\033[33H", "\033[99L", 16 }, { "\033[33H", "\033[99M", 16 },
+		{ "\033[H", "\033[16L", 32 }, { "\033[H", "\033[16M", 32 },
+		{ "\033[H", "\033[J", 8 }, { "\033[33H", "\033[J", 16 },
+		{ "\033[64H", "\033[1J", 8 }, { "\033[32H", "\033[1J", 16 },
+		{ "", "\033[2J", 8 },
+		{ "\033[33;64r\033[H", "\033[99L", 0 }, /* outside the region: nothing */
+		{ "", "\033[3J", 0 }, { "", "\033[K", 0 }, { "", "\n", 0 },
+		{ "", "\033[*y", 8 }, { "", "\033[y", 0 }, { "", "\033[$y", 0 }, /* DECRQCRA */
+	};
+	static const struct fuzz_said none;
+	for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+		struct vt *whole = mk(128, 64, 100), *vt = mk(128, 64, 100);
+		char out[40 * 8];
+		size_t len = strlen(rows[i].out);
+		for (int k = 0; k < 40; k++)
+			memcpy(out + (size_t)k * len, rows[i].out, len);
+		w(whole, "\033[41m");
+		w(vt, "\033[41m");
+		vt_allow_checksum(whole, true);
+		vt_allow_checksum(vt, true);
+		w(whole, rows[i].before);
+		w(vt, rows[i].before);
+		vt_set_work_stop(vt, true);
+		size_t got = vt_write(vt, out, 40 * len);
+		CHECK(got == (rows[i].n ? (size_t)rows[i].n : 40) * len);
+		for (size_t k; got < 40 * len; got += k)
+			k = vt_write(vt, out + got, 40 * len - got);
+		vt_write(whole, out, 40 * len);
+		CHECK(fuzz_same(whole, vt, &none, &none));
+		vt_free(whole);
+		vt_free(vt);
+	}
+	/* not allowed, DECRQCRA reads nothing (VT29) */
+	struct vt *mute = mk(640, 180, 0);
+	vt_set_work_stop(mute, true);
+	CHECK(vt_write(mute, "\033[*y\033[*y", 8) == 8);
+	vt_free(mute);
+	/* a picture ends after each screenful, in a form that VT49 does not look for:
+	 * vt_write() stops at each, and at the eighth screenful before its end */
+	static const char pic[] = "\033[?2026h\033[2J\033[?2026;25l";
+	enum { PIC = sizeof pic - 1 };
+	char out[12 * PIC];
+	for (int k = 0; k < 12; k++)
+		memcpy(out + k * PIC, pic, PIC);
+	struct vt *vt = mk(128, 64, 100);
+	vt_set_sync_stop(vt, true);
+	vt_set_work_stop(vt, true);
+	size_t at = 0;
+	do
+		at += vt_write(vt, out + at, sizeof out - at);
+	while (vt_sync_stopped(vt) && at < sizeof out);
+	CHECK(at == 7 * PIC + 12);
 	vt_free(vt);
 }
 
@@ -7457,7 +7522,8 @@ int main(void)
 	test_vt45_sync_n();
 	test_vt21_sync_off();
 	test_vt46_sync_stop();
-	test_vt50_rep_stop();
+	test_vt50_work_stop();
+	test_vt50_rows();
 	test_sync_newer();
 	test_vt49_stops();
 	test_vt39_told();

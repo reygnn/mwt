@@ -747,7 +747,7 @@ static void start_terminal(const char *font)
 		die("out of memory");
 	vt_allow_checksum(t.vt, allow_checksum);
 	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
-	vt_set_rep_stop(t.vt, true); /* for READ_TURN_MS (VT50) */
+	vt_set_work_stop(t.vt, true); /* for READ_TURN_MS (VT50) */
 	struct draw_callbacks dcb = { .damage = draw_damage, .scroll = draw_scroll };
 #ifdef MWT_CHECK_REDRAW
 	dcb.way = draw_way;

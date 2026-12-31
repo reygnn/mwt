@@ -170,7 +170,7 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 	if (!s->vt)
 		return false;
 	vt_set_sync_stop(s->vt, true); /* as mwt.c's start_terminal() */
-	vt_set_rep_stop(s->vt, true);
+	vt_set_work_stop(s->vt, true);
 	s->f = frame_new(&(struct frame_callbacks){ .picture = sim_picture, .gone = sim_gone, .commit = sim_commit,
 			 .commit_shown = sim_commit_shown, .timer = sim_timer, .ud = s }, s->d, s->vt);
 	if (!s->f)

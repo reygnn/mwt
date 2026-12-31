@@ -2104,6 +2104,18 @@ static void csi_gt(struct vt *vt, uint32_t f)
 		reply(vt, "\033P>|mwt(" MWT_VERSION ")\033\\");
 }
 
+/* VT50: a sequence wrote that many cells */
+static void much(struct vt *vt, int64_t cells)
+{
+	vt->worked += cells;
+	vt->work_stopped = vt->work_stop && vt->worked >= VT_WORK_STOP;
+}
+
+static void much_rows(struct vt *vt, int rows)
+{
+	much(vt, (int64_t)rows * vt->cols);
+}
+
 HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 {
 	struct vt_cursor *c = &vt->c;
@@ -2147,6 +2159,8 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			soft_reset(vt);
 		} else if (vt->inter[0] == '*' && f == 'y') {
 			decrqcra(vt);
+			if (vt->allow_checksum)
+				much_rows(vt, vt->rows); /* its rectangle is not asked */
 		} else if (vt->inter[0] == '$' && f == 'p') { /* DECRQM, ANSI modes */
 			int m = arg(vt, 0, 0);
 			unsigned bit = ansi_bit(m);
@@ -2199,6 +2213,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			for (int r = c->y + 1; r < vt->rows; r++)
 				clear_line(vt, r, 0, vt->cols - 1);
 			unmark(vt, c->y + 1, vt->rows);
+			much_rows(vt, vt->rows - c->y);
 			c->wrapnext = false;
 			break;
 		case 1:
@@ -2207,6 +2222,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 				clear_line(vt, r, 0, vt->cols - 1);
 			clear_line(vt, c->y, 0, c->x);
 			unmark(vt, 0, c->y);
+			much_rows(vt, c->y + 1);
 			c->wrapnext = false;
 			break;
 		case 2:
@@ -2214,6 +2230,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 			for (int r = 0; r < vt->rows; r++)
 				clear_line(vt, r, 0, vt->cols - 1);
 			unmark(vt, 0, vt->rows);
+			much_rows(vt, vt->rows);
 			c->wrapnext = false;
 			break;
 		case 3: /* from either screen (RESIZE.md H4) */
@@ -2240,6 +2257,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 	case 'L': /* IL and DL only in the region (VT18) */
 		if (c->y >= vt->top && c->y <= vt->bot) {
 			scroll_down(vt, c->y, n);
+			much_rows(vt, MIN(n, vt->bot - c->y + 1));
 			c->x = 0;
 			c->wrapnext = false;
 		}
@@ -2247,6 +2265,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 	case 'M':
 		if (c->y >= vt->top && c->y <= vt->bot) {
 			scroll_up(vt, c->y, n, false);
+			much_rows(vt, MIN(n, vt->bot - c->y + 1));
 			c->x = 0;
 			c->wrapnext = false;
 		}
@@ -2266,8 +2285,14 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		l->changed = true;
 		c->wrapnext = false;
 		break;
-	case 'S': scroll_up(vt, vt->top, n, false); break;
-	case 'T': scroll_down(vt, vt->top, n); break;
+	case 'S':
+		scroll_up(vt, vt->top, n, false);
+		much_rows(vt, MIN(n, vt->bot - vt->top + 1));
+		break;
+	case 'T':
+		scroll_down(vt, vt->top, n);
+		much_rows(vt, MIN(n, vt->bot - vt->top + 1));
+		break;
 	case 'X':
 		clear_line(vt, c->y, c->x, c->x + n - 1);
 		c->wrapnext = false;
@@ -2292,8 +2317,7 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		if (n > limit)
 			n = limit + (n - limit) % per_row;
 		rep_row(vt, rep_cp, w, n);
-		vt->repeated += (int64_t)n * w;
-		vt->rep_stopped = vt->rep_stop && vt->repeated >= VT_REP_STOP; /* VT50 */
+		much(vt, (int64_t)n * w);
 		break;
 	}
 	case 'c':
@@ -2793,8 +2817,9 @@ bool sync_newer(const char *s, size_t n)
 
 HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46, VT50 */
 {
-	vt->sync_ended = vt->rep_stopped = false;
-	vt->repeated = 0;
+	if (!vt->sync_ended) /* a picture's end is no pause: the caller goes on (VT50) */
+		vt->worked = 0;
+	vt->sync_ended = vt->work_stopped = false;
 	const unsigned char *s = (const unsigned char *)buf;
 	for (size_t i = 0; i < len; i++) {
 		unsigned char b = s[i];
@@ -2852,7 +2877,7 @@ HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46, VT50 */
 				}
 				vt->sync_ended = false;
 			}
-			if (vt->rep_stopped) { /* VT50 */
+			if (vt->work_stopped) { /* VT50 */
 				len = i + 1;
 				break;
 			}
@@ -3007,9 +3032,9 @@ void vt_set_sync_stop(struct vt *vt, bool on) /* VT46 */
 	vt->sync_stop = on;
 }
 
-void vt_set_rep_stop(struct vt *vt, bool on) /* VT50 */
+void vt_set_work_stop(struct vt *vt, bool on) /* VT50 */
 {
-	vt->rep_stop = on;
+	vt->work_stop = on;
 }
 
 void vt_set_sync_off(struct vt *vt, bool on) /* VT21, VT23 */

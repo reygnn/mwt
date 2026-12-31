@@ -411,7 +411,7 @@ static void test_rep(void)
 		memcpy(out + HEAD + i * LEN, rep, LEN);
 	memcpy(out + HEAD + REPS * LEN, "\rz", 2);
 	begin_shown();
-	vt_set_rep_stop(w.vt, true);
+	vt_set_work_stop(w.vt, true);
 	size_t k = term_write(&w.term, out, sizeof out);
 	SEEN("picture ");
 	CHECK(k > HEAD && k < sizeof out && (k - HEAD) % LEN == 0);

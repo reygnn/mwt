@@ -100,8 +100,8 @@ build/t/%.o: %.c | build/gitversion.h
 build/t1/%.o: %.c | build/gitversion.h
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) $(FUZZ_DEFS) -I. -MMD -MP -c -o $@ $<
-# a stop in REP every few bytes (RULES.md VT50): at mwt's number none came
-FUZZ_DEFS = -DVT_REP_STOP=64
+# a stop every few bytes (RULES.md VT50): at mwt's number none came
+FUZZ_DEFS = -DVT_WORK_STOP=64
 build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
 # draw.c with draw_check() and the ways told, which the tests of it ask for
 build/t/draw.o build/t/term.o build/t/test_draw.o build/t/test_term.o: TEST_DEFS = -DMWT_CHECK_REDRAW

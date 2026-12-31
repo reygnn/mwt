@@ -17,8 +17,8 @@
 
 /* What it is about, all of it the caller's. vt is to have been made with
  * term_moved() and term_renumber() among its callbacks, this as their ud, and to
- * stop at a picture (vt_set_sync_stop()); whether it stops in much of REP
- * (vt_set_rep_stop()) is the caller's to say. */
+ * stop at a picture (vt_set_sync_stop()); whether it stops after much work
+ * (vt_set_work_stop()) is the caller's to say. */
 struct term {
 	struct vt *vt;
 	struct sel *sel;
