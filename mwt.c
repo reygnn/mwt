@@ -681,7 +681,9 @@ static char read_buf[65536];
  * taken any more, as what is still in the pty is not: the window goes with it. */
 static struct shell_turn turn = {
 	.buf = read_buf, .cap = sizeof read_buf, .max = READ_TURN_MAX,
-	.ms = READ_TURN_MS, .pause_us = READ_PAUSE_US, .got = term_write, .ud = &t.term
+	.ms = READ_TURN_MS, .pause_us = READ_PAUSE_US,
+	.stop_fd = -1, /* none before there is a display: 0 would be stdin */
+	.got = term_write, .ud = &t.term
 };
 
 /* Stops after a megabyte or a while, whichever is first, so that a flood leaves room

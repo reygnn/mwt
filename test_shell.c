@@ -1531,6 +1531,12 @@ static size_t some_got(void *ud, const char *str, size_t n)
 	return count_got(ud, str, k);
 }
 
+/* all but the last three bytes, and then those */
+static size_t most_got(void *ud, const char *str, size_t n)
+{
+	return count_got(ud, str, n > 3 ? n - 3 : n);
+}
+
 static void wait_readable(int fd, int ms)
 {
 	struct pollfd p = { fd, POLLIN, 0 };
@@ -1633,6 +1639,14 @@ static void read_left(void)
 	int64_t t0 = mono_us();
 	CHECK(shell_read(p[0], &turn, &gone) == 15 && got_calls == 5);
 	CHECK(mono_us() - t0 >= 200000 && mono_us() - t0 < 700000);
+	/* nor after a long read, however short its last piece is */
+	static char large[SHELL_SHORT_READ + 3];
+	CHECK(write(p[1], large, sizeof large) == (ssize_t)sizeof large);
+	turn = (struct shell_turn){ large, sizeof large, 1 << 20, 5000, 900000, -1, most_got, NULL, 0, 0 };
+	got_calls = got_bytes = 0;
+	t0 = mono_us();
+	CHECK(shell_read(p[0], &turn, &gone) == sizeof large && got_calls == 2);
+	CHECK(mono_us() - t0 < 700000);
 	for (int i = 0; i < 2; i++)
 		close(p[i]), close(stop[i]);
 }

@@ -1259,6 +1259,16 @@ def amid_a_read(tmp):
     ends(s, "SHELL24: and goes on after it")
     s.end()
 
+    # Neither ends it here, but READ_TURN_MAX does, a megabyte: a picture goes out
+    # before three are taken. A look takes 1 ms, so that the pty never runs empty.
+    s = begin("-DSTANDS", "-DLOOK_NS=1000000")
+    n = s.commits
+    s.tell(b"W", b"\033[5n" + b"some text of a line\r\n" * 150000 + b"\033[6n")
+    s.until(lambda: s.commits > n, "a picture")
+    check(under_way(s), "SHELL9: a turn ends after a megabyte", s.typed)
+    ends(s, "SHELL9: and the next go on")
+    s.end()
+
 
 def main():
     tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, select_scrolled, clipboard, no_clipboard, one_of_two, pastes, synchronized,
