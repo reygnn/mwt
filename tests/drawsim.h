@@ -170,6 +170,7 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 	if (!s->vt)
 		return false;
 	vt_set_sync_stop(s->vt, true); /* as mwt.c's start_terminal() */
+	vt_set_rep_stop(s->vt, true);
 	s->f = frame_new(&(struct frame_callbacks){ .picture = sim_picture, .gone = sim_gone, .commit = sim_commit,
 			 .commit_shown = sim_commit_shown, .timer = sim_timer, .ud = s }, s->d, s->vt);
 	if (!s->f)
@@ -527,7 +528,8 @@ static void sim_term_picture(void *ud)
 /* a read of output, as mwt.c's read_pty() */
 static void sim_write(struct sim *s, const char *buf, size_t n)
 {
-	term_write(&s->term, buf, n);
+	for (size_t k; n; buf += k, n -= k) /* on from each stop (SHELL24) */
+		k = term_write(&s->term, buf, n);
 	term_written(&s->term);
 	sim_written(s);
 }

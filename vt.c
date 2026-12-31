@@ -2292,6 +2292,8 @@ HOT static void csi_dispatch(struct vt *vt, uint32_t f)
 		if (n > limit)
 			n = limit + (n - limit) % per_row;
 		rep_row(vt, rep_cp, w, n);
+		vt->repeated += (int64_t)n * w;
+		vt->rep_stopped = vt->rep_stop && vt->repeated >= VT_REP_STOP; /* VT50 */
 		break;
 	}
 	case 'c':
@@ -2789,9 +2791,10 @@ bool sync_newer(const char *s, size_t n)
 	return false;
 }
 
-HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46 */
+HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46, VT50 */
 {
-	vt->sync_ended = false;
+	vt->sync_ended = vt->rep_stopped = false;
+	vt->repeated = 0;
 	const unsigned char *s = (const unsigned char *)buf;
 	for (size_t i = 0; i < len; i++) {
 		unsigned char b = s[i];
@@ -2848,6 +2851,10 @@ HOT size_t vt_write(struct vt *vt, const char *buf, size_t len) /* VT46 */
 					break;
 				}
 				vt->sync_ended = false;
+			}
+			if (vt->rep_stopped) { /* VT50 */
+				len = i + 1;
+				break;
 			}
 		} else if ((b & 0xe0) == 0xc0 && b >= 0xc2) {
 			vt->utf8_cp = b & 0x1f;
@@ -2998,6 +3005,11 @@ void vt_allow_checksum(struct vt *vt, bool on) /* VT29 */
 void vt_set_sync_stop(struct vt *vt, bool on) /* VT46 */
 {
 	vt->sync_stop = on;
+}
+
+void vt_set_rep_stop(struct vt *vt, bool on) /* VT50 */
+{
+	vt->rep_stop = on;
 }
 
 void vt_set_sync_off(struct vt *vt, bool on) /* VT21, VT23 */

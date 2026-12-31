@@ -676,16 +676,20 @@ static void term_picture(void *ud)
 	wl_display_flush(t.display);
 }
 
+static char read_buf[65536];
+/* With what is left of a read (SHELL24). Where the shell ends meanwhile that is not
+ * taken any more, as what is still in the pty is not: the window goes with it. */
+static struct shell_turn turn = {
+	.buf = read_buf, .cap = sizeof read_buf, .max = READ_TURN_MAX,
+	.ms = READ_TURN_MS, .pause_us = READ_PAUSE_US, .got = term_write, .ud = &t.term
+};
+
 /* Stops after a megabyte or a while, whichever is first, so that a flood leaves room
  * for frames and keys. Short lines scroll at each one, and a megabyte of them takes
  * long: the bytes alone would allow a few frames a second, and Ctrl+C would wait. */
 static void read_pty(void)
 {
-	static char buf[65536];
-	struct shell_turn turn = {
-		buf, sizeof buf, READ_TURN_MAX, READ_TURN_MS, READ_PAUSE_US,
-		wl_display_get_fd(t.display), term_write, &t.term
-	};
+	turn.stop_fd = wl_display_get_fd(t.display);
 	bool gone = false;
 	size_t total = shell_read(t.pty, &turn, &gone);
 	if (gone) {
@@ -743,6 +747,7 @@ static void start_terminal(const char *font)
 		die("out of memory");
 	vt_allow_checksum(t.vt, allow_checksum);
 	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
+	vt_set_rep_stop(t.vt, true); /* for READ_TURN_MS (VT50) */
 	struct draw_callbacks dcb = { .damage = draw_damage, .scroll = draw_scroll };
 #ifdef MWT_CHECK_REDRAW
 	dcb.way = draw_way;
@@ -893,7 +898,7 @@ static bool read_display(short revents)
 /* What came but the compositor's events: the shell, the timers, the clipboard */
 static void handle_fds(const struct pollfd *fds, int nfds)
 {
-	if (fds[FD_PTY].revents & (POLLIN | POLLHUP | POLLERR))
+	if ((fds[FD_PTY].revents & (POLLIN | POLLHUP | POLLERR)) || shell_left(&turn))
 		read_pty();
 	if (fds[FD_PTY].revents & POLLOUT)
 		out_flush(t.out, t.pty);
@@ -924,14 +929,18 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 static void loop(void)
 {
 	while (t.running) {
-		if (frame_due(t.frame))
+		/* Not amid a read: a screen erased and not yet drawn again would be
+		 * shown, and more frames make a flood longer (SHELL24) */
+		if (!shell_left(&turn) && frame_due(t.frame))
 			draw();
 		struct pollfd fds[FDS_MAX] = { 0 };
 		int nfds = poll_fds(fds, flush_display());
 		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
 		 * pty's end shows the shell's, and jobs can keep the pty open: the
-		 * child is asked for four times a second instead. */
-		if (poll(fds, nfds, child_fd(t.child) >= 0 ? -1 : CHILD_POLL_MS) < 0) {
+		 * child is asked for four times a second instead. What is left of
+		 * a read goes on at once (SHELL24). */
+		int wait = shell_left(&turn) ? 0 : child_fd(t.child) >= 0 ? -1 : CHILD_POLL_MS;
+		if (poll(fds, nfds, wait) < 0) {
 			wl_display_cancel_read(t.display);
 			/* a signal with a handler, as make profile's sampler has:
 			 * poll() is not restarted, SA_RESTART or not */
@@ -950,7 +959,7 @@ static void loop(void)
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
 		 * the frame came that much later (FRAME4). */
-		if (frame_due_done(t.frame)) {
+		if (!shell_left(&turn) && frame_due_done(t.frame)) {
 			draw();
 			wl_display_flush(t.display); /* or it waits for the turn too */
 		}

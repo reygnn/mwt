@@ -36,18 +36,18 @@ void term_written(const struct term *t)
 	frame_output(t->frame);
 }
 
-void term_write(void *term, const char *s, size_t n)
+size_t term_write(void *term, const char *s, size_t n)
 {
 	const struct term *t = term;
-	while (n) {
+	size_t at = 0;
+	while (at < n) {
 		sel_hold(t->vt, t->sel); /* what the callbacks above are told of (SEL26) */
-		size_t k = vt_write(t->vt, s, n);
-		s += k;
-		n -= k;
+		at += vt_write(t->vt, s + at, n - at);
 		if (!vt_sync_stopped(t->vt))
-			continue; /* all of it taken */
+			break; /* all of it taken, or as much as goes at once (VT50) */
 		term_written(t);
 		if (frame_due(t->frame))
 			t->picture(t->ud);
 	}
+	return at;
 }

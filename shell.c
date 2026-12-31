@@ -378,33 +378,45 @@ static int64_t now_ms(void)
 	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-size_t shell_read(int fd, const struct shell_turn *turn, bool *gone)
+bool shell_left(const struct shell_turn *turn)
+{
+	return turn->at < turn->len;
+}
+
+size_t shell_read(int fd, struct shell_turn *turn, bool *gone)
 {
 	size_t total = 0;
+	bool rest = shell_left(turn);
 	int64_t end = now_ms() + turn->ms;
-	/* always one read, the one past max taken whole (SHELL9) */
+	/* always one piece, the one past max taken whole (SHELL9) */
 	while (total < turn->max && (!total || now_ms() < end)) {
-		ssize_t n = read(fd, turn->buf, turn->cap);
-		if (n > 0) {
-			turn->got(turn->ud, turn->buf, (size_t)n);
-			total += (size_t)n;
-			/* After the first read too: the writer may share the CPU, and
-			 * the next read would find nothing yet. An echo waits once (SHELL10). */
-			if ((size_t)n < SHELL_SHORT_READ && turn->pause_us > 0) {
-				struct timespec ts = { 0, (long)turn->pause_us * 1000 };
-				nanosleep(&ts, NULL);
-			}
-			struct pollfd p = { turn->stop_fd, POLLIN, 0 };
-			if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */
+		if (!shell_left(turn)) {
+			ssize_t n = read(fd, turn->buf, turn->cap);
+			if (n < 0 && errno == EINTR) /* SHELL6 */
+				continue;
+			if (n < 0 && errno == EAGAIN) /* not now (SHELL11) */
 				break;
-			continue;
+			if (n <= 0) {
+				*gone = true; /* EOF or EIO (SHELL11) */
+				break;
+			}
+			turn->at = 0;
+			turn->len = (size_t)n;
 		}
-		if (n < 0 && errno == EINTR) /* SHELL6 */
-			continue;
-		if (n < 0 && errno == EAGAIN) /* not now (SHELL11) */
+		size_t k = turn->got(turn->ud, turn->buf + turn->at, turn->len - turn->at);
+		turn->at += k;
+		total += k;
+		if (rest && !shell_left(turn)) /* the caller may draw now (SHELL24) */
 			break;
-		*gone = true; /* EOF or EIO (SHELL11) */
-		break;
+		/* After the first read too: the writer may share the CPU, and
+		 * the next read would find nothing yet. An echo waits once (SHELL10). */
+		if (!shell_left(turn) && turn->len < SHELL_SHORT_READ && turn->pause_us > 0) {
+			struct timespec ts = { 0, (long)turn->pause_us * 1000 };
+			nanosleep(&ts, NULL);
+		}
+		struct pollfd p = { turn->stop_fd, POLLIN, 0 };
+		if (turn->stop_fd >= 0 && poll(&p, 1, 0) > 0) /* SHELL9 */
+			break;
 	}
 	return total;
 }

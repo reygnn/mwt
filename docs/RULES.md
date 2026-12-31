@@ -853,6 +853,13 @@ Modes:
   among other parameters or split over two calls is not seen. It stops then:
   one picture more than needed is drawn, never one less. It costs no more than
   the length of what follows, whatever that is.
+- **VT50.** With `vt_set_rep_stop()` `vt_write()` stops as well after the `REP`
+  that brings the cells written by `REP` in that call to `VT_REP_STOP`, 65536.
+  Each may write two screens and more (W1) and takes 9 bytes: 4 KiB of them
+  took 0.1 s at 400x100, and no key came in between. The caller goes on from
+  there once it has looked at the time (SHELL24). As with VT46 the stops change
+  nothing else. A stop is no picture: what is on the screen there the program
+  may be about to draw over.
 - **VT22.** 47 shows the alternate screen and the main one again, as they
   were. 1047 does the same and erases the alternate screen on leaving it.
   1049 saves the cursor (VT24), shows the alternate screen and erases it;

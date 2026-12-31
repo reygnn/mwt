@@ -2,8 +2,8 @@
  *
  * The first two bytes pick the grid (1..140 x 1..60), the rest goes into two
  * terminals: one gets it in a single write, the other in chunks whose lengths
- * come from the input itself, and with sync_stop, called on from each stop as
- * mwt does (RULES.md VT46). Both must end in the same state, replies, title
+ * come from the input itself, and with sync_stop and rep_stop, called on from each
+ * stop as mwt does (RULES.md VT46, VT50). Both must end in the same state, replies, title
  * and bells included, each reply is a sequence a program can parse, and after
  * every write the grid must be consistent (see check()). Then the second terminal is
  * resized a few times, the view scrolled through the history and the terminal
@@ -33,9 +33,10 @@
  * underline's color (VT20) lost at the start of each write, and a seventh, a wide
  * glyph's right half cut off a line into the history (I5), and an eighth, a move
  * not told before a stop at a reset of 2026 (VT46). The ninth was a bug: DECRC
- * above the region in origin mode, and CPR with row -3 (VT24, VT28). They depend on
- * how this harness reads an input: change the header or the chunking, and they may
- * no longer mean what they meant. */
+ * above the region in origin mode, and CPR with row -3 (VT24, VT28). The tenth is
+ * no finding: it stops in REP and at a picture in one read (VT46, VT50). They
+ * depend on how this harness reads an input: change the header or the chunking,
+ * and they may no longer mean what they meant. */
 #define _XOPEN_SOURCE 700
 #include "vt_priv.h"
 
@@ -254,14 +255,17 @@ static void check(const struct vt *vt)
 		}
 }
 
-/* All n bytes, called on from each stop at a reset of 2026 (VT46) */
+/* All n bytes, called on from each stop: at a reset of 2026 (VT46), in much of
+ * REP (VT50) */
 static void put(struct vt *vt, const char *s, size_t n)
 {
 	while (n) {
 		size_t k = vt_write(vt, s, n);
 		if (!k || k > n)
 			die("vt_write() took none of the bytes, or more than there are (VT46)", vt);
-		if (vt->sync_ended ? !vt->sync_stop || (vt->mode & MODE_SYNC) : k != n)
+		if (vt->rep_stopped && (!vt->rep_stop || vt->repeated < VT_REP_STOP))
+			die("a stop where REP wrote little (VT50)", vt);
+		if (vt->sync_ended ? !vt->sync_stop || (vt->mode & MODE_SYNC) : k != n && !vt->rep_stopped)
 			die("a stop where no reset ended 2026 (VT46)", vt);
 		check(vt);
 		s += k;
@@ -353,7 +357,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (!a || !b)
 		abort();
 	a->allow_checksum = b->allow_checksum = true; /* DECRQCRA is parsed too */
-	b->sync_stop = true;
+	b->sync_stop = b->rep_stop = true;
 	put(a, (const char *)data, size);
 
 	/* chunk lengths from the bytes themselves: deterministic, and the

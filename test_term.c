@@ -398,6 +398,29 @@ static void test_hold_anew(void)
 	end();
 }
 
+/* Where the VT core stops in much of REP (VT50) the caller has the rest, and a
+ * picture that ends before is drawn as ever */
+static void test_rep(void)
+{
+	/* 10x6: a REP writes 130 cells and the rest of a row, so 600 of them stop */
+	static const char rep[] = "x\033[65535b";
+	enum { REPS = 600, LEN = sizeof rep - 1, HEAD = sizeof SET - 1 + sizeof RESET - 1 + 10 };
+	static char out[HEAD + REPS * LEN + 2];
+	memcpy(out, SET "\033[Hpicture" RESET, HEAD);
+	for (int i = 0; i < REPS; i++)
+		memcpy(out + HEAD + i * LEN, rep, LEN);
+	memcpy(out + HEAD + REPS * LEN, "\rz", 2);
+	begin_shown();
+	vt_set_rep_stop(w.vt, true);
+	size_t k = term_write(&w.term, out, sizeof out);
+	SEEN("picture ");
+	CHECK(k > HEAD && k < sizeof out && (k - HEAD) % LEN == 0);
+	CHECK(term_write(&w.term, out + k, sizeof out - k) == sizeof out - k);
+	term_written(&w.term);
+	CHECK(row(ROWS - 1)[0] == 'z' && row(ROWS - 1)[1] == 'x');
+	end();
+}
+
 /* CHECK7: a read split anywhere does the same */
 static void test_split(void)
 {
@@ -434,6 +457,7 @@ int main(void)
 	test_refit();
 	test_moved();
 	test_hold_anew();
+	test_rep();
 	test_split();
 	printf("test_term: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;

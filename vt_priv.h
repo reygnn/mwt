@@ -136,6 +136,9 @@ struct vt {
 	bool sync_stop;           /* vt_write() stops after a reset of 2026 (VT46) */
 	bool sync_ended;          /* the last vt_write() stopped there, until the next
 	                             vt_write() (VT46) */
+	bool rep_stop;            /* and after much of REP (VT50) */
+	bool rep_stopped;         /* it did, for repeated */
+	int64_t repeated;         /* cells REP wrote in this vt_write() */
 	bool sync_off;            /* no 2026: a set takes nothing, DECRQM says 4
 	                             (VT21, VT23) */
 };

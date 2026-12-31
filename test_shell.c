@@ -597,7 +597,7 @@ static void write_late(int fd)
 }
 
 static size_t got_calls, got_bytes;
-static void count_got(void *ud, const char *s, size_t n);
+static size_t count_got(void *ud, const char *s, size_t n);
 
 /* A write or read the signal interrupts is tried again: what waits is not
  * left waiting, nor is the program taken for gone (SHELL6). */
@@ -626,7 +626,7 @@ static void test_eintr(void)
 	small_pipe(p);
 	fcntl(p[0], F_SETFL, 0);
 	char buf[64];
-	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 1000, 0, -1, count_got, NULL };
+	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 1000, 0, -1, count_got, NULL, 0, 0 };
 	pid = interrupt_then(write_late, p[1]);
 	close(p[1]); /* the child's ends the pipe when it is done */
 	bool gone = false;
@@ -1481,11 +1481,12 @@ static void test_exit_code(void)
 	signal(SIGCHLD, SIG_DFL);
 }
 
-static void count_got(void *ud, const char *s, size_t n)
+static size_t count_got(void *ud, const char *s, size_t n)
 {
 	(void)ud; (void)s;
 	got_calls++;
 	got_bytes += n;
+	return n;
 }
 
 static int64_t mono_us(void)
@@ -1510,14 +1511,24 @@ static void wait_count(int fd, int n)
 /* count_got, and while refills last, 16 more bytes on the slave (fds[1]),
  * there on the master (fds[0]) before the turn reads on */
 static int refills;
-static void refill_got(void *ud, const char *str, size_t n)
+static size_t refill_got(void *ud, const char *str, size_t n)
 {
 	const int *fds = ud;
 	count_got(NULL, str, n);
 	if (refills-- <= 0)
-		return;
+		return n;
 	CHECK(write(fds[1], "0123456789abcdef", 16) == 16);
 	wait_count(fds[0], 16);
+	return n;
+}
+
+/* three bytes at a time, kept in the order they came */
+static char took[64];
+static size_t some_got(void *ud, const char *str, size_t n)
+{
+	size_t k = n < 3 ? n : 3;
+	memcpy(took + got_bytes, str, k);
+	return count_got(ud, str, k);
 }
 
 static void wait_readable(int fd, int ms)
@@ -1535,7 +1546,7 @@ static void read_bounds(void)
 	int p[2];
 	small_pipe(p);
 	CHECK(write(p[1], data, sizeof data) == (ssize_t)sizeof data);
-	struct shell_turn turn = { buf, 16, 32, 1000, 0, -1, count_got, NULL };
+	struct shell_turn turn = { buf, 16, 32, 1000, 0, -1, count_got, NULL, 0, 0 };
 	bool gone = false;
 	got_calls = got_bytes = 0;
 	CHECK(shell_read(p[0], &turn, &gone) == 32 && got_calls == 2 && !gone);
@@ -1550,19 +1561,80 @@ static void read_bounds(void)
 	 * timespec's nanoseconds hold); halfway between for a loaded machine */
 	CHECK(write(p[1], data, 2 * SHELL_SHORT_READ) == 2 * SHELL_SHORT_READ);
 	turn = (struct shell_turn){ buf, SHELL_SHORT_READ, 1 << 20, 5000, 900000, -1,
-				    count_got, NULL };
+				    count_got, NULL, 0, 0 };
 	int64_t t0 = now_ms();
 	CHECK(shell_read(p[0], &turn, &gone) == 2 * SHELL_SHORT_READ && !gone);
 	CHECK(now_ms() - t0 < 450);
 	/* out of time with more to read: one read, and the rest is left for the
 	 * next turn, so that a flood ends for keys and frames (SHELL9) */
 	CHECK(write(p[1], data, 32) == 32);
-	turn = (struct shell_turn){ buf, 16, 1 << 20, 0, 0, -1, count_got, NULL };
+	turn = (struct shell_turn){ buf, 16, 1 << 20, 0, 0, -1, count_got, NULL, 0, 0 };
 	got_calls = got_bytes = 0;
 	CHECK(shell_read(p[0], &turn, &gone) == 16 && got_calls == 1 && !gone);
 	CHECK(shell_read(p[0], &turn, &gone) == 16 && got_calls == 2 && !gone);
 	close(p[0]);
 	close(p[1]);
+}
+
+/* What got() leaves goes on before anything else is read, and the turn may end at
+ * each stop (SHELL24) */
+static void read_left(void)
+{
+	static char buf[16];
+	int p[2], stop[2];
+	small_pipe(p);
+	small_pipe(stop);
+	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 5000, 0, -1, some_got, NULL, 0, 0 };
+	bool gone = false;
+	got_calls = got_bytes = 0;
+	CHECK(!shell_left(&turn));
+	/* time enough: all of it, the rest of a read before the next */
+	CHECK(write(p[1], "abcdefghijklmnopqrst", 20) == 20);
+	CHECK(shell_read(p[0], &turn, &gone) == 20 && got_calls == 8 && !shell_left(&turn));
+	CHECK(!memcmp(took, "abcdefghijklmnopqrst", 20));
+	/* none left: a piece a turn, and the rest is the next one's, before what
+	 * came meanwhile */
+	turn.ms = 0;
+	got_calls = got_bytes = 0;
+	CHECK(write(p[1], "01234567", 8) == 8);
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && shell_left(&turn));
+	CHECK(write(p[1], "89", 2) == 2);
+	/* nor is it past max, with a rest too, or a stop fd that is readable */
+	turn.ms = 5000;
+	turn.max = 1;
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && shell_left(&turn));
+	CHECK(shell_read(p[0], &turn, &gone) == 2 && !shell_left(&turn));
+	turn.max = 1 << 20;
+	turn.stop_fd = stop[0];
+	CHECK(write(p[1], "abcd", 4) == 4 && write(stop[1], "x", 1) == 1);
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && shell_left(&turn));
+	/* a turn that began with a rest ends with it, with time and more to read: the
+	 * caller may draw there. The next goes on */
+	turn.stop_fd = -1;
+	CHECK(write(p[1], "ef", 2) == 2);
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && !shell_left(&turn));
+	CHECK(shell_read(p[0], &turn, &gone) == 2);
+	turn.stop_fd = stop[0];
+	CHECK(write(p[1], "ghij", 4) == 4);
+	CHECK(shell_read(p[0], &turn, &gone) == 3 && shell_left(&turn));
+	/* the program has gone: not before the rest is taken (SHELL11) */
+	close(p[1]);
+	CHECK(shell_read(p[0], &turn, &gone) == 1 && !shell_left(&turn) && !gone);
+	turn.stop_fd = -1;
+	CHECK(shell_read(p[0], &turn, &gone) == 0 && gone);
+	CHECK(got_bytes == 20 && !memcmp(took, "0123456789abcdefghij", 20));
+	/* the pause is after a read, not at each piece of it (SHELL10): five of
+	 * 0.2 s would be a second */
+	close(p[0]);
+	small_pipe(p);
+	turn.pause_us = 200000;
+	got_calls = got_bytes = 0;
+	CHECK(write(p[1], "0123456789abcde", 15) == 15);
+	int64_t t0 = mono_us();
+	CHECK(shell_read(p[0], &turn, &gone) == 15 && got_calls == 5);
+	CHECK(mono_us() - t0 >= 200000 && mono_us() - t0 < 700000);
+	for (int i = 0; i < 2; i++)
+		close(p[i]), close(stop[i]);
 }
 
 /* A turn of reading: a short read waits, what comes meanwhile is read in the same
@@ -1571,7 +1643,7 @@ static void read_bounds(void)
 static void test_read_turn(void)
 {
 	static char buf[65536];
-	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 100, 0, -1, count_got, NULL };
+	struct shell_turn turn = { buf, sizeof buf, 1 << 20, 100, 0, -1, count_got, NULL, 0, 0 };
 	int m, s;
 	raw_pty(&m, &s);
 	/* one short read: the turn waits once, then finds nothing */
@@ -1599,6 +1671,7 @@ static void test_read_turn(void)
 	gone = false;
 	close(e[0]);
 	read_bounds();
+	read_left();
 
 	/* a short read waits pause_us before the next: the turn takes that long at
 	 * least, however loaded the machine (SHELL10) */
@@ -1612,7 +1685,7 @@ static void test_read_turn(void)
 	 * writes the next 16 bytes and waits until the master has them all, so
 	 * no scheduler decides (SHELL9) */
 	int fds[2] = { m, s };
-	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 10000, 1000, -1, refill_got, fds };
+	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 10000, 1000, -1, refill_got, fds, 0, 0 };
 	refills = 20;
 	got_calls = got_bytes = 0;
 	CHECK(write(s, "0123456789abcdef", 16) == 16);
@@ -1636,7 +1709,7 @@ static void test_read_turn(void)
 	wait_count(m, 16);
 	shell_read(m, &turn, &gone);
 	CHECK(got_calls == 1 && !gone);
-	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 100, 0, -1, count_got, NULL };
+	turn = (struct shell_turn){ buf, sizeof buf, 1 << 20, 100, 0, -1, count_got, NULL, 0, 0 };
 	close(p[0]);
 	close(p[1]);
 	while (shell_read(m, &turn, &gone) > 0)

@@ -99,7 +99,9 @@ build/t/%.o: %.c | build/gitversion.h
 	$(CC) $(TEST_CFLAGS) $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
 build/t1/%.o: %.c | build/gitversion.h
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) -I. -MMD -MP -c -o $@ $<
+	$(CC) $(TEST_CFLAGS) -O1 $(TEST_XKB) $(TEST_DEFS) $(FUZZ_DEFS) -I. -MMD -MP -c -o $@ $<
+# a stop in REP every few bytes (RULES.md VT50): at mwt's number none came
+FUZZ_DEFS = -DVT_REP_STOP=64
 build/t1/tests/fuzz_vt.o: TEST_DEFS = -DFUZZ_STANDALONE
 # draw.c with draw_check() and the ways told, which the tests of it ask for
 build/t/draw.o build/t/term.o build/t/test_draw.o build/t/test_term.o: TEST_DEFS = -DMWT_CHECK_REDRAW
@@ -299,15 +301,15 @@ replay: test_replay
 FUZZ_TIME ?= 600
 FUZZ ?= vt
 fuzz_vt: tests/fuzz_vt.c vt.c vt.h vt_priv.h compose.h $(VERSION_H)
-	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
-		-fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
+	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. $(FUZZ_DEFS) \
+		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ tests/fuzz_vt.c vt.c
 
 fuzz_sel: tests/fuzz_sel.c tests/selsame.h sel.c sel.h sel_priv.h vt.c vt.h vt_priv.h compose.h paste.c paste.h $(VERSION_H)
 	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -fsanitize=fuzzer,address,undefined \
 		-fno-sanitize-recover=all -o $@ tests/fuzz_sel.c sel.c vt.c paste.c -lm
 
 fuzz_draw: tests/fuzz_draw.c tests/drawsim.h tests/simfont.h draw.c draw.h draw_priv.h vt.c vt.h vt_priv.h compose.h sel.c sel.h sel_priv.h paste.c paste.h look.c look.h box.c box.h frame.c frame.h frame_priv.h term.c term.h util.c util.h font.h $(VERSION_H)
-	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW \
+	clang -std=c11 -Wall -Wextra -Wshadow -g -O1 -I. -DMWT_CHECK_REDRAW $(FUZZ_DEFS) \
 		-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -o $@ \
 		tests/fuzz_draw.c draw.c vt.c sel.c paste.c look.c box.c frame.c term.c util.c -lm
 

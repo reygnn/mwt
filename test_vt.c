@@ -6285,6 +6285,70 @@ static void test_vt46_sync_stop(void)
 	}
 }
 
+/* VT50: with rep_stop, vt_write() stops after the REP that brings its cells to
+ * VT_REP_STOP, and called on from each stop ends as without */
+static void test_vt50_rep_stop(void)
+{
+	/* 100x40: a REP of 65535 is cut to 81 rows (W1), 8100 cells and the rest
+	 * of a row: 8135, so that the ninth of them passes 65536 */
+	static const char rep[] = "x\033[65535b";
+	enum { REPS = 20, LEN = sizeof rep - 1 };
+	char out[REPS * LEN + 3];
+	for (int i = 0; i < REPS; i++)
+		memcpy(out + i * LEN, rep, LEN);
+	memcpy(out + REPS * LEN, "end", 3);
+	struct vt *whole = mk(100, 40, 50), *vt = mk(100, 40, 50);
+	CHECK(vt_write(whole, out, sizeof out) == sizeof out); /* without rep_stop all of it */
+	vt_set_rep_stop(vt, true);
+	CHECK(vt_write(vt, out, sizeof out) == 9 * LEN && !vt_sync_stopped(vt));
+	/* counted from each call on */
+	CHECK(vt_write(vt, out + 9 * LEN, sizeof out - 9 * LEN) == 9 * LEN);
+	CHECK(vt_write(vt, out + 18 * LEN, sizeof out - 18 * LEN) == 2 * LEN + 3);
+	static const struct fuzz_said none;
+	CHECK(fuzz_same(whole, vt, &none, &none));
+	/* eight are none, however much else there is */
+	CHECK(vt_write(vt, out, 8 * LEN) == 8 * LEN);
+	/* a wide character is two cells: 8000 each, the ninth stops */
+	static const char wide[] = "\xe4\xb8\xad\033[4000b";
+	for (int i = 0; i < 12; i++)
+		memcpy(out + i * 10, wide, 10);
+	CHECK(vt_write(vt, out, 120) == 90);
+	for (int i = 0; i < REPS; i++)
+		memcpy(out + i * LEN, rep, LEN);
+	/* 65536 to the cell are enough: 64 of 1024 */
+	struct vt *even = mk(64, 40, 50);
+	vt_set_rep_stop(even, true);
+	char exact[64 * 8 + 1];
+	for (int i = 0; i < 64; i++)
+		memcpy(exact + i * 8, "x\033[1024b", 8);
+	exact[sizeof exact - 1] = 'y';
+	CHECK(vt_write(even, exact, sizeof exact) == sizeof exact - 1);
+	vt_free(even);
+	/* a picture that ended is said as before (VT46), also after such a stop */
+	vt_set_sync_stop(vt, true);
+	CHECK(vt_write(vt, out, 9 * LEN) == 9 * LEN);
+	CHECK(vt_write(vt, "\033[?2026h\033[?2026lx", 17) == 16 && vt_sync_stopped(vt));
+	/* both in one read. REP within a picture stops as well, and the picture ends
+	 * later as one does; a picture with a newer one behind the REP is passed by, as
+	 * without a stop in between (VT49) */
+	enum { SETS = 8, MUCH = 9 * LEN };
+	char two[3 * SETS + MUCH + 3 + 2 * SETS];
+	memcpy(two, "\033[?2026h", SETS);
+	memcpy(two + SETS, out, MUCH);
+	memcpy(two + SETS + MUCH, "\033[?2026lx", SETS + 1);
+	size_t n = SETS + MUCH + SETS + 1;
+	CHECK(vt_write(vt, two, n) == SETS + MUCH && !vt_sync_stopped(vt));
+	CHECK(vt_write(vt, two + SETS + MUCH, SETS + 1) == SETS && vt_sync_stopped(vt));
+	memcpy(two, "\033[?2026h\033[?2026l", 2 * SETS);
+	memcpy(two + 2 * SETS, out, MUCH);
+	memcpy(two + 2 * SETS + MUCH, "\033[?2026h\033[?2026lx", 2 * SETS + 1);
+	n = 4 * SETS + MUCH + 1;
+	CHECK(vt_write(vt, two, n) == 2 * SETS + MUCH && !vt_sync_stopped(vt));
+	CHECK(vt_write(vt, two + 2 * SETS + MUCH, 2 * SETS + 1) == 2 * SETS && vt_sync_stopped(vt));
+	vt_free(whole);
+	vt_free(vt);
+}
+
 /* VT46: called on from each stop, the VT core ends as one that took all at
  * once without stops; random output in random reads, as term_write()
  * writes them */
@@ -7393,6 +7457,7 @@ int main(void)
 	test_vt45_sync_n();
 	test_vt21_sync_off();
 	test_vt46_sync_stop();
+	test_vt50_rep_stop();
 	test_sync_newer();
 	test_vt49_stops();
 	test_vt39_told();

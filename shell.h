@@ -2,7 +2,7 @@
  * it, and the child itself. mwt.c polls, test_shell checks it with real ptys,
  * pipes and processes.
  *
- * The rules of shell.c are here, SHELL1 to SHELL23 (RULES.md 1.2). One is about
+ * The rules of shell.c are here, SHELL1 to SHELL24 (RULES.md 1.2). One is about
  * every call:
  *
  * SHELL6. A call that a signal interrupted is made again: that is neither an error
@@ -84,8 +84,17 @@ void out_drop(struct out *o, int fd);
  * to got().
  *
  * SHELL9. A turn ends when max bytes have come, after ms milliseconds, or when
- * stop_fd is readable, so frames and keys wait no longer. It reads once at least,
- * and the read that passes max is taken whole.
+ * stop_fd is readable, so frames and keys wait no longer. got() is called once at
+ * least where there is something to read, and what passes max with it stays taken.
+ *
+ * SHELL24. got() takes a byte at least of what it is given, and may leave the rest:
+ * a few bytes can ask for much work (vt.h VT50). The rest stays in the turn's
+ * buffer. It counts as read once taken, the time and stop_fd are asked in between,
+ * and it goes on before anything else is read, in this turn or the next. While
+ * there is some, shell_left(), the next turn is due at once: the pty may have
+ * nothing more to wake the caller. Nor does the caller draw then: keys and the
+ * compositor are served amid a read, but a picture is what whole reads left. So a
+ * turn that began with a rest ends with it, or in a flood none would ever come.
  *
  * SHELL10. After a read shorter than SHELL_SHORT_READ the next waits pause_us,
  * and after no other. The pty passes output on as it comes: yes gave 16 B a read,
@@ -95,16 +104,19 @@ struct shell_turn {
 	size_t cap, max;
 	int ms, pause_us;
 	int stop_fd;
-	void (*got)(void *ud, const char *s, size_t n);
+	size_t (*got)(void *ud, const char *s, size_t n); /* how many it took */
 	void *ud;
+	size_t at, len; /* shell_read()'s: buf[at] to buf[len - 1] are left (SHELL24) */
 };
 #define SHELL_SHORT_READ 1024
 
-/* Reads a turn from fd and returns the bytes read.
+bool shell_left(const struct shell_turn *turn);
+
+/* Reads a turn from fd and returns the bytes got() took.
  *
  * SHELL11. The program is gone (*gone) at EOF or an error of the read, which is
  * EIO on a pty, and not when there is nothing to read now. */
-size_t shell_read(int fd, const struct shell_turn *turn, bool *gone);
+size_t shell_read(int fd, struct shell_turn *turn, bool *gone);
 
 /* ---- the child ----------------------------------------------------------- */
 

@@ -1150,8 +1150,119 @@ def synchronized(tmp):
     s.end()
 
 
+def repeated(tmp):
+    """VT50, SHELL24: output that takes long, 440 REP in a window of 400x100, all that
+    comes and one read of it. A DSR before them says that mwt is at it: a key pressed
+    then gets through, its byte before the answer to the DSR behind them, and what is
+    left of the read goes on though nothing more comes to wake mwt. How fast the
+    machine is does not matter, only that the key comes while mwt is at it: five tries,
+    for a machine that lets it wait."""
+    s = Seat(tmp, args=("-g", "400x100"))
+    s.give_keymap()
+    s.focus()
+    s.sync()
+    s.busy = True  # nothing of the compositor's comes in between and wakes it
+    got = []
+    try:
+        while len(got) < 5 and got[-1:] != [b"a"]:
+            s.tell(b"W", b"\033[5n" + b"x\033[65535b" * 440 + b"\033[5n")  # below the 4095 bytes a pty gives at once
+            s.until(lambda: s.typed.startswith(b"\033[0n"), "an answer to the first DSR")
+            s.key("a", True)
+            s.key("a", False)
+            s.until(lambda: s.typed.count(b"\033[0n") == 2 and b"a" in s.typed, "the key and an answer to the second DSR")
+            got.append(s.typed.split(b"\033[0n")[1])
+            s.typed = b""
+        check(True, "SHELL24: the rest of a read goes on by itself", "")
+        check(got[-1] == b"a", "VT50: a key gets through amid much of REP", got)
+    except TimeoutError as e:
+        check(False, "SHELL24: the rest of a read goes on by itself", repr(e))
+    s.end()
+
+
+def slowclock(tmp, *defs):
+    """tests/slowclock.c, built, as mwt's environment"""
+    so = os.path.join(tmp, "slowclock%s.so" % "".join(defs))
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-shared", "-fPIC", *defs, "-o", so,
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "slowclock.c")], check=True)
+    return {"LD_PRELOAD": so}
+
+
+def amid_a_read(tmp):
+    """SHELL24, VT50: the VT core leaves the rest of a read at a stop in much of REP. It
+    goes on though nothing more comes of the program, and what is left is no
+    picture yet. With tests/slowclock.c each stop takes 20 ms, and 80x24 has eleven
+    of them in these. In between a key held repeats, as the turn ends there by its
+    time; or, where the clock stands still, a ping is answered, which ends it."""
+    rep = b"x\033[65535b" * 200  # one read: a pty gives up to 4095 bytes at once
+    amid = b"\033[5n" + rep + b"\033[6n"  # the first answer: it is under way
+
+    def begin(*defs):
+        s = Seat(tmp, env=slowclock(tmp, *defs))
+        s.busy = True  # a frame callback would end a turn, and wake mwt
+        while s.until(lambda: s.frames, "", 0.3):
+            s.send(s.frames_done())  # until it waits for none, and may draw
+        s.typed = b""
+        return s
+
+    def under_way(s):
+        s.size()  # what mwt wrote before is here with that
+        return b"\033[0n" in s.typed and b"R" not in s.typed
+
+    def ends(s, what):
+        got = s.until(lambda: b"R" in s.typed, "")
+        check(got, what, s.typed)
+
+    s = begin()
+    n = s.commits
+    s.tell(b"W", amid)
+    ends(s, "SHELL24: the rest of a read goes on by itself")
+    s.until(lambda: s.commits > n, "a picture")
+
+    n = s.commits  # its callback is out, and comes amid the next read
+    s.typed = b""
+    s.tell(b"W", b"\033[2J" + amid)
+    s.until(lambda: b"\033[0n" in s.typed, "an answer to DSR")
+    s.send(s.frames_done())
+    s.until(lambda: s.commits > n, "a picture")
+    s.size()
+    check(b"R" in s.typed, "SHELL24: no picture amid a read, with a frame callback", s.typed)
+    s.end()
+
+    s = begin()
+    n = s.commits
+    s.tell(b"W", b"\033[2J" + amid)
+    s.until(lambda: s.commits > n, "a picture")
+    s.size()
+    check(b"R" in s.typed, "SHELL24: no picture amid a read, with none out", s.typed)
+    s.give_keymap()
+    s.focus()
+    s.repeat(100, 50)
+    s.key("a", True)
+    s.until(lambda: s.typed.endswith(b"aaa"), "a key held repeats")
+    s.typed = b""
+    s.tell(b"W", amid)
+    ends(s, "and goes on with a key held")
+    check(b"a" in s.typed[s.typed.find(b"\033[0n"):s.typed.find(b"R")],
+          "VT50: a turn ends by its time, a key held repeats amid a read", s.typed)
+    s.end()
+
+    s = begin("-DSTANDS")
+    s.tell(b"W", amid)
+    s.until(lambda: b"\033[0n" in s.typed, "an answer to DSR")
+    s.pongs.clear()
+    end = time.monotonic() + WAIT
+    while not s.pongs and time.monotonic() < end:
+        # one ends a turn, but its pong goes out after the next, which another ends
+        s.send(event(s.obj("xdg_wm_base"), 0, s.next()))
+        s.pump(0.005)
+    check(under_way(s), "SHELL9: a turn ends in the middle of a read for the compositor", s.typed)
+    ends(s, "SHELL24: and goes on after it")
+    s.end()
+
+
 def main():
-    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, select_scrolled, clipboard, no_clipboard, one_of_two, pastes, synchronized]
+    tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, select_scrolled, clipboard, no_clipboard, one_of_two, pastes, synchronized,
+             repeated, amid_a_read]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

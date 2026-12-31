@@ -17,7 +17,8 @@
 
 /* What it is about, all of it the caller's. vt is to have been made with
  * term_moved() and term_renumber() among its callbacks, this as their ud, and to
- * stop at a picture (vt_set_sync_stop()). */
+ * stop at a picture (vt_set_sync_stop()); whether it stops in much of REP
+ * (vt_set_rep_stop()) is the caller's to say. */
 struct term {
 	struct vt *vt;
 	struct sel *sel;
@@ -32,8 +33,9 @@ struct term {
 /* n bytes of output, term a struct term: shell_turn.got. A reset of synchronized
  * output ends a picture of the program's: the last one of what came at once is
  * drawn before the output after it, which may set the mode again, where a frame can
- * go out now (MWT2, VT49). Where none can, it is not drawn. */
-void term_write(void *term, const char *s, size_t n);
+ * go out now (MWT2, VT49). Where none can, it is not drawn. The bytes taken: all
+ * but where vt stops for the time they take (VT50, SHELL24). */
+size_t term_write(void *term, const char *s, size_t n);
 
 /* The output there was is written: what it changed counts now, for the selection,
  * the frame and the timer of synchronized output. Not where there was none. */

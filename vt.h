@@ -117,13 +117,20 @@ struct vt *vt_new(int cols, int rows, int histsize, const struct vt_callbacks *c
 void vt_free(struct vt *vt);
 /* The bytes taken: all, or with vt_set_sync_stop() up to the end of the
  * sequence that reset 2026 while it was set, the last in buf that ends a
- * picture (VT46) */
+ * picture (VT46), and with vt_set_rep_stop() up to the end of a REP that comes
+ * after much of it (VT50) */
 size_t vt_write(struct vt *vt, const char *buf, size_t len);
 /* Another width lays the lines of the history out anew; the rows of both
  * screens are cut on the right or padded there (docs/RESIZE.md 2.4). Another
  * height moves rows into the history and back. False when out of memory, and
  * then nothing has changed. */
 bool vt_resize(struct vt *vt, int cols, int rows);
+/* vt_write() stops after the REP that brings the cells repeated in it to
+ * VT_REP_STOP (VT50); not before it is set */
+void vt_set_rep_stop(struct vt *vt, bool on);
+#ifndef VT_REP_STOP /* the fuzzers have it low, their grids and pieces are small */
+#define VT_REP_STOP 65536
+#endif
 void vt_reset(struct vt *vt);
 
 /* line as shown at screen row r with the current view offset;
