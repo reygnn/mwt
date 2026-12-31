@@ -4,7 +4,7 @@
 # what is called once, as loop(), apart from its caller, so its times are a little
 # above a plain -O2.
 set -u
-WORK=${PROFILE_WORK:-yes seq text sgr cjk screen cup videos cell scroll full same region latency}
+WORK=${PROFILE_WORK:-yes seq text sgr rgb cjk screen cup videos cell scroll full same region latency}
 SRC=$HOME/w/mwt
 F=$HOME/w/profile
 OUT=$F/out

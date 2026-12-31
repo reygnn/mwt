@@ -51,16 +51,21 @@ void draw_picture_gone(struct draw *d, int i) /* DRAW9 */
 	d->bufs[i] = (struct draw_buf){ 0 };
 }
 
-/* Red and blue in one word, 16 bits each, and green on its own. A lane holds at
- * most 255 * 255, and for those (x + 1 + (x >> 8)) >> 8 is exactly x / 255, so this
- * gives the same pixels as dividing each channel, which tests/pixel.py relies on. */
-static inline uint32_t blend(uint32_t bg, uint32_t fg, unsigned a)
+/* Red and blue in one word, 16 bits each, and green on its own, all of them times
+ * 255: the pixel they make. A lane holds at most 255 * 255, and for those
+ * (x + 1 + (x >> 8)) >> 8 is exactly x / 255, so this gives the same pixels as
+ * dividing each channel, which tests/pixel.py relies on. */
+static inline uint32_t pixel(uint32_t rb, uint32_t g)
 {
-	uint32_t rb = (fg & 0xff00ff) * a + (bg & 0xff00ff) * (255 - a);
-	uint32_t g = (fg & 0xff00) * a + (bg & 0xff00) * (255 - a);
 	rb = (rb + 0x10001 + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff;
 	g = (g + 0x100 + (g >> 8 & 0xffff00)) >> 8 & 0xff00;
 	return 0xff000000 | rb | g;
+}
+
+static inline uint32_t blend(uint32_t bg, uint32_t fg, unsigned a)
+{
+	return pixel((fg & 0xff00ff) * a + (bg & 0xff00ff) * (255 - a),
+		     (fg & 0xff00) * a + (bg & 0xff00) * (255 - a));
 }
 
 /* cut to the picture: a grid may be larger than it (DRAW7) */
@@ -114,8 +119,15 @@ static void blit_flat(struct draw_buf *b, const struct glyph *g, int ox, int oy,
 	static uint32_t lut[256], lut_fg, lut_bg;
 	static bool have;
 	if (!have || lut_fg != fg || lut_bg != bg) {
-		for (unsigned a = 0; a < 256; a++)
-			lut[a] = blend(bg, fg, a);
+		/* blend() of each a, by adding: from one a to the next both words
+		 * grow by the same. Text in another color at each cell makes a table
+		 * for each, and with blend()'s products that took half of its frame:
+		 * SSE2 has none of four words at once. */
+		uint32_t rb = (bg & 0xff00ff) * 255, green = (bg & 0xff00) * 255;
+		uint32_t rb_step = (fg & 0xff00ff) - (bg & 0xff00ff);
+		uint32_t green_step = (fg & 0xff00) - (bg & 0xff00);
+		for (int a = 0; a < 256; a++, rb += rb_step, green += green_step)
+			lut[a] = pixel(rb, green);
 		lut_fg = fg;
 		lut_bg = bg;
 		have = true;

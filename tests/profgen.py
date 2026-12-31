@@ -49,6 +49,9 @@ with open(os.path.join(DIR, "cup"), "w") as f:
     n = 0
     while n < SIZE:
         n += f.write(f"\033[{random.randrange(1, 56)};{random.randrange(1, 201)}Hx")
+# the table of a glyph's pixels (blit_flat()) is made anew at each cell
+repeat("rgb", "".join("".join(f"\033[38;2;{x * 5 % 256};{(x * 3 + y) % 256};{255 - x}m{CHARS[(x + y) % 52]}"
+                               for x in range(190)) + "\033[0m\n" for y in range(256)).encode())
 videos = sorted(glob.glob(os.path.join(sys.argv[2], "**/*.vt"), recursive=True))
 if videos:
     repeat("videos", b"".join(open(v, "rb").read() for v in videos))
