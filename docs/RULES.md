@@ -1,12 +1,12 @@
 # Rules
 
-What the headless modules promise: `box.c`, `input.c`, `paste.c`,
-`sel.c`, `shell.c`, `frame.c`, `term.c`, `keyboard.c`, `pointer.c`, `util.c`, the VT core,
+What the headless modules promise: `box.c`, `input.c`, `paste.c`, `sel.c`, `shell.c`,
+`frame.c`, `term.c`, `keyboard.c`, `pointer.c`, `cells.c`, `util.c`, the VT core,
 `vt.c`, what a cell looks like, `look.c`, and the window's pictures, `draw.c`; and of
 `mwt.c` and of `board.c`, `buffers.c`, `seat.c` and `window.c`, which speak Wayland
 for it, what their black-box tests hold (2.11). What `vt_resize()` does, and what
-writing, erasing and moving rows do to their joins, is in RESIZE.md. A rule has a name
-(`SEL8`, `INPUT22`) that a comment at the code and a test name.
+writing, erasing and moving rows do to their joins, is in RESIZE.md. A rule has a
+name (`SEL8`, `INPUT22`) that a comment at the code and a test name.
 
 The rules of some modules are in their headers (2). `tests/rule_names.py -l` lists
 every rule with its place and its first words, `-l LOOK` those of a module.
@@ -86,9 +86,9 @@ drawn, what is read from a file. How it is done inside has none.
 ## 2. Rules
 
 The rules of these modules are in their headers (1.2), those of the others below:
-`BOARD` in `board.h`, `CLIP` in `clip.h`, `FRAME` in `frame.h`, `KEYBOARD` in
-`keyboard.h`, `PASTE` in `paste.h`, `POINTER` in `pointer.h`, `SHELL` in `shell.h`,
-`UTIL` in `util.h`.
+`BOARD` in `board.h`, `CELLS` in `cells.h`, `CLIP` in `clip.h`, `FRAME` in `frame.h`,
+`KEYBOARD` in `keyboard.h`, `PASTE` in `paste.h`, `POINTER` in `pointer.h`, `SHELL` in
+`shell.h`, `UTIL` in `util.h`.
 
 ### 2.1 box: what fills a cell and is not the font's
 
@@ -1324,7 +1324,8 @@ one of the frame before.
   `make check` that no other module includes such a header. `board.c`,
   `buffers.c`, `seat.c` and `window.c` have none: what each keeps is in the file
   itself, as no test looks inside. `term.c` keeps nothing: `struct term` names
-  what it brings together, and is `mwt.c`'s.
+  what it brings together, and is `mwt.c`'s. `struct cells` is there to be read:
+  only `cells.c` sets it.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)

@@ -31,9 +31,9 @@
 #include "config.h"
 #include "board.h"
 #include "buffers.h"
+#include "cells.h"
 #include "draw.h"
 #include "fail.h"
-#include "font.h"
 #include "frame.h"
 #include "input.h"
 #include "keyboard.h"
@@ -80,14 +80,11 @@ static struct {
 	int width, height;    /* logical */
 	int init_cols, init_rows;
 
-	/* font and grid, in buffer pixels */
-	struct font *font;
-	const char *font_spec;    /* its pattern, for a zoom */
-	double font_pt, font_pt0; /* its size, and the one mwt started with */
-	int cw, ch, ascent, pad;
-	bool cells_new;           /* a zoom's cells, not yet told to the program */
-	uint32_t palette[256];    /* 0 to 15 from col, the rest fixed */
-	struct look_colors col;   /* config.h */
+	/* cells and colors */
+	struct cells cells;     /* the font, a cell of it */
+	bool cells_new;         /* a zoom's, not yet told to the program */
+	uint32_t palette[256];  /* 0 to 15 from col, the rest fixed */
+	struct look_colors col; /* config.h */
 
 	/* terminal and shell */
 	struct vt *vt;
@@ -401,26 +398,19 @@ static void draw_way(void *ud, enum way w)
 /* The frame that is due (frame_due()) */
 static void draw(void)
 {
-	const struct draw_in in = { .vt = t.vt, .sel = t.sel, .font = t.font,
-		.cw = t.cw, .ch = t.ch, .ascent = t.ascent, .pad = t.pad, .palette = t.palette,
+	const struct cells *c = &t.cells;
+	const struct draw_in in = { .vt = t.vt, .sel = t.sel, .font = c->font,
+		.cw = c->w, .ch = c->h, .ascent = c->ascent, .pad = c->pad, .palette = t.palette,
 		.col = &t.col, .focused = keyboard_focused(t.keys) };
 	frame_draw(t.frame, &in, t.width, t.height);
 }
 
 /* ---- sizing ----------------------------------------------------------- */
 
-static void snap(int cols, int rows, int *w, int *h)
-{
-	snap_size(cols, rows, t.cw, t.ch, t.pad, w, h);
-}
-
-/* The pty's size: the grid, and in pixels the grid's, as VTE: a program that
- * divides them by the columns and rows gets the cell's size, also where the
- * window leaves a strip beside the cells. */
+/* The pty's size: the grid and its pixels */
 static void tell_size(void)
 {
-	struct winsize ws = { vt_rows(t.vt), vt_cols(t.vt),
-			      MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535) };
+	const struct winsize ws = cells_winsize(&t.cells, vt_cols(t.vt), vt_rows(t.vt));
 	if (t.pty >= 0)
 		ioctl(t.pty, TIOCSWINSZ, &ws);
 }
@@ -429,14 +419,15 @@ static void tell_size(void)
 static struct pointer_in pointer_in(void *ud)
 {
 	(void)ud;
-	return (struct pointer_in){ .vt = t.vt, .sel = t.sel, .pad = t.pad, .cw = t.cw, .ch = t.ch,
+	return (struct pointer_in){ .vt = t.vt, .sel = t.sel, .pad = t.cells.pad,
+				    .cw = t.cells.w, .ch = t.cells.h,
 				    .height = t.height, .mods = keyboard_mods(t.keys) };
 }
 
 static void update_grid(void)
 {
 	int cols, rows;
-	grid_size(t.width, t.height, t.pad, t.cw, t.ch, VT_MAX_COLS, VT_MAX_ROWS, &cols, &rows);
+	cells_grid(&t.cells, t.width, t.height, VT_MAX_COLS, VT_MAX_ROWS, &cols, &rows);
 	if (cols != vt_cols(t.vt) || rows != vt_rows(t.vt)) {
 		if (!vt_resize(t.vt, cols, rows))
 			notice("no memory for %dx%d, staying at %dx%d",
@@ -450,7 +441,7 @@ static void update_grid(void)
 	/* One cell at least: a compositor's resize may otherwise make the window
 	 * smaller than the padding, a grid of 1x1 in no space. */
 	int w, h;
-	snap(1, 1, &w, &h);
+	cells_window(&t.cells, 1, 1, &w, &h);
 	window_min_size(t.window, w, h);
 	const struct pointer_in in = pointer_in(NULL);
 	pointer_resized(t.ptr, &in);
@@ -460,11 +451,10 @@ static void update_grid(void)
 	frame_changed(t.frame);
 }
 
-/* The font delta steps larger or smaller, or as mwt started with for 0 (UTIL24);
- * without the memory for it all stays as it was. The window keeps its size, as every
- * size is the compositor's: the cells are new, so the grid is, with all a window of
- * another size brings (update_grid(), RESIZE.md). It has its size by then: keys come
- * with the focus, and that once it shows.
+/* A zoom of delta steps, 0 back to the start (cells_zoom()). The window keeps its size,
+ * as every size is the compositor's: the cells are new, so the grid is, with all a
+ * window of another size brings (update_grid(), RESIZE.md). It has its size by then:
+ * keys come with the focus, and that once it shows.
  *
  * later, for a key's repeat: the font changes at once and the grid as in a resize
  * with the pointer, once the steps rest resize_delay_ms, so that a key held does not
@@ -472,17 +462,10 @@ static void update_grid(void)
  * window would otherwise show the old grid in the new cells for that long. */
 static void zoom(int delta, bool later)
 {
-	double pt = zoom_size(t.font_pt, t.font_pt0, delta, zoom_step_pt, zoom_min_pt, zoom_max_pt);
-	if (pt == t.font_pt)
+	const struct zoom_steps steps = { zoom_step_pt, zoom_min_pt, zoom_max_pt };
+	if (!cells_zoom(&t.cells, delta, &steps))
 		return;
-	struct font *f = font_open_at(t.font_spec, pt);
-	if (!f)
-		return;
-	font_close(t.font);
-	t.font = f;
-	t.font_pt = pt;
-	font_metrics(f, &t.cw, &t.ch, &t.ascent);
-	window_cells(t.window, t.pad, t.cw, t.ch);
+	window_cells(t.window, t.cells.pad, t.cells.w, t.cells.h);
 	draw_cells_new(t.draw, t.vt);
 	t.cells_new = true; /* told also where the grid stays, as with few large cells */
 	frame_changed(t.frame);
@@ -579,7 +562,7 @@ static void window_configured(void *ud, struct size_asked asked, bool resizing)
 	asked.first = first;
 	asked.cols = t.init_cols;
 	asked.rows = t.init_rows;
-	window_size(&asked, t.pad, t.cw, t.ch, &t.width, &t.height); /* UTIL23 */
+	window_size(&asked, t.cells.pad, t.cells.w, t.cells.h, &t.width, &t.height); /* UTIL23 */
 	/* While the pointer resizes the window, the grid, the shell's redraws
 	 * and the reflow and cuts of RESIZE.md 2.4 wait until the size rests or
 	 * the resize ends: the window shows the grid it has meanwhile, cut or
@@ -663,8 +646,8 @@ static void spawn(char **argv)
 	const char *term = has_terminfo(term_name, dirs) ? term_name : "xterm-256color";
 	if (term != term_name)
 		notice("no terminfo for '%s', using %s (run 'tic -x mwt.info')", term_name, term);
-	if (!child_spawn(t.child, &t.pty, argv, term, vt_cols(t.vt), vt_rows(t.vt),
-			 MIN(vt_cols(t.vt) * t.cw, 65535), MIN(vt_rows(t.vt) * t.ch, 65535)))
+	const struct winsize ws = cells_winsize(&t.cells, vt_cols(t.vt), vt_rows(t.vt));
+	if (!child_spawn(t.child, &t.pty, argv, term, ws.ws_col, ws.ws_row, ws.ws_xpixel, ws.ws_ypixel))
 		die_errno("cannot start the shell");
 }
 
@@ -726,15 +709,10 @@ static void start_terminal(const char *font)
 {
 	load_colors();
 	look_palette(t.palette, t.col.palette);
-	t.font = font_open(font);
-	if (!t.font)
+	if (!cells_open(&t.cells, font, padding))
 		die("cannot load font");
-	t.font_spec = font;
-	t.font_pt = t.font_pt0 = font_size_pt(t.font);
-	font_metrics(t.font, &t.cw, &t.ch, &t.ascent);
-	t.pad = padding;
 	int init_w, init_h;
-	snap(t.init_cols, t.init_rows, &init_w, &init_h);
+	cells_window(&t.cells, t.init_cols, t.init_rows, &init_w, &init_h);
 	if (!buffers_fit(init_w, init_h)) {
 		notice("-g %dx%d with this font needs a buffer over 2 GiB",
 			t.init_cols, t.init_rows);
@@ -817,8 +795,8 @@ static void connect_display(void)
 static void open_window(const struct options *o)
 {
 	struct window_ask ask = { .app_id = o->app_id, .title = o->title, .maximized = o->maximized,
-				  .pad = t.pad, .cw = t.cw, .ch = t.ch };
-	snap(1, 1, &ask.min_w, &ask.min_h);
+				  .pad = t.cells.pad, .cw = t.cells.w, .ch = t.cells.h };
+	cells_window(&t.cells, 1, 1, &ask.min_w, &ask.min_h);
 	/* before the roundtrip: a close in it would be lost */
 	t.running = true;
 	window_open(t.window, &ask);

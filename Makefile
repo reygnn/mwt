@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o fail.o options.o buffers.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o term.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o fail.o options.o buffers.o cells.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o term.o shell.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,7 +54,7 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # what mwt.c includes
-MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h term.h util.h window.h $(PROTO_H)
+MWT_H = config.h vt.h board.h box.h buffers.h cells.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h term.h util.h window.h $(PROTO_H)
 
 # mwt whose own allocations can fail, one a run, for tests/args.sh
 mwt-oom: $(OBJ) tests/failalloc.c
@@ -74,6 +74,7 @@ options.o: options.c options.h fail.h util.h vt.h $(VERSION_H)
 vt.o: vt.c vt.h vt_priv.h compose.h $(VERSION_H)
 draw.o: draw.c draw.h draw_priv.h font.h look.h sel.h util.h vt.h box.h
 font.o: font.c font.h box.h
+cells.o: cells.c cells.h font.h util.h
 box.o: box.c box.h
 look.o: look.c look.h vt.h box.h
 input.o: input.c input.h vt.h
@@ -158,6 +159,10 @@ test_shell: build/t/test_shell.o build/t/shell.o build/t/paste.o test_shell.c sh
 	$(TEST_LINK) -Wl,--wrap=kill,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=opendir,--wrap=fork,--wrap=login_tty,--wrap=close,--wrap=fcntl \
 		-lutil
 
+# The font is the test's own.
+test_cells: build/t/test_cells.o build/t/cells.o build/t/util.o test_cells.c cells.c cells.h util.c util.h font.h
+	$(TEST_LINK)
+
 test_util: build/t/test_util.o build/t/util.o test_util.c util.c util.h
 	$(TEST_LINK) -Wl,--wrap=setlocale
 
@@ -186,7 +191,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 	$(TEST_LINK) -O1
 
 # The unit tests (test_vt, test_look, test_input, test_keyboard, test_pointer, test_paste, test_clip, test_sel,
-# test_shell, test_util, test_box, test_frame, test_term, test_draw, test_resize), mwt's
+# test_shell, test_util, test_cells, test_box, test_frame, test_term, test_draw, test_resize), mwt's
 # command line without a compositor (tests/args.sh), how it ends with its display
 # and its window and what it keeps of its buffers, against one of the test's own
 # (tests/display.py), what it does with a keyboard, a pointer and the clipboard
@@ -200,7 +205,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt mwt-oom
+check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_cells test_box test_frame test_term test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt mwt-oom
 	./test_vt
 	./test_look
 	./test_input
@@ -211,6 +216,7 @@ check: test_vt test_look test_input test_keyboard test_pointer test_paste test_c
 	./test_sel
 	./test_shell
 	./test_util
+	./test_cells
 	./test_box
 	./test_frame
 	./test_term
@@ -461,7 +467,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest mwt-oom test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest mwt-oom test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_cells test_box test_frame test_term test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

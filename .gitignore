@@ -33,6 +33,7 @@
 /test_sel
 /test_shell
 /test_util
+/test_cells
 /test_box
 /test_draw
 /test_frame
