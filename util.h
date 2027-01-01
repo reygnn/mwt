@@ -1,7 +1,7 @@
 /* util.h - small pieces without Wayland that mwt.c and the modules share: the
- * command line, sizes, a buffer's pool and the start. test_util checks them.
+ * command line, sizes, a buffer's pool, timers and the start. test_util checks them.
  *
- * The rules of util.c are here, UTIL1 to UTIL25 (RULES.md 1.2). */
+ * The rules of util.c are here, UTIL1 to UTIL26 (RULES.md 1.2). */
 #ifndef UTIL_H
 #define UTIL_H
 
@@ -164,5 +164,20 @@ bool has_terminfo(const char *name, const char *const sysdirs[]);
  * ASCII, and 258 440 of 1 022 137 cells measured held a character without one
  * (VT2). */
 bool utf8_locale(void);
+
+/* ---- timers -------------------------------------------------------------- */
+
+/* A timerfd of the monotonic clock, not running; -1 where there is none */
+int timer_new(void);
+
+#define TIMER_MS 1000000LL /* a millisecond in the nanoseconds of timer_set() */
+
+/* UTIL26. A timer runs out after first nanoseconds and then every so many, with 0
+ * for every only once; 0 for first stops it. Set anew it counts from then, and what
+ * ran out before is forgotten. False where there is none (-1) or it cannot be set. */
+bool timer_set(int fd, long long first, long long every);
+/* How often it ran out since it was asked last or set: 0 where it was set anew since
+ * the poll that saw it (UTIL26) */
+uint64_t timer_ticks(int fd);
 
 #endif

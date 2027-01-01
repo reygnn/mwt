@@ -1,7 +1,7 @@
 /* frame.h - when a frame of the window goes out and in which of its two
  * buffers, and what synchronized output holds back: the state of the window
  * towards the compositor, without Wayland. draw.c draws the picture, buffers.c has
- * its memory and window.c tells the compositor, which mwt.c asks them for in the
+ * its memory and window.c tells the compositor, which show.c asks them for in the
  * callbacks. test_frame checks it.
  *
  * The rules of frame.c are here, FRAME1 to FRAME8 (RULES.md 1.2). */

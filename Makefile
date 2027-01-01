@@ -30,7 +30,7 @@ mwc-size-grid-v1_XML = protocols/mwc-size-grid-v1.xml
 
 PROTO_H = $(PROTOS:=-client-protocol.h)
 PROTO_C = $(PROTOS:=-protocol.c)
-OBJ = mwt.o fail.o options.o buffers.o cells.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o term.o shell.o util.o $(PROTO_C:.c=.o)
+OBJ = mwt.o fail.o options.o buffers.o cells.o window.o seat.o vt.o draw.o frame.o font.o box.o look.o input.o keyboard.o pointer.o paste.o clip.o board.o sel.o term.o shell.o show.o util.o $(PROTO_C:.c=.o)
 
 # version.h and the commit it appends to the version
 VERSION_H = version.h build/gitversion.h
@@ -54,7 +54,7 @@ mwt: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 # what mwt.c includes
-MWT_H = config.h vt.h board.h box.h buffers.h cells.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h term.h util.h window.h $(PROTO_H)
+MWT_H = config.h vt.h board.h box.h buffers.h cells.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h show.h term.h util.h window.h $(PROTO_H)
 
 # mwt whose own allocations can fail, one a run, for tests/args.sh
 mwt-oom: $(OBJ) tests/failalloc.c
@@ -87,6 +87,7 @@ sel.o: sel.c sel.h sel_priv.h vt.h paste.h
 shell.o: shell.c shell.h shell_priv.h paste.h
 frame.o: frame.c frame.h frame_priv.h draw.h font.h look.h sel.h vt.h box.h
 term.o: term.c term.h draw.h font.h frame.h look.h sel.h vt.h box.h
+show.o: show.c show.h buffers.h draw.h fail.h font.h frame.h look.h sel.h util.h vt.h window.h box.h
 util.o: util.c util.h
 
 # each from its XML, made again when that changes

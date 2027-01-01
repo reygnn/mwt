@@ -29,6 +29,9 @@ uint32_t look_legible(uint32_t fg, uint32_t bg, const struct look_colors *c);
 /* The cursor's color on a cell drawn fg on bg (LOOK14). */
 uint32_t look_cursor_rgb(uint32_t cursor, uint32_t fg, uint32_t bg, const struct look_colors *c);
 
+/* A color as a program that asks is told it: a cell's, or COL_CURSOR (LOOK15). */
+uint32_t look_told(uint32_t c, const uint32_t pal[256], const struct look_colors *col);
+
 /* The 256 colors, from the first sixteen (LOOK1). */
 void look_palette(uint32_t pal[256], const uint32_t sixteen[16]);
 

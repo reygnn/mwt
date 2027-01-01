@@ -20,6 +20,11 @@ void look_palette(uint32_t pal[256], const uint32_t sixteen[16])
 	}
 }
 
+uint32_t look_told(uint32_t c, const uint32_t pal[256], const struct look_colors *col) /* LOOK15 */
+{
+	return c == COL_CURSOR ? col->cursor : look_rgb(c, pal, col);
+}
+
 uint32_t look_mix(uint32_t bg, uint32_t fg, unsigned a) /* LOOK6 */
 {
 	uint32_t out = 0;

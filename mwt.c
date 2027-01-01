@@ -4,8 +4,9 @@
  * event loop, and joins the modules. window.c, buffers.c, seat.c and board.c speak
  * to the compositor: the window, its wl_shm buffers, the keyboard and the pointer,
  * the clipboard and the primary selection. term.c says what the program's output
- * does to all this, draw.c draws the picture, only the rows that changed, and
- * frame.c says when it goes out and in which buffer. */
+ * does to all this. draw.c draws the picture, only the rows that changed, frame.c
+ * says when it goes out and in which buffer, and show.c brings the two together with
+ * the window and its buffers. cells.c has the font and what a cell is of it. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>
@@ -16,8 +17,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <sys/timerfd.h>
-#include <time.h>
 #include <unistd.h>
 
 #include <wayland-client.h>
@@ -45,6 +44,7 @@
 #include "seat.h"
 #include "sel.h"
 #include "shell.h"
+#include "show.h"
 #include "term.h"
 #include "util.h"
 #include "vt.h"
@@ -69,22 +69,16 @@ static struct {
 	/* its timers, timerfds */
 	int repeat_fd; /* the key held repeats */
 	int drag_fd;   /* a drag past the top or bottom scrolls on */
-	int sync_fd;   /* synchronized output ends (frame.h FRAME6) */
 	int resize_fd; /* the grid follows a window resized with the pointer, or a zoom key held */
 
 	/* window */
 	struct window *window;
-	struct draw *draw;
-	struct frame *frame;  /* when a frame goes out, and in which of bufs */
-	struct buffers *bufs; /* its pictures, draw_shown() of them the one shown */
-	int width, height;    /* logical */
+	struct show show;  /* its picture, and when a frame goes out */
+	int width, height; /* logical */
 	int init_cols, init_rows;
 
-	/* cells and colors */
-	struct cells cells;     /* the font, a cell of it */
-	bool cells_new;         /* a zoom's, not yet told to the program */
-	uint32_t palette[256];  /* 0 to 15 from col, the rest fixed */
-	struct look_colors col; /* config.h */
+	struct cells cells; /* the font, a cell of it */
+	bool cells_new;     /* a zoom's, not yet told to the program */
 
 	/* terminal and shell */
 	struct vt *vt;
@@ -102,36 +96,7 @@ static struct {
 	struct sel *sel;     /* the selection and the clicks */
 	struct board *board; /* the clipboard and the primary selection */
 	struct clip *clip;   /* the texts sent to readers and the paste under way */
-} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1, .sync_fd = -1 };
-
-/* ---- timers ----------------------------------------------------------- */
-
-#define MS 1000000LL /* in the nanoseconds of timer_set() */
-
-static int timer_new(void)
-{
-	return timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-}
-
-/* It runs out after first nanoseconds and then every so many, with 0 for every
- * only once; 0 for first stops it. False where there is none or it cannot be
- * set. */
-static bool timer_set(int fd, long long first, long long every)
-{
-	const struct itimerspec its = {
-		.it_interval = { every / 1000000000, every % 1000000000 },
-		.it_value = { first / 1000000000, first % 1000000000 },
-	};
-	return fd >= 0 && timerfd_settime(fd, 0, &its, NULL) == 0;
-}
-
-/* How often it ran out since it was asked last or set: 0 where it was set
- * anew since the poll */
-static uint64_t timer_ticks(int fd)
-{
-	uint64_t n;
-	return read(fd, &n, sizeof n) == sizeof n ? n : 0;
-}
+} t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1 };
 
 /* ---- limits ----------------------------------------------------------- */
 
@@ -165,7 +130,7 @@ static void send_input(const char *s, size_t n)
 {
 	if (vt_view(t.vt)) {
 		vt_scroll_view(t.vt, -vt_view(t.vt));
-		frame_changed(t.frame);
+		frame_changed(t.show.frame);
 	}
 	pty_write(s, n);
 }
@@ -192,7 +157,7 @@ static void vt_reply(void *ud, const char *s, size_t n)
 static void vt_bell(void *ud)
 {
 	(void)ud;
-	if (!keyboard_focused(t.keys) && draw_shown(t.draw) >= 0)
+	if (!keyboard_focused(t.keys) && draw_shown(t.show.draw) >= 0)
 		window_attention(t.window);
 }
 
@@ -226,7 +191,7 @@ static void select_all(void)
 {
 	if (!sel_all(t.vt, t.sel))
 		return;
-	frame_changed(t.frame);
+	frame_changed(t.show.frame);
 	copy(BOARD_PRIMARY);
 }
 
@@ -285,124 +250,30 @@ static void read_paste(void)
 /* ---- rendering -------------------------------------------------------- */
 
 /* The colors of config.h */
-static void load_colors(void)
+static struct look_colors colors(void)
 {
-	t.col = (struct look_colors){ .fg = color_fg, .bg = color_bg,
-		.cursor = color_cursor, .sel_fg = color_sel_fg, .sel_bg = color_sel_bg,
-		.min_contrast = min_contrast };
-	memcpy(t.col.palette, colors16, sizeof(t.col.palette));
+	struct look_colors col = { .fg = color_fg, .bg = color_bg, .cursor = color_cursor,
+		.sel_fg = color_sel_fg, .sel_bg = color_sel_bg, .min_contrast = min_contrast };
+	memcpy(col.palette, colors16, sizeof col.palette);
+	return col;
 }
 
-/* What OSC 4, 10, 11 and 12 queries answer: the colors as drawn. */
+/* What OSC 4, 10, 11 and 12 queries answer (LOOK15). */
 static uint32_t vt_color(void *ud, uint32_t c)
 {
 	(void)ud;
-	return c == COL_CURSOR ? t.col.cursor : look_rgb(c, t.palette, &t.col);
+	return look_told(c, t.show.palette, &t.show.col);
 }
-
-/* buffers_new()'s released */
-static void buffer_released(void *ud, int i)
-{
-	(void)ud;
-	frame_released(t.frame, i);
-}
-
-/* ---- frame.h's callbacks ---------------------------------------------- */
-
-/* frame_callbacks.gone */
-static void frame_gone(void *ud, int i)
-{
-	(void)ud;
-	buffers_drop(t.bufs, i);
-	draw_picture_gone(t.draw, i);
-}
-
-/* frame_callbacks.picture */
-static bool frame_picture(void *ud, int i, int w, int h)
-{
-	(void)ud;
-	int rows;
-	void *mem = buffers_make(t.bufs, i, w, h, &rows);
-	if (mem) {
-		draw_picture_new(t.draw, i, mem, rows, w, h);
-		return true;
-	}
-	/* nothing shown yet: the window would never appear, the shell would run
-	 * unseen */
-	if (draw_shown(t.draw) < 0)
-		die("no buffer for the first frame");
-	return false;
-}
-
-/* frame_callbacks.commit */
-static bool frame_commit(void *ud, const struct draw_in *in, int i)
-{
-	(void)ud;
-#ifdef MWT_CHECK_REDRAW
-	int x, y;
-	if (!draw_check(t.draw, in, &x, &y))
-		notice("redraw check failed at %d,%d", x, y);
-#else
-	(void)in;
-#endif
-	return window_show(t.window, buffers_wl(t.bufs, i));
-}
-
-/* frame_callbacks.commit_shown */
-static void frame_commit_shown(void *ud)
-{
-	(void)ud;
-	window_commit(t.window);
-}
-
-/* frame_callbacks.timer */
-static bool frame_timer(void *ud, int ms)
-{
-	(void)ud;
-	return timer_set(t.sync_fd, ms * MS, 0);
-}
-
-/* ---- draw.h's callbacks ----------------------------------------------- */
-
-/* draw_callbacks.scroll */
-static bool draw_scroll(void *ud, int i, int off)
-{
-	(void)ud;
-	return buffers_scroll(t.bufs, i, off);
-}
-
-/* draw_callbacks.damage */
-static void draw_damage(void *ud, int x, int y, int w, int h)
-{
-	(void)ud;
-	window_damage(t.window, x, y, w, h);
-}
-
-#ifdef MWT_CHECK_REDRAW
-/* draw_callbacks.way, for tests/redraw.py: each way on stderr the first time
- * this window takes it */
-static void draw_way(void *ud, enum way w)
-{
-	(void)ud;
-	static const char *const name[WAY_COUNT] = {
-		"full", "catch-up", "lag", "scroll", "scroll-copy", "region", "whole",
-		"anew", "too-tall", "same", "shown", "none", "sel-ends",
-	};
-	static bool said[WAY_COUNT];
-	if (!said[w])
-		notice("redraw way: %s", name[w]);
-	said[w] = true;
-}
-#endif
 
 /* The frame that is due (frame_due()) */
 static void draw(void)
 {
 	const struct cells *c = &t.cells;
 	const struct draw_in in = { .vt = t.vt, .sel = t.sel, .font = c->font,
-		.cw = c->w, .ch = c->h, .ascent = c->ascent, .pad = c->pad, .palette = t.palette,
-		.col = &t.col, .focused = keyboard_focused(t.keys) };
-	frame_draw(t.frame, &in, t.width, t.height);
+		.cw = c->w, .ch = c->h, .ascent = c->ascent, .pad = c->pad,
+		.palette = t.show.palette, .col = &t.show.col,
+		.focused = keyboard_focused(t.keys) };
+	frame_draw(t.show.frame, &in, t.width, t.height);
 }
 
 /* ---- sizing ----------------------------------------------------------- */
@@ -448,7 +319,7 @@ static void update_grid(void)
 	/* No vt_mark_all(): vt_resize() marks a new grid, which is drawn whole
 	 * (DRAW6), and a new window size has a new buffer. A configure with
 	 * neither, as sway's at each focus change, marks none. */
-	frame_changed(t.frame);
+	frame_changed(t.show.frame);
 }
 
 /* A zoom of delta steps, 0 back to the start (cells_zoom()). The window keeps its size,
@@ -466,11 +337,11 @@ static void zoom(int delta, bool later)
 	if (!cells_zoom(&t.cells, delta, &steps))
 		return;
 	window_cells(t.window, t.cells.pad, t.cells.w, t.cells.h);
-	draw_cells_new(t.draw, t.vt);
+	draw_cells_new(t.show.draw, t.vt);
 	t.cells_new = true; /* told also where the grid stays, as with few large cells */
-	frame_changed(t.frame);
+	frame_changed(t.show.frame);
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
-		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
+		timer_set(t.resize_fd, resize_delay_ms * TIMER_MS, 0);
 		return;
 	}
 	update_grid();
@@ -481,7 +352,7 @@ static void zoom(int delta, bool later)
 static void view(int delta)
 {
 	vt_scroll_view(t.vt, delta);
-	frame_changed(t.frame);
+	frame_changed(t.show.frame);
 }
 
 /* keyboard_callbacks: keyboard.h */
@@ -491,12 +362,12 @@ static void keyboard_focus(void *ud, bool on)
 	(void)ud;
 	if (on)
 		window_attention_given(t.window);
-	frame_changed(t.frame);
+	frame_changed(t.show.frame);
 }
 static void keyboard_timer(void *ud, int delay_ms, int rate)
 {
 	(void)ud;
-	timer_set(t.repeat_fd, delay_ms * MS, rate ? 1000000000 / rate : 0);
+	timer_set(t.repeat_fd, delay_ms * TIMER_MS, rate ? 1000000000 / rate : 0);
 }
 
 /* keyboard_callbacks.key: does what input_key() asks. A key that raises a signal is
@@ -531,13 +402,13 @@ static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 /* pointer_callbacks: pointer.h */
 static void pointer_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
 static void pointer_key(void *ud, const char *s, size_t n) { (void)ud; send_input(s, n); }
-static void pointer_changed(void *ud) { (void)ud; frame_changed(t.frame); }
+static void pointer_changed(void *ud) { (void)ud; frame_changed(t.show.frame); }
 static void pointer_copy(void *ud) { (void)ud; copy(BOARD_PRIMARY); }
 static void pointer_paste(void *ud) { (void)ud; paste(BOARD_PRIMARY); }
 static void pointer_timer(void *ud, bool on)
 {
 	(void)ud;
-	long long every = on ? drag_scroll_ms * MS : 0;
+	long long every = on ? drag_scroll_ms * TIMER_MS : 0;
 	timer_set(t.drag_fd, every, every);
 }
 
@@ -554,8 +425,8 @@ static const struct xdg_wm_base_listener wm_listener = { wm_ping };
 static void window_configured(void *ud, struct size_asked asked, bool resizing)
 {
 	(void)ud;
-	bool first = !frame_configured(t.frame);
-	frame_configure(t.frame);
+	bool first = !frame_configured(t.show.frame);
+	frame_configure(t.show.frame);
 	/* A size given is taken as it is, floating too, and what the cells
 	 * leave stays background: a size of mwt's own would come back from
 	 * sway as a configure, read later with another one in between. */
@@ -569,7 +440,7 @@ static void window_configured(void *ud, struct size_asked asked, bool resizing)
 	 * with a strip beside it, as update_grid() keeps one without the memory
 	 * for another. */
 	if (resizing && !first && resize_delay_ms > 0 && t.resize_fd >= 0) {
-		timer_set(t.resize_fd, resize_delay_ms * MS, 0);
+		timer_set(t.resize_fd, resize_delay_ms * TIMER_MS, 0);
 		return;
 	}
 	/* a timer still running finds the grid at the size already */
@@ -587,7 +458,7 @@ static void window_closed(void *ud)
 static void window_frame_done(void *ud)
 {
 	(void)ud;
-	frame_done(t.frame);
+	frame_done(t.show.frame);
 }
 
 /* The versions mwt needs are those of libwayland 1.10 (2016), which every
@@ -707,8 +578,6 @@ static void start_process(void)
 /* The terminal and what draws it, before there is a window */
 static void start_terminal(const char *font)
 {
-	load_colors();
-	look_palette(t.palette, t.col.palette);
 	if (!cells_open(&t.cells, font, padding))
 		die("cannot load font");
 	int init_w, init_h;
@@ -728,18 +597,11 @@ static void start_terminal(const char *font)
 	vt_allow_checksum(t.vt, allow_checksum);
 	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
 	vt_set_work_stop(t.vt, true); /* for READ_TURN_MS (VT50) */
-	struct draw_callbacks dcb = { .damage = draw_damage, .scroll = draw_scroll };
-#ifdef MWT_CHECK_REDRAW
-	dcb.way = draw_way;
-#endif
 	const struct window_callbacks wcb = { .configure = window_configured, .close = window_closed,
 					      .frame_done = window_frame_done };
 	t.window = window_new(&wcb, &t.g);
-	t.bufs = buffers_new(buffer_released, NULL);
-	t.draw = draw_new(&dcb);
-	struct frame_callbacks fcb = { .picture = frame_picture, .gone = frame_gone, .commit = frame_commit,
-				       .commit_shown = frame_commit_shown, .timer = frame_timer };
-	t.frame = t.draw ? frame_new(&fcb, t.draw, t.vt) : NULL;
+	const struct look_colors col = colors();
+	bool shown = t.window && show_open(&t.show, t.window, t.vt, &col);
 	t.clip = clip_new();
 	t.board = t.clip ? board_new(t.clip) : NULL;
 	const struct pointer_callbacks pcb = { .report = pointer_report, .key = pointer_key,
@@ -751,9 +613,9 @@ static void start_terminal(const char *font)
 	t.sel = sel_new();
 	t.out = out_new();
 	t.child = child_new();
-	if (!t.window || !t.bufs || !t.draw || !t.frame || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
+	if (!shown || !t.clip || !t.board || !t.ptr || !t.sel || !t.out || !t.child)
 		die("out of memory");
-	t.term = (struct term){ .vt = t.vt, .sel = t.sel, .draw = t.draw, .frame = t.frame,
+	t.term = (struct term){ .vt = t.vt, .sel = t.sel, .draw = t.show.draw, .frame = t.show.frame,
 				.picture = term_picture };
 }
 
@@ -771,8 +633,6 @@ static void start_input(void)
 		die("out of memory");
 	t.repeat_fd = timer_new();
 	t.drag_fd = timer_new();
-	t.sync_fd = timer_new();
-	vt_set_sync_off(t.vt, t.sync_fd < 0); /* without it there is no 2026 (MWT2) */
 	t.resize_fd = timer_new();
 }
 
@@ -787,7 +647,7 @@ static void connect_display(void)
 		die_errno("the Wayland display is gone");
 	if (!t.g.compositor || !t.shm || !t.g.wm_base)
 		die("compositor lacks wl_compositor, wl_shm or xdg_wm_base");
-	buffers_shm(t.bufs, t.shm);
+	buffers_shm(t.show.bufs, t.shm);
 	seat_cursor(t.seat, t.g.compositor, t.shm);
 }
 
@@ -841,7 +701,7 @@ static int poll_fds(struct pollfd fds[FDS_MAX], bool wl_out)
 	fds[FD_CHILD] = (struct pollfd){ child_fd(t.child), POLLIN, 0 };
 	fds[FD_DRAG] = (struct pollfd){ t.drag_fd, POLLIN, 0 };
 	fds[FD_RESIZE] = (struct pollfd){ t.resize_fd, POLLIN, 0 };
-	fds[FD_SYNC] = (struct pollfd){ t.sync_fd, POLLIN, 0 };
+	fds[FD_SYNC] = (struct pollfd){ t.show.sync_fd, POLLIN, 0 };
 	return FD_CLIP + clip_fds(t.clip, fds + FD_CLIP);
 }
 
@@ -896,8 +756,8 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 	}
 	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
 		update_grid();
-	if ((fds[FD_SYNC].revents & POLLIN) && timer_ticks(t.sync_fd))
-		frame_time_up(t.frame);
+	if (fds[FD_SYNC].revents & POLLIN)
+		show_time_up(&t.show);
 	/* others may be under way since the poll, so all are tried */
 	for (int i = FD_CLIP + 1; i < nfds; i++)
 		if (fds[i].revents) {
@@ -911,7 +771,7 @@ static void loop(void)
 	while (t.running) {
 		/* Not amid a read: a screen erased and not yet drawn again would be
 		 * shown, and more frames make a flood longer (SHELL24) */
-		if (!shell_left(&turn) && frame_due(t.frame))
+		if (!shell_left(&turn) && frame_due(t.show.frame))
 			draw();
 		struct pollfd fds[FDS_MAX] = { 0 };
 		int nfds = poll_fds(fds, flush_display());
@@ -939,7 +799,7 @@ static void loop(void)
 		/* A frame callback that just came draws before the pty is read: a
 		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
 		 * the frame came that much later (FRAME4). */
-		if (!shell_left(&turn) && frame_due_done(t.frame)) {
+		if (!shell_left(&turn) && frame_due_done(t.show.frame)) {
 			draw();
 			wl_display_flush(t.display); /* or it waits for the turn too */
 		}

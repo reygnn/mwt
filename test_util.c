@@ -5,12 +5,14 @@
 #include <langinfo.h>
 #include <limits.h>
 #include <locale.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <sys/timerfd.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -579,6 +581,65 @@ static void test_pointer_size(void)
 		CHECK(pointer_size(cases[i].in) == cases[i].want);
 }
 
+/* whether it runs out within ms */
+static bool runs_out(int fd, int ms)
+{
+	struct pollfd p = { fd, POLLIN, 0 };
+	return poll(&p, 1, ms) == 1;
+}
+
+/* the clock of a timerfd, as Linux tells it; -1 where it does not */
+static int timer_clock(int fd)
+{
+	char path[64], line[128];
+	int clock = -1;
+	snprintf(path, sizeof path, "/proc/self/fdinfo/%d", fd);
+	FILE *f = fopen(path, "r");
+	while (f && fgets(line, sizeof line, f))
+		sscanf(line, "clockid: %d", &clock);
+	if (f)
+		fclose(f);
+	return clock;
+}
+
+/* UTIL26 */
+static void test_timer(void)
+{
+	int fd = timer_new();
+	CHECK(fd >= 0 && fcntl(fd, F_GETFD) == FD_CLOEXEC);
+	int clock = timer_clock(fd);
+	CHECK(clock == CLOCK_MONOTONIC || clock == -1); /* a clock set anew does not move it */
+	CHECK(!runs_out(fd, 20) && timer_ticks(fd) == 0); /* not running, and no wait */
+
+	struct itimerspec its;
+	CHECK(timer_set(fd, 2500 * TIMER_MS, 1000 * TIMER_MS + 7));
+	CHECK(timerfd_gettime(fd, &its) == 0);
+	CHECK(its.it_value.tv_sec == 2 && its.it_value.tv_nsec > 0);
+	CHECK(its.it_interval.tv_sec == 1 && its.it_interval.tv_nsec == 7);
+
+	/* once */
+	CHECK(timer_set(fd, 5 * TIMER_MS, 0) && runs_out(fd, 5000));
+	CHECK(timer_ticks(fd) == 1 && timer_ticks(fd) == 0);
+	CHECK(!runs_out(fd, 20));
+
+	/* again and again: those not asked for are counted */
+	CHECK(timer_set(fd, TIMER_MS, TIMER_MS) && runs_out(fd, 5000));
+	nanosleep(&(struct timespec){ 0, 20 * TIMER_MS }, NULL);
+	CHECK(timer_ticks(fd) >= 10 && runs_out(fd, 5000));
+
+	/* set anew or stopped, as one that ran out waits: that is forgotten */
+	CHECK(timer_set(fd, 5000 * TIMER_MS, 0) && !runs_out(fd, 0) && timer_ticks(fd) == 0);
+	CHECK(timer_set(fd, TIMER_MS, TIMER_MS) && runs_out(fd, 5000));
+	CHECK(timer_set(fd, 0, 0) && !runs_out(fd, 20) && timer_ticks(fd) == 0);
+	close(fd);
+
+	CHECK(!timer_set(-1, TIMER_MS, 0));
+	int pipe_fd[2];
+	CHECK(pipe(pipe_fd) == 0 && !timer_set(pipe_fd[0], TIMER_MS, 0));
+	close(pipe_fd[0]);
+	close(pipe_fd[1]);
+}
+
 int main(void)
 {
 	test_geometry();
@@ -599,6 +660,7 @@ int main(void)
 	test_app_id();
 	test_pointer_size();
 	test_move_whole();
+	test_timer();
 	printf("test_util: %d/%d checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

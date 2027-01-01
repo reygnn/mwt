@@ -1,6 +1,6 @@
 /* tests/drawsim.h - a window without a compositor, for test_draw.c and
  * tests/fuzz_draw.c: frame.c and draw.c over the VT core and the selection, the
- * output through term.c, with the font of tests/simfont.h. What mwt.c does with
+ * output through term.c, with the font of tests/simfont.h. What show.c does with
  * the compositor is done here to memory: a picture made, committed, and let go of.
  * What a compositor shows is kept beside the pictures: at a commit the rectangles
  * told as damage are copied from the picture, read where the scroll callback last
@@ -67,7 +67,7 @@ struct sim {
 	bool out;          /* the last commit's frame callback is to come */
 	bool timer;        /* set: 2026 ends when it runs out */
 	bool output;       /* some came that no frame was drawn for */
-	bool no_callback, no_memory, no_timer; /* what mwt.c's callbacks cannot do */
+	bool no_callback, no_memory, no_timer; /* what show.c's callbacks cannot do */
 	bool no_sync;      /* a timer could not be set: there is no 2026 any more */
 	int start[2];      /* the pixel row of its pool the compositor reads each from */
 	int pictures;      /* the pictures a pool has room for */

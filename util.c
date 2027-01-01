@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/timerfd.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "util.h"
@@ -214,4 +216,25 @@ int pointer_size(const char *s) /* UTIL18 */
 	if (!s || end == s || *end || n <= 0)
 		return POINTER_SIZE_DEFAULT;
 	return errno == ERANGE || n > POINTER_SIZE_MAX ? POINTER_SIZE_MAX : (int)n;
+}
+
+int timer_new(void)
+{
+	return timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+}
+
+/* UTIL26 */
+bool timer_set(int fd, long long first, long long every)
+{
+	const struct itimerspec its = {
+		.it_interval = { every / 1000000000, every % 1000000000 },
+		.it_value = { first / 1000000000, first % 1000000000 },
+	};
+	return fd >= 0 && timerfd_settime(fd, 0, &its, NULL) == 0;
+}
+
+uint64_t timer_ticks(int fd)
+{
+	uint64_t n;
+	return read(fd, &n, sizeof n) == sizeof n ? n : 0;
 }

@@ -66,6 +66,12 @@ static void test_rgb(void)
 	CHECK(look_rgb(200, pal, &col) == pal[200]);
 	CHECK(look_rgb(COL_RGB | 0x123456, pal, &col) == 0x123456);
 	CHECK(look_rgb(COL_RGB, pal, &col) == 0);
+	/* LOOK15 */
+	CHECK(col.cursor != col.fg && col.cursor != col.bg);
+	CHECK(look_told(COL_CURSOR, pal, &col) == col.cursor);
+	CHECK(look_told(COL_DEFAULT_FG, pal, &col) == col.fg);
+	CHECK(look_told(COL_DEFAULT_BG, pal, &col) == col.bg);
+	CHECK(look_told(1, pal, &col) == 0xcc6666 && look_told(200, pal, &col) == pal[200]);
 	struct look lk = look(cell('a', 2, COL_RGB | 0x0a0b0c, 0), 0, CURSOR_BLOCK);
 	CHECK(lk.fg == 0x8fa86a && lk.bg == 0x0a0b0c);
 }

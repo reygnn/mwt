@@ -1216,7 +1216,8 @@ def no_timer(tmp):
 
 def colors(tmp):
     """The colors of config.h, as a program is told them: OSC 4, 10, 11 and 12.
-    The cursor's is told from the text's only where config.h has two."""
+    The cursor's is told from the text's only where config.h has two: test_look has
+    colors of its own (LOOK15)."""
     with open(os.path.join(display.HERE, "..", "config.h"), encoding="utf-8") as f:
         config = f.read()
 

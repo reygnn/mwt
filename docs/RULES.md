@@ -3,9 +3,9 @@
 What the headless modules promise: `box.c`, `input.c`, `paste.c`, `sel.c`, `shell.c`,
 `frame.c`, `term.c`, `keyboard.c`, `pointer.c`, `cells.c`, `util.c`, the VT core,
 `vt.c`, what a cell looks like, `look.c`, and the window's pictures, `draw.c`; and of
-`mwt.c` and of `board.c`, `buffers.c`, `seat.c` and `window.c`, which speak Wayland
-for it, what their black-box tests hold (2.11). What `vt_resize()` does, and what
-writing, erasing and moving rows do to their joins, is in RESIZE.md. A rule has a
+`mwt.c` and of `board.c`, `buffers.c`, `seat.c`, `show.c` and `window.c`, which speak
+Wayland for it, what their black-box tests hold (2.11). What `vt_resize()` does, and
+what writing, erasing and moving rows do to their joins, is in RESIZE.md. A rule has a
 name (`SEL8`, `INPUT22`) that a comment at the code and a test name.
 
 The rules of some modules are in their headers (2). `tests/rule_names.py -l` lists
@@ -1060,6 +1060,9 @@ Keys (`vt_key()`):
   255 are the grays 8 + 10 i.
 - **LOOK2.** A cell's color is the palette's, the default foreground or background,
   or the RGB color SGR gave (VT19, VT20).
+- **LOOK15.** A program that asks for a color (VT30) is told the palette's or,
+  for the text, the background and the cursor, that of `config.h`, not what LOOK13
+  and LOOK14 make of them.
 - **LOOK12.** The contrast of two colors is WCAG's ratio, 1 to 21, the same either
   way round.
 - **LOOK13.** Text is made **readable** where its contrast to its background is
@@ -1146,14 +1149,15 @@ counts, so a block cursor goes before the selection:
 
 ### 2.11 mwt: the window
 
-`mwt.c`, and what speaks Wayland for it: `window.c`, `buffers.c`, `seat.c` and
-`board.c`. The tests are black-box tests in `tests/`, MWT5's and MWT6's in
-`tests/display.py`, which is the compositor itself, and there too that a buffer
-given back goes with its pool and its memory (FRAME8). `tests/seat.py` is that
-compositor with a seat: MWT1 to MWT3, and what mwt hands on of the keyboard,
-the pointer and the clipboard, and `tests/window.py` what it asks of a compositor
-for its window and does with the sizes that come, all in `make check`. The
-picture MWT2 has drawn amid output is `term.c`'s, and `test_term.c` checks it.
+`mwt.c`, and what speaks Wayland for it: `window.c`, `buffers.c`, `seat.c`, `board.c`
+and `show.c`, which joins the first two with `draw.c` and `frame.c`. The tests are
+black-box tests in `tests/`, MWT5's and MWT6's in `tests/display.py`, which is the
+compositor itself, and there too that a buffer given back goes with its pool and its
+memory (FRAME8). `tests/seat.py` is that compositor with a seat: MWT1 to MWT3, and
+what mwt hands on of the keyboard, the pointer and the clipboard, and
+`tests/window.py` what it asks of a compositor for its window and does with the sizes
+that come, all in `make check`. The picture MWT2 has drawn amid output is `term.c`'s,
+and `test_term.c` checks it.
 
 - **MWT1.** The clipboard's and the primary selection's devices are asked for
   once a seat, as the keyboard and the pointer once its capabilities say them:
@@ -1325,7 +1329,8 @@ one of the frame before.
   `buffers.c`, `seat.c` and `window.c` have none: what each keeps is in the file
   itself, as no test looks inside. `term.c` keeps nothing: `struct term` names
   what it brings together, and is `mwt.c`'s. `struct cells` is there to be read:
-  only `cells.c` sets it.
+  only `cells.c` sets it. `struct show` names what it brings together, as
+  `struct term` does.
 - **CHECK11. Every way a frame comes to its picture.** `enum way` of `draw.h`
   lists them, and a build with `-DMWT_CHECK_REDRAW` tells each as it is
   taken. That each picture is the window drawn from nothing (DRAW1, DRAW2)
