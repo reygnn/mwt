@@ -48,8 +48,11 @@ drawn, what is read from a file. How it is done inside has none.
   the selection's and the drawing's stay here, since they are read together,
   the keys', the mouse's, the boxes' and those of a cell's look, since they are
   tables, and `mwt.c` has no header.
-- What a comment at the code says besides the rule is why it is done so there,
-  not the rule again.
+- A comment says what the code, its names, the rule and the tests do not: why it is
+  done so, and what breaks otherwise. Where a rule says it, its name is enough. Two
+  lines or so, in whole sentences; that of a function may begin with its verb
+  ("Returns"). Behind a field or a condition a phrase will do, if it reads alone. A
+  measurement only where it keeps someone from undoing the code.
 - A rule's words may be made clearer under its name. When what holds changes,
   the rule keeps its name and says what holds now; what held before is not
   kept.

@@ -1,4 +1,4 @@
-/* clip.c - copies and pastes on their way through pipes, see clip.h */
+/* clip.c - see clip.h */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -35,18 +35,17 @@ void clip_free(struct clip *c)
 	free(c);
 }
 
-/* write what the pipe takes now; false once the transfer is over */
+/* Returns false once the transfer is over. */
 static bool send_step(struct clip_send *x)
 {
 	while (x->off < x->len) {
 		ssize_t n = write(x->fd, x->data + x->off, x->len - x->off);
-		/* The descriptor is the reader's, made O_NONBLOCK in clip_send(): a
-		 * pipe then never waits, and no signal interrupts it. That it is a
-		 * pipe, mwt cannot know. */
+		/* On a pipe with O_NONBLOCK no signal interrupts a write, but mwt
+		 * cannot know that the descriptor is a pipe. */
 		if (n < 0 && errno == EINTR)
 			continue;
 		if (n < 0)
-			return errno == EAGAIN; /* EPIPE: the reader went away (CLIP4) */
+			return errno == EAGAIN; /* EPIPE: the reader left (CLIP4) */
 		x->off += (size_t)n;
 	}
 	return false;
@@ -61,14 +60,14 @@ void clip_send_more(struct clip *c)
 
 void clip_send(struct clip *c, const char *text, int fd)
 {
-	char *data = strdup(text); /* its own (CLIP1) */
+	char *data = strdup(text); /* the reader's own copy (CLIP1) */
 	if (!data || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) { /* CLIP5 */
 		free(data);
 		close(fd);
 		return;
 	}
 	struct clip_send x = { .fd = fd, .data = data, .len = strlen(data) };
-	if (!send_step(&x)) { /* over at once: it needs no place */
+	if (!send_step(&x)) {
 		free(data);
 		close(fd);
 		return;
@@ -84,7 +83,7 @@ int clip_receive(struct clip *c)
 	int fds[2];
 	if (pipe2(fds, O_CLOEXEC) < 0)
 		return -1;
-	fcntl(fds[0], F_SETFL, O_NONBLOCK); /* not fds[1] (CLIP6) */
+	fcntl(fds[0], F_SETFL, O_NONBLOCK); /* only mwt's end (CLIP6) */
 	clip_drop(c); /* CLIP7 */
 	c->fd = fds[0];
 	return fds[1];
@@ -95,7 +94,6 @@ bool clip_receiving(const struct clip *c)
 	return c->fd >= 0;
 }
 
-/* The raw paste is done with: up to max bytes, it is not kept for the next. */
 void clip_drop(struct clip *c)
 {
 	if (c->fd >= 0)

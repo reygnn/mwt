@@ -19,15 +19,15 @@ struct window {
 	struct xdg_surface *xsurface;
 	struct xdg_toplevel *toplevel;
 	struct zxdg_toplevel_decoration_v1 *decoration;
-	struct mwc_size_grid_v1 *grid; /* NULL where the compositor asks for no cells */
-	struct wl_callback *frame;     /* the last frame's, to destroy (MWT4) */
+	struct mwc_size_grid_v1 *grid; /* NULL if the compositor does not ask for cells */
+	struct wl_callback *frame;     /* the last frame's callback (MWT4) */
 
-	struct size_asked asked;       /* what the next xdg_surface.configure acks */
+	struct size_asked asked;       /* what the next xdg_surface.configure acknowledges */
 	bool resizing;
-	int min_w, min_h;              /* the last min size sent */
-	char title[VT_OSC_MAX];        /* the last one noted, */
-	bool title_new;                /* and not sent */
-	bool attention;                /* asked for, not yet given */
+	int min_w, min_h;              /* as sent last */
+	char title[VT_OSC_MAX];        /* the last one set */
+	bool title_new;                /* not sent yet */
+	bool attention;                /* asked for, not given yet */
 };
 
 struct window *window_new(const struct window_callbacks *cb, const struct window_globals *g)
@@ -46,7 +46,7 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial)
 {
 	struct window *w = d;
 	xdg_surface_ack_configure(xs, serial);
-	w->asked.on_grid = w->grid; /* not the manager: one without a grid has none */
+	w->asked.on_grid = w->grid; /* the manager may have made no grid */
 	w->cb.configure(w->cb.ud, w->asked, w->resizing);
 }
 static const struct xdg_surface_listener xs_listener = { xs_configure };
@@ -89,7 +89,8 @@ static const struct xdg_toplevel_listener tl_listener = {
 
 void window_open(struct window *w, const struct window_ask *ask)
 {
-	/* One message each: a long one would overflow its size field. */
+	/* A Wayland message has little room: a long string would overflow its size
+	 * field. */
 	static char app_id[VT_OSC_MAX], title[VT_OSC_MAX];
 	snprintf(app_id, sizeof app_id, "%.*s", (int)utf8_clip(ask->app_id, sizeof app_id - 1), ask->app_id);
 	snprintf(title, sizeof title, "%.*s", (int)utf8_clip(ask->title, sizeof title - 1), ask->title);
@@ -111,7 +112,7 @@ void window_open(struct window *w, const struct window_ask *ask)
 	if (w->g->decoration) {
 		w->decoration = lacking(zxdg_decoration_manager_v1_get_toplevel_decoration(
 			w->g->decoration, w->toplevel), "decoration");
-		if (w->decoration) /* as without the manager */
+		if (w->decoration) /* otherwise as without the manager */
 			zxdg_toplevel_decoration_v1_set_mode(w->decoration,
 				ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
 	}
@@ -152,8 +153,8 @@ bool window_send_title(struct window *w)
 	return sent;
 }
 
-/* A token without a serial: sway marks the window urgent rather than focus
- * it; mwc marks its desktop if that is not the one shown. */
+/* The token has no serial, so sway marks the window urgent rather than focus it, and
+ * mwc marks its desktop if another one is shown. */
 static void token_done(void *d, struct xdg_activation_token_v1 *tok, const char *token)
 {
 	struct window *w = d;
@@ -167,7 +168,7 @@ void window_attention(struct window *w)
 	if (w->attention || !w->g->activation)
 		return;
 	struct xdg_activation_token_v1 *tok = xdg_activation_v1_get_activation_token(w->g->activation);
-	if (!tok) /* out of memory: the next BEL asks */
+	if (!tok) /* out of memory: the next BEL asks again */
 		return;
 	w->attention = true;
 	xdg_activation_token_v1_add_listener(tok, &token_listener, w);
@@ -203,7 +204,7 @@ bool window_show(struct window *w, struct wl_buffer *picture)
 	if (w->frame) /* drawn for a configure before the last frame was done (MWT4) */
 		wl_callback_destroy(w->frame);
 	w->frame = wl_surface_frame(w->surface);
-	if (w->frame) /* out of memory: no pacing, the next change draws (MWT4) */
+	if (w->frame) /* otherwise no pacing: the next change draws (MWT4) */
 		wl_callback_add_listener(w->frame, &callback_listener, w);
 	wl_surface_commit(w->surface);
 	return w->frame;

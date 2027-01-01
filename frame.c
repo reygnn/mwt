@@ -36,7 +36,7 @@ void frame_done(struct frame *f)
 	f->waits = false;
 }
 
-/* the picture not shown, where it is of no use: FRAME8 */
+/* FRAME8 */
 static void give_back(struct frame *f)
 {
 	int other = 1 - draw_shown(f->draw);
@@ -73,7 +73,8 @@ int frame_buffer(int last, const bool busy[2], const bool sized[2], bool acked)
 		return i;
 	if (!busy[other])
 		return other;
-	/* made anew: the compositor keeps what it holds */
+	/* The other buffer is replaced by a new one: the compositor keeps the old
+	 * memory. */
 	if (acked && last >= 0 && !sized[other])
 		return other;
 	return -1;
@@ -89,7 +90,7 @@ enum sync_timer sync_timer(bool set, unsigned n, unsigned *armed) /* FRAME2 */
 	return SYNC_ARM;
 }
 
-/* Synchronized output ends: by its time, a new size (FRAME6) */
+/* FRAME6 */
 static void sync_end(struct frame *f)
 {
 	if (vt_sync_end(f->vt))
@@ -108,7 +109,8 @@ void frame_output(struct frame *f)
 	switch (sync_timer(vt_mode(f->vt) & MODE_SYNC, vt_sync_n(f->vt), &f->armed)) {
 	case SYNC_ARM:
 		if (!f->cb.timer(f->cb.ud, SYNC_HOLD_MS)) {
-			/* no timer: no hold, rather than one without end (FRAME6) */
+			/* Without a timer the hold would never end, so there is none
+			 * (FRAME6). */
 			vt_set_sync_off(f->vt, true);
 			sync_end(f);
 		}
@@ -124,8 +126,8 @@ void frame_output(struct frame *f)
 enum frame_result frame_draw(struct frame *f, const struct draw_in *in, int w, int h)
 {
 	int last = draw_shown(f->draw);
-	/* here, not where the size and the cells come, as output read after that
-	 * may set 2026 anew before this (FRAME6) */
+	/* End the hold here, not where the new size arrives: output read in between
+	 * may set 2026 again (FRAME6). */
 	if (last >= 0 && (!draw_picture_is(f->draw, last, w, h) || f->cw != in->cw || f->ch != in->ch))
 		sync_end(f);
 	if ((vt_mode(f->vt) & MODE_SYNC) && last >= 0) { /* FRAME7 */
@@ -142,7 +144,7 @@ enum frame_result frame_draw(struct frame *f, const struct draw_in *in, int w, i
 	const bool sized[2] = { draw_picture_is(f->draw, 0, w, h), draw_picture_is(f->draw, 1, w, h) };
 	int i = frame_buffer(last, f->busy, sized, f->acked);
 	if (i < 0 || (!sized[i] && !f->cb.picture(f->cb.ud, i, w, h)))
-		return FRAME_NO_BUFFER; /* due still (FRAME5) */
+		return FRAME_NO_BUFFER; /* the frame is still due (FRAME5) */
 	draw_frame(f->draw, in, i);
 	f->waits = f->cb.commit(f->cb.ud, in, i);
 	f->busy[i] = true;

@@ -1,5 +1,4 @@
-/* test_clip.c - copies and pastes on their way through real pipes, headless:
- * make check */
+/* test_clip.c - clip.c with real pipes: make check */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -19,8 +18,8 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* An allocation that fails once, the countdown-th from now; pipe2 and fcntl's
- * F_SETFL fail while told to. All are the real ones otherwise. */
+/* Make the countdown-th allocation from now fail, and pipe2 and F_SETFL while asked
+ * to. */
 void *__real_malloc(size_t n);
 void *__real_calloc(size_t n, size_t m);
 void *__real_realloc(void *p, size_t n);
@@ -74,7 +73,7 @@ static int fds_open(void)
 
 #define BIG 200000 /* more than a pipe holds */
 
-/* n letters that say where they stand and whose they are */
+/* Returns n letters that depend on the position and the seed. */
 static char *text(size_t n, unsigned seed)
 {
 	char *s = malloc(n + 1);
@@ -86,15 +85,15 @@ static char *text(size_t n, unsigned seed)
 	return s;
 }
 
-/* One who asks for the text: what it read, and how that ended */
+/* a program that asks for the text */
 struct reader {
 	int fd;
 	char *got;
 	size_t len;
-	bool end; /* the writer is gone */
+	bool end; /* the writer closed its end */
 };
 
-/* a pipe, our end of it a reader's; what the writer is to have is the answer */
+/* Opens a pipe, keeps the reader's end and returns the writer's. */
 static int asks(struct reader *r)
 {
 	int p[2];
@@ -107,7 +106,6 @@ static int asks(struct reader *r)
 	return p[1];
 }
 
-/* up to n bytes, those that are there */
 static void reads(struct reader *r, size_t n)
 {
 	while (n && !r->end) {
@@ -135,7 +133,7 @@ static bool has(const struct reader *r, const char *s)
 	return r->len == strlen(s) && !memcmp(r->got, s, r->len);
 }
 
-/* the event loop's turns until the reader has all there is */
+/* Runs turns of the event loop until the reader has everything. */
 static void serve(struct clip *c, struct reader *r)
 {
 	for (int i = 0; i < 1000 && !r->end; i++) {
@@ -150,7 +148,7 @@ static void test_send(void)
 	struct reader r, s;
 	if (!c)
 		abort();
-	/* all of it fits the pipe: whole at once, and then the end (CLIP1) */
+	/* the text fits the pipe (CLIP1) */
 	clip_send(c, "kurz", asks(&r));
 	reads(&r, BIG);
 	CHECK(has(&r, "kurz") && r.end);
@@ -165,8 +163,8 @@ static void test_send(void)
 	CHECK(r.len == 0 && r.end);
 	leaves(&r);
 
-	/* more than fits: the rest as it is read, of the text as it was asked for,
-	 * though that is another by then, and gone */
+	/* The text does not fit, and the original is overwritten and freed meanwhile
+	 * (CLIP1). */
 	char *t = text(BIG, 1), *was = text(BIG, 1);
 	clip_send(c, t, asks(&r));
 	CHECK(c->nsends == 1);
@@ -174,7 +172,7 @@ static void test_send(void)
 	free(t);
 	reads(&r, 10);
 	CHECK(!r.end && r.len == 10);
-	/* no reader waited for (CLIP2): r reads no more meanwhile, s gets all */
+	/* CLIP2: r does not read meanwhile */
 	t = text(BIG, 2);
 	clip_send(c, t, asks(&s));
 	serve(c, &s);
@@ -186,7 +184,7 @@ static void test_send(void)
 	leaves(&r);
 	leaves(&s);
 
-	/* a reader gone, before it was sent anything and in the middle (CLIP4) */
+	/* CLIP4: a reader leaves before anything was sent, and another in the middle */
 	int fd = asks(&r);
 	leaves(&r);
 	clip_send(c, "niemand", fd);
@@ -200,7 +198,7 @@ static void test_send(void)
 	CHECK(has(&s, t) && s.end);
 	leaves(&s);
 
-	/* no memory for its text, or a descriptor that would wait: the end (CLIP5) */
+	/* CLIP5 */
 	fd = asks(&r);
 	countdown = 0;
 	clip_send(c, "nichts", fd);
@@ -217,7 +215,6 @@ static void test_send(void)
 	CHECK(r.len == 0 && r.end);
 	leaves(&r);
 
-	/* cut off at the end */
 	clip_send(c, t, asks(&r));
 	clip_free(c);
 	reads(&r, BIG);
@@ -227,7 +224,7 @@ static void test_send(void)
 	free(was);
 }
 
-/* CLIP3: one more than are served at once cuts off the oldest, and only that */
+/* CLIP3 */
 static void test_sends_max(void)
 {
 	struct clip *c = clip_new();
@@ -238,8 +235,7 @@ static void test_sends_max(void)
 	for (int i = 0; i < CLIP_SENDS_MAX; i++)
 		clip_send(c, t, asks(&r[i]));
 	CHECK(c->nsends == CLIP_SENDS_MAX);
-	/* a text its pipe takes whole needs no place: none is cut off, nor by a
-	 * reader that went */
+	/* Neither a text that fits the pipe nor a reader that left cuts anyone off. */
 	struct reader s;
 	clip_send(c, "kurz", asks(&s));
 	reads(&s, BIG);
@@ -249,8 +245,7 @@ static void test_sends_max(void)
 	leaves(&s);
 	clip_send(c, t, fd);
 	CHECK(c->nsends == CLIP_SENDS_MAX);
-	/* the fourth is served: its place is another's, and the first the oldest
-	 * still */
+	/* Serving one makes room. The first reader is still the oldest. */
 	serve(c, &r[3]);
 	CHECK(has(&r[3], t) && c->nsends == CLIP_SENDS_MAX - 1);
 	clip_send(c, t, asks(&r[CLIP_SENDS_MAX]));
@@ -268,8 +263,8 @@ static void test_sends_max(void)
 	clip_free(c);
 }
 
-/* readers that come, read and go as they like: each has its own text, whole or,
- * cut off or gone, the start of it */
+/* Readers come, read and leave at random. Each gets its own text, or the start of
+ * it. */
 static void test_send_random(void)
 {
 	struct clip *c = clip_new();
@@ -278,7 +273,7 @@ static void test_send_random(void)
 	unsigned seed[N];
 	size_t n[N];
 	bool cut[N];
-	int order[N], live = 0, whole = 0, cuts = 0; /* order: who is still served, oldest first */
+	int order[N], live = 0, whole = 0, cuts = 0; /* order: who is served, oldest first */
 	if (!c)
 		abort();
 	for (int i = 0; i < N; i++)
@@ -305,7 +300,8 @@ static void test_send_random(void)
 			reads(&r[i], 1 + rnd(20000));
 		}
 		clip_send_more(c);
-		/* who has all of its text in its pipe, or went, is served */
+		/* A reader counts as served once its whole text is in the pipe, read
+		 * or not, or once it left. */
 		int k = 0;
 		for (int j = 0; j < live; j++) {
 			int o = order[j];
@@ -363,19 +359,17 @@ static void test_receive(void)
 	size_t len;
 	if (!c)
 		abort();
-	/* none under way */
 	CHECK(nothing_kept(c));
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE && !out && !len);
 	clip_drop(c);
 
-	/* the source's end waits when full, ours does not, and no child has
-	 * either (CLIP6) */
+	/* CLIP6 */
 	int fd = clip_receive(c);
 	CHECK(fd >= 0 && clip_receiving(c));
 	CHECK(!(fcntl(fd, F_GETFL) & O_NONBLOCK));
 	CHECK(fcntl(c->fd, F_GETFL) & O_NONBLOCK);
 	CHECK((fcntl(fd, F_GETFD) & FD_CLOEXEC) && (fcntl(c->fd, F_GETFD) & FD_CLOEXEC));
-	/* more until its source ends, then whole and as UTF-8 (CLIP8) */
+	/* CLIP8 */
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE && !out && !len);
 	puts_to(fd, "caf");
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE && !out && !len && clip_receiving(c));
@@ -391,7 +385,7 @@ static void test_receive(void)
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_OK && !out && !len);
 	CHECK(nothing_kept(c));
 
-	/* a turn at a time, as paste_read() has it */
+	/* read in turns, as paste_read() does */
 	char *t = text(20000, 4);
 	fd = clip_receive(c);
 	puts_to(fd, t);
@@ -403,7 +397,7 @@ static void test_receive(void)
 	CHECK(r == PASTE_OK && len == 20000 && !memcmp(out, t, len));
 	free(out);
 
-	/* too large as it comes, and too large as UTF-8 only */
+	/* too large as read, then too large only after the conversion to UTF-8 */
 	fd = clip_receive(c);
 	puts_to(fd, t);
 	CHECK(take(c, 19999, 1 << 20, &out, &len) == PASTE_TOO_LARGE && !out);
@@ -416,7 +410,7 @@ static void test_receive(void)
 	CHECK(take(c, 3, 100, &out, &len) == PASTE_TOO_LARGE && !out);
 	CHECK(nothing_kept(c));
 
-	/* out of memory as it is read and as it is decoded */
+	/* out of memory while reading, then while decoding */
 	for (int k = 0; k < 2; k++) {
 		fd = clip_receive(c);
 		puts_to(fd, "text");
@@ -426,7 +420,7 @@ static void test_receive(void)
 		CHECK(countdown == -1 && nothing_kept(c));
 	}
 
-	/* one that begins takes the other's place (CLIP7) */
+	/* CLIP7 */
 	int old = clip_receive(c);
 	puts_to(old, "alt");
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE && c->len == 3);
@@ -434,7 +428,7 @@ static void test_receive(void)
 	CHECK(write(old, "x", 1) < 0 && errno == EPIPE);
 	close(old);
 	puts_to(fd, "neu");
-	/* without a pipe it stays (CLIP6) */
+	/* CLIP6: no pipe can be opened */
 	no_pipe = true;
 	CHECK(clip_receive(c) == -1 && clip_receiving(c));
 	no_pipe = false;
@@ -442,7 +436,6 @@ static void test_receive(void)
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_OK && len == 3 && !memcmp(out, "neu", 3));
 	free(out);
 
-	/* let go: the source sees it, and nothing of it comes */
 	fd = clip_receive(c);
 	puts_to(fd, "weg");
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE);
@@ -451,7 +444,6 @@ static void test_receive(void)
 	CHECK(write(fd, "x", 1) < 0 && errno == EPIPE);
 	close(fd);
 
-	/* and at the end */
 	fd = clip_receive(c);
 	puts_to(fd, "weg");
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_MORE);
@@ -483,7 +475,7 @@ static void test_fds(void)
 	CHECK(p[0].fd == c->fd);
 	for (int i = 1; i < CLIP_FDS_MAX; i++)
 		CHECK(p[i].events == POLLOUT);
-	/* ready once its own reader reads, and none other */
+	/* Each descriptor is ready only once its own reader reads. */
 	CHECK(poll(p + 1, CLIP_SENDS_MAX, 0) == 0);
 	reads(&r[2], BIG);
 	CHECK(poll(p + 1, CLIP_SENDS_MAX, 0) == 1 && p[3].revents);
@@ -496,8 +488,8 @@ static void test_fds(void)
 
 int main(void)
 {
-	signal(SIGPIPE, SIG_IGN); /* as mwt has it */
-	alarm(20);                /* a write that waits would wait for good */
+	signal(SIGPIPE, SIG_IGN); /* as in mwt */
+	alarm(20);                /* a write that blocks would hang */
 	int before = fds_open();
 	test_send();
 	test_sends_max();

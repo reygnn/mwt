@@ -10,7 +10,7 @@
 #include "version.h"
 #include "vt.h"
 
-/* asked for with -h: on stdout, and no failure */
+/* Asked for with -h, the usage goes to stdout and mwt does not fail. */
 _Noreturn static void usage(bool asked)
 {
 	fprintf(asked ? stdout : stderr, "usage: mwt [-v] [-h] [-f font] [-a app-id] [-T title] "
@@ -21,7 +21,7 @@ _Noreturn static void usage(bool asked)
 void options_parse(struct options *o, int argc, char **argv)
 {
 	int opt;
-	/* at: optind before the option, which getopt moves on once a word ends */
+	/* at is optind before the option: getopt moves optind on once a word ends. */
 	for (int at = optind; (opt = getopt(argc, argv, MWT_OPTS)) != -1; at = optind) {
 		switch (opt) {
 		case 'v':
@@ -49,8 +49,8 @@ void options_parse(struct options *o, int argc, char **argv)
 				break;
 			}
 			break;
-		case 'e': /* the rest is the command */
-			if (optind == at) { /* -evim: the word goes on after -e */
+		case 'e': /* the rest of the line is the command */
+			if (optind == at) { /* in -evim the word goes on after -e */
 				notice("-e is a word of its own, the command the words after it");
 				usage(false);
 			}

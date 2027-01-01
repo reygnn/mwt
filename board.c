@@ -10,7 +10,7 @@
 #include "paste.h"
 
 struct board {
-	struct clip *clip; /* what is on its way */
+	struct clip *clip;
 	struct wl_seat *seat;
 	char *text[2];     /* what mwt copied, by enum board_which */
 	bool asked[2];     /* for the device of this seat (MWT1) */
@@ -75,8 +75,8 @@ static const struct zwp_primary_selection_source_v1_listener ps_listener = {
 	ps_send, ps_cancelled,
 };
 
-/* The new source first: out of memory the old one stays, and as it sends the text
- * there is, the new one is copied all the same (BOARD3). */
+/* Creates the new source first: without the memory for it the old one stays, and
+ * sends the new text all the same (BOARD3). */
 static void set_clipboard(struct board *b, uint32_t serial)
 {
 	struct wl_data_source *src = wl_data_device_manager_create_data_source(b->ddm);
@@ -123,9 +123,9 @@ void board_copy(struct board *b, enum board_which which, char *text, uint32_t se
 
 /* ---- offers: what another client did ------------------------------------------ */
 
-/* The best rank of an offer's types (mime_rank()) is its user data, this before any
- * is known and for one of none mwt takes. Out of memory an offer gets no rank and no
- * listener: its events go unheard, and there is nothing to paste from it. */
+/* An offer's user data is the best mime_rank() of its types, or this if mwt takes
+ * none. Out of memory an offer gets neither a rank nor a listener, so nothing is
+ * pasted from it. */
 #define MIME_NONE MIME_COUNT
 
 static int *new_rank(void)
@@ -162,7 +162,7 @@ static const struct zwp_primary_selection_offer_v1_listener poffer_listener = {
 	poffer_offer,
 };
 
-/* BOARD5: o, or none for NULL, where at was */
+/* BOARD5 */
 static void replace_offer(struct wl_data_offer **at, struct wl_data_offer *o)
 {
 	if (*at) {
@@ -234,7 +234,7 @@ static const struct zwp_primary_selection_device_v1_listener pd_listener = {
 	pd_data_offer, pd_selection,
 };
 
-/* Once a seat: MWT1 */
+/* MWT1 */
 static void ask_devices(struct board *b)
 {
 	if (b->seat && b->ddm && !b->asked[BOARD_CLIPBOARD]) {
@@ -278,7 +278,7 @@ void board_seat_gone(struct board *b) /* BOARD1 */
 	b->ddev = NULL;
 	b->pdev = NULL;
 	b->seat = NULL;
-	b->asked[BOARD_CLIPBOARD] = b->asked[BOARD_PRIMARY] = false; /* a new seat asks anew */
+	b->asked[BOARD_CLIPBOARD] = b->asked[BOARD_PRIMARY] = false; /* a new seat asks again */
 }
 
 /* ---- a paste --------------------------------------------------------------------- */
@@ -304,6 +304,6 @@ enum board_paste board_paste(struct board *b, enum board_which which, const char
 		zwp_primary_selection_offer_v1_receive(b->poffer, mimes[*rank], fd);
 	else
 		wl_data_offer_receive(b->offer, mimes[*rank], fd);
-	close(fd); /* the source has its own */
+	close(fd); /* the source has its own copy */
 	return BOARD_ASKED;
 }

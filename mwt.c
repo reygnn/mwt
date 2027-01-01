@@ -1,12 +1,7 @@
 /* mwt - minimal Wayland terminal
  *
  * One window, one pty, xdg-shell only. This file has the globals, the pty and the
- * event loop, and joins the modules. window.c, buffers.c, seat.c and board.c speak
- * to the compositor: the window, its wl_shm buffers, the keyboard and the pointer,
- * the clipboard and the primary selection. term.c says what the program's output
- * does to all this. draw.c draws the picture, only the rows that changed, frame.c
- * says when it goes out and in which buffer, and show.c brings the two together with
- * the window and its buffers. cells.c has the font and what a cell is of it. */
+ * event loop, and joins the modules; CLAUDE.md lists them. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>
@@ -53,49 +48,48 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 static struct {
-	/* globals */
 	struct wl_display *display;
 	struct wl_registry *registry;
 	struct wl_shm *shm;
-	struct window_globals g; /* those the window is made of */
+	struct window_globals g; /* the globals the window needs */
 	struct wl_data_device_manager *ddm;
 	struct zwp_primary_selection_device_manager_v1 *psm;
 
 	/* the event loop */
 	bool running;
-	bool shell_ended; /* it ended for the shell, not for the window */
-	bool failed;      /* it ended for mwt: the display lost, poll failing */
+	bool shell_ended; /* running ended because the shell did, not the window */
+	bool failed;      /* running ended because the display is gone, or poll() failed */
 
-	/* its timers, timerfds */
-	int repeat_fd; /* the key held repeats */
-	int drag_fd;   /* a drag past the top or bottom scrolls on */
-	int resize_fd; /* the grid follows a window resized with the pointer, or a zoom key held */
+	/* timers (timerfds) */
+	int repeat_fd; /* repeats the held key */
+	int drag_fd;   /* scrolls while a drag is above or below the grid */
+	int resize_fd; /* resizes the grid once the window size or a zoom rests */
 
 	/* window */
 	struct window *window;
-	struct show show;  /* its picture, and when a frame goes out */
+	struct show show;
 	int width, height; /* logical */
 	int init_cols, init_rows;
 
-	struct cells cells; /* the font, a cell of it */
-	bool cells_new;     /* a zoom's, not yet told to the program */
+	struct cells cells;
+	bool cells_new;     /* a zoom changed them, and the program does not know yet */
 
 	/* terminal and shell */
 	struct vt *vt;
-	struct term term;    /* what the shell's output goes to: vt, and what follows of it */
+	struct term term;    /* takes what the shell writes */
 	int pty;
-	struct child *child; /* its pidfd: the shell can end while jobs keep the pty open */
-	struct out *out;     /* what waits for the pty */
+	struct child *child;
+	struct out *out;     /* output waiting for the pty */
 
 	/* input */
-	struct seat *seat;     /* whose events the next two are told */
-	struct keyboard *keys; /* its keymap, the focus, the key held */
-	struct pointer *ptr;   /* where it is, what it holds, the wheel */
+	struct seat *seat;
+	struct keyboard *keys;
+	struct pointer *ptr;
 
 	/* selection and clipboard */
-	struct sel *sel;     /* the selection and the clicks */
-	struct board *board; /* the clipboard and the primary selection */
-	struct clip *clip;   /* the texts sent to readers and the paste under way */
+	struct sel *sel;
+	struct board *board;
+	struct clip *clip;
 } t = { .pty = -1, .repeat_fd = -1, .drag_fd = -1, .resize_fd = -1 };
 
 /* ---- limits ----------------------------------------------------------- */
@@ -104,17 +98,17 @@ static struct {
 #define PASTE_MAX_MIB 64                 /* a larger paste is dropped whole */
 #define PASTE_MAX ((size_t)PASTE_MAX_MIB << 20)
 #define PASTE_TURN_MAX (1024 * 1024)    /* read in one turn of the event loop */
-/* pty output in one turn: this long or this much, whichever first (read_pty()) */
+/* a turn of reading the pty ends at the first of these */
 #define READ_TURN_MS 16
 #define READ_TURN_MAX (1024 * 1024)
-/* The pause after a short read in a flood (shell_read()): yes and seq take half
- * the CPU and end 25 to 35 % later. Shorter measures the same, as the timer
- * slack sleeps about 50 µs anyway. */
+/* The pause after a short read in a flood: yes and seq take half the CPU and run 25
+ * to 35 % longer. A shorter pause measures the same, as the timer slack is about 50
+ * µs. */
 #define READ_PAUSE_US 50
-/* Without a pidfd the child is asked for this often; the shell's end is seen
- * through the pty's too, but jobs can keep that open. */
+/* How often mwt asks for the child without a pidfd. The pty's end is not enough:
+ * jobs can keep it open. */
 #define CHILD_POLL_MS 250
-/* the shell's time to end after SIGHUP when the window closes (CAVEATS.md) */
+/* how long the shell may take to end after SIGHUP (CAVEATS.md) */
 #define HANGUP_GRACE_MS 2000
 
 /* ---- to the pty, and vt.h's callbacks --------------------------------- */
@@ -125,7 +119,7 @@ static void pty_write(const char *s, size_t n)
 		notice("%zu bytes to the program dropped: out of memory", n);
 }
 
-/* user input: snap the view back to the live screen */
+/* Input by the user also scrolls back to the live screen. */
 static void send_input(const char *s, size_t n)
 {
 	if (vt_view(t.vt)) {
@@ -135,8 +129,7 @@ static void send_input(const char *s, size_t n)
 	pty_write(s, n);
 }
 
-/* A key that raises a signal must not wait behind a paste the program does not
- * read: the rest of the paste goes first (out_drop()). */
+/* The rest of a paste must not hold up a key that raises a signal (out_drop()). */
 static void drop_paste_for_signal(unsigned char c)
 {
 	if (!shell_signal_drops(t.out, clip_receiving(t.clip), t.pty, c))
@@ -152,8 +145,6 @@ static void vt_reply(void *ud, const char *s, size_t n)
 		notice("%zu bytes to the program dropped: out of memory", n);
 }
 
-/* BEL asks for attention while the window has no focus. Not before it shows
- * (window_attention()). */
 static void vt_bell(void *ud)
 {
 	(void)ud;
@@ -179,14 +170,14 @@ static char *selection_text(void)
 
 /* ---- copy and paste ---------------------------------------------------- */
 
-/* With the serial of the key or button that asked for it */
+/* Uses the serial of the key or button that asked for the copy. */
 static void copy(enum board_which which)
 {
 	board_copy(t.board, which, selection_text(), seat_serial(t.seat));
 }
 
-/* Everything down to the last row with text: the scrollback and the screen, on
- * the alternate screen only that. Goes to the primary selection like a drag. */
+/* Selects the scrollback and the screen down to the last row with text; on the
+ * alternate screen only the screen. Like a drag, it sets the primary selection. */
 static void select_all(void)
 {
 	if (!sel_all(t.vt, t.sel))
@@ -198,10 +189,9 @@ static void select_all(void)
 static void paste_text(const char *s, size_t n)
 {
 	bool br = vt_mode(t.vt) & MODE_BRACKETED;
-	/* Counted as UTF-8, where a byte that was none takes two, and with what
-	 * still waits for the program: pasting again into one that does not read
-	 * would grow without end. mwt's own selection comes here without passing
-	 * read_paste(); a paste larger by itself is caught here as well. */
+	/* Count what still waits for the program too: pasting again and again into
+	 * one that does not read would grow without end. mwt's own selection does
+	 * not pass read_paste(), so check its size here. */
 	if (out_waiting(t.out) + n > PASTE_MAX) {
 		notice("paste dropped: %d MiB would wait for the program", PASTE_MAX_MIB);
 		return;
@@ -226,8 +216,8 @@ static void paste(enum board_which which)
 	}
 }
 
-/* A source may never stop writing: the rest waits for the next turn of the event
- * loop, so keys still get through, and past PASTE_MAX the paste goes whole. */
+/* A source may never stop writing. So each turn of the event loop reads only a part,
+ * and a paste larger than PASTE_MAX is dropped. */
 static void read_paste(void)
 {
 	char *buf;
@@ -249,7 +239,6 @@ static void read_paste(void)
 
 /* ---- rendering -------------------------------------------------------- */
 
-/* The colors of config.h */
 static struct look_colors colors(void)
 {
 	struct look_colors col = { .fg = color_fg, .bg = color_bg, .cursor = color_cursor,
@@ -258,14 +247,13 @@ static struct look_colors colors(void)
 	return col;
 }
 
-/* What OSC 4, 10, 11 and 12 queries answer (LOOK15). */
+/* LOOK15 */
 static uint32_t vt_color(void *ud, uint32_t c)
 {
 	(void)ud;
 	return look_told(c, t.show.palette, &t.show.col);
 }
 
-/* The frame that is due (frame_due()) */
 static void draw(void)
 {
 	const struct cells *c = &t.cells;
@@ -278,7 +266,6 @@ static void draw(void)
 
 /* ---- sizing ----------------------------------------------------------- */
 
-/* The pty's size: the grid and its pixels */
 static void tell_size(void)
 {
 	const struct winsize ws = cells_winsize(&t.cells, vt_cols(t.vt), vt_rows(t.vt));
@@ -286,7 +273,6 @@ static void tell_size(void)
 		ioctl(t.pty, TIOCSWINSZ, &ws);
 }
 
-/* The window as the pointer's events find it (pointer.h) */
 static struct pointer_in pointer_in(void *ud)
 {
 	(void)ud;
@@ -303,34 +289,32 @@ static void update_grid(void)
 		if (!vt_resize(t.vt, cols, rows))
 			notice("no memory for %dx%d, staying at %dx%d",
 				cols, rows, vt_cols(t.vt), vt_rows(t.vt));
-		sel_resized(t.vt, t.sel); /* also where the old grid stays (SEL20) */
+		sel_resized(t.vt, t.sel); /* even if the old grid stays (SEL20) */
 		tell_size();
 	} else if (t.cells_new) {
-		tell_size(); /* a zoom that keeps the grid: the cells' pixels */
+		tell_size(); /* the grid is the same, but the cells' pixels are new */
 	}
 	t.cells_new = false;
-	/* One cell at least: a compositor's resize may otherwise make the window
-	 * smaller than the padding, a grid of 1x1 in no space. */
+	/* Ask for one cell at least, or the compositor could make the window smaller
+	 * than the padding. */
 	int w, h;
 	cells_window(&t.cells, 1, 1, &w, &h);
 	window_min_size(t.window, w, h);
 	const struct pointer_in in = pointer_in(NULL);
 	pointer_resized(t.ptr, &in);
-	/* No vt_mark_all(): vt_resize() marks a new grid, which is drawn whole
-	 * (DRAW6), and a new window size has a new buffer. A configure with
-	 * neither, as sway's at each focus change, marks none. */
+	/* vt_mark_all() is not needed: vt_resize() marks the rows of a new grid, and
+	 * a new window size gets a new buffer. So a configure that changes nothing,
+	 * as sway sends at each focus change, draws nothing. */
 	frame_changed(t.show.frame);
 }
 
-/* A zoom of delta steps, 0 back to the start (cells_zoom()). The window keeps its size,
- * as every size is the compositor's: the cells are new, so the grid is, with all a
- * window of another size brings (update_grid(), RESIZE.md). It has its size by then:
- * keys come with the focus, and that once it shows.
+/* Zooms by delta steps, or back to the start for 0. The window keeps its size, so the
+ * grid changes like in a resize. It has a size by now, as keys come only with the
+ * focus.
  *
- * later, for a key's repeat: the font changes at once and the grid as in a resize
- * with the pointer, once the steps rest resize_delay_ms, so that a key held does not
- * send the program a size for each. The first press takes its grid at once: the
- * window would otherwise show the old grid in the new cells for that long. */
+ * later is for a key's repeat: the grid then changes only once the steps rest for
+ * resize_delay_ms, so that the program does not get a size for each step. The first
+ * press changes it at once, or the window would show the old grid in the new cells. */
 static void zoom(int delta, bool later)
 {
 	const struct zoom_steps steps = { zoom_step_pt, zoom_min_pt, zoom_max_pt };
@@ -338,7 +322,7 @@ static void zoom(int delta, bool later)
 		return;
 	window_cells(t.window, t.cells.pad, t.cells.w, t.cells.h);
 	draw_cells_new(t.show.draw, t.vt);
-	t.cells_new = true; /* told also where the grid stays, as with few large cells */
+	t.cells_new = true; /* the program is told even if the grid stays */
 	frame_changed(t.show.frame);
 	if (later && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * TIMER_MS, 0);
@@ -355,7 +339,6 @@ static void view(int delta)
 	frame_changed(t.show.frame);
 }
 
-/* keyboard_callbacks: keyboard.h */
 static void keyboard_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
 static void keyboard_focus(void *ud, bool on)
 {
@@ -370,8 +353,7 @@ static void keyboard_timer(void *ud, int delay_ms, int rate)
 	timer_set(t.repeat_fd, delay_ms * TIMER_MS, rate ? 1000000000 / rate : 0);
 }
 
-/* keyboard_callbacks.key: does what input_key() asks. A key that raises a signal is
- * one byte. */
+/* Does what input_key() asks for. A key that raises a signal is a single byte. */
 static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 {
 	(void)ud;
@@ -399,7 +381,6 @@ static void keyboard_act(void *ud, const struct key_out *k, bool repeat)
 
 /* ---- pointer ---------------------------------------------------------- */
 
-/* pointer_callbacks: pointer.h */
 static void pointer_report(void *ud, const char *s, size_t n) { (void)ud; pty_write(s, n); }
 static void pointer_key(void *ud, const char *s, size_t n) { (void)ud; send_input(s, n); }
 static void pointer_changed(void *ud) { (void)ud; frame_changed(t.show.frame); }
@@ -421,52 +402,46 @@ static void wm_ping(void *d, struct xdg_wm_base *wm, uint32_t serial)
 }
 static const struct xdg_wm_base_listener wm_listener = { wm_ping };
 
-/* window_callbacks.configure */
 static void window_configured(void *ud, struct size_asked asked, bool resizing)
 {
 	(void)ud;
 	bool first = !frame_configured(t.show.frame);
 	frame_configure(t.show.frame);
-	/* A size given is taken as it is, floating too, and what the cells
-	 * leave stays background: a size of mwt's own would come back from
-	 * sway as a configure, read later with another one in between. */
+	/* Take the size as given and leave the strip beside the cells. If mwt chose
+	 * another size, sway would send it back as a configure, perhaps with a newer
+	 * one in between. */
 	asked.first = first;
 	asked.cols = t.init_cols;
 	asked.rows = t.init_rows;
 	window_size(&asked, t.cells.pad, t.cells.w, t.cells.h, &t.width, &t.height); /* UTIL23 */
-	/* While the pointer resizes the window, the grid, the shell's redraws
-	 * and the reflow and cuts of RESIZE.md 2.4 wait until the size rests or
-	 * the resize ends: the window shows the grid it has meanwhile, cut or
-	 * with a strip beside it, as update_grid() keeps one without the memory
-	 * for another. */
+	/* While the pointer resizes the window, the grid waits until the size rests,
+	 * and with it the shell's redraws and the reflow of RESIZE.md 2.4. Until
+	 * then the window shows the old grid, cut off or with a strip beside it. */
 	if (resizing && !first && resize_delay_ms > 0 && t.resize_fd >= 0) {
 		timer_set(t.resize_fd, resize_delay_ms * TIMER_MS, 0);
 		return;
 	}
-	/* a timer still running finds the grid at the size already */
+	/* If the timer still runs, it will find the grid at this size. */
 	update_grid();
 }
 
-/* window_callbacks.close */
 static void window_closed(void *ud)
 {
 	(void)ud;
 	t.running = false;
 }
 
-/* window_callbacks.frame_done */
 static void window_frame_done(void *ud)
 {
 	(void)ud;
 	frame_done(t.show.frame);
 }
 
-/* The versions mwt needs are those of libwayland 1.10 (2016), which every
- * compositor since offers: wl_compositor 4, wl_seat 5 for its frames and the
- * releases of its devices, wl_data_device_manager 3 for its device's release (2).
- * The compositor, the seat and the data device manager are bound at exactly those,
- * so no code asks for a version. Without a data device manager at 3 mwt has no
- * clipboard and does without, as without one at all. */
+/* mwt needs the versions of libwayland 1.10 (2016), which every compositor since
+ * offers: wl_compositor 4, wl_seat 5 for frames and for releasing its devices, and
+ * wl_data_device_manager 3 for releasing its device. It binds exactly these, so no
+ * code checks a version. Without a data device manager at version 3 there is no
+ * clipboard. */
 static void reg_global(void *d, struct wl_registry *r, uint32_t name,
 		       const char *iface, uint32_t ver)
 {
@@ -522,7 +497,6 @@ static void spawn(char **argv)
 		die_errno("cannot start the shell");
 }
 
-/* term.picture: a frame that is due in the middle of the output read */
 static void term_picture(void *ud)
 {
 	(void)ud;
@@ -531,25 +505,24 @@ static void term_picture(void *ud)
 }
 
 static char read_buf[65536];
-/* With what is left of a read (SHELL24). Where the shell ends meanwhile that is not
- * taken any more, as what is still in the pty is not: the window goes with it. */
+/* It may hold the rest of a read (SHELL24). That rest is lost if the shell ends,
+ * like what is still in the pty. */
 static struct shell_turn turn = {
 	.buf = read_buf, .cap = sizeof read_buf, .max = READ_TURN_MAX,
 	.ms = READ_TURN_MS, .pause_us = READ_PAUSE_US,
-	.stop_fd = -1, /* none before there is a display: 0 would be stdin */
+	.stop_fd = -1, /* no display yet; 0 would be stdin */
 	.got = term_write, .ud = &t.term
 };
 
-/* Stops after a megabyte or a while, whichever is first, so that a flood leaves room
- * for frames and keys. Short lines scroll at each one, and a megabyte of them takes
- * long: the bytes alone would allow a few frames a second, and Ctrl+C would wait. */
+/* Short lines scroll at each one, and a megabyte of them takes long. Without the
+ * time limit a flood would leave a few frames a second, and Ctrl+C would wait. */
 static void read_pty(void)
 {
 	turn.stop_fd = wl_display_get_fd(t.display);
 	bool gone = false;
 	size_t total = shell_read(t.pty, &turn, &gone);
 	if (gone) {
-		t.running = false; /* the child is gone */
+		t.running = false;
 		t.shell_ended = true;
 	}
 	if (total)
@@ -558,24 +531,22 @@ static void read_pty(void)
 
 /* ---- main ------------------------------------------------------------- */
 
-/* What the program that started mwt left it, the locale and the signals, set for
- * mwt and the shell */
+/* Sets the locale, and resets the signals that mwt inherited, for mwt and the shell. */
 static void start_process(void)
 {
 	if (!utf8_locale())
 		die("no UTF-8 locale, and C.UTF-8 cannot be set");
 	signal(SIGPIPE, SIG_IGN);
-	/* SIGCHLD left ignored by what started mwt has the kernel reap the shell:
-	 * without a pidfd its end would be seen only once jobs close the pty */
+	/* If SIGCHLD stayed ignored, the kernel would reap the shell, and without a
+	 * pidfd mwt would see its end only once jobs close the pty. */
 	signal(SIGCHLD, SIG_DFL);
-	/* A mask inherited from what started mwt: with SIGTERM blocked, a logout's
-	 * SIGTERM would wait for good. What it ignores stays so (nohup). */
+	/* With SIGTERM blocked, a logout's SIGTERM would never arrive. Ignored
+	 * signals stay ignored (nohup). */
 	sigset_t none;
 	sigemptyset(&none);
 	sigprocmask(SIG_SETMASK, &none, NULL);
 }
 
-/* The terminal and what draws it, before there is a window */
 static void start_terminal(const char *font)
 {
 	if (!cells_open(&t.cells, font, padding))
@@ -595,8 +566,8 @@ static void start_terminal(const char *font)
 	if (!t.vt)
 		die("out of memory");
 	vt_allow_checksum(t.vt, allow_checksum);
-	vt_set_sync_stop(t.vt, true); /* each picture the program finishes (VT46) */
-	vt_set_work_stop(t.vt, true); /* for READ_TURN_MS (VT50) */
+	vt_set_sync_stop(t.vt, true); /* VT46 */
+	vt_set_work_stop(t.vt, true); /* VT50 */
 	const struct window_callbacks wcb = { .configure = window_configured, .close = window_closed,
 					      .frame_done = window_frame_done };
 	t.window = window_new(&wcb, &t.g);
@@ -619,7 +590,6 @@ static void start_terminal(const char *font)
 				.picture = term_picture };
 }
 
-/* The keyboard's tables and the timers */
 static void start_input(void)
 {
 	struct xkb_context *xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -651,21 +621,21 @@ static void connect_display(void)
 	seat_cursor(t.seat, t.g.compositor, t.shm);
 }
 
-/* The window up to its first commit, and the compositor's answer to it */
 static void open_window(const struct options *o)
 {
 	struct window_ask ask = { .app_id = o->app_id, .title = o->title, .maximized = o->maximized,
 				  .pad = t.cells.pad, .cw = t.cells.w, .ch = t.cells.h };
 	cells_window(&t.cells, 1, 1, &ask.min_w, &ask.min_h);
-	/* before the roundtrip: a close in it would be lost */
+	/* set before the roundtrip, which may bring a close */
 	t.running = true;
 	window_open(t.window, &ask);
-	/* gone here, the command must not start: it would be hung up at once (MWT6) */
+	/* Without a display the command must not start: it would be hung up at once
+	 * (MWT6). */
 	if (wl_display_roundtrip(t.display) < 0)
 		die_errno("the Wayland display is gone");
 }
 
-/* What the event loop waits for, by its place in the poll */
+/* places in the poll() array */
 enum {
 	FD_DISPLAY,
 	FD_PTY,
@@ -674,13 +644,13 @@ enum {
 	FD_DRAG,
 	FD_RESIZE,
 	FD_SYNC,
-	FD_CLIP, /* the first of the clipboard's, CLIP_FDS_MAX at most */
+	FD_CLIP, /* the first of up to CLIP_FDS_MAX for the clipboard */
 	FDS_MAX = FD_CLIP + CLIP_FDS_MAX
 };
 
-/* The requests on their way, the title set last behind them: whether some wait
- * for the compositor to read. A read of the display is prepared then, for
- * read_display() or wl_display_cancel_read(). */
+/* Sets the title last and sends all requests. Returns whether some still wait for
+ * the compositor to read. Prepares a read of the display, for read_display() or
+ * wl_display_cancel_read(). */
 static bool flush_display(void)
 {
 	while (wl_display_prepare_read(t.display) != 0)
@@ -691,7 +661,6 @@ static bool flush_display(void)
 	return wl_out;
 }
 
-/* How many there are to wait for */
 static int poll_fds(struct pollfd fds[FDS_MAX], bool wl_out)
 {
 	fds[FD_DISPLAY] = (struct pollfd){ wl_display_get_fd(t.display),
@@ -705,23 +674,19 @@ static int poll_fds(struct pollfd fds[FDS_MAX], bool wl_out)
 	return FD_CLIP + clip_fds(t.clip, fds + FD_CLIP);
 }
 
-/* The compositor's events. False once the display is gone, which is said. */
 static bool read_display(short revents)
 {
 	if (revents & POLLIN)
 		wl_display_read_events(t.display);
 	else
 		wl_display_cancel_read(t.display);
-	/* Dispatched first: a compositor sends wl_display.error and hangs
-	 * up, and the hangup comes with the error, which only a dispatch
-	 * reads and says. */
+	/* Dispatch first: a compositor sends wl_display.error and hangs up, and only
+	 * a dispatch reads and reports that error. */
 	if (wl_display_dispatch_pending(t.display) < 0 ||
 	    (revents & (POLLERR | POLLHUP))) {
-		/* a protocol error, or the compositor gone: mwt's failure,
-		 * not a window closed. libwayland before 1.23 reads 4 KiB at
-		 * a time, and an error behind more is still unread: what is
-		 * left is read and dispatched, which cannot block once the
-		 * other end is gone (MWT5). */
+		/* This is a failure, not a closed window (MWT5). libwayland before
+		 * 1.23 reads 4 KiB at a time, so read the rest to find the error.
+		 * That cannot block once the other end is gone. */
 		if (!wl_display_get_error(t.display) &&
 		    (revents & (POLLERR | POLLHUP)))
 			for (int i = 0; i < 1000 && wl_display_dispatch(t.display) >= 0; i++)
@@ -735,7 +700,6 @@ static bool read_display(short revents)
 	return true;
 }
 
-/* What came but the compositor's events: the shell, the timers, the clipboard */
 static void handle_fds(const struct pollfd *fds, int nfds)
 {
 	if ((fds[FD_PTY].revents & (POLLIN | POLLHUP | POLLERR)) || shell_left(&turn))
@@ -747,18 +711,18 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 	if (fds[FD_CLIP].revents & (POLLIN | POLLHUP | POLLERR))
 		read_paste();
 	if (fds[FD_CHILD].revents & POLLIN) {
-		t.running = false; /* the pty may stay open, held by jobs */
+		t.running = false; /* jobs may keep the pty open */
 		t.shell_ended = true;
 	}
 	if ((fds[FD_DRAG].revents & POLLIN) && timer_ticks(t.drag_fd)) {
 		const struct pointer_in in = pointer_in(NULL);
-		pointer_tick(t.ptr, &in); /* ticks missed are not made up: a row a tick */
+		pointer_tick(t.ptr, &in); /* one row, also after missed ticks */
 	}
 	if ((fds[FD_RESIZE].revents & POLLIN) && timer_ticks(t.resize_fd))
 		update_grid();
 	if (fds[FD_SYNC].revents & POLLIN)
 		show_time_up(&t.show);
-	/* others may be under way since the poll, so all are tried */
+	/* Try all: the transfers may have changed since the poll. */
 	for (int i = FD_CLIP + 1; i < nfds; i++)
 		if (fds[i].revents) {
 			clip_send_more(t.clip);
@@ -769,21 +733,18 @@ static void handle_fds(const struct pollfd *fds, int nfds)
 static void loop(void)
 {
 	while (t.running) {
-		/* Not amid a read: a screen erased and not yet drawn again would be
-		 * shown, and more frames make a flood longer (SHELL24) */
+		/* SHELL24 */
 		if (!shell_left(&turn) && frame_due(t.show.frame))
 			draw();
 		struct pollfd fds[FDS_MAX] = { 0 };
 		int nfds = poll_fds(fds, flush_display());
-		/* Without a pidfd (before Linux 5.3, or denied by seccomp) only the
-		 * pty's end shows the shell's, and jobs can keep the pty open: the
-		 * child is asked for four times a second instead. What is left of
-		 * a read goes on at once (SHELL24). */
+		/* Without a pidfd only the pty's end shows that the shell ended, and
+		 * jobs can keep the pty open, so ask for the child regularly. */
 		int wait = shell_left(&turn) ? 0 : child_fd(t.child) >= 0 ? -1 : CHILD_POLL_MS;
 		if (poll(fds, nfds, wait) < 0) {
 			wl_display_cancel_read(t.display);
-			/* a signal with a handler, as make profile's sampler has:
-			 * poll() is not restarted, SA_RESTART or not */
+			/* A signal handler interrupts poll() even with SA_RESTART;
+			 * make profile's sampler has one. */
 			if (errno == EINTR)
 				continue;
 			notice("poll: %s", strerror(errno));
@@ -796,12 +757,12 @@ static void loop(void)
 		}
 		if (!read_display(fds[FD_DISPLAY].revents))
 			break;
-		/* A frame callback that just came draws before the pty is read: a
-		 * turn of reading took up to READ_TURN_MS of the frame, and in a flood
-		 * the frame came that much later (FRAME4). */
+		/* Draw before reading the pty: a turn of reading takes up to
+		 * READ_TURN_MS, and in a flood each frame would come that much later
+		 * (FRAME4). */
 		if (!shell_left(&turn) && frame_due_done(t.show.frame)) {
 			draw();
-			wl_display_flush(t.display); /* or it waits for the turn too */
+			wl_display_flush(t.display); /* or the frame waits for the turn too */
 		}
 		handle_fds(fds, nfds);
 	}
@@ -823,15 +784,15 @@ int main(int argc, char **argv)
 	start_input();
 	connect_display();
 	open_window(&o);
-	if (t.running) /* closed already: no command to start and hang up (MWT6) */
+	if (t.running) /* MWT6 */
 		spawn(o.cmd);
 	loop();
 
 	clip_free(t.clip);
 	wl_registry_destroy(t.registry);
-	wl_display_disconnect(t.display); /* the window goes first */
-	/* The pty's end can come before the pidfd's: a shell that is about to end
-	 * is reaped rather than taken for one mwt hung up. */
+	wl_display_disconnect(t.display); /* the window disappears first */
+	/* The pty's end can come before the pidfd's. Reap a shell that is about to
+	 * end, or it would count as hung up. */
 	if (t.shell_ended)
 		child_wait(t.child, HANGUP_GRACE_MS);
 	child_hangup(t.child, &t.pty, HANGUP_GRACE_MS);

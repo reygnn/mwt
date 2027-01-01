@@ -11,7 +11,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define LEN(a) (sizeof(a) / sizeof((a)[0]))
 
-/* as setlocale(LC_CTYPE, "") reads the environment (INPUT38) */
+/* INPUT38 */
 const char *input_compose_locale(void)
 {
 	const char *vars[] = { "LC_ALL", "LC_CTYPE", "LANG" };
@@ -23,7 +23,7 @@ const char *input_compose_locale(void)
 	return "C";
 }
 
-/* effective, that is all three (INPUT1) */
+/* INPUT1 */
 static bool mod_active(struct xkb_state *st, const char *name)
 {
 	return xkb_state_mod_name_is_active(st, name, XKB_STATE_MODS_EFFECTIVE) > 0;
@@ -46,8 +46,7 @@ void input_leave(struct xkb_state *st)
 			      xkb_state_serialize_layout(st, XKB_STATE_LAYOUT_LOCKED));
 }
 
-/* The keypad ones with NumLock off are the same keys: see CAVEATS.md on the
- * keypad mode. */
+/* Keypad keys without NumLock count as the same keys (CAVEATS.md, keypad mode). */
 enum vt_key input_vt_key(xkb_keysym_t sym)
 {
 	switch (sym) {
@@ -78,10 +77,9 @@ static const struct { int first; const char *row; } letter_rows[] = {
 	{ KEY_Q, "qwertyuiop" }, { KEY_A, "asdfghjkl" }, { KEY_Z, "zxcvbnm" },
 };
 
-/* Whether a layout of the keymap is Latin: a-z on most of the 26 letter keys
- * (lv(ergonomic) has š on the key of A). Then xkbcommon gives Ctrl on the other
- * keys as that layout has them, and a letter without a Latin place stays.
- * (INPUT5) */
+/* INPUT5. Returns whether the keymap has a Latin layout: one with a-z on most of the
+ * 26 letter keys (lv(ergonomic) has š on the key of A). Then xkbcommon takes Ctrl
+ * from that layout, and a letter without a Latin place stays. */
 static bool latin_layout(struct xkb_keymap *km)
 {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts(km);
@@ -102,7 +100,7 @@ static bool latin_layout(struct xkb_keymap *km)
 	return false;
 }
 
-/* Whether a layout has kana on the key of A: jp(kana), whose keys of @ [ ] \
+/* Returns whether a layout has kana on the key of A: on jp(kana) the keys of @ [ ] \
  * are not where QWERTY has them. */
 static bool kana_layout(struct xkb_keymap *km)
 {
@@ -117,8 +115,8 @@ static bool kana_layout(struct xkb_keymap *km)
 	return false;
 }
 
-/* Whether sym is on the key without AltGr: at the first or second level of a
- * layout, or as Caps Lock makes the sym there upper case (INPUT6) */
+/* INPUT6. Returns whether sym is on the key without AltGr: on the first or second
+ * level of a layout, or as the upper case that Caps Lock makes of it. */
 static bool shift_level(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t sym)
 {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, code);
@@ -132,8 +130,8 @@ static bool shift_level(struct xkb_keymap *km, xkb_keycode_t code, xkb_keysym_t 
 	return false;
 }
 
-/* Whether a layout has ASCII on the key at level: then xkbcommon gives Ctrl
- * from that one, as from a Latin layout (ru,il: il's ] on the key of х). */
+/* Returns whether a layout has ASCII on the key at this level. Then xkbcommon takes
+ * Ctrl from it, as from a Latin layout (ru,il: il's ] on the key of х). */
 static bool ascii_elsewhere(struct xkb_keymap *km, xkb_keycode_t code, int level)
 {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(km, code);
@@ -159,8 +157,8 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 		    syms[0] >= XKB_KEY_a && syms[0] <= XKB_KEY_z)
 			return syms[0];
 	}
-	/* The rest only for a keymap with no Latin layout: on de the key of [ is
-	 * ü, and stays ü. (INPUT5, INPUT6) */
+	/* INPUT5, INPUT6. The rest is only for a keymap without a Latin layout: on
+	 * de, the key of [ is ü and stays ü. */
 	if (latin_layout(km))
 		return sym;
 	int key = (int)code - 8;
@@ -169,10 +167,8 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 		if (k >= 0 && k < (int)strlen(letter_rows[i].row))
 			return (xkb_keysym_t)letter_rows[i].row[k];
 	}
-	/* The keys whose character on QWERTY, or on JIS for kana, Ctrl makes a
-	 * control of, without and with Shift; ; ' , . make none. Not for AltGr's
-	 * levels, nor where a layout has ASCII there for xkbcommon to take.
-	 * (INPUT6) */
+	/* INPUT6. Keys whose character on QWERTY (on JIS for kana) has a control
+	 * character, without and with Shift. ; ' , . have none. */
 	static const struct { int key; xkb_keysym_t sym[2]; } qwerty[] = {
 		{ KEY_GRAVE, { XKB_KEY_grave, XKB_KEY_asciitilde } },
 		{ KEY_LEFTBRACE, { XKB_KEY_bracketleft, XKB_KEY_braceleft } },
@@ -193,8 +189,8 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 	for (size_t i = 0; i < n; i++) {
 		if (key != (kana ? jis[i].key : qwerty[i].key))
 			continue;
-		/* by Shift alone: Caps Lock moves no key of QWERTY's to its
-		 * other character */
+		/* Only Shift selects a key's other character on QWERTY, Caps Lock
+		 * does not. */
 		if (!shift_level(km, code, sym) || ascii_elsewhere(km, code, shift))
 			return sym;
 		return kana ? jis[i].sym[shift] : qwerty[i].sym[shift];
@@ -202,8 +198,7 @@ xkb_keysym_t input_ctrl_latin(struct xkb_keymap *km, xkb_keycode_t code, xkb_key
 	return sym;
 }
 
-/* The control of what input_ctrl_latin() gives in place of a key's own, as
- * xkbcommon makes it on QWERTY, but for ? (INPUT10, INPUT11) */
+/* INPUT10, INPUT11 */
 static char ctrl_char(xkb_keysym_t latin)
 {
 	if (latin == XKB_KEY_slash)
@@ -213,7 +208,6 @@ static char ctrl_char(xkb_keysym_t latin)
 	return (char)(latin & 0x1f);
 }
 
-/* the first keysym of the key's first level, in the layout now active */
 static xkb_keysym_t base_sym(struct xkb_state *st, xkb_keycode_t code)
 {
 	const xkb_keysym_t *syms;
@@ -244,8 +238,7 @@ static enum key_do shortcut(xkb_keysym_t latin)
 	return DO_NONE;
 }
 
-/* Shift alone (INPUT8). The mouse is not asked for by input_mouse_mode(): Shift
- * always turns that off. */
+/* INPUT8. This does not ask input_mouse_mode(), as Shift always turns that off. */
 static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 {
 	switch (sym) {
@@ -265,7 +258,7 @@ static enum key_do shift_key(xkb_keysym_t sym, unsigned vt_mode)
 	return DO_NONE;
 }
 
-/* Ctrl+Shift (INPUT37) */
+/* INPUT37 */
 static enum key_do zoom_key(xkb_keysym_t sym)
 {
 	switch (sym) {
@@ -276,12 +269,12 @@ static enum key_do zoom_key(xkb_keysym_t sym)
 	return DO_NONE;
 }
 
-/* The Shift of INPUT9. NumLock is asked for as well: xkb counts Shift as used
- * without it too, where it changes nothing. */
+/* INPUT9. Also asks for NumLock: without it xkb counts Shift as used too, although
+ * it changes nothing. */
 static bool keypad_shift(struct xkb_state *st, xkb_keycode_t code, xkb_keysym_t sym)
 {
 	struct xkb_keymap *km = xkb_state_get_keymap(st);
-	/* only the keypad: Neo's layer 4 is a NumLock too, on letter keys */
+	/* Only for the keypad: Neo's layer 4 is a NumLock too, but on letter keys. */
 	return sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal &&
 	       xkb_state_mod_name_is_active(st, XKB_MOD_NAME_NUM, XKB_STATE_MODS_EFFECTIVE) > 0 &&
 	       xkb_state_mod_index_is_consumed(st, code,
@@ -293,8 +286,7 @@ static int mok_level(unsigned vt_mode)
 	return vt_mode & MODE_MOK2 ? 2 : vt_mode & MODE_MOK1 ? 1 : 0;
 }
 
-/* modifyOtherKeys' form, CSI 27 ; m ; code ~, m as for the special keys
- * (INPUT34) */
+/* INPUT34 */
 static void send_mok(struct key_out *out, unsigned mods, uint32_t cp)
 {
 	int n = snprintf(out->buf, sizeof out->buf, "\033[27;%u;%u~", 1 + mods, (unsigned)cp);
@@ -302,8 +294,8 @@ static void send_mok(struct key_out *out, unsigned mods, uint32_t cp)
 	out->n = (size_t)n;
 }
 
-/* The code of Enter, Tab, Backspace and Escape in that form; 0 for another key
- * and where the key goes out as without it. (INPUT34, INPUT35) */
+/* INPUT34, INPUT35. Returns the code of Enter, Tab, Backspace or Escape in
+ * modifyOtherKeys' form, or 0 if the key goes out as usual. */
 static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 {
 	static const uint32_t code[VT_KEY_COUNT] = {
@@ -312,7 +304,7 @@ static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 	};
 	if (!mods || !code[key])
 		return 0;
-	/* Shift+Tab also where the keymap has no ISO_Left_Tab, as vt_key() */
+	/* Shift+Tab counts even if the keymap has no ISO_Left_Tab, like in vt_key(). */
 	if (key == VT_KEY_TAB && (mods & VT_MOD_SHIFT))
 		key = VT_KEY_BACKTAB;
 	if (level == 2)
@@ -324,9 +316,9 @@ static uint32_t mok_special(enum vt_key key, unsigned mods, int level)
 	return 0;
 }
 
-/* The ASCII keysym xkbcommon makes Ctrl's control of where the key's own is not
- * ASCII: the first layout's with one at the level the state gives it there, as
- * xkbcommon takes it (ru,us: us's [ on the key of х). NoSymbol for none. */
+/* Returns the ASCII keysym that xkbcommon uses for Ctrl if the key's own is not
+ * ASCII: that of the first layout which has one at its current level (ru,us: us's [
+ * on the key of х). Returns NoSymbol without one. */
 static xkb_keysym_t ctrl_fallback(struct xkb_state *st, xkb_keycode_t code)
 {
 	struct xkb_keymap *km = xkb_state_get_keymap(st);
@@ -341,14 +333,14 @@ static xkb_keysym_t ctrl_fallback(struct xkb_state *st, xkb_keycode_t code)
 	return XKB_KEY_NoSymbol;
 }
 
-/* Whether Shift alone puts cp into the form at level 2 (INPUT35): the others
- * say with Shift nothing their character does not. */
+/* INPUT35. Returns whether level 2 reports cp with these modifiers. Shift alone is
+ * enough only for a space and for @ to ~. */
 static bool mok_shift_alone(unsigned mods, uint32_t cp)
 {
 	return mods != VT_MOD_SHIFT || cp == ' ' || (cp >= 0x40 && cp <= 0x7e);
 }
 
-/* true when compose took the key */
+/* Returns whether compose took the key. */
 static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		      const struct vt *vt, xkb_keycode_t code, struct key_out *out)
 {
@@ -357,9 +349,10 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	bool ctrl = mods & VT_MOD_CTRL, alt = mods & VT_MOD_ALT, shift = mods & VT_MOD_SHIFT;
 	unsigned kmods = mods;
 
-	/* by the key's base letter, but not for a cursor or editing key: Neo's
-	 * layer 4 has Down on the a key and Delete on the c key (INPUT7). These,
-	 * Shift's keys and the zoom's come before modifyOtherKeys (INPUT36). */
+	/* Look at the key's base letter, except for cursor and editing keys: Neo's
+	 * layer 4 has Down on the a key and Delete on the c key (INPUT7). These
+	 * shortcuts, Shift's keys and the zoom come before modifyOtherKeys
+	 * (INPUT36). */
 	if (ctrl && shift && input_vt_key(sym) == VT_KEY_COUNT) {
 		out->act = shortcut(input_ctrl_latin(xkb_state_get_keymap(st), code,
 						     base_sym(st, code), false));
@@ -384,10 +377,10 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		key = (enum vt_key)(VT_KEY_F1 + (sym - XKB_KEY_F13));
 		kmods |= VT_MOD_SHIFT;
 	}
-	/* the keypad keeps its forms, as xterm's (INPUT36) */
+	/* INPUT36: the keypad keeps its forms, like in xterm */
 	int level = sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal ? 0 : mok_level(vt_mode(vt));
 	if (key != VT_KEY_COUNT) {
-		/* the other special keys as without (INPUT36) */
+		/* INPUT36: the other special keys go out as usual */
 		uint32_t mok = mok_special(key, mods, level);
 		if (mok) {
 			send_mok(out, mods, mok);
@@ -401,11 +394,12 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	if (ctrl) {
 		xkb_keysym_t latin = input_ctrl_latin(xkb_state_get_keymap(st), code, sym, shift);
 		if (latin != sym) {
-			/* by the character the key stands for, in the key's case:
-			 * Ctrl+? as level 1 has it, a control at level 2 (INPUT34,
-			 * INPUT35) */
-			/* a character without case, as Arabic's, by Shift; not by
-			 * xkbcommon's table alone, which has İ only from 1.8.0 on */
+			/* INPUT34, INPUT35. Report the character that the key stands
+			 * for, in the case of the key. At level 1 that is only
+			 * Ctrl+?, at level 2 every one. */
+			/* Shift decides for a character without case, as in Arabic.
+			 * Do not rely on xkbcommon's table alone: it has İ only from
+			 * 1.8.0 on. */
 			bool upper = xkb_keysym_to_lower(sym) != sym ||
 				     (xkb_keysym_to_upper(sym) == sym && shift);
 			uint32_t cp = xkb_keysym_to_utf32(upper ? xkb_keysym_to_upper(latin) : latin);
@@ -420,11 +414,12 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	}
 
 	char buf[64];
-	/* what goes out is shorter than buf (INPUT14), with ESC before it */
+	/* Text that is sent is shorter than buf (INPUT14), and an ESC may come
+	 * before it. */
 	_Static_assert(sizeof buf <= sizeof out->buf, "a key's text and ESC fit in key_out");
 	int n = 0;
 	bool fed = false, composed = false;
-	/* INPUT12: only plain keys, so Ctrl+C is never swallowed */
+	/* INPUT12: only for plain keys, so Ctrl+C is never swallowed */
 	if (compose && !ctrl && !alt) {
 		fed = true;
 		xkb_compose_state_feed(compose, sym);
@@ -445,25 +440,28 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 	}
 	if (!n)
 		n = xkb_state_key_get_utf8(st, code, buf, sizeof buf);
-	/* INPUT14: both give what the whole text needs; one that does not fit is
-	 * not sent cut, which could end inside a character. NUL for Ctrl+Space
-	 * comes from xkbcommon itself, since 0.4.1. */
+	/* INPUT14. Both functions return the length of the whole text. Text that
+	 * does not fit is not sent at all: cut off, it could end inside a character.
+	 * NUL for Ctrl+Space comes from xkbcommon, since 0.4.1. */
 	if (n >= (int)sizeof buf)
 		out->act = DO_TOO_LONG;
 	if (n <= 0 || n >= (int)sizeof buf)
 		return fed;
-	/* Not what compose made. Level 1 where Ctrl leaves the key's character
-	 * as it is, Ctrl+? too; level 2 with any modifier. (INPUT34, INPUT35) */
+	/* INPUT34, INPUT35. Report the key instead of its text, unless compose made
+	 * that. Level 1 does so if Ctrl changed nothing about the character, and for
+	 * Ctrl+?. Level 2 does so with any modifier, except for some characters with
+	 * Shift alone (mok_shift_alone()). */
 	char own[8];
 	int k = xkb_keysym_to_utf8(sym, own, sizeof own); /* with its NUL */
 	bool kept = k > 1 && n == k - 1 && !memcmp(buf, own, (size_t)n);
 	uint32_t cp = xkb_keysym_to_utf32(sym);
-	/* with Ctrl the character xkb takes from a Latin layout beside the
-	 * active one stands for the key, as for Ctrl+? (INPUT11) */
+	/* With Ctrl, xkb may take the character from a Latin layout next to the
+	 * active one. That character then stands for the key, as for Ctrl+?
+	 * (INPUT11). */
 	if (ctrl && n == 1 && *buf >= 0x20 && *buf < 0x7f)
 		cp = (uint32_t)*buf, kept = true;
-	/* and the one it made a control of, for level 2, by the keysym as
-	 * xkbcommon decides: a dead key's has no code point (INPUT35) */
+	/* For level 2, also the character that xkb made a control character of. Like
+	 * xkbcommon, go by the keysym: a dead key has no code point (INPUT35). */
 	else if (ctrl && n == 1 && sym > 0x7f) {
 		xkb_keysym_t fb = ctrl_fallback(st, code);
 		if (fb)
@@ -474,19 +472,19 @@ static bool key_bytes(struct xkb_state *st, struct xkb_compose_state *compose,
 		send_mok(out, mods, cp);
 		return fed;
 	}
-	/* Ctrl+? is DEL, as xterm; by what xkb made of the key, so also where its
-	 * Ctrl fallback takes ? from a Latin layout beside the active one (INPUT11) */
+	/* INPUT11. Look at what xkb made of the key, as its ? may come from a Latin
+	 * layout next to the active one. */
 	if (ctrl && n == 1 && buf[0] == '?')
 		buf[0] = 0x7f;
 	send(out, alt, buf, (size_t)n);
 	return fed;
 }
 
-/* the reset ends what a dead key began (INPUT13) */
+/* The reset ends what a dead key began (INPUT13). */
 void input_key(struct xkb_state *st, struct xkb_compose_state *compose,
 	       const struct vt *vt, xkb_keycode_t code, struct key_out *out)
 {
-	out->act = DO_NONE; /* INPUT15: nothing of the press before */
+	out->act = DO_NONE; /* INPUT15 */
 	out->n = 0;
 	if (!key_bytes(st, compose, vt, code, out) && compose)
 		xkb_compose_state_reset(compose);
@@ -507,8 +505,9 @@ size_t input_mouse(unsigned vt_mode, int code, unsigned mods, bool press, int co
 		n = snprintf(buf, cap, "\033[<%d;%d;%d%c", code, x, y, press ? 'M' : 'm');
 	} else {
 		if (!press)
-			code = (code & (4 | 8 | 16)) | 3; /* button 3, the modifiers kept */
-		/* snprintf counts the NUL of %c, so a 0 byte does not cut it */
+			code = (code & (4 | 8 | 16)) | 3; /* button 3, with the modifiers kept */
+		/* snprintf() counts the NUL of %c, so a 0 byte does not cut the
+		 * text. */
 		n = snprintf(buf, cap, "\033[M%c%c%c", 32 + code, x > 223 ? 0 : 32 + x,
 			     y > 223 ? 0 : 32 + y);
 	}
@@ -603,7 +602,8 @@ void input_cell(double px, double py, int pad, int cw, int ch, int cols, int row
 	*row = y < 0 ? 0 : MIN(y / ch, rows - 1);
 }
 
-/* py < 1 and height - 1: the window's outermost rows, for padding 0 (INPUT33) */
+/* INPUT33. With padding 0, the window's outermost pixel rows count as outside: py <
+ * 1 and height - 1. */
 int input_drag_scroll(double py, int pad, int ch, int rows, int height)
 {
 	if (py < 1 || py < pad)
@@ -640,12 +640,13 @@ void input_axis_frame(struct input_axis *ax, double step, int steps[2])
 		if (ax->notched[a]) {
 			n = ax->discrete[a];
 		} else {
-			/* whole steps of what built up; past 10 the rest goes too */
+			/* Take the whole steps of what has added up and keep the
+			 * rest. After more than 10 steps at once, drop the rest. */
 			double total = ax->acc[a] + ax->value[a];
 			n = trunc(total / step);
 			ax->acc[a] = fabs(n) > 10 ? 0 : total - n * step;
 		}
-		/* the stop of this frame comes after its own motion */
+		/* A stop in this frame comes after the frame's own motion. */
 		if (ax->stopped[a])
 			ax->acc[a] = 0;
 		steps[a] = n < -10 ? -10 : n > 10 ? 10 : (int)n;

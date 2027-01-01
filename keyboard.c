@@ -5,7 +5,7 @@
 
 #include "keyboard_priv.h"
 
-#define EVDEV_OFFSET 8 /* an xkb keycode is the evdev one and this */
+#define EVDEV_OFFSET 8 /* xkb keycodes are evdev keycodes plus this */
 
 struct keyboard *keyboard_new(const struct keyboard_callbacks *cb, const struct vt *vt,
 			      struct xkb_context *ctx)
@@ -76,11 +76,10 @@ static void stop_repeat(struct keyboard *k)
 	k->cb.timer(k->cb.ud, 0, 0);
 }
 
-/* a press, or a repeat of it */
 static void press_key(struct keyboard *k, xkb_keycode_t code, bool repeat)
 {
 	if (!k->state)
-		return; /* no keymap yet, and nothing composed: KEYBOARD1 */
+		return; /* KEYBOARD1 */
 	struct key_out out;
 	input_key(k->state, k->compose, k->vt, code, &out);
 	if (out.act != DO_NONE)
@@ -138,7 +137,7 @@ void keyboard_leave(struct keyboard *k)
 	stop_repeat(k);
 	if (k->compose)
 		xkb_compose_state_reset(k->compose);
-	/* Shift let go elsewhere would still count, for Shift+wheel or a click */
+	/* A Shift released elsewhere would still count, for Shift+wheel or a click. */
 	input_leave(k->state);
 	if (k->focused)
 		focus(k, false);

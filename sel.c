@@ -37,14 +37,14 @@ bool sel_range(const struct sel *s, struct sel_range *r)
 	return s->active;
 }
 
-/* SEL4: a word character */
+/* SEL4 */
 static bool is_word(uint32_t cp)
 {
 	return cp > 0x7f || (cp > ' ' && !strchr("\"'`()[]{}<>|;,", (int)cp));
 }
 
-/* 0 blank, 1 word, 2 any other character. The right half of a wide character
- * has no character of its own, it is of the left half's class (SEL4). */
+/* Returns 0 for a blank, 1 for a word character, 2 for any other. A right half
+ * counts like its left half (SEL4). */
 static int cell_class(const struct vt *vt, int64_t abs, int col)
 {
 	int len;
@@ -56,23 +56,23 @@ static int cell_class(const struct vt *vt, int64_t abs, int col)
 	return is_word(l[col].cp) ? 1 : 2;
 }
 
-/* The first row a line or a word may reach: on the alternate screen the
- * screen's, as the history above it is the main screen's (SEL2) */
+/* The first row that a line or a word may reach (SEL2). On the alternate screen that
+ * is the screen's first: the history above belongs to the main screen. */
 static int64_t first_row(const struct vt *vt)
 {
 	return vt_mode(vt) & MODE_ALTSCREEN ? vt_screen_abs(vt) : vt_abs_first(vt);
 }
 
-/* How many cells row abs has before it goes on in the next; 0 where its line
- * ends in it, and above the first row */
+/* Returns how many cells row abs has before it goes on in the next one, or 0 if its
+ * line ends there. */
 static int goes_on(const struct vt *vt, int64_t abs)
 {
 	return abs < first_row(vt) ? 0 : vt_abs_wraps(vt, abs);
 }
 
-/* SEL3: the begin row, col of a word back over the cells of class k before it,
- * also those before the join of a row that goes on into this one. Behind a join
- * it ends there, as those before it are the line's and it is not. */
+/* SEL3. Moves the begin of a word back over cells of class k, also into the row
+ * before if that one goes on. From a cell behind a join it stops at the join: the
+ * cells before it are part of the line, and the word is not. */
 static void grow_back(const struct vt *vt, int64_t *row, int *col, int k)
 {
 	int w = goes_on(vt, *row), least = *col >= w ? w : 0;
@@ -85,9 +85,8 @@ static void grow_back(const struct vt *vt, int64_t *row, int *col, int k)
 	}
 }
 
-/* SEL3: the end on over those behind it, and into the next row where this one
- * goes on. The cells behind a join are not the line's: from there the row
- * alone. */
+/* SEL3. Moves the end of a word on over cells of class k, also into the next row if
+ * this one goes on. From a cell behind a join it stays in its row. */
 static void grow_on(const struct vt *vt, int64_t *row, int *col, int k)
 {
 	for (;; (*row)++, *col = 0) {
@@ -103,14 +102,14 @@ static void grow_on(const struct vt *vt, int64_t *row, int *col, int k)
 
 void sel_fit(const struct vt *vt, struct sel *s)
 {
-	/* SEL1: begun at whichever comes first */
+	/* SEL1 */
 	bool fwd = s->aa < s->ea || (s->aa == s->ea && s->ac <= s->ec);
 	s->ra = fwd ? s->aa : s->ea;
 	s->ca = fwd ? s->ac : s->ec;
 	s->rb = fwd ? s->ea : s->aa;
 	s->cb = fwd ? s->ec : s->ac;
 	if (s->mode == SEL_LINE) {
-		/* SEL2: from the line's first row to its last, whatever their length */
+		/* SEL2 */
 		while (goes_on(vt, s->ra - 1))
 			s->ra--;
 		while (goes_on(vt, s->rb))
@@ -118,10 +117,10 @@ void sel_fit(const struct vt *vt, struct sel *s)
 		s->ca = 0;
 		s->cb = INT_MAX;
 	} else if (s->mode == SEL_WORD) {
-		/* blanks and words grow, a lone other character stays alone (SEL3) */
+		/* SEL3 */
 		int k = cell_class(vt, s->ra, s->ca);
-		/* a begin past its row, as a cut end that became the begin
-		 * (SEL19), has none to grow over */
+		/* A cut end that became the begin may lie past its row (SEL19):
+		 * nothing to grow over. */
 		if (k != 2 && s->ca < vt_cols(vt))
 			grow_back(vt, &s->ra, &s->ca, k);
 		k = cell_class(vt, s->rb, s->cb);
@@ -130,7 +129,7 @@ void sel_fit(const struct vt *vt, struct sel *s)
 	}
 }
 
-/* both ends included (SEL1), a wide character with either half (SEL5) */
+/* SEL1, SEL5 */
 bool sel_covers(const struct sel_range *r, int64_t abs, int col, int span)
 {
 	return abs >= r->ba && abs <= r->ea && !(abs == r->ba && col + span - 1 < r->bc) &&
@@ -152,23 +151,21 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 			continue;
 		int c0 = a == ba ? bc : 0;
 		int c1 = a == ea ? MIN(ec, n - 1) : n - 1;
-		/* a line that goes on in the next ends at its wrap: without the cell
-		 * a wide glyph did not fit in, or the blanks of a window grown wider
-		 * (SEL7) */
+		/* SEL7. The cells behind the wrap are not text: one that a wide
+		 * glyph did not fit in, or blanks of a window that grew wider. */
 		int w = vt_abs_wraps(vt, a);
 		bool wrapped = w > 0 && c1 >= w - 1;
 		if (wrapped)
 			c1 = w - 1;
-		/* begun on a right half: the character is highlighted, so copied
-		 * (SEL5) */
+		/* SEL5 */
 		if (c0 > 0 && c0 < n && (l[c0].attr & ATTR_WDUMMY))
 			c0--;
 		size_t start = len;
 		for (int c = c0; c <= c1; c++) {
 			if (l[c].attr & ATTR_WDUMMY)
 				continue;
-			/* as it came: a file's name with u and U+0308 is another
-			 * than the one with ü (SEL23) */
+			/* SEL23: a file name with u and U+0308 is not the same as
+			 * one with ü */
 			uint32_t cps[VT_APART_MAX] = { l[c].cp };
 			int k = l[c].attr & ATTR_APART ? vt_apart(l[c].cp, cps) : 1;
 			for (int i = 0; i < k; i++)
@@ -176,15 +173,13 @@ char *sel_text(const struct vt *vt, const struct sel *s)
 					goto nomem;
 		}
 		if (!wrapped) {
-			/* SEL8: by the row. One that goes on is copied with its
-			 * blanks; of one that ends its line the blanks after its last
-			 * character go, those before one are kept */
+			/* SEL8 */
 			bool more = w > 0;
 			for (int c = c1 + 1; !more && c < n; c++)
 				more = l[c].cp != ' ';
 			while (!more && len > start && buf[len - 1] == ' ')
 				len--;
-			/* a newline between two lines, none at the end (SEL6) */
+			/* SEL6 */
 			if (a != ea && !put_utf8(&buf, &len, &cap, '\n'))
 				goto nomem;
 		}
@@ -198,8 +193,8 @@ nomem:
 
 void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 {
-	/* SEL9: by where the view is. Cut to the screen's rows for the cast:
-	 * that no row past them is marked is vt_mark_rows()'s (VT44). */
+	/* SEL9. Clamp to the rows of the screen for the cast; vt_mark_rows() ignores
+	 * rows past them (VT44). */
 	int64_t top = vt_view_abs(vt, 0);
 	int64_t lo = MAX(MIN(a, b) - top, 0), hi = MIN(MAX(a, b) - top, vt_rows(vt) - 1);
 	if (lo <= hi)
@@ -208,7 +203,7 @@ void sel_mark_lines(struct vt *vt, int64_t a, int64_t b)
 
 void sel_mark(struct vt *vt, const struct sel *s)
 {
-	if (s->active) /* with the rows a word or a line grew over (SEL10) */
+	if (s->active) /* SEL10 */
 		sel_mark_lines(vt, s->ra, s->rb);
 }
 
@@ -216,7 +211,7 @@ void sel_press(const struct vt *vt, struct sel *s, uint32_t time, int64_t abs, i
 	       uint32_t double_ms)
 {
 	struct clicks *c = &s->clicks;
-	/* unsigned: the millisecond clock may wrap between two clicks (SEL11) */
+	/* SEL11. Unsigned, as the millisecond clock may wrap between two clicks. */
 	if (time - c->time < double_ms && abs == c->abs && col == c->col)
 		c->count = c->count % 3 + 1;
 	else
@@ -227,13 +222,13 @@ void sel_press(const struct vt *vt, struct sel *s, uint32_t time, int64_t abs, i
 	s->mode = c->count;
 	s->aa = s->ea = abs;
 	s->ac = s->ec = col;
-	/* SEL12: a drag by the count's mode; one click selects nothing */
+	/* SEL12 */
 	s->dragging = true;
 	s->active = c->count > 1;
 	sel_fit(vt, s);
 }
 
-/* SEL13: the anchor stays, it is a drag */
+/* SEL13 */
 void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)
 {
 	s->ea = abs;
@@ -242,11 +237,9 @@ void sel_extend(const struct vt *vt, struct sel *s, int64_t abs, int col)
 	sel_fit(vt, s);
 }
 
-/* The range made anew, and the rows marked that it changed: from its old begin
- * to the new and from its old end to the new, as what lies between stays
- * selected. Where the end passes the anchor, whose word or line then extends
- * the other way, both move. Marking all redrew the screen at pointer rate.
- * SEL15. */
+/* SEL15. Makes the range anew and marks only the rows that changed, from the old
+ * begin to the new and from the old end to the new. Marking all rows redrew the
+ * screen at pointer rate. */
 static void fit_marked(struct vt *vt, struct sel *s)
 {
 	int64_t a = s->ra, b = s->rb;
@@ -297,12 +290,12 @@ void sel_refit(struct vt *vt, struct sel *s)
 
 void sel_renumber_line(int64_t *abs, int64_t from, int64_t n)
 {
-	/* SEL16: at or behind from, and no other */
+	/* SEL16 */
 	if (*abs >= from)
 		*abs += n;
 }
 
-/* SEL19: whether a renumber from line from puts new lines into s */
+/* SEL19 */
 static bool sel_split(const struct sel *s, int64_t from)
 {
 	if (!s->active || s->dragging)
@@ -314,7 +307,7 @@ static bool sel_split(const struct sel *s, int64_t from)
 void sel_hold(struct vt *vt, const struct sel *s)
 {
 	int64_t lo = INT64_MAX, hi = INT64_MIN;
-	if (s->active || s->dragging) { /* the anchor and the end are in the range (SEL1) */
+	if (s->active || s->dragging) { /* the range includes the anchor and the end (SEL1) */
 		lo = s->ra;
 		hi = s->rb;
 	}
@@ -323,7 +316,7 @@ void sel_hold(struct vt *vt, const struct sel *s)
 		hi = MAX(hi, s->clicks.abs);
 	}
 	vt_hold(vt, lo, hi);
-	if (s->active && !s->dragging) /* output ends no other by its lines (SEL18) */
+	if (s->active && !s->dragging) /* SEL18: a changed line does not end one being dragged */
 		vt_watch(vt, s->ra, s->rb);
 	else
 		vt_watch(vt, INT64_MAX, INT64_MIN);
@@ -347,18 +340,17 @@ bool sel_renumber(struct vt *vt, struct sel *s, int64_t from, int64_t n)
 	return split;
 }
 
-/* SEL19: of lines lo to hi scrolled by n, those whose text stayed, as they
- * were counted before */
+/* SEL19. Lines lo to hi scroll by n: sets first and last to those that stay, by
+ * their old numbers. */
 static void stayed(int64_t lo, int64_t hi, int64_t n, int64_t *first, int64_t *last)
 {
 	*first = n > 0 ? lo + n : lo;
 	*last = n > 0 ? hi : hi + n;
 }
 
-/* SEL19: an end at line *abs, column *col: where its text went, or the nearest
- * line that stayed where its own went, column 0 of the first or the end of the
- * last. So it lands the same for up 6 and up 6 again as for up 12, however the
- * output falls into reads. */
+/* SEL19. Moves an end to where its text went, or to the nearest line that stayed.
+ * Scrolling up 6 and 6 again gives the same as up 12, however the output falls into
+ * reads. */
 static void end_moved(int64_t *abs, int *col, int64_t lo, int64_t hi, int64_t n)
 {
 	if (*abs < lo || *abs > hi)
@@ -376,7 +368,7 @@ static void end_moved(int64_t *abs, int *col, int64_t lo, int64_t hi, int64_t n)
 	}
 }
 
-/* SEL11: the press before goes with its text; where it went, no cell holds it */
+/* SEL11. The press before moves with its text. If that is gone, no cell holds it. */
 void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 {
 	if (c->abs < lo || c->abs > hi)
@@ -386,9 +378,7 @@ void sel_clicks_moved(struct clicks *c, int64_t lo, int64_t hi, int64_t n)
 	c->abs = c->abs >= first && c->abs <= last ? c->abs - n : INT64_MIN;
 }
 
-/* SEL20: a resize lays the history out anew, cuts the screens' rows and
- * moves rows, so neither keeps its text. The rows marked are the old grid's,
- * should there have been no memory for another: a new one has all marked. */
+/* SEL20. Also marks the rows if the old grid stays for lack of memory. */
 void sel_resized(struct vt *vt, struct sel *s)
 {
 	sel_end(vt, s);
@@ -407,11 +397,11 @@ enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
 		if (s->rb < lo || s->ra > hi)
 			return SEL_STAYS;
 		if (s->ra < lo || s->rb > hi || s->rb < first || s->ra > last)
-			return SEL_ENDS; /* across lo or hi, or all of it went */
-		if (s->ra < first || s->rb > last) /* from the first that stayed, or to the last */
+			return SEL_ENDS; /* lines came in between, or all of it went */
+		if (s->ra < first || s->rb > last) /* it reaches a line that went */
 			r = SEL_CUT;
 	}
-	/* its range as its ends: in order still, as they were */
+	/* The range moves like its ends, which keep their order. */
 	end_moved(&s->aa, &s->ac, lo, hi, n);
 	end_moved(&s->ea, &s->ec, lo, hi, n);
 	end_moved(&s->ra, &s->ca, lo, hi, n);
@@ -419,14 +409,13 @@ enum sel_moved sel_moved(struct sel *s, int64_t lo, int64_t hi, int64_t n)
 	return r;
 }
 
-/* SEL21. The VT core tells the move once the rows have turned and their marks
- * with them, so one that ends marks its lines where they were, and where
- * those that stayed went: what draws moves their pixels there. sel_moved()
- * says SEL_ENDS only of one that is active. */
+/* SEL21. The rows and their marks have moved already. So a selection that ends here
+ * marks its lines both where they were and where they went: drawing moves the pixels
+ * there. */
 enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t hi, int64_t n,
 			      bool *went)
 {
-	sel_clicks_moved(&s->clicks, lo, hi, n); /* a double click is on the same text (SEL11) */
+	sel_clicks_moved(&s->clicks, lo, hi, n); /* SEL11 */
 	sel_mark(vt, s);
 	int64_t a = s->ra, b = s->rb;
 	enum sel_moved m = sel_moved(s, lo, hi, n);
@@ -438,7 +427,7 @@ enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t 
 			sel_mark_lines(vt, MAX(a, from) - n, MIN(b, to) - n);
 			*went = true;
 		}
-	} else if (s->ra != a || s->rb != b) { /* else the rows marked above */
+	} else if (s->ra != a || s->rb != b) { /* otherwise the rows are marked above */
 		sel_mark(vt, s);
 	}
 	sel_hold(vt, s);
@@ -448,17 +437,17 @@ enum sel_moved sel_rows_moved(struct vt *vt, struct sel *s, int64_t lo, int64_t 
 /* SEL18 */
 bool sel_overwritten(const struct sel *s, const struct vt *vt)
 {
-	if (vt_switched(vt)) /* also one being dragged: its anchor is the other screen's */
+	if (vt_switched(vt)) /* even while dragging: the anchor is on the other screen */
 		return s->active || s->dragging;
 	if (!s->active || s->dragging)
 		return false;
-	/* all of its lines fell out of the history: none of it is left (SEL18) */
+	/* SEL18: all of its lines fell out of the history */
 	if (s->rb < vt_abs_first(vt))
 		return true;
 	return vt_changed(vt);
 }
 
-/* SEL17: on the alternate screen from the screen's first row */
+/* SEL17 */
 bool sel_all(struct vt *vt, struct sel *s)
 {
 	int64_t first = first_row(vt);

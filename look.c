@@ -6,7 +6,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* LOOK1: xterm's cube and grays */
+/* LOOK1 */
 void look_palette(uint32_t pal[256], const uint32_t sixteen[16])
 {
 	static const uint8_t lv[6] = { 0, 95, 135, 175, 215, 255 };
@@ -43,7 +43,7 @@ bool look_cursor_shown(const struct vt *vt) /* LOOK7 */
 /* LOOK10: a line is a pixel thick */
 #define LINE 1
 
-/* below the baseline, but in the row at the smallest sizes */
+/* below the baseline, but within the row at the smallest sizes too */
 int look_underline_y(int ascent, int ch)
 {
 	int thick = LINE;
@@ -55,12 +55,12 @@ int look_strike_y(int ascent)
 	return ascent * 2 / 3;
 }
 
-/* LOOK11: the i-th piece in the cell of a row of pieces on pixels long, off
- * pixels apart, counted from the grid's edge */
+/* LOOK11. Gives the i-th piece within a cell of a pattern counted from the grid's
+ * edge: on pixels, then off pixels of gap. */
 static bool piece(int i, int px, int w, int on, int off, int *x, int *len)
 {
 	int period = on + off, k = px / period;
-	if (k * period + on <= px) /* the first one ends before the cell */
+	if (k * period + on <= px) /* the first piece ends before the cell */
 		k++;
 	int start = (k + i) * period;
 	if (start >= px + w)
@@ -80,7 +80,7 @@ bool look_underline_rect(enum ul_form form, int i, int px, int w, int ascent, in
 		return false;
 	switch (form) {
 	case UL_DOUBLE: {
-		/* a line apart, the lower one in the cell */
+		/* one line thickness between the two */
 		int y2 = MIN(y + 2 * t, ch - t), y1 = y2 - 2 * t;
 		if (y1 < 0)
 			break;
@@ -89,18 +89,18 @@ bool look_underline_rect(enum ul_form form, int i, int px, int w, int ascent, in
 		*r = (struct look_rect){ 0, i ? y2 : y1, w, t };
 		return true;
 	}
-	case UL_DOTTED: /* squares a square apart */
+	case UL_DOTTED: /* squares, one square apart */
 		if (!piece(i, px, w, t, t, &x, &len))
 			return false;
 		*r = (struct look_rect){ x, y, len, t };
 		return true;
-	case UL_DASHED: /* four squares long, four apart */
+	case UL_DASHED: /* dashes of four squares, four squares apart */
 		if (!piece(i, px, w, 4 * t, 4 * t, &x, &len))
 			return false;
 		*r = (struct look_rect){ x, y, len, t };
 		return true;
 	case UL_CURLY: {
-		/* squares down two steps and up again, three lines high, in the cell */
+		/* The wave goes down two steps and up again, three lines high. */
 		static const int step[4] = { 0, 1, 2, 1 };
 		int top = MIN(y, ch - 3 * t);
 		if (top < 0)
@@ -113,18 +113,18 @@ bool look_underline_rect(enum ul_form form, int i, int px, int w, int ascent, in
 	default:
 		break;
 	}
-	/* UL_LINE, and what has no room for its form */
+	/* also for a form that has no room */
 	if (i)
 		return false;
 	*r = (struct look_rect){ 0, y, w, t };
 	return true;
 }
 
-/* inside its cell at the smallest sizes too: the glyph of the next cell would
- * draw over what leaned into it, and the row above is drawn already */
+/* The cursor stays within its cell at the smallest sizes too: the next glyph would
+ * draw over the part outside, and the row above is drawn already. */
 int look_cursor_rects(enum look_cursor shape, int w, int ch, struct look_rect r[4])
 {
-	int thick = LINE; /* a cell is a pixel at least: a line fits */
+	int thick = LINE; /* fits, as a cell is at least a pixel wide */
 	switch (shape) {
 	case LOOK_BOX:
 		r[0] = (struct look_rect){ 0, 0, w, thick };
@@ -145,8 +145,8 @@ int look_cursor_rects(enum look_cursor shape, int w, int ch, struct look_rect r[
 	}
 }
 
-/* One 8-bit sRGB channel, linearized; a table, as truecolor text can change
- * colors at every cell. */
+/* Linearizes one 8-bit sRGB channel. A table makes this fast: truecolor text can
+ * change colors at every cell. */
 static double lin(uint32_t v)
 {
 	static double table[256];
@@ -167,7 +167,7 @@ static double luminance(uint32_t c)
 	       0.0722 * lin(c & 0xff);
 }
 
-/* either way round (LOOK12) */
+/* LOOK12 */
 double look_contrast(uint32_t a, uint32_t b)
 {
 	double la = luminance(a), lb = luminance(b);
@@ -187,7 +187,7 @@ uint32_t look_legible(uint32_t fg, uint32_t bg, const struct look_colors *c)
 	return fmax(with_fg, with_bg) > have ? best : fg;
 }
 
-/* Below this two colors read as one: white on #e5e5e5 is 1.27 (LOOK14). */
+/* Two colors below this contrast read as one: white on #e5e5e5 has 1.27 (LOOK14). */
 #define CURSOR_MIN_CONTRAST 1.5
 
 uint32_t look_cursor_rgb(uint32_t cursor, uint32_t fg, uint32_t bg, const struct look_colors *c)

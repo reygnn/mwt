@@ -14,7 +14,7 @@ void notice(const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(s, sizeof s, fmt, ap);
 	va_end(ap);
-	fprintf(stderr, "mwt: %s\n", s); /* one write: the shell's stderr may be the same */
+	fprintf(stderr, "mwt: %s\n", s); /* in one write, as others may use the same stderr */
 }
 
 void die(const char *msg)

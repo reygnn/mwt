@@ -32,7 +32,6 @@ static void report(struct pointer *p, const char *s, size_t n)
 		p->cb.report(p->cb.ud, s, n);
 }
 
-/* a report of a move or the wheel at the pointer's cell */
 static void mouse_report(struct pointer *p, const struct pointer_in *in, int code, bool press)
 {
 	char buf[40];
@@ -55,13 +54,12 @@ static void to_cell(const struct pointer *p, const struct pointer_in *in, int *c
 static void timer(struct pointer *p, bool on)
 {
 	if (on == p->scrolls)
-		return; /* set: its ticks go on as they were */
+		return;
 	p->scrolls = on;
 	p->cb.timer(p->cb.ud, on);
 }
 
-/* Which way a drag scrolls now (INPUT33): none once it ended. A leave ends it
- * too (POINTER1). */
+/* Returns which way a drag scrolls now (INPUT33), or 0 once it has ended (POINTER1). */
 static int drag_dir(const struct pointer *p, const struct pointer_in *in)
 {
 	if (!sel_dragging(in->sel))
@@ -127,7 +125,7 @@ void pointer_motion(struct pointer *p, const struct pointer_in *in, double x, do
 	}
 	if (!sel_dragging(in->sel))
 		return;
-	if (drag_dir(p, in)) /* the timer scrolls, at its rate, however the pointer moves */
+	if (drag_dir(p, in)) /* then the timer scrolls, however the pointer moves */
 		timer(p, true);
 	if (sel_drag(in->vt, in->sel, vt_view_abs(in->vt, row), col))
 		changed(p);
@@ -182,7 +180,7 @@ void pointer_axis_stop(struct pointer *p, unsigned axis)
 	input_axis_stop(&p->axis, axis);
 }
 
-/* one step, positive down or right: POINTER6, POINTER7 */
+/* POINTER6, POINTER7 */
 static void wheel_step(struct pointer *p, const struct pointer_in *in, bool sideways, bool positive)
 {
 	switch (input_wheel(vt_mode(in->vt), in->mods, sideways)) {

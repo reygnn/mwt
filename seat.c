@@ -18,7 +18,7 @@ struct seat {
 	struct pointer_in (*window)(void *ud);
 	void *ud;
 
-	struct wl_seat *seat; /* NULL: there is none */
+	struct wl_seat *seat; /* NULL if there is none */
 	uint32_t name;        /* its registry name */
 	struct wl_keyboard *keyboard;
 	struct wl_pointer *pointer;
@@ -27,11 +27,11 @@ struct seat {
 	struct wl_compositor *compositor;
 	struct wl_shm *shm;
 	struct {
-		struct wl_cursor_theme *theme; /* kept: the image's buffer is its */
-		struct wl_cursor_image *image; /* NULL: the compositor's pointer */
+		struct wl_cursor_theme *theme; /* kept, as it owns the image's buffer */
+		struct wl_cursor_image *image; /* NULL for the compositor's pointer */
 		struct wl_surface *surface;
 		int hx, hy;                    /* hotspot */
-		bool retry;                    /* the last load failed: again on the next enter */
+		bool retry;                    /* loading failed: try again on enter */
 	} cursor;
 };
 
@@ -56,7 +56,6 @@ uint32_t seat_serial(const struct seat *s)
 
 /* ---- the image of the pointer --------------------------------------------- */
 
-/* The first image of the first of names the theme has, or NULL. */
 static struct wl_cursor_image *cursor_find(struct wl_cursor_theme *theme,
 					   const char *const *names, size_t n)
 {
@@ -68,8 +67,7 @@ static struct wl_cursor_image *cursor_find(struct wl_cursor_theme *theme,
 	return NULL;
 }
 
-/* img on the pointer's surface, made if need be; false when there is none or no
- * buffer. */
+/* Returns false without an image or a buffer. */
 static bool cursor_put(struct seat *s, struct wl_cursor_image *img)
 {
 	struct wl_buffer *wb = img ? wl_cursor_image_get_buffer(img) : NULL;
@@ -77,7 +75,7 @@ static bool cursor_put(struct seat *s, struct wl_cursor_image *img)
 		return false;
 	if (!s->cursor.surface)
 		s->cursor.surface = wl_compositor_create_surface(s->compositor);
-	if (!s->cursor.surface) /* out of memory: the compositor's pointer, tried again */
+	if (!s->cursor.surface) /* out of memory: keep the compositor's pointer and try again */
 		return false;
 	s->cursor.hx = (int)img->hotspot_x;
 	s->cursor.hy = (int)img->hotspot_y;
@@ -88,8 +86,7 @@ static bool cursor_put(struct seat *s, struct wl_cursor_image *img)
 	return true;
 }
 
-/* The theme, loaded once: at the start and, should that fail, at each enter
- * until it works. */
+/* Loads the theme once, at the start. If that fails, each enter tries again. */
 static void load_cursor(struct seat *s)
 {
 	int px = pointer_size(getenv("XCURSOR_SIZE"));
@@ -150,7 +147,7 @@ static void kb_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t ti
 {
 	(void)kb; (void)time;
 	struct seat *s = d;
-	s->serial = serial; /* first: a copy is made with it */
+	s->serial = serial; /* first, as a copy needs it */
 	keyboard_key(s->keys, key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
 }
 
@@ -178,13 +175,13 @@ static const struct wl_keyboard_listener kb_listener = {
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
 		      struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y)
 {
-	(void)surface; /* the window: mwt has no other a pointer can be over */
+	(void)surface; /* always the window: mwt has no other surface for a pointer */
 	struct seat *s = d;
 	const struct pointer_in in = s->window(s->ud);
 	pointer_enter(s->ptr, &in, wl_fixed_to_double(x), wl_fixed_to_double(y));
 	if (s->cursor.retry)
 		load_cursor(s);
-	if (s->cursor.image) /* else the compositor's pointer stays */
+	if (s->cursor.image) /* otherwise the compositor's pointer stays */
 		wl_pointer_set_cursor(p, serial, s->cursor.surface, s->cursor.hx, s->cursor.hy);
 }
 
@@ -209,7 +206,7 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t 
 {
 	(void)p;
 	struct seat *s = d;
-	s->serial = serial; /* first: a copy is made with it */
+	s->serial = serial;
 	const struct pointer_in in = s->window(s->ud);
 	pointer_button(s->ptr, &in, time, button, state == WL_POINTER_BUTTON_STATE_PRESSED);
 }
@@ -235,9 +232,9 @@ static void ptr_axis_stop(void *d, struct wl_pointer *p, uint32_t tm, uint32_t a
 	struct seat *s = d;
 	pointer_axis_stop(s->ptr, a);
 }
-/* A wheel's notches, 10 or 15 pixels each in the axis event of the same frame
- * (mutter, wlroots and KWin), which touchpad_step's 10 would make one or 1.5
- * steps: where a frame has notches, they count and the pixels do not (INPUT29). */
+/* INPUT29. mutter, wlroots and KWin also send 10 or 15 pixels for each notch, in the
+ * same frame. touchpad_step would count those as 1 or 1.5 steps, so in a frame with
+ * notches only the notches count. */
 static void ptr_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t n)
 {
 	(void)p;
@@ -245,7 +242,7 @@ static void ptr_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t
 	pointer_axis_discrete(s->ptr, a, n);
 }
 
-/* bound at version 5, so the newer events are never sent */
+/* mwt binds version 5, so newer events never come */
 static const struct wl_pointer_listener ptr_listener = {
 	.enter = ptr_enter, .leave = ptr_leave, .motion = ptr_motion,
 	.button = ptr_button, .axis = ptr_axis, .frame = ptr_frame,
@@ -255,8 +252,8 @@ static const struct wl_pointer_listener ptr_listener = {
 
 /* ---- the seat --------------------------------------------------------------- */
 
-/* Out of memory for a keyboard or a pointer there is none, until the seat
- * tells its capabilities again: as good as never, so stderr says it. */
+/* If there is no memory for a keyboard or a pointer, mwt goes without until the seat
+ * tells its capabilities again. That may be never, so stderr says it. */
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps)
 {
 	struct seat *s = d;
@@ -265,7 +262,7 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps)
 		if (s->keyboard)
 			wl_keyboard_add_listener(s->keyboard, &kb_listener, s);
 	} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard) {
-		/* no leave comes for a keyboard that is gone: the focus goes with it */
+		/* No leave event comes for a keyboard that is gone. */
 		keyboard_leave(s->keys);
 		wl_keyboard_release(s->keyboard);
 		s->keyboard = NULL;
@@ -276,7 +273,7 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps)
 			wl_pointer_add_listener(s->pointer, &ptr_listener, s);
 	} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && s->pointer) {
 		const struct pointer_in in = s->window(s->ud);
-		pointer_leave(s->ptr, &in); /* no leave comes for one that is gone */
+		pointer_leave(s->ptr, &in);
 		wl_pointer_release(s->pointer);
 		s->pointer = NULL;
 	}
@@ -291,7 +288,7 @@ void seat_global(struct seat *s, struct wl_registry *r, uint32_t name, uint32_t 
 	if (version < 5)
 		die("wl_seat version 5 required");
 	s->seat = lacking(wl_registry_bind(r, name, &wl_seat_interface, 5), "seat");
-	if (!s->seat) /* as before one came */
+	if (!s->seat) /* out of memory: as if no seat had come */
 		return;
 	s->name = name;
 	wl_seat_add_listener(s->seat, &seat_listener, s);

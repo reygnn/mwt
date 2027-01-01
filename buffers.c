@@ -11,18 +11,18 @@
 #include "fail.h"
 #include "util.h"
 
-/* The pictures a pool has room for, and its memory once a screen of text has
- * scrolled by: a scroll moves the picture on in it and copies only at its end. With
- * 2 that is one copy a screen; 3 to 8 measured the same. */
+/* A pool has room for this many pictures. A scroll moves the picture on within the
+ * pool and copies only at its end: with 2 that is once per screen of text. 3 to 8
+ * measured the same. The extra memory is used only once that much has scrolled. */
 #define POOL_PICTURES 2
 
 struct buffer {
 	struct buffers *of;
 	void *mem;
-	size_t size;              /* of mem, the pool's */
-	int w, h;                 /* the picture's */
-	struct wl_buffer *wb;     /* NULL: there is none */
-	struct wl_shm_pool *pool; /* wb is from it, and the one after each scroll */
+	size_t size;
+	int w, h;
+	struct wl_buffer *wb;     /* NULL if there is no buffer */
+	struct wl_shm_pool *pool; /* wb is made from it, and made again after each scroll */
 };
 
 struct buffers {
@@ -30,8 +30,8 @@ struct buffers {
 	void *ud;
 	struct wl_shm *shm;
 	struct buffer buf[2];
-	bool told;           /* that one failed: a failing one fails each frame */
-	bool told_too_large; /* the same */
+	bool told;           /* already reported: a failure repeats with each frame */
+	bool told_too_large;
 };
 
 struct buffers *buffers_new(void (*released)(void *ud, int i), void *ud)
@@ -83,16 +83,16 @@ static void failed(struct buffers *b, int w, int h, const char *what)
 
 void *buffers_make(struct buffers *b, int i, int w, int h, int *rows)
 {
-	int pool_h = pool_rows(w, h, POOL_PICTURES); /* less where 2 GiB do not hold them */
+	int pool_h = pool_rows(w, h, POOL_PICTURES); /* fewer where 2 GiB do not hold them */
 	if (!pool_h) {
 		if (!b->told_too_large)
 			notice("a %dx%d window needs a buffer over 2 GiB, not drawing", w, h);
 		b->told_too_large = true;
 		return NULL;
 	}
-	/* The new one whole first, and the old one goes only then: a failure leaves
-	 * it as it was. Freed early, it kept its old size over freed memory, and a
-	 * window back at that size drew into it. */
+	/* Make the new buffer before the old one goes, so that a failure leaves the
+	 * old one usable. Freed early, it kept its size over freed memory, and a
+	 * later window of that size drew into it. */
 	size_t size = (size_t)pool_h * w * 4;
 	int fd = memfd_create("mwt", MFD_CLOEXEC);
 	if (fd < 0) {

@@ -3,7 +3,6 @@
 #include "show.h"
 #include "util.h"
 
-/* buffers_new()'s released */
 static void buffer_released(void *ud, int i)
 {
 	struct show *s = ud;
@@ -12,7 +11,6 @@ static void buffer_released(void *ud, int i)
 
 /* ---- frame.h's callbacks ------------------------------------------------- */
 
-/* frame_callbacks.gone */
 static void frame_gone(void *ud, int i)
 {
 	struct show *s = ud;
@@ -20,7 +18,6 @@ static void frame_gone(void *ud, int i)
 	draw_picture_gone(s->draw, i);
 }
 
-/* frame_callbacks.picture */
 static bool frame_picture(void *ud, int i, int w, int h)
 {
 	struct show *s = ud;
@@ -30,14 +27,13 @@ static bool frame_picture(void *ud, int i, int w, int h)
 		draw_picture_new(s->draw, i, mem, rows, w, h);
 		return true;
 	}
-	/* nothing shown yet: the window would never appear, the shell would run
-	 * unseen */
+	/* Without a first picture the window would never appear, and the shell would
+	 * run unseen. */
 	if (draw_shown(s->draw) < 0)
 		die("no buffer for the first frame");
 	return false;
 }
 
-/* frame_callbacks.commit */
 static bool frame_commit(void *ud, const struct draw_in *in, int i)
 {
 	struct show *s = ud;
@@ -51,14 +47,12 @@ static bool frame_commit(void *ud, const struct draw_in *in, int i)
 	return window_show(s->window, buffers_wl(s->bufs, i));
 }
 
-/* frame_callbacks.commit_shown */
 static void frame_commit_shown(void *ud)
 {
 	struct show *s = ud;
 	window_commit(s->window);
 }
 
-/* frame_callbacks.timer */
 static bool frame_timer(void *ud, int ms)
 {
 	struct show *s = ud;
@@ -67,14 +61,12 @@ static bool frame_timer(void *ud, int ms)
 
 /* ---- draw.h's callbacks -------------------------------------------------- */
 
-/* draw_callbacks.scroll */
 static bool draw_scroll(void *ud, int i, int off)
 {
 	struct show *s = ud;
 	return buffers_scroll(s->bufs, i, off);
 }
 
-/* draw_callbacks.damage */
 static void draw_damage(void *ud, int x, int y, int w, int h)
 {
 	struct show *s = ud;
@@ -82,8 +74,7 @@ static void draw_damage(void *ud, int x, int y, int w, int h)
 }
 
 #ifdef MWT_CHECK_REDRAW
-/* draw_callbacks.way, for tests/redraw.py: each way on stderr the first time
- * this window takes it */
+/* For tests/redraw.py: reports each way on stderr the first time it is taken. */
 static void draw_way(void *ud, enum way w)
 {
 	(void)ud;
@@ -121,6 +112,6 @@ bool show_open(struct show *s, struct window *window, struct vt *vt,
 
 void show_time_up(struct show *s)
 {
-	if (timer_ticks(s->sync_fd)) /* not set anew since the poll */
+	if (timer_ticks(s->sync_fd)) /* otherwise it was set anew since the poll */
 		frame_time_up(s->frame);
 }

@@ -4,7 +4,6 @@
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-/* The cells are those of font f from here on */
 static void take(struct cells *c, struct font *f, double pt)
 {
 	c->font = f;

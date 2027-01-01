@@ -47,7 +47,7 @@ int pool_rows(int w, int h, int pictures)
 
 int scroll_start(int off, int px, int h, int pool_h, bool *copy)
 {
-	*copy = off + px > pool_h - h; /* at the pool's end (UTIL8) */
+	*copy = off + px > pool_h - h; /* UTIL8 */
 	return *copy ? 0 : off + px;
 }
 
@@ -56,7 +56,7 @@ bool stdio_fill(void)
 	for (int fd = 0; fd < 3; fd++) {
 		if (fcntl(fd, F_GETFD) >= 0 || errno != EBADF)
 			continue;
-		/* fd itself: those below are open, so nothing else stays open (UTIL10) */
+		/* This returns fd itself, as all lower ones are open (UTIL10). */
 		int n = open("/dev/null", O_RDWR);
 		if (n < 0)
 			return false;
@@ -80,13 +80,13 @@ size_t utf8_clip(const char *s, size_t max)
 	if (n <= max)
 		return n;
 	n = max;
-	/* back over continuation bytes to the start of the cut sequence (UTIL9) */
+	/* Go back to the start of a cut sequence (UTIL9). */
 	while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80)
 		n--;
 	return n;
 }
 
-/* never larger, one cell at least, 0 no bound (UTIL4) */
+/* UTIL4 */
 void fit_bounds(int *cols, int *rows, int bw, int bh, int pad, int cw, int ch)
 {
 	if (bw > 0) {

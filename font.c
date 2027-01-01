@@ -1,5 +1,5 @@
-/* font.c - one monospace font in four styles plus fallback faces for
- * missing glyphs, rendered as 8-bit coverage maps (grayscale AA only) */
+/* font.c - one monospace font in four styles plus fallback faces, as 8-bit coverage
+ * maps */
 #define _POSIX_C_SOURCE 200809L
 #include "box.h"
 #include "font.h"
@@ -18,15 +18,12 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Fallback faces kept open at a time. With more scripts than that, the face used
- * longest ago makes room: glyphs already drawn stay in the cache, which holds
- * bitmaps and no faces, so only a glyph not drawn before loads it again. */
+/* At most this many fallback faces stay open; the one used longest ago makes room.
+ * Its cached glyphs stay. */
 #define MAX_FALLBACK 16
 
-/* The glyph cache is emptied when it holds this many glyphs or bitmap bytes:
- * text with ever new characters, random Unicode, would grow it without end. What
- * a screen shows is far less, and drawn again the next time it is needed. The
- * tests build font.c with smaller ones (tests/font_cache.c). */
+/* The cache is emptied at these limits: random Unicode would grow it without end.
+ * tests/font_cache.c sets smaller ones. */
 #ifndef GLYPH_CACHE_MAX
 #define GLYPH_CACHE_MAX 65536
 #endif
@@ -34,18 +31,17 @@
 #define GLYPH_CACHE_BYTES (64u << 20)
 #endif
 
-/* How glyphs are loaded, and M for the cell width: the same, as FT_LOAD_DEFAULT
- * hints the advance another way (17 pixels for DejaVu's 18 at 22 pt). */
+/* The cell width uses these flags too: FT_LOAD_DEFAULT hints the advance another way
+ * (17 pixels for DejaVu's 18 at 22 pt). */
 #define LOAD_FLAGS FT_LOAD_TARGET_LIGHT
 
-/* tests/font_cache.c counts the steps of slot() with it */
+/* tests/font_cache.c counts slot()'s steps */
 #ifndef SLOT_PROBE
 #define SLOT_PROBE() ((void)0)
 #endif
 
-/* After a failure for memory the system's fonts are not sorted, nor a fallback
- * face loaded, again before this: each glyph missing would try, and a face
- * that fails late costs about as much as one loaded (0.3 ms for Noto Sans CJK) */
+/* After running out of memory, wait this long before sorting the fonts or loading a
+ * fallback face again. Otherwise every missing glyph would try. */
 #define RETRY_MS 1000
 
 struct face {
@@ -53,9 +49,9 @@ struct face {
 	bool embolden;
 	char *path;
 	int index;
-	double weight; /* fontconfig's, to tell a bold face from one to embolden */
-	unsigned long used; /* fallback faces: font.tick when last found */
-	bool mono; /* fallback faces: fontconfig says monospaced or dual */
+	double weight; /* fontconfig's weight: tells whether the face itself is bold */
+	unsigned long used; /* for fallback faces: font.tick when last found */
+	bool mono; /* for fallback faces: fontconfig says monospaced or dual */
 };
 
 struct entry {
@@ -70,31 +66,30 @@ struct font {
 	struct face style[4];
 	struct face fallback[MAX_FALLBACK];
 	int nfallback;
-	/* the system's fonts in order of preference, made once on the first
-	 * missing glyph, and what all of them cover together */
+	/* the system's fonts by preference, sorted at the first missing glyph */
 	bool sorted_tried;
-	long long sort_retry; /* ms, after a failure */
-	long long face_retry; /* ms, after a fallback face failed for memory */
+	long long sort_retry; /* after a failure, do not retry before this time (ms) */
+	long long face_retry;
 	FcPattern *sort_pat;
 	FcFontSet *sorted;
 	FcCharSet *cover;
-	/* sorted's indices, the monospaced fonts first, nmono of them; and the
-	 * fonts that will not load, so that they are not tried at each glyph */
+	/* order: sorted's indices, the nmono monospaced fonts first. dead: the fonts
+	 * that will not load. */
 	int *order, nmono;
 	bool *dead;
 	unsigned long tick;
 	double size_pt, size_px;
-	int slant; /* regular's, for the fallback faces */
+	int slant; /* slant of the regular face */
 	int cw, ch, ascent;
-	int box_thin; /* box.c's light stroke */
+	int box_thin; /* width of box.c's light stroke */
 	struct entry *cache;
 	size_t cache_cap, cache_used;
-	uint32_t hash_seed; /* random: output cannot pick keys that collide */
-	size_t cache_bytes; /* of the bitmaps in it */
+	uint32_t hash_seed; /* random, so that output cannot pick keys that collide */
+	size_t cache_bytes;
 };
 
-/* 1 when loaded, 0 out of memory, -1 for a face that will not load: not
- * scalable, as Noto Color Emoji, or unreadable */
+/* Returns 1 when loaded, 0 when out of memory, and -1 for a face that cannot be
+ * loaded, as Noto Color Emoji. */
 static int load_face(struct font *f, FcPattern *match, struct face *out)
 {
 	FcChar8 *file;
@@ -123,7 +118,7 @@ static int load_face(struct font *f, FcPattern *match, struct face *out)
 		};
 		FT_Set_Transform(out->ft, &m, NULL);
 	}
-	/* the path tells faces apart in find_fallback, which needs one */
+	/* find_fallback() compares the paths to tell faces apart */
 	out->path = strdup((const char *)file);
 	if (!out->path) {
 		FT_Done_Face(out->ft);
@@ -164,22 +159,20 @@ struct font *font_open_at(const char *spec, double size_pt)
 		px = 0;
 	if (px > 0)
 		pt = px * 72.0 / 96.0;
-	if (size_pt > 0) /* a zoom: the caller's size, not the pattern's */
+	if (size_pt > 0) /* set by a zoom */
 		pt = size_pt;
 	f->size_pt = pt;
 	f->size_px = pt * 96.0 / 72.0;
 	FcPatternDel(f->base, FC_SIZE);
 	FcPatternDel(f->base, FC_PIXEL_SIZE);
 	FcPatternAddDouble(f->base, FC_PIXEL_SIZE, f->size_px);
-	/* the size in points too: with the pixels alone fontconfig takes it from
-	 * them at 75 dpi, and a font with optical sizes gives the wrong one */
+	/* Give the size in points too: from pixels fontconfig assumes 75 dpi and
+	 * picks the wrong optical size. */
 	FcPatternAddDouble(f->base, FC_SIZE, pt);
 
-	/* Bold, italic and bold italic are regular's face with only what they are
-	 * for changed: its weight and width otherwise, so a light or condensed
-	 * regular gets a light italic and a condensed bold. Not its style name,
-	 * which outranks weight and slant in fontconfig: style=Book would give all
-	 * four the same face. */
+	/* Only weight and slant change, so a light regular gets a light italic. The
+	 * style name outranks both in fontconfig: style=Book would give the same
+	 * face four times. */
 	double rweight = FC_WEIGHT_REGULAR, rwidth = 0;
 	int rslant = FC_SLANT_ROMAN;
 	for (int i = 0; i < 4; i++) {
@@ -199,7 +192,6 @@ struct font *font_open_at(const char *spec, double size_pt)
 				FcPatternAddDouble(p, FC_WIDTH, rwidth);
 			}
 		} else {
-			/* regular keeps a weight and slant given in the spec */
 			if (FcPatternGet(p, FC_WEIGHT, 0, &v) != FcResultMatch)
 				FcPatternAddInteger(p, FC_WEIGHT, FC_WEIGHT_REGULAR);
 			if (FcPatternGet(p, FC_SLANT, 0, &v) != FcResultMatch)
@@ -210,12 +202,12 @@ struct font *font_open_at(const char *spec, double size_pt)
 		FcPatternDestroy(p);
 		bool ok = m && load_face(f, m, &f->style[i]) > 0;
 		if (ok && i == 0) {
-			/* fontconfig gives some font for any name: a family it does not
-			 * know comes out proportional, and the grid does not line up */
-			static bool told; /* once */
+			/* fontconfig answers an unknown family with a proportional
+			 * font, which breaks the grid. */
+			static bool told;
 			int spacing = FC_PROPORTIONAL;
 			FcPatternGetInteger(m, FC_SPACING, 0, &spacing);
-			/* FreeType too: Noto Sans Mono sets no spacing */
+			/* Ask FreeType too: Noto Sans Mono sets no spacing. */
 			if (spacing < FC_DUAL && !FT_IS_FIXED_WIDTH(f->style[0].ft) && !told) {
 				told = true;
 				FcChar8 *fam = NULL;
@@ -235,7 +227,7 @@ struct font *font_open_at(const char *spec, double size_pt)
 				fprintf(stderr, "mwt: no scalable font for '%s'\n", spec);
 				goto fail;
 			}
-			/* reuse regular face, synthesize bold */
+			/* use the regular face and embolden it */
 			if (FT_New_Face(f->lib, f->style[0].path, f->style[0].index,
 					&f->style[i].ft))
 				goto fail;
@@ -243,10 +235,10 @@ struct font *font_open_at(const char *spec, double size_pt)
 			f->style[i].embolden = f->style[0].embolden ||
 					       (i & STYLE_BOLD && rweight < FC_WEIGHT_DEMIBOLD);
 			f->style[i].weight = rweight;
-			f->style[i].index = f->style[0].index; /* find_fallback compares it */
+			f->style[i].index = f->style[0].index; /* find_fallback() compares it */
 			f->style[i].path = strdup(f->style[0].path);
 			if (!f->style[i].path)
-				goto fail; /* font_close closes the face */
+				goto fail; /* font_close() closes the face */
 		}
 	}
 
@@ -262,7 +254,7 @@ struct font *font_open_at(const char *spec, double size_pt)
 		f->cw = (int)lround(r->glyph->advance.x / 64.0);
 	if (f->cw < 1)
 		f->cw = 1;
-	/* box drawing as thick as the font's underline, so it matches its strokes */
+	/* Box lines are as thick as the font's underline, to match its strokes. */
 	f->box_thin = box_thin(FT_MulFix(r->underline_thickness, r->size->metrics.y_scale) / 64.0,
 			       f->cw);
 	if (f->ch < 1 || f->ascent < 1) { /* FreeType refused the size */
@@ -276,7 +268,7 @@ struct font *font_open_at(const char *spec, double size_pt)
 	f->cache = calloc(1024, sizeof *f->cache);
 	if (!f->cache)
 		goto fail;
-	f->cache_cap = 1024; /* only now: font_close walks cache_cap entries */
+	f->cache_cap = 1024; /* set only now: font_close() walks cache_cap entries */
 	return f;
 fail:
 	font_close(f);
@@ -329,8 +321,7 @@ double font_size_pt(const struct font *f)
 	return f->size_pt;
 }
 
-/* tests/font_lookup.c, tests/font_fallback.c and tests/font_ftmem.c set the
- * clock with NOW_MS */
+/* the tests set the clock */
 #ifndef NOW_MS
 static long long now_ms(void)
 {
@@ -348,16 +339,15 @@ static bool is_mono(FcPattern *p)
 	return spacing >= FC_DUAL;
 }
 
-/* One FcFontSort for all missing glyphs instead of an FcFontMatch for each:
- * with hundreds of fonts a match took 0.2 ms, and a screen of characters no font
- * has, each new, held up the event loop for seconds. */
+/* Sorts the fonts once for all glyphs: an FcFontMatch for each took 0.2 ms, and a
+ * screen of missing glyphs took seconds. */
 static bool sorted_fonts(struct font *f)
 {
 	if (f->sorted_tried && (f->sorted && f->cover && f->order && f->dead))
 		return true;
 	if (f->sorted_tried && NOW_MS() < f->sort_retry)
 		return false;
-	/* first, or again after a failure: what that left goes */
+	/* free what a failed attempt left */
 	if (f->sorted)
 		FcFontSetDestroy(f->sorted);
 	if (f->cover)
@@ -376,9 +366,9 @@ static bool sorted_fonts(struct font *f)
 	f->sort_pat = FcPatternDuplicate(f->base);
 	if (!f->sort_pat) /* FcPatternAdd* and FcConfigSubstitute do not take NULL */
 		return false;
-	/* The fallback faces as regular came out, by weight and slant: a bold or
-	 * light spec gets bold or light ones. Not by the style name, which says
-	 * nothing in another family and outranks the weight. */
+	/* Ask for regular's weight and slant, so that a bold font gets bold
+	 * fallbacks, but not for its style name, which means nothing in another
+	 * family. */
 	FcPatternDel(f->sort_pat, FC_STYLE);
 	FcPatternDel(f->sort_pat, FC_WEIGHT);
 	FcPatternAddDouble(f->sort_pat, FC_WEIGHT, f->style[STYLE_REGULAR].weight);
@@ -388,9 +378,8 @@ static bool sorted_fonts(struct font *f)
 	FcConfigSubstitute(NULL, f->sort_pat, FcMatchPattern);
 	FcDefaultSubstitute(f->sort_pat);
 	FcResult res;
-	/* Not trimmed: a trimmed list leaves out a font that adds nothing to those
-	 * before it, and so D2Coding behind NanumGothic, the monospaced face behind
-	 * the proportional one find_fallback should pass over. */
+	/* Do not trim: that drops the monospaced D2Coding when the proportional
+	 * NanumGothic comes before it. */
 	f->sorted = FcFontSort(NULL, f->sort_pat, FcFalse, &f->cover, &res);
 	if (!f->sorted || !f->cover)
 		return false;
@@ -399,8 +388,7 @@ static bool sorted_fonts(struct font *f)
 	f->dead = calloc(n ? n : 1, sizeof *f->dead);
 	if (!f->order || !f->dead)
 		return false;
-	/* once: walking the whole list for the few monospaced fonts cost 5 µs a
-	 * glyph with 300 fonts */
+	/* Order the list once: walking it for each glyph cost 5 µs with 300 fonts. */
 	f->nmono = 0;
 	for (int k = 0; k < n; k++)
 		if (is_mono(f->sorted->fonts[k]))
@@ -411,8 +399,8 @@ static bool sorted_fonts(struct font *f)
 	return true;
 }
 
-/* How close the style face i is to style, for one that does not fit: what they
- * share first, then the less it adds. */
+/* Rates how close style face i is to style: shared attributes count first, then
+ * having fewer extra ones. */
 static int style_near(int i, int style)
 {
 	return 4 * __builtin_popcount((unsigned)(i & style)) - __builtin_popcount((unsigned)(i & ~style));
@@ -424,13 +412,11 @@ static struct face *found(struct font *f, struct face *fc)
 	return fc;
 }
 
-/* find or load a face that has cp; NULL if none on the system, or with *oom set if
- * one could not be loaded for want of memory, or would be loaded within RETRY_MS of
- * that: a face further on would be kept for cp, though a later call may load the
- * right one. Monospaced faces first, open or not, by fontconfig's FC_SPACING: their
- * glyphs are drawn for a grid and need less fitting (CAVEATS.md, Fonts). The style
- * faces that fit were tried before; one that does not comes last, from the font's
- * own file: U+27BF, only in DejaVu's bold file, would be bold in regular. */
+/* Finds or loads a face that has cp. Monospaced faces come first, since their glyphs
+ * fit the grid. The font's own faces that fit the style were tried before; one of
+ * another style comes last, or U+27BF, which DejaVu has only in bold, would be bold
+ * in regular text. Returns NULL if there is none. Sets *oom if memory ran out now or
+ * within the last RETRY_MS: a later call may find a better face. */
 static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *oom)
 {
 	struct face *other = NULL, *prop = NULL;
@@ -443,8 +429,7 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *
 		}
 	if (!sorted_fonts(f) || !FcCharSetHasChar(f->cover, cp))
 		return prop ? found(f, prop) : NULL;
-	/* the monospaced fonts, then the others; an open proportional face
-	 * before loading another */
+	/* An open proportional face is used before another one is loaded. */
 	for (int j = 0; j < (prop ? f->nmono : f->sorted->nfont); j++) {
 		int k = f->order[j];
 		bool mono = j < f->nmono;
@@ -465,8 +450,8 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *
 			continue;
 		}
 		FcPatternGetInteger(m, FC_INDEX, 0, &index);
-		/* Open already: a fallback face was tried above and lacks cp, but
-		 * bold or italic may have what regular lacks. */
+		/* An open fallback face was tried above, but bold or italic may have
+		 * cp. */
 		bool open = false;
 		for (int i = 0; i < 4; i++)
 			if (!strcmp(f->style[i].path, (const char *)file) && f->style[i].index == index) {
@@ -495,7 +480,7 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *
 			*oom = true;
 			return NULL;
 		}
-		if (ok < 0) { /* the next may do */
+		if (ok < 0) {
 			f->dead[k] = true;
 			continue;
 		}
@@ -520,15 +505,13 @@ static struct face *find_fallback(struct font *f, uint32_t cp, int style, bool *
 	return prop ? found(f, prop) : other;
 }
 
-/* The face cp is drawn from in style, NULL if none has it; *embolden says
- * whether to make it bold, *oom as find_fallback() says it. */
+/* Returns the face to draw cp from, or NULL. Sets *embolden if the glyph must be
+ * made bold, and *oom like find_fallback(). */
 static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embolden, bool *oom)
 {
-	/* Bold and italic faces often cover less than regular (DejaVu Sans Mono
-	 * Oblique lacks hundreds): the font's own faces that fit, before the
-	 * system's fonts, whatever was drawn before. For bold italic the bold face
-	 * first, then the italic one, then regular: real bold outlines rather than
-	 * synthesized ones, the slant lost either way. */
+	/* The font's own faces before the system's: DejaVu's Oblique lacks hundreds
+	 * of glyphs its regular has. Bold italic tries bold first, for real bold
+	 * outlines. */
 	static const int order[4][4] = {
 		{ STYLE_REGULAR, -1 },
 		{ STYLE_BOLD, STYLE_REGULAR, -1 },
@@ -543,14 +526,13 @@ static struct face *face_for(struct font *f, uint32_t cp, int style, bool *embol
 		fc = find_fallback(f, cp, style, oom);
 	if (!fc)
 		return NULL;
-	/* bold synthesized for a face that is not bold itself */
 	bool bold = style & STYLE_BOLD;
 	*embolden = fc->embolden || (bold && fc->weight < FC_WEIGHT_DEMIBOLD);
 	return fc;
 }
 
-/* The glyph rendered in the slot, NULL for none. *oom says FreeType ran out of
- * memory, which the next time may not; any other error is the glyph's own. */
+/* Returns NULL on failure, with *oom set if memory ran out: a later call may
+ * succeed. */
 static FT_GlyphSlot load(struct face *fc, FT_UInt gi, bool embolden, bool *oom)
 {
 	FT_GlyphSlot s = fc->ft->glyph;
@@ -563,10 +545,8 @@ static FT_GlyphSlot load(struct face *fc, FT_UInt gi, bool embolden, bool *oom)
 	return err ? NULL : s;
 }
 
-/* Its error is not heeded: FreeType 2.14 allocates nothing here for the faces
- * tests/font_ftmem.c draws, which fails each allocation of a glyph in turn.
- * That is measured, not promised: were it to fail in fit(), the face would stay
- * at the smaller size, and its later glyphs with it. */
+/* Errors are ignored: FreeType 2.14 allocates nothing here (measured by
+ * tests/font_ftmem.c). A failure in fit() would leave the face at the smaller size. */
 static void set_size(struct face *fc, double px)
 {
 	FT_Set_Char_Size(fc->ft, 0, (FT_F26Dot6)fmax(1, lround(px * 64)), 72, 72);
@@ -579,9 +559,7 @@ static struct box_ink ink(FT_GlyphSlot s)
 				 .advance = (int)lround(s->advance.x / 64.0) };
 }
 
-/* A glyph of a fallback face in its cells, w wide (CAVEATS.md, Fonts), drawn
- * smaller where it is too large and placed as BOX12 says. NULL for none, with
- * *oom as load() says it. */
+/* BOX12. Returns NULL and sets *oom like load(). */
 static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embolden, int w,
 			FT_GlyphSlot s, int *left, int *top, bool *oom)
 {
@@ -589,7 +567,7 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 	struct box_ink g = ink(s);
 	enum box_fit was = box_fit(g.w, g.h, w, f->ch), now = was;
 	if (was != BOX_FITS) {
-		/* hinting may round the smaller size up a pixel: a few tries */
+		/* Hinting may round the smaller size up again, so try a few times. */
 		double px = f->size_px;
 		for (int i = 0; i < 4 && s && now != BOX_FITS; i++) {
 			px *= fmin((double)w / g.w, (double)f->ch / g.h) * (i ? 0.97 : 1);
@@ -600,10 +578,11 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 				now = box_fit(g.w, g.h, w, f->ch);
 			}
 		}
-		/* the bitmap stays in the slot: the face is shared */
+		/* Other glyphs need this face at its full size. The bitmap stays in
+		 * the slot. */
 		set_size(fc, f->size_px);
-		/* U+FDFD, twelve cells wide, below a pixel high in one: nothing
-		 * rather than over the next cells */
+		/* U+FDFD is twelve cells wide: draw nothing rather than cover the
+		 * next cells. */
 		if (!s || now != BOX_FITS)
 			return NULL;
 	}
@@ -613,7 +592,7 @@ static FT_GlyphSlot fit(struct font *f, struct face *fc, FT_UInt gi, bool embold
 	return s;
 }
 
-/* What stands for a character no font has (BOX11). False out of memory. */
+/* BOX11 */
 static bool missing(const struct font *f, bool wide, struct glyph *g)
 {
 	int w, h, off;
@@ -629,13 +608,11 @@ static bool missing(const struct font *f, bool wide, struct glyph *g)
 	return true;
 }
 
-/* False when g is empty for lack of memory, and may not be the next time: the
- * bitmap, FreeType's in loading or fitting it, the list of the system's fonts
- * to find a face in, or the face that has it. */
+/* Returns false when out of memory: a later call may succeed. */
 static bool render(struct font *f, uint32_t cp, int style, bool wide, struct glyph *g)
 {
 	memset(g, 0, sizeof *g);
-	if (box_covers(cp)) { /* the cell whole, from the top of the row */
+	if (box_covers(cp)) {
 		int w = (wide ? 2 : 1) * f->cw;
 		g->alpha = malloc((size_t)w * f->ch);
 		if (!g->alpha)
@@ -653,7 +630,7 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 	FT_UInt gi = fc ? FT_Get_Char_Index(fc->ft, cp) : 0;
 	if (!gi) {
 		if (f->sorted_tried && !(f->sorted && f->cover && f->order && f->dead))
-			return false; /* whether a font has it is not known */
+			return false; /* not known yet whether a font has it */
 		return box_blank(cp) || missing(f, wide, g); /* BOX13, BOX11 */
 	}
 	FT_GlyphSlot s = load(fc, gi, embolden, &oom);
@@ -689,7 +666,7 @@ static bool render(struct font *f, uint32_t cp, int style, bool wide, struct gly
 	return true;
 }
 
-/* murmur3's finalizer: every bit of the key moves every bit of the result. */
+/* murmur3's finalizer */
 static uint32_t mix(uint32_t h)
 {
 	h ^= h >> 16;
@@ -699,10 +676,9 @@ static uint32_t mix(uint32_t h)
 	return h ^ (h >> 16);
 }
 
-/* The key mixed with a seed output cannot know, its top bits. A fixed multiplier
- * let about 200 KB of chosen code points pile 64k glyphs into one run (631 ms a
- * frame), by its low bits or by its top ones; a random multiplier alone still
- * ran code points in a row into long runs for some. cap is a power of two. */
+/* The key is mixed with a random seed. With a fixed multiplier, chosen code points
+ * piled 64k glyphs into one run (631 ms a frame); with a random multiplier, some
+ * consecutive ones still piled up. cap must be a power of two. */
 static struct entry *slot(struct entry *tab, size_t cap, uint32_t key, uint32_t seed)
 {
 	size_t i = mix(key ^ seed) >> (32 - __builtin_ctzll(cap));
@@ -722,12 +698,12 @@ static void cache_empty(struct font *f)
 	f->cache_used = f->cache_bytes = 0;
 }
 
-/* What font_glyph() gives for a glyph it could not make and does not keep */
+/* returned for a glyph that could not be made; never cached */
 static const struct glyph lost_glyph = { .lost = true };
 
 const struct glyph *font_glyph(struct font *f, uint32_t cp, int style, bool wide)
 {
-	if (box_covers(cp)) /* italic draws the same: one entry, not two */
+	if (box_covers(cp)) /* italic looks the same */
 		style &= STYLE_BOLD;
 	uint32_t key = (cp & 0x1fffff) << 3 | (uint32_t)wide << 2 | (style & 3);
 	struct entry *e = slot(f->cache, f->cache_cap, key, f->hash_seed);
@@ -749,14 +725,13 @@ const struct glyph *font_glyph(struct font *f, uint32_t cp, int style, bool wide
 			f->cache_cap = ncap;
 			e = slot(f->cache, f->cache_cap, key, f->hash_seed);
 		} else if (f->cache_used + 1 >= f->cache_cap) {
-			/* no memory to grow, and a full table would leave slot()
-			 * without a free place: draw nothing for this one */
+			/* A full table would leave no free place for slot() to find. */
 			return &lost_glyph;
 		}
 	}
 	if (!render(f, cp, style & 3, wide, &e->g)) {
-		/* not kept: the next time may have the memory. The slot was free
-		 * and is the end of its run, so leaving it free breaks no run. */
+		/* Do not keep it: a later call may have the memory. Its place was
+		 * free and ends its run, so no other glyph is lost. */
 		return &lost_glyph;
 	}
 	e->used = true;
