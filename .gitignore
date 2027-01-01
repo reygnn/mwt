@@ -1,6 +1,7 @@
 /build/
 /mwt
 /mwt-esctest
+/mwt-oom
 /tests/esctest/
 /test_vt
 /vtdump

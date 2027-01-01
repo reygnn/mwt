@@ -56,6 +56,11 @@ mwt: $(OBJ)
 # what mwt.c includes
 MWT_H = config.h vt.h board.h box.h buffers.h clip.h draw.h fail.h font.h frame.h look.h input.h keyboard.h options.h paste.h pointer.h seat.h sel.h shell.h term.h util.h window.h $(PROTO_H)
 
+# mwt whose own allocations can fail, one a run, for tests/args.sh
+mwt-oom: $(OBJ) tests/failalloc.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc \
+		-o $@ tests/failalloc.c $(OBJ) $(LDLIBS)
+
 # mwt that answers DECRQCRA, which esctest reads the screen with; see allow_checksum.
 mwt-esctest: mwt.c $(MWT_H) $(filter-out mwt.o,$(OBJ))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DMWT_ALLOW_CHECKSUM $(LDFLAGS) -o $@ mwt.c $(filter-out mwt.o,$(OBJ)) $(LDLIBS)
@@ -195,7 +200,7 @@ test_resize: build/t1/test_resize.o build/t1/vt.o test_resize.c vt.c vt.h vt_pri
 # in tests/fuzz-sel-regress through those of tests/fuzz_sel.c, and the scenes
 # in tests/fuzz-draw-regress through those of tests/fuzz_draw.c, which says
 # the ways to a picture they take; no clang needed.
-check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt
+check: test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize fuzz_regress fuzz_sel_regress fuzz_draw_regress mwt mwt-oom
 	./test_vt
 	./test_look
 	./test_input
@@ -456,7 +461,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/terminfo/m/mwt $(DESTDIR)$(PREFIX)/share/terminfo/6d/mwt
 
 clean:
-	rm -f mwt mwt-esctest test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
+	rm -f mwt mwt-esctest mwt-oom test_vt test_look test_input test_keyboard test_pointer test_paste test_clip test_sel test_shell test_util test_box test_frame test_term test_draw test_resize vtdump vtpty test_replay fuzz_vt fuzz_regress fuzz_sel fuzz_sel_regress fuzz_draw fuzz_draw_regress fuzz_regress.log font_oom font_ftmem font_cache font_style font_lookup font_ttc font_fallback *.o $(PROTO_H) $(PROTO_C)
 	rm -f build/gitversion.h
 	rm -rf build/t build/t1
 	rmdir build 2>/dev/null || true

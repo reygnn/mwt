@@ -1,10 +1,11 @@
 #!/bin/sh
 # What mwt's command line does before it needs a compositor: -v, -h, bad options
 # and geometries, a font size out of range, a font that is not monospaced, and
-# no display to connect to. For make check, so CI sees it. The checks that need
-# a font are skipped where fontconfig finds none.
+# no display to connect to, and how it starts short of memory. For make check, so
+# CI sees it. The checks that need a font are skipped where fontconfig finds none.
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-./mwt}
+OOM=${OOM:-./mwt-oom}
 [ -x "$MWT" ] || { echo "args: $MWT not built"; exit 2; }
 DIR=$(mktemp -d /tmp/mwt-args.XXXXXX) || exit 2
 trap 'rm -rf "$DIR"' EXIT
@@ -119,6 +120,27 @@ if fc-match -f '%{file}' monospace 2>/dev/null | grep -q .; then
 	if grep -q 'not monospaced' "$DIR/err" || ! grep -q 'cannot connect to Wayland display' "$DIR/err"; then
 		echo "args: FAIL mwt -f monospace warns or ends early: $(head -1 "$DIR/err")"
 		fails=$((fails + 1))
+	fi
+	# Each allocation of the start failing in turn: mwt ends there and says why. One
+	# that went on would come to the display.
+	if [ -x "$OOM" ]; then
+		i=0
+		while i=$((i + 1)) && [ "$i" -lt 1000 ]; do
+			MWT_FAIL_ALLOC=$i "$OOM" -g 4x2 >"$DIR/out" 2>"$DIR/err" </dev/null
+			rc=$?
+			grep -q '^failalloc: none failed' "$DIR/err" && break
+			n=$((n + 1))
+			if [ "$rc" != 125 ] || ! grep -Eq '^mwt: (out of memory|cannot load font)$' "$DIR/err"; then
+				echo "args: FAIL allocation $i of the start failed: exit $rc, '$(head -1 "$DIR/err")'"
+				fails=$((fails + 1))
+			fi
+		done
+		if [ "$i" -lt 20 ]; then
+			echo "args: FAIL only $((i - 1)) allocations of the start could fail"
+			fails=$((fails + 1))
+		fi
+	else
+		echo "args: $OOM not built, the start short of memory is skipped"
 	fi
 else
 	echo "args: no font, the checks that need one are skipped"

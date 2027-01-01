@@ -14,6 +14,7 @@ import ctypes
 import fcntl
 import mmap
 import os
+import re
 import select
 import signal
 import socket
@@ -820,6 +821,27 @@ def zoom(tmp):
     check(got == before, "Ctrl+Shift+Home: as at the start", got)
     s.end()
 
+    # Few large cells, and half of one to spare: a step keeps the grid, and still the
+    # program is told the cells' pixels and the picture is drawn in the new ones
+    s = Seat(tmp, args=("-f", "monospace:size=60", "-g", "4x2"))
+    s.give_keymap()
+    s.focus()
+    s.say("ab")
+    cols, rows, cw, ch = s.size()
+    s.send(s.configure(2 * s.pad + 4 * cw + cw // 2, 2 * s.pad + 2 * ch + ch // 2))
+    s.taken()
+    s.size()
+
+    def shown():
+        mem, off, w, h, stride = s.picture[s.held]
+        return b"".join(mem[off + y * stride:off + y * stride + 4 * w] for y in range(h))
+    old = shown()
+    s.tap("pgdn", SHIFT | CTRL)
+    got = s.size()
+    check(got[:2] == (cols, rows) and got[3] < ch, "a zoom that keeps the grid tells the cells' pixels", f"{got} {ch}")
+    check(s.until(lambda: shown() != old, "", 1), "and draws the picture in the new cells", got)
+    s.end()
+
 
 def mouse(tmp):
     s = Seat(tmp)
@@ -1140,13 +1162,73 @@ def synchronized(tmp):
     s = Seat(tmp)
     s.until(lambda: not s.frames, "")
     n = s.commits
+    start = time.monotonic()
     s.tell(b"W", b"\033[?2026h\033[41m\033[2J\033[?2026l\033[?2026h\033[42m\033[2J")
     s.until(lambda: s.commits > n, "MWT2: a picture", 5)
     red = s.pixel(3, 3)
     check(red >> 16 > (red >> 8 & 0xff), "MWT2: the picture finished is the one drawn", hex(red))
     s.until(lambda: s.commits > n + 1, "FRAME6: a picture once the mode ends", 5)
+    took = time.monotonic() - start
     green = s.pixel(3, 3)
     check(green >> 8 & 0xff > green >> 16, "FRAME6: a second later the one not finished", hex(green))
+    check(took > 0.9, "FRAME6: and not sooner", took)
+    s.end()
+
+
+def set_anew(tmp):
+    """FRAME6: the second of 2026 runs out as the program sets the mode anew: that hold
+    is a second of its own. mwt stands still until it has both to read at once, the
+    output before the timer."""
+    s = Seat(tmp)
+    s.until(lambda: not s.frames, "")
+    s.answered(b"\033[?2026h\033[41m\033[2J")
+    s.sync()  # that read is over: the timer runs
+    n = s.commits
+    os.kill(s.p.pid, signal.SIGSTOP)
+    s.tell(b"W", b"\033[?2026l\033[?2026h\033[42m\033[2J")
+    time.sleep(1.2)  # longer than the hold
+    start = time.monotonic()
+    os.kill(s.p.pid, signal.SIGCONT)
+    s.until(lambda: s.commits > n, "the picture finished", 5)
+    s.until(lambda: s.commits > n + 1, "FRAME6: a picture once the mode set anew ends", 5)
+    took = time.monotonic() - start
+    check(took > 0.9, "FRAME6: a second after it was set anew, not with the one before", took)
+    s.end()
+
+
+def no_timer(tmp):
+    """MWT2: without a timerfd there is no 2026 from the start, and DECRQM says so
+    (VT21): a hold that nothing ends would freeze the window. Nor is there any after
+    the first that could not be set (FRAME6)."""
+    for env, want in (None, b"2"), (preload(tmp, "failtimerfd"), b"4"):
+        s = Seat(tmp, env=env) if env else Seat(tmp)
+        got = s.answered(b"\033[?2026$p")
+        check(got == b"\033[?2026;" + want + b"$y", "MWT2: 2026 %s a timer" % ("without" if env else "with"), got)
+        s.end()
+    s = Seat(tmp, env={**preload(tmp, "failtimerfd"), "FAILTIMERFD": "settime"})
+    n = s.commits
+    s.say(b"\033[?2026h\033[41m\033[2J")
+    s.until(lambda: s.commits > n, "a picture, as nothing would end the hold")  # that read is over
+    got = s.answered(b"\033[?2026h\033[?2026$p")
+    check(got == b"\033[?2026;4$y", "MWT2: 2026 after a timer that could not be set", got)
+    s.end()
+
+
+def colors(tmp):
+    """The colors of config.h, as a program is told them: OSC 4, 10, 11 and 12.
+    The cursor's is told from the text's only where config.h has two."""
+    with open(os.path.join(display.HERE, "..", "config.h"), encoding="utf-8") as f:
+        config = f.read()
+
+    def told(c):
+        return b"rgb:" + b"/".join(b"%02x%02x" % (v, v) for v in c.to_bytes(3, "big"))
+
+    asked = [(b"%d" % n, int(re.search(r"color_%s = 0x([0-9a-fA-F]{6});" % name, config).group(1), 16))
+             for n, name in ((10, "fg"), (11, "bg"), (12, "cursor"))] + [(b"4;231", 0xffffff)]
+    s = Seat(tmp)
+    got = s.answered(b"".join(b"\033]%s;?\033\\" % n for n, _ in asked))
+    want = b"".join(b"\033]%s;%s\033\\" % (n, told(c)) for n, c in asked)
+    check(got == want, "the colors, as asked", (got, want))
     s.end()
 
 
@@ -1179,11 +1261,11 @@ def repeated(tmp):
     s.end()
 
 
-def slowclock(tmp, *defs):
-    """tests/slowclock.c, built, as mwt's environment"""
-    so = os.path.join(tmp, "slowclock%s.so" % "".join(defs))
+def preload(tmp, name, *defs):
+    """tests/NAME.c, built, as mwt's environment"""
+    so = os.path.join(tmp, name + "".join(defs) + ".so")
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-shared", "-fPIC", *defs, "-o", so,
-                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "slowclock.c")], check=True)
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".c")], check=True)
     return {"LD_PRELOAD": so}
 
 
@@ -1197,7 +1279,7 @@ def amid_a_read(tmp):
     amid = b"\033[5n" + rep + b"\033[6n"  # the first answer: it is under way
 
     def begin(*defs):
-        s = Seat(tmp, env=slowclock(tmp, *defs))
+        s = Seat(tmp, env=preload(tmp, "slowclock", *defs))
         s.busy = True  # a frame callback would end a turn, and wake mwt
         while s.until(lambda: s.frames, "", 0.3):
             s.send(s.frames_done())  # until it waits for none, and may draw
@@ -1272,7 +1354,7 @@ def amid_a_read(tmp):
 
 def main():
     tests = [keys, seats, repeats, view, seam, zoom, mouse, select_text, select_scrolled, clipboard, no_clipboard, one_of_two, pastes, synchronized,
-             repeated, amid_a_read]
+             set_anew, no_timer, colors, repeated, amid_a_read]
     with tempfile.TemporaryDirectory(prefix="mwt-seat.") as tmp:
         for t in tests:
             if sys.argv[1:] and t.__name__ not in sys.argv[1:]:

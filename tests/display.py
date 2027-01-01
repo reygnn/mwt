@@ -182,6 +182,17 @@ def run(tmp, at_commit, *steps, env=None):
         return p.returncode, err.decode(errors="replace")
 
 
+def first_buffer(tmp):
+    """Without the memory of its first picture the window would never show, and the
+    program run unseen: mwt says so and ends"""
+    so = os.path.join(tmp, "failmemfd.so")
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-shared", "-fPIC", "-o", so,
+                    os.path.join(HERE, "failmemfd.c"), "-ldl"], check=True)
+    code, err = run(tmp, Compositor.configure, env={"LD_PRELOAD": so, "MWT_FAIL_MEMFD": so})
+    check(code == 125 and "no buffer for the first frame" in err, "no memory for the first picture: 125, and stderr says so",
+          f"{code}, {err!r}")
+
+
 def kept(tmp):
     """FRAME8: a window made large, then small, and the large buffer let go of only
     then, with nothing drawn after"""
@@ -255,6 +266,7 @@ def main():
         check(code == 125 and gone in err and "cannot start" not in err,
               "nor with the display gone, and mwt ends with 125", f"{code}, {err!r}")
 
+        first_buffer(tmp)
         kept(tmp)
     print("display: " + ("PASS" if not fails else f"{fails} checks failed"))
     return 1 if fails else 0
