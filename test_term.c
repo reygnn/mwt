@@ -225,6 +225,7 @@ static void test_pictures(void)
 	say("\033[Hthree" RESET "\033[Hfour " SET "\033[Hfive " RESET "\033[Hsix  ");
 	SEEN("five ");
 	CHECK(!strcmp(row(0), "six"));
+	/* Two pictures in reads of their own are both drawn. */
 	say(SET "\033[Hone  " RESET);
 	say(SET "\033[Htwo  " RESET);
 	SEEN("one two ");
@@ -338,6 +339,7 @@ static void test_moved(void)
 	CHECK(!strcmp(row(1), "r3 ab") && selected("r3 ab"));
 	end();
 
+	/* The last row of the region scrolls up too. */
 	begin_shown();
 	pick(1, 4, 0, 4, 4, false);
 	say("\033[2;5r\033[5;1H\n");

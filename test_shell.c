@@ -250,6 +250,7 @@ static void test_write(void)
 		out_done(&o);
 	}
 
+	/* Nothing to write, and no pty. */
 	CHECK(out_write(&o, p[1], "x", 0) && o.len == 0);
 	CHECK(out_write(&o, -1, "x", 1) && o.len == 0);
 	out_done(&o);
@@ -442,8 +443,10 @@ static void test_reply(void)
 	for (int i = 0; i < 5; i++)
 		CHECK(out_reply(&o, p[1], "0123456789", 10, 25));
 	CHECK(o.len == 30 && o.reply_len == 30);
+	/* A paste does not count. */
 	out_write(&o, p[1], "pasted", 6);
 	CHECK(o.len == 36 && o.reply_len == 30);
+	/* Once the program reads, the replies go out and count no more. */
 	static char got[65536];
 	size_t glen = 0;
 	drain(p[0], got, &glen, sizeof got);
@@ -461,6 +464,7 @@ static void test_reply(void)
 	memset(big, 'r', sizeof big);
 	CHECK(out_reply(&o, p[1], big, sizeof big, 1 << 20));
 	CHECK(o.len == 10000 - 4096 && o.reply_len == o.len);
+	/* It goes out. */
 	glen = 0;
 	drain(p[0], got, &glen, sizeof got);
 	out_flush(&o, p[1]);
@@ -468,6 +472,7 @@ static void test_reply(void)
 	drain(p[0], got, &glen, sizeof got);
 	out_flush(&o, p[1]);
 	CHECK(o.len == 0 && o.reply_len == 0);
+	/* Out of memory. */
 	glen = 0;
 	drain(p[0], got, &glen, sizeof got);
 	CHECK(write(p[1], fill, sizeof fill) == (ssize_t)sizeof fill);
@@ -697,6 +702,7 @@ static void test_signal_char(void)
 	CHECK(!shell_signal_char(m, 0x1c));
 	close(s);
 	close(m);
+	/* No terminal. */
 	int p[2];
 	small_pipe(p);
 	CHECK(!shell_signal_char(p[1], 0x03));
@@ -1163,6 +1169,7 @@ static void test_spawn(void)
 	CHECK(strstr(out, "mwt: /nicht/da: No such file or directory"));
 	CHECK(strstr(err, "mwt: /nicht/da: No such file or directory\n"));
 
+	/* A file that may not be run gives 126. */
 	char path[512];
 	tmp_template(path, sizeof path, "test_shell");
 	int nfd = mkstemp(path);
@@ -1219,6 +1226,7 @@ static void test_spawn(void)
 	rc = run(NULL, "echo pw-$((2+3)) $SHELL\rexit 5\r", out, sizeof out);
 	err_end(err, sizeof err);
 	CHECK(rc == 5 && strstr(out, "pw-5"));
+	/* $SHELL is then the shell that started. */
 	struct passwd *pw = getpwuid(getuid());
 	char want[300];
 	snprintf(want, sizeof want, "pw-5 %s\r\n", pw && pw->pw_shell && *pw->pw_shell ? pw->pw_shell : "/bin/sh");
@@ -1352,6 +1360,8 @@ static void test_hangup(void)
 	CHECK(nkills <= 1 && (nkills == 0 || (kills[0].pid == pid && kills[0].sig == SIGHUP)));
 	close(c.fd);
 
+	/* A shell that ignores SIGHUP is waited for and then left. It gets no
+	 * SIGKILL. */
 	char *nohup[] = { "sh", "-c", "trap '' HUP; echo ready; exec sleep 30", NULL };
 	CHECK(child_spawn(&c, &pty, nohup, "mwt-test", 80, 24, 0, 0));
 	pid = c.pid;
@@ -1415,6 +1425,7 @@ static void test_exit_code(void)
 	CHECK(child_exit_code(&c) == 1);
 	close(c.fd);
 
+	/* Ended by a signal: 128 and its number, as $? in sh. */
 	char *term[] = { "sh", "-c", "kill -TERM $$", NULL };
 	CHECK(child_spawn(&c, &pty, term, "mwt-test", 80, 24, 0, 0));
 	child_wait(&c, 5000);
@@ -1655,7 +1666,9 @@ static void test_read_turn(void)
 	bool gone = false;
 	turn.pause_us = 1000;
 	CHECK(shell_read(m, &turn, &gone) == 5 && !gone && got_calls == 1);
+	/* Nothing to read. */
 	CHECK(shell_read(m, &turn, &gone) == 0 && !gone);
+	/* No time left: still one read. */
 	CHECK(write(s, "hello", 5) == 5);
 	wait_readable(m, 5000);
 	turn.ms = 0;
@@ -1690,6 +1703,7 @@ static void test_read_turn(void)
 	CHECK(write(s, "0123456789abcdef", 16) == 16);
 	wait_count(m, 16);
 	CHECK(shell_read(m, &turn, &gone) == 21 * 16 && !gone && got_bytes == 21 * 16);
+	/* A stop fd with nothing to read does not end the turn. */
 	int p[2];
 	small_pipe(p);
 	turn.stop_fd = p[0];

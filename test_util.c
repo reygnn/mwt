@@ -49,6 +49,7 @@ static void test_geometry(void)
 	CHECK(geom("+80x+24", &c, &r) == GEOM_OK && c == 80 && r == 24);
 	CHECK(geom(" 80x 24", &c, &r) == GEOM_OK && c == 80 && r == 24);
 	CHECK(geom("080x024", &c, &r) == GEOM_OK && c == 80 && r == 24);
+	/* Out of range. */
 	CHECK(geom("0x24", &c, &r) == GEOM_RANGE && c == -7 && r == -7);
 	CHECK(geom("80x0", &c, &r) == GEOM_RANGE && c == -7);
 	CHECK(geom("-80x24", &c, &r) == GEOM_RANGE);
@@ -93,6 +94,7 @@ static void test_clip(void)
 	CHECK(utf8_clip("a\xf0\x9f\x99\x82" "b", 5) == 5);
 	/* Invalid bytes are no character to keep whole. */
 	CHECK(utf8_clip("\xff\xff\xff", 2) == 2);
+	/* Only continuation bytes. */
 	CHECK(utf8_clip("\x80\x80\x80", 2) == 0);
 	/* utf8_clip() reads no further than max + 1, even in a long text. */
 	static char big[70000];
@@ -196,6 +198,7 @@ static void test_bounds(void)
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 0, 720, 2, 9, 18);
 	CHECK(c == 400 && r == 39);
+	/* Only one side has a bound. */
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 1000, 0, 2, 9, 18);
 	CHECK(c == 110 && r == 200);
@@ -203,6 +206,7 @@ static void test_bounds(void)
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 2147483647, 2147483647, 2, 1, 1);
 	CHECK(c == 80 && r == 24);
+	/* Smaller than a cell. */
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 3, 3, 2, 9, 18);
 	CHECK(c == 1 && r == 1);
@@ -299,6 +303,7 @@ static void test_zoom(void)
 				cases[i].pt, cases[i].delta, to);
 		}
 	}
+	/* The reset goes back to the start, even if that is beyond a limit. */
 	CHECK(zoom_size(50, 120, 0, 2, 4, 96) == 120 && zoom_size(50, 1, 0, 2, 4, 96) == 1);
 }
 

@@ -229,6 +229,7 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 			at += rn;
 		}
 		bool empty_end = g1 > g0 && row_cells(old[g1]) == 0;
+		/* R1, R2. The cells fill rows of W from the left. */
 		struct cell *buf = xmalloc((size_t)W * sizeof *buf);
 		int x = 0;
 		for (int k = 0; k < n;) {

@@ -151,6 +151,7 @@ static void test_select(void) /* POINTER3, POINTER4 */
 	button(BTN_LEFT, false, 0);
 	ASKED("new new ");
 
+	/* Shift begins a selection where there is none, and otherwise extends it. */
 	w.in.mods = VT_MOD_SHIFT;
 	move(1, 2);
 	button(BTN_LEFT, true, 1000);
@@ -161,6 +162,7 @@ static void test_select(void) /* POINTER3, POINTER4 */
 	button(BTN_LEFT, true, 1000);
 	button(BTN_LEFT, false, 10);
 	ASKED("new copy(7 h\nr8 i) ");
+	/* Ctrl does not extend it. */
 	w.in.mods = VT_MOD_CTRL;
 	button(BTN_LEFT, true, 1000);
 	button(BTN_LEFT, false, 10);
@@ -371,6 +373,7 @@ static void test_drag_scroll(void) /* POINTER5 */
 	ASKED("new new new ");
 	pointer_tick(w.p, &w.in);
 	ASKED("stop ");
+	/* Below the text, it scrolls forward. */
 	pointer_motion(w.p, &w.in, PAD + CW, w.in.height + 5);
 	pointer_tick(w.p, &w.in);
 	CHECK(vt_view(w.vt) == 4);

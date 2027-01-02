@@ -754,6 +754,7 @@ static void test_dashes(void)
 				trail = ink ? 0 : trail + 1;
 			}
 			CHECK(n == d[i].n && thick == t && abs(lead - trail) <= 1);
+			/* The odd pixel of a gap is behind the dash. */
 			behind &= trail >= lead;
 			odd += trail == lead + 1;
 			if (n != d[i].n || thick != t || abs(lead - trail) > 1)
@@ -1038,6 +1039,7 @@ static void test_place(void)
 				cases[i].what, g.left, g.top);
 		}
 	}
+	/* At every offset, in cells of 1 to 7 by 1 to 7, the glyph stays inside. */
 	long outside = 0, tried = 0;
 	for (int cw = 1; cw <= 7; cw++)
 		for (int ch = 1; ch <= 7; ch++)

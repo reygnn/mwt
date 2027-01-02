@@ -18,8 +18,8 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* Make the countdown-th allocation from now fail, and pipe2 and F_SETFL while asked
- * to. */
+/* Make one allocation fail, once countdown others have succeeded. -1 is for none.
+ * pipe2 and F_SETFL fail while asked to. */
 void *__real_malloc(size_t n);
 void *__real_calloc(size_t n, size_t m);
 void *__real_realloc(void *p, size_t n);

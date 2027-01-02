@@ -112,6 +112,7 @@ static void test_cursor(void)
 	lk = look(cell('a', COL_RGB | 0x202020, COL_RGB | 0x00ff00, 0), LOOK_CURSOR | LOOK_FOCUSED,
 		  CURSOR_BLOCK);
 	CHECK(lk.bg == 0x202020 && lk.fg == 0x00ff00);
+	/* In the selection. */
 	lk = look(c, LOOK_CURSOR | LOOK_FOCUSED | LOOK_SELECTED, CURSOR_BLOCK);
 	CHECK(lk.fg == col.sel_bg && lk.bg == 0x00ff00);
 }
@@ -333,12 +334,15 @@ static void test_underline(void)
 	CHECK(lk.ul == lk.fg && lk.fg != pal[1]);
 	lk = lookul(ucell('a', 1, 4, ATTR_DIM, UL_LINE), 9, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[9]);
+	/* Reverse does not change the line's color. */
 	lk = lookul(ucell('a', 1, 4, ATTR_REVERSE, UL_LINE), 9, 0, CURSOR_BLOCK);
 	CHECK(lk.ul == pal[9] && lk.fg == pal[4] && lk.bg == pal[1]);
+	/* A selection and a block cursor do. */
 	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_SELECTED, CURSOR_BLOCK);
 	CHECK(lk.ul == col.sel_fg && lk.ul == lk.fg && lk.ul_form == UL_CURLY);
 	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BLOCK);
 	CHECK(lk.cursor == LOOK_BLOCK && lk.ul == lk.fg && lk.ul == pal[4]);
+	/* A bar does not, and neither does the box without focus. */
 	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR | LOOK_FOCUSED, CURSOR_BAR);
 	CHECK(lk.ul == pal[9]);
 	lk = lookul(ucell('a', 1, 4, 0, UL_CURLY), 9, LOOK_CURSOR, CURSOR_BLOCK);
@@ -369,6 +373,8 @@ static void test_underline(void)
 	CHECK(lk.ul != 0x313131);
 	col.min_contrast = was;
 
+	/* Each form in cells of many sizes: every rectangle is inside the cell
+	 * (ul_ink()). */
 	static unsigned char ink[UH][UW], two[UH][UW];
 	for (int f = UL_LINE; f <= UL_DASHED; f++)
 		for (int ch = 1; ch <= 40; ch += 3)
@@ -381,6 +387,7 @@ static void test_underline(void)
 							CHECK(!"LOOK11");
 						}
 					}
+	/* A line, and a double one: the second is two pixels below the first. */
 	struct look_rect r;
 	CHECK(look_underline_rect(UL_LINE, 0, 30, 10, 12, 16, &r) && r.x == 0 && r.y == 13 && r.w == 10 && r.h == 1);
 	CHECK(!look_underline_rect(UL_LINE, 1, 30, 10, 12, 16, &r));
@@ -390,12 +397,15 @@ static void test_underline(void)
 	/* Without room below, both lines move up. */
 	CHECK(look_underline_rect(UL_DOUBLE, 0, 0, 10, 12, 15, &r) && r.y == 12);
 	CHECK(look_underline_rect(UL_DOUBLE, 1, 0, 10, 12, 15, &r) && r.y == 14);
+	/* No room for two lines. */
 	CHECK(ul_ink(UL_DOUBLE, 0, 10, 1, 2, ink) == 1 && ul_ink(UL_DOUBLE, 0, 10, 2, 3, ink) == 2);
+	/* Dotted. */
 	for (int px = 0; px < 40; px += 7) {
 		CHECK(ul_ink(UL_DOTTED, px, 9, 12, 16, ink) > 0);
 		for (int x = 0; x < 9; x++)
 			CHECK(ink[13][x] == ((px + x) % 2 == 0) && !ink[12][x] && !ink[14][x]);
 	}
+	/* Dashed: four pixels on, four off. */
 	for (int px = 0; px < 40; px += 5) {
 		CHECK(ul_ink(UL_DASHED, px, 11, 12, 16, ink) >= 0);
 		for (int x = 0; x < 11; x++)
@@ -434,6 +444,8 @@ static void test_underline(void)
 						same &= !ink[y][x] == !two[y][x + w];
 				CHECK(same);
 			}
+	/* There is nothing for a cell without width, a negative index or a cell left
+	 * of the grid. */
 	CHECK(!look_underline_rect(UL_LINE, 0, 0, 0, 12, 16, &r) && !look_underline_rect(UL_LINE, -1, 0, 8, 12, 16, &r));
 	CHECK(!look_underline_rect(UL_CURLY, 0, -4, 8, 12, 16, &r));
 }
@@ -555,8 +567,10 @@ static void test_contrast(void)
 	CHECK(look_legible(0xffff5f, 0xf6efe3, &paper) == 0x38322b);
 	/* A color on itself stays: that hides text on purpose. */
 	CHECK(look_legible(0x2a5e1e, 0x2a5e1e, &paper) == 0x2a5e1e);
+	/* Neither color of the theme does better. */
 	struct look_colors gray = { .fg = 0x787878, .bg = 0x767676, .min_contrast = 3 };
 	CHECK(look_legible(0x5f5f5f, 0x777777, &gray) == 0x5f5f5f);
+	/* Off at 1 and below. */
 	paper.min_contrast = 1;
 	CHECK(look_legible(0x38322b, 0x2a5e1e, &paper) == 0x38322b);
 	paper.min_contrast = 0;
@@ -589,6 +603,7 @@ static void test_cursor_color(void)
 	/* Text is hidden in its own gray. The theme's background has 3.77, and its
 	 * foreground only 3.15. */
 	CHECK(look_cursor_rgb(0x777777, 0x787878, 0x787878, &def) == 0x1e1e1e);
+	/* If nothing does better, the cursor's color stays. */
 	struct look_colors gray = { .fg = 0x787878, .bg = 0x787878, .cursor = 0x777777 };
 	CHECK(look_cursor_rgb(0x777777, 0x787878, 0x787878, &gray) == 0x777777);
 	/* The theme's cream would stand out more, but the cell's text color has

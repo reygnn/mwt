@@ -1,4 +1,5 @@
-/* test_vt.c - headless tests for the VT core: feed sequences, check the grid */
+/* test_vt.c - the VT core without a window: feeds sequences and checks the grid:
+ * make check */
 #define _XOPEN_SOURCE 700
 #include "vt_priv.h"
 #include "compose.h"
@@ -17,8 +18,7 @@
 
 static int failures, checks;
 
-/* Fault injection, linked with --wrap: with countdown = n the n-th allocation
- * from vt.c (and this file) fails, all others succeed. */
+/* Makes one allocation fail, once countdown others have succeeded. -1 is for none. */
 void *__real_malloc(size_t n);
 void *__real_calloc(size_t n, size_t sz);
 void *__real_realloc(void *p, size_t n);
@@ -45,7 +45,8 @@ static char titlebuf[VT_OSC_MAX];
 static void on_write(void *ud, const char *b, size_t n)
 {
 	(void)ud;
-	/* a reply that does not fit fails a check rather than ASan */
+	/* A reply that does not fit must fail a check, and not stop the test in
+	 * ASan. */
 	size_t l = strlen(replybuf), room = sizeof replybuf - 1 - l;
 	strncat(replybuf, b, n < room ? n : room);
 }
@@ -56,7 +57,7 @@ static void on_title(void *ud, const char *t)
 	snprintf(titlebuf, sizeof titlebuf, "%s", t);
 }
 
-/* a palette that makes each color easy to tell apart in a reply */
+/* colors that are easy to tell apart in a reply */
 static uint32_t on_color(void *ud, uint32_t c)
 {
 	(void)ud;
@@ -64,13 +65,13 @@ static uint32_t on_color(void *ud, uint32_t c)
 	       c == COL_CURSOR ? 0x00ff7f : c << 16 | 0x0102;
 }
 
-/* the renumber callbacks, summed: calls, the from of the last, rows; the rest
- * as mk() holds every line */
+/* What the renumber callback got: the number of calls, the rows in all, and from of
+ * the last one. */
 static int renum_calls;
 static int64_t renum_rows;
 static int64_t renum_from;
 
-/* and both callbacks in the order they came: "r from n;" and "m alt lo hi n;" */
+/* Both callbacks in the order they came: "r from n;" and "m alt lo hi n;". */
 static char evlog[512];
 
 static void on_renumber(void *ud, int64_t from, int64_t n)
@@ -104,7 +105,8 @@ static struct vt *mk(int cols, int rows, int hist)
 	return vt;
 }
 
-/* From a copy that ends with it, without the NUL: ASan sees a read behind it */
+/* Writes a copy that ends with the text, without its NUL, so that ASan sees any read
+ * behind it. */
 static void w(struct vt *vt, const char *s)
 {
 	size_t n = strlen(s);
@@ -126,7 +128,7 @@ static void enc(char **o, uint32_t cp)
 	*o = (char *)p;
 }
 
-/* text of a line, trailing blanks trimmed */
+/* Returns the text of a line without its trailing blanks. */
 static const char *text(const struct cell *l, int len)
 {
 	static char buf[1024];
@@ -161,12 +163,10 @@ static void test_wrap(void)
 	CHECK_STR(row(vt, 1), "d!");
 	CHECK(vt->pri[0]->wrap == 10 && vt_abs_wraps(vt, 0) == 10);
 	CHECK(vt->c.x == 2 && vt->c.y == 1);
-	/* exactly filling a line defers the wrap */
 	w(vt, "\r\n0123456789");
 	CHECK(vt->c.x == 9 && vt->c.y == 2 && vt->c.wrapnext);
 	w(vt, "\r");
 	CHECK(!vt->c.wrapnext && vt->c.x == 0);
-	/* no autowrap: last column is overwritten */
 	w(vt, "\033[?7l\033[1;1Habcdefghijkl");
 	CHECK_STR(row(vt, 0), "abcdefghil");
 	vt_free(vt);
@@ -206,36 +206,35 @@ static void test_scroll_history(void)
 	vt_scroll_view(vt, 1);
 	CHECK_STR(row(vt, 0), "two");
 	CHECK_STR(row(vt, 2), "four");
-	/* output while scrolled back keeps the viewed text still */
 	w(vt, "\r\nsix");
 	CHECK(vt->view == 2);
 	CHECK_STR(row(vt, 0), "two");
 	vt_scroll_view(vt, -100);
 	CHECK_STR(row(vt, 2), "six");
-	/* scroll region: lines leaving a region below the top are not kept */
+	/* A region below the first row keeps nothing. */
 	w(vt, "\033[2;3r\033[3;1H\nX");
 	CHECK(vt->hist_count == 3);
 	CHECK_STR(row(vt, 0), "four");
 	CHECK_STR(row(vt, 1), "six");
 	CHECK_STR(row(vt, 2), "X");
-	/* ED 3 clears history (RESIZE.md H4) */
+	/* RESIZE.md H4 */
 	w(vt, "\033[3J");
 	CHECK(vt->hist_count == 0);
 	vt_free(vt);
 }
 
-static const char *hist_line(struct vt *vt, int back) /* 1: the newest */
+static const char *hist_line(struct vt *vt, int back) /* 1 is the newest */
 {
 	int len;
 	const struct cell *l = vt_abs_line(vt, (int64_t)vt->scrolled - back, &len);
 	return l ? text(l, len) : "(null)";
 }
 
-/* A history slot keeps its cells: lines no longer than the one before in
- * their slot go in without realloc, a longer one grows it. */
+/* A slot of the history keeps its cells. A line goes in without realloc unless it is
+ * longer than the one before it in that slot. */
 static void test_history_slots(void)
 {
-	struct vt *vt = mk(10, 1, 3); /* each line feed pushes the row */
+	struct vt *vt = mk(10, 1, 3); /* each line feed moves the row into the history */
 	w(vt, "abcdef\r\nabcdef\r\nabcdef\r\nabcdef\r\n");
 	CHECK(vt->hist_count == 3);
 	long before = reallocs;
@@ -244,12 +243,12 @@ static void test_history_slots(void)
 	CHECK(reallocs == before);
 	CHECK_STR(hist_line(vt, 1), "xyz");
 	CHECK_STR(hist_line(vt, 2), "uvwxyz");
-	/* longer than its slot: one realloc */
+	/* longer than its slot */
 	w(vt, "0123456789");
 	w(vt, "\r\n");
 	CHECK(reallocs == before + 1);
 	CHECK_STR(hist_line(vt, 1), "0123456789");
-	/* a slot that cannot grow keeps its cells and the line goes in empty */
+	/* If a slot cannot grow, it keeps its cells, and the line goes in empty. */
 	countdown = 0;
 	w(vt, "9876543210\r\n");
 	countdown = -1;
@@ -263,11 +262,9 @@ static void test_history_slots(void)
 	vt_free(vt);
 }
 
-/* The bound of each row's cells (row.used) is vt.c's own: how far it
- * reaches is speed only, and no rule gives its value. What a rule needs of it
- * is that it covers every cell that is not a default blank, which is copied
- * into the history (H1), cut (R3, R4) and laid out (R1) by it, and the join
- * (I2), and stays within the row. */
+/* Returns whether each row's bound (row.used) covers what a rule needs: every cell
+ * that is not a default blank, which H1, R1, R3 and R4 copy by it, and the join
+ * (I2). It must also lie within the row. How tight it is only matters for speed. */
 static bool used_ok(const struct vt *vt)
 {
 	struct row **sc[2] = { vt->pri, vt->alt };
@@ -285,22 +282,22 @@ static bool used_ok(const struct vt *vt)
 	return true;
 }
 
-/* Whatever changes a row keeps its bound over its cells (used_ok()), and the
- * history comes out with each row's content (H1). */
+/* H1. Whatever changes a row, the bound covers its cells, and the history gets its
+ * content. */
 static void test_row_bound(void)
 {
 	struct vt *vt = mk(12, 3, 10);
 	CHECK(used_ok(vt));
 	w(vt, "abc");
 	CHECK(used_ok(vt));
-	/* erasing to the end and in the middle */
+	/* Erases to the end and in the middle. */
 	w(vt, "\033[1;2H\033[K");
 	CHECK_STR(row(vt, 0), "a");
 	CHECK(used_ok(vt));
 	w(vt, "\033[1;1Habcdef\033[1;2H\033[2X");
 	CHECK_STR(row(vt, 0), "a  def");
 	CHECK(used_ok(vt));
-	{ /* and the history gets the row with what is behind the erase (H1) */
+	{ /* what lies behind the erase goes into the history too (H1) */
 		struct vt *h = mk(12, 1, 10);
 		w(h, "abcdef\033[1;2H\033[2X\r\n");
 		int hl;
@@ -308,23 +305,24 @@ static void test_row_bound(void)
 		CHECK_STR(hist_line(h, 1), "a  def");
 		vt_free(h);
 	}
-	/* a colored erase is written, all of it (BCE) */
+	/* all the way to the end, as it has a color */
 	w(vt, "\033[2;3H\033[41m\033[K\033[m");
 	CHECK(vt->line[1]->c[11].bg == 1 && used_ok(vt));
-	/* ICH pushes text right, DCH pulls it back, with colored blanks too */
+	/* ICH and DCH, also with colored blanks. */
 	w(vt, "\033[3;1Hxy\033[1;1H\033[3@");
 	CHECK_STR(row(vt, 0), "   a  def");
 	CHECK(used_ok(vt));
 	w(vt, "\033[44m\033[2P\033[m");
 	CHECK(vt->line[0]->c[11].bg == 4 && used_ok(vt));
-	/* insert mode, a wide glyph, a wrap */
+	/* Insert mode, a wide character, and a wrap. */
 	w(vt, "\033[3;1H\033[4h\xe6\xbc\xa2\033[4l");
 	CHECK_STR(row(vt, 2), "\xe6\xbc\xa2xy");
 	CHECK(used_ok(vt));
-	w(vt, "\033[3;12Hzq"); /* the wrap scrolls: z's row is full, q's new */
+	w(vt, "\033[3;12Hzq"); /* scrolls: the row of z is full, and that of q is new */
 	CHECK_STR(row(vt, 2), "q");
 	CHECK(vt->line[1]->c[11].cp == 'z' && used_ok(vt));
-	/* the history keeps each row's content: short lines, colored ones not */
+	/* The history keeps the content of each row: short lines stay short, but not
+	 * colored ones. */
 	w(vt, "\033[2J\033[H1\r\n22\r\n\033[42m\033[K\033[m\r\n\n\n\n");
 	int len;
 	int64_t a = vt_abs_first(vt) + vt->hist_count - 4;
@@ -333,11 +331,12 @@ static void test_row_bound(void)
 	CHECK(vt_abs_line(vt, a + 2, &len) && len == 12);
 	CHECK(vt_abs_line(vt, a + 3, &len) && len == 0);
 	CHECK(used_ok(vt));
-	/* the scroll region rotates rows, their cells go with them */
+	/* RI scrolls a region: its rows change places, and the new first one is
+	 * blank. */
 	w(vt, "\033[H\033[2Jtop\r\nmid\033[1;2r\033[1;1H\033M\033[r");
 	CHECK_STR(row(vt, 1), "top");
 	CHECK(used_ok(vt));
-	/* every row written to its end, the alternate screen has its own rows */
+	/* Every row is full, and the alternate screen has its own. */
 	w(vt, "\033[HEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE");
 	CHECK(used_ok(vt));
 	w(vt, "\033[?1049h");
@@ -346,8 +345,8 @@ static void test_row_bound(void)
 	w(vt, "alt\033[?1049l");
 	CHECK_STR(row(vt, 0), "EEEEEEEEEEEE");
 	CHECK(used_ok(vt));
-	/* a resize cuts the rows of the screen (R4) and lays the history out
-	 * anew (R1), the rows taken back from the history too */
+	/* A resize cuts the rows of the screen (R4) and lays out the history anew
+	 * (R1), also the rows that come back from it. */
 	w(vt, "\033[H\033[2J\033[3J" "EEEEEEEEEEEEEEEEEEEEEEEE\r\nabc");
 	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 0 && vt->c.y == 2);
 	CHECK_STR(row(vt, 0), "EEEEE");
@@ -380,10 +379,8 @@ static void test_scroll_region_ops(void)
 	CHECK_STR(row(vt, 1), "3");
 	CHECK_STR(row(vt, 2), "");
 	CHECK_STR(row(vt, 4), "5");
-	/* reverse index at top of region scrolls down */
 	w(vt, "\033[2;1H\033M");
 	CHECK_STR(row(vt, 2), "3");
-	/* SU / SD */
 	w(vt, "\033[r\033[S");
 	CHECK_STR(row(vt, 0), "");
 	CHECK_STR(row(vt, 4), "");
@@ -406,7 +403,6 @@ static void test_sgr(void)
 	CHECK(l[5].fg == COL_DEFAULT_FG && l[5].bg == COL_DEFAULT_BG && l[5].attr == ATTR_TEXT);
 	CHECK((l[6].attr & ATTR_ITALIC) && l[6].fg == COL_DEFAULT_FG);
 	CHECK(l[7].fg == 12 && l[7].bg == 11);
-	/* background color erase */
 	w(vt, "\033[44m\033[2;1H\033[K");
 	CHECK(vt->pri[1]->c[10].bg == 4);
 	vt_free(vt);
@@ -415,21 +411,19 @@ static void test_sgr(void)
 static void test_wide(void)
 {
 	struct vt *vt = mk(6, 2, 0);
-	w(vt, "a\xe7\x95\x8c" "b"); /* a 界 b */
+	w(vt, "a\xe7\x95\x8c" "b");
 	CHECK(vt->pri[0]->c[1].cp == 0x754c && (vt->pri[0]->c[1].attr & ATTR_WIDE));
 	CHECK(vt->pri[0]->c[2].attr & ATTR_WDUMMY);
 	CHECK(vt->pri[0]->c[3].cp == 'b' && vt->c.x == 4);
-	/* overwrite right half: left half becomes blank */
 	w(vt, "\033[1;3Hx");
 	CHECK(vt->pri[0]->c[1].cp == ' ' && !(vt->pri[0]->c[1].attr & ATTR_WIDE));
 	CHECK(vt->pri[0]->c[2].cp == 'x');
-	/* wide char at the last column wraps */
 	w(vt, "\033[1;6H\xe7\x95\x8c");
 	CHECK(vt->pri[1]->c[0].cp == 0x754c && vt->c.y == 1 && vt->c.x == 2);
 	vt_free(vt);
 }
 
-/* row 0 with W and d for the halves of a wide character */
+/* Returns row 0 with W and d for the halves of a wide character. */
 static const char *shape(struct vt *vt)
 {
 	static char buf[64];
@@ -446,18 +440,18 @@ static void test_wide_insert(void)
 {
 #define KANJI "\xe6\xbc\xa2"
 	static const struct { const char *seq, *want; } cases[] = {
-		/* ICH: on the left half the glyph moves, on the right half it is split */
+		/* ICH, from either half */
 		{ KANJI KANJI "\033[1;1H\033[@", " WdWd     " },
 		{ KANJI KANJI "\033[1;1H\033[2@", "  WdWd    " },
 		{ KANJI KANJI "\033[1;2H\033[@", "   Wd     " },
 		{ KANJI KANJI "\033[1;3H\033[@", "Wd Wd     " },
-		/* ICH: a glyph that no longer fits goes as a whole */
+		/* ICH: a character that no longer fits is dropped whole */
 		{ "abcdefg" KANJI "\033[1;1H\033[@", " abcdefgWd" },
 		{ "abcdefg" KANJI "\033[1;1H\033[2@", "  abcdefg " },
 		{ "abcdefg" KANJI "\033[1;1H\033[3@", "   abcdefg" },
 		{ KANJI KANJI "\033[1;1H\033[99@", "          " },
 		{ KANJI KANJI "\033[1;2H\033[99@", "          " },
-		/* IRM: the same for a narrow and a wide character */
+		/* IRM, the same */
 		{ "\033[4h" KANJI KANJI "\033[1;1Hx", "xWdWd     " },
 		{ "\033[4h" KANJI KANJI "\033[1;2Hx", " x Wd     " },
 		{ "\033[4h" KANJI KANJI "\033[1;1H" KANJI, "WdWdWd    " },
@@ -465,7 +459,7 @@ static void test_wide_insert(void)
 		{ "\033[4habcdefg" KANJI "\033[1;1Hx", "xabcdefgWd" },
 		{ "\033[4habcdefgh" KANJI "\033[1;1Hx", "xabcdefgh " },
 		{ "\033[4habcdefgh" KANJI "\033[1;1H" KANJI, "Wdabcdefgh" },
-		/* DCH still breaks up what it cuts */
+		/* DCH breaks up what it cuts */
 		{ KANJI KANJI "\033[1;1H\033[P", " Wd       " },
 		{ KANJI KANJI "\033[1;2H\033[P", " Wd       " },
 		{ KANJI KANJI "\033[1;1H\033[3P", "          " },
@@ -490,7 +484,7 @@ static unsigned fuzz_rand(void)
 	return (unsigned)(fuzz_state >> 11);
 }
 
-/* what a terminal said: a hash of its replies and its last title */
+/* what a terminal said: a hash of its replies, and its last title */
 struct fuzz_said {
 	unsigned long long replies;
 	size_t reply_bytes;
@@ -531,7 +525,7 @@ static const char *const fuzz_frags[] = {
 	"\033[41m", "\033[44m", "\033[49m", "\033[48;5;9m",
 	"\xc3", "\xe2\x82", "\xf0\x9f\x98", "\xff", "\xc0\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80",
 	"\xc3\xa4", "\xe2\x82\xac", "\xcc\x80", "\xe2\x80\x8d",
-	/* wide characters often enough for every operation to meet one */
+	/* enough wide characters for every operation to meet one */
 	"\xe6\xbc\xa2", "\xe6\xbc\xa2", "\xe6\xbc\xa2\xe5\xad\x97", "\xe6\xbc\xa2\xe5\xad\x97\xe6\xbc\xa2",
 	"\xf0\x9f\x99\x82", "\xf0\x9f\x99\x82",
 	"abc", " ", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -554,14 +548,14 @@ static size_t fuzz_gen(char *o, size_t cap)
 	return n;
 }
 
-/* A blank an erase left, in any background (RESIZE.md 1.1): what the cells
- * behind a join are (I2). */
+/* I2. Returns whether an erase may have left this cell, in any background: only such
+ * cells are behind a join. */
 static bool erased_blank(struct cell c)
 {
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && !c.attr;
 }
 
-/* NULL when all is well, otherwise what is not */
+/* Returns what is wrong, or NULL. */
 static const char *fuzz_broken_grid(struct row **s, int cols, int rows)
 {
 	for (int r = 0; r < rows; r++) {
@@ -583,8 +577,7 @@ static const char *fuzz_broken_grid(struct row **s, int cols, int rows)
 	return NULL;
 }
 
-/* I3 (RESIZE.md): the last row of a screen does not go on. NULL when that
- * holds. */
+/* I3. Returns what is wrong, or NULL. */
 static const char *joins_broken(const struct vt *vt)
 {
 	if (vt->pri[vt->rows - 1]->wrap || vt->alt[vt->rows - 1]->wrap)
@@ -598,7 +591,7 @@ static const char *fuzz_broken(const struct vt *vt)
 		return "cursor outside the grid";
 	if (vt->top < 0 || vt->bot >= vt->rows || vt->top > vt->bot)
 		return "scroll region outside the grid";
-	/* no row of the history longer than the screen is wide (I7) */
+	/* I7. No row of the history is longer than the screen is wide. */
 	for (int64_t i = vt_abs_first(vt); i < (int64_t)vt->scrolled; i++) {
 		int n;
 		vt_abs_line(vt, i, &n);
@@ -630,7 +623,7 @@ static bool fuzz_cells(const struct cell *a, const struct cell *b, int n)
 	return true;
 }
 
-/* a row's cells and where its line goes on */
+/* compares the cells, and where the line goes on */
 static bool fuzz_rows(const struct row *a, const struct row *b, int cols)
 {
 	return a->wrap == b->wrap && fuzz_cells(a->c, b->c, cols);
@@ -643,7 +636,7 @@ static bool fuzz_cursor(const struct vt_cursor *a, const struct vt_cursor *b)
 	       a->charset[1] == b->charset[1] && a->gl == b->gl && a->origin == b->origin;
 }
 
-/* the whole state, both screens, the history and what each said */
+/* Compares everything: both screens, the history, and what each terminal said. */
 static bool fuzz_same(const struct vt *a, const struct vt *b,
 		      const struct fuzz_said *sa, const struct fuzz_said *sb)
 {
@@ -669,14 +662,15 @@ static bool fuzz_same(const struct vt *a, const struct vt *b,
 	       sa->titles == sb->titles && !strcmp(sa->title, sb->title);
 }
 
-/* What "the same state" compares after a resize (RESIZE.md, section 3): every row
- * of the main screen with its cells, where its line goes on and whether a prompt
- * begins in it (S9); every row of the history as the row interface gives it; the
- * cursor, the saved cursor and the row behind the alternate screen; the rows in the
- * history and the number of the first one. Not the alternate screen and its
- * cursors, nor the scroll region and the view, which a resize resets, nor what is
- * to be redrawn; the tab stops, which it leaves alone, are compared. NULL, or what
- * differs. */
+/* RESIZE.md, section 3. Returns what differs between two states after a resize, or
+ * NULL.
+ *
+ * Compared are the rows of the main screen with their joins and prompts (S9), those of
+ * the history with their numbers, the cursor, the saved cursor, the row behind the
+ * alternate screen, and the tab stops, which a resize leaves alone.
+ *
+ * Not compared are the alternate screen and its cursors, the region and the view,
+ * which a resize resets, and what is to be drawn. */
 
 static const char *same_cells(const struct cell *a, const struct cell *b, int n)
 {
@@ -705,8 +699,8 @@ static const char *same_state(const struct vt *a, const struct vt *b)
 			 (long long)vt_abs_first(b));
 		return why;
 	}
-	/* behind the alternate screen the cursor is that screen's, and the main
-	 * one has the row it left */
+	/* On the alternate screen, the cursor is that screen's. pri_y is the row
+	 * where the main screen's was left. */
 	bool alt = a->mode & MODE_ALTSCREEN;
 	if (alt != !!(b->mode & MODE_ALTSCREEN))
 		return "the screen that is shown";
@@ -763,8 +757,7 @@ static void fuzz_report(long seed, const char *what, const char *why)
 	fprintf(stderr, "fuzz seed %ld: %s: %s\n", seed, what, why);
 }
 
-/* REP as xterm 407 has it: only what was printed just before, through DEC
- * graphics again, and its own output not again */
+/* VT12, as in xterm 407 */
 static void test_rep(void)
 {
 	static const struct { const char *in, *want; } cases[] = {
@@ -777,29 +770,32 @@ static void test_rep(void)
 		{ "a\033(0\033[3b", "a" }, { "a\x18\033[3b", "a" },
 		{ "a\033P1$r\033\\\033[3b", "a" }, { "a\033[1;2<3b\033[3b", "a" },
 		{ "\xc3\xa9\033[2b", "\xc3\xa9\xc3\xa9\xc3\xa9" },
-		/* a control within a sequence, or a string cut off by ESC, ends
-		 * nothing: only what ends in the ground state does */
+		/* A control within a sequence and a string that ESC cuts off end
+		 * nothing. Only what ends in the ground state does. */
 		{ "a\033[\r3b", "aaa" }, { "a\033\r[3b", "aaa" }, { "a\033[3\007b", "aaaa" },
 		{ "a\033Px\033[3b", "aaaa" }, { "a\033]0;t\033[3b", "aaaa" },
 		{ "a\033_x\033[3b", "aaaa" }, { "a\033Xx\033[3b", "aaaa" },
-		/* a C1 in UTF-8, a format character, a sequence cut off by a
-		 * character that is not ASCII end it; a combining mark keeps the base */
+		/* These end it: a C1 control in UTF-8, a format character, and a
+		 * sequence that a character beyond ASCII cuts off. A combining mark
+		 * does not: the base is repeated. */
 		{ "a\xc2\x85\033[3b", "a" }, { "a\xc2\x9c\033[3b", "a" },
 		{ "a\xe2\x80\x8b\033[2b", "a" }, { "a\xe2\x80\x8d\033[2b", "a" },
 		{ "a\033[\xc3\xa9\033[2b", "a" }, { "e\xcc\x81\033[2b", "\xc3\xa9" "ee" },
-		/* only the format characters xterm counts as controls end it: of
-		 * each range one; other ones of width 0 are marks to xterm */
+		/* Only the format characters that xterm counts as controls end it.
+		 * Here is one from each range. Other characters without width are
+		 * marks to xterm. */
 		{ "a\xe2\x80\xaa\033[2b", "a" }, { "a\xe2\x81\xa0\033[2b", "a" },
 		{ "a\xef\xbb\xbf\033[2b", "a" },
 		{ "a\xe2\x80\x8f\033[2b", "a" }, { "a\xe2\x80\xae\033[2b", "a" }, /* the last ones */
 		{ "a\xe2\x81\xaf\033[2b", "a" },
 		{ "a\xd8\x9c\033[2b", "aaa" }, { "a\xe1\xa0\x8e\033[2b", "aaa" },
 		{ "a\xf3\xa0\x80\x81\033[2b", "aaa" },
-		/* what has no width to wcwidth() is printed once, not repeated */
+		/* A character that has no width for wcwidth() is printed once and
+		 * not repeated. */
 		{ "\xe2\x80\xa8\033[2bZ", "\xe2\x80\xa8Z" },
-		/* DEL within ESC is ignored, as xterm */
+		/* DEL within a sequence is ignored, as in xterm. */
 		{ "a\033\x7f[2b", "aaa" },
-		/* wide, and at the edge without autowrap */
+		/* wide, and at the edge */
 		{ "\xe7\x95\x8c\033[2b", "\xe7\x95\x8c\xe7\x95\x8c\xe7\x95\x8c" },
 		{ "\033[?7l\033[1;11Hab\033[5b", "          ab" },
 	};
@@ -809,7 +805,7 @@ static void test_rep(void)
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
-	/* DEC graphics: the line drawing character again, not a plain one */
+	/* DEC graphics: the line is repeated, and not the q. */
 	struct vt *vt = mk(12, 3, 0);
 	w(vt, "\033(0q\033[3b");
 	bool gfx = true;
@@ -817,21 +813,21 @@ static void test_rep(void)
 		gfx &= vt->pri[0]->c[x].cp == 0x2500 && (vt->pri[0]->c[x].attr & ATTR_DECGFX);
 	CHECK(gfx && vt->pri[0]->c[4].cp == ' ');
 	vt_free(vt);
-	/* across the end of a row */
+	/* Across the end of a row. */
 	vt = mk(12, 3, 0);
 	w(vt, "abcdefghijkl\033[2b");
 	CHECK_STR(row(vt, 0), "abcdefghijkl");
 	CHECK_STR(row(vt, 1), "ll");
 	vt_free(vt);
-	/* a resize between the character and REP changes nothing */
+	/* A resize between the character and REP changes nothing. */
 	vt = mk(4, 2, 0);
 	w(vt, "x");
 	CHECK(vt_resize(vt, 6, 3));
 	w(vt, "\033[2b");
 	CHECK_STR(row(vt, 0), "xxx");
 	vt_free(vt);
-	/* a wide one on a grid now too narrow for it: not printed, nor repeated
-	 * (RESIZE.md W3) */
+	/* The grid is too narrow for the character now, so it is not repeated
+	 * (RESIZE.md W3). */
 	vt = mk(2, 3, 0);
 	w(vt, "\xe7\x95\x8c");
 	CHECK(vt_resize(vt, 1, 3));
@@ -841,15 +837,17 @@ static void test_rep(void)
 	CHECK_STR(row(vt, 1), "a");
 	CHECK_STR(row(vt, 2), "");
 	vt_free(vt);
-	/* the last copy takes the left half of a wide one: its right half goes */
+	/* The last copy overwrites the left half of a wide character, and its right
+	 * half goes too. */
 	vt = mk(4, 1, 0);
 	w(vt, "\033[1;3H\xe7\x95\x8c\033[Hx\033[2b");
 	CHECK(vt->pri[0]->c[2].cp == 'x' && vt->pri[0]->c[3].cp == ' ' && !vt->pri[0]->c[3].attr);
 	vt_free(vt);
 
-	/* c ESC [ n b leaves the screen as c n + 1 times does, in any state: insert
-	 * mode, wide characters, autowrap off, DEC graphics, a scroll region, origin
-	 * mode, a pending wrap; over rows written in these modes */
+	/* VT12. c and REP n leave the same screen as c written n + 1 times, in any
+	 * state: insert mode, wide characters, no autowrap, DEC graphics, a region,
+	 * origin mode, a pending wrap. The text already on the screen was written in
+	 * such modes too. */
 	static const char *chars[] = { "x", "\xe7\x95\x8c", "q", "\xc3\xa9", "\xf0\x9f\x98\x80" };
 	static const int widths[] = { 1, 2, 1, 1, 2 };
 	static const char *prep[] = {
@@ -858,13 +856,14 @@ static void test_rep(void)
 		"\033)0\016", "\033[?1049h\033[4h", "\033[2;3r\033[?6h", "\033[4h\033[1;2r",
 	};
 	long bad = 0, inserted = 0, cut = 0, pending = 0;
-	fuzz_state = 0x2545f4914f6cdd1dULL; /* xorshift stays at 0 from 0 */
+	fuzz_state = 0x2545f4914f6cdd1dULL; /* xorshift must not begin at 0 */
 	for (int round = 0; round < 4000; round++) {
 		int cols = 1 + (int)(fuzz_rand() % (round % 2 ? 40 : 6));
 		int rows = 1 + (int)(fuzz_rand() % (round % 2 ? 6 : 3));
 		struct vt *a = mk(cols, rows, 20), *b = mk(cols, rows, 20);
 		char s[64];
-		/* the fill: text, wide ones, colors, moves, insert mode and autowrap */
+		/* Fills the screen with text, wide characters, colors, moves, insert
+		 * mode and autowrap. */
 		for (int i = (int)(fuzz_rand() % (unsigned)(2 * cols * rows + 1)); i > 0; i--) {
 			switch (fuzz_rand() % 10) {
 			case 0:
@@ -885,7 +884,7 @@ static void test_rep(void)
 		snprintf(s, sizeof s, "\033[%d;%dH", 1 + (int)(fuzz_rand() % (unsigned)rows),
 			 1 + (int)(fuzz_rand() % (unsigned)cols));
 		w(a, s), w(b, s);
-		if (fuzz_rand() % 4 == 0) { /* a pending wrap, kept or not by autowrap after */
+		if (fuzz_rand() % 4 == 0) { /* a pending wrap, also with autowrap off after it */
 			snprintf(s, sizeof s, "\033[?7h\033[%dCZ\033[?7%c", cols, fuzz_rand() % 2 ? 'h' : 'l');
 			w(a, s), w(b, s);
 			pending += a->c.wrapnext;
@@ -894,7 +893,7 @@ static void test_rep(void)
 		const char *c = chars[k];
 		w(a, c), w(b, c);
 		int n = (int)(fuzz_rand() % (unsigned)(3 * cols * rows + 3));
-		int limit = cols / widths[k] * (2 * rows + 1); /* past it REP cuts the count */
+		int limit = cols / widths[k] * (2 * rows + 1); /* REP cuts a count above this */
 		memset(a->dirty, 0, (size_t)rows);
 		memset(b->dirty, 0, (size_t)rows);
 		snprintf(s, sizeof s, "\033[%db", n);
@@ -902,12 +901,12 @@ static void test_rep(void)
 		for (int i = 0; i < (n < 1 ? 1 : n); i++)
 			w(b, c);
 		bool same = fuzz_cursor(&a->c, &b->c) && a->hist_count <= b->hist_count;
-		/* a count that is cut scrolls fewer rows in, but enough that the
-		 * screen is the same (RESIZE.md W1) */
+		/* W1. A count that is cut scrolls fewer rows, but the screen is the
+		 * same. */
 		for (int y = 0; y < rows; y++)
 			same &= fuzz_cells(a->line[y]->c, b->line[y]->c, cols) &&
 				a->line[y]->wrap == b->line[y]->wrap && a->dirty[y] >= b->dirty[y];
-		if (n <= limit) { /* the history too, line by line */
+		if (n <= limit) { /* then the history is the same too */
 			same &= a->hist_count == b->hist_count;
 			for (int64_t i = vt_abs_first(a); same && i < vt_abs_first(a) + a->hist_count; i++) {
 				int la, lb;
@@ -923,36 +922,37 @@ static void test_rep(void)
 		vt_free(b);
 	}
 	CHECK(bad == 0);
-	/* the rounds did reach insert mode, the cut count and a pending wrap */
+	/* the cases must come often enough */
 	CHECK(inserted > 600 && cut > 600 && pending > 300);
 }
 
-/* DECSCUSR and DECSTR as xterm 407 */
+/* DECSCUSR and DECSTR, as in xterm 407 */
 static void test_xterm_resets(void)
 {
 	struct vt *vt = mk(10, 4, 0);
-	/* DECSCUSR 7 and up keep the style */
+	/* 7 and up keep the style */
 	w(vt, "\033[3 q\033[7 q");
 	CHECK(vt->cursor_style == CURSOR_UNDERLINE);
 	w(vt, "\033[99 q");
 	CHECK(vt->cursor_style == CURSOR_UNDERLINE);
 	w(vt, "\033[6 q");
 	CHECK(vt->cursor_style == CURSOR_BAR);
-	/* DECSTR resets it, and redraws the cursor's row */
+	/* DECSTR resets it, and the cursor's row is drawn anew. */
 	memset(vt->dirty, 0, 4);
 	w(vt, "\033[!p");
 	CHECK(vt->cursor_style == CURSOR_BLOCK && vt->dirty[vt->c.y]);
 	vt_free(vt);
 
-	/* DECSTR keeps a pending wrap, and resets only this screen's saved cursor */
+	/* DECSTR keeps a pending wrap, and resets only the saved cursor of this
+	 * screen. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[1;10HZ\033[!pY");
 	CHECK(vt->pri[0]->c[9].cp == 'Z' && vt->pri[1]->c[0].cp == 'Y');
 	w(vt, "\033[2;5H\0337\033[?1049h\033[!p\033[?1049l\033[4;1H\0338X");
 	CHECK(vt->c.y == 1 && vt->c.x == 5 && vt->pri[1]->c[4].cp == 'X');
 	vt_free(vt);
-	/* the saved cursor it resets is home with no wrap pending, also where
-	 * the cursor has one (RESIZE.md 2.9; xterm keeps it there) */
+	/* The saved cursor is then at home without a pending wrap, even if the
+	 * cursor has one (RESIZE.md 2.9). xterm keeps it there. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[1;10HZ\033[!p\0338Y");
 	CHECK(vt->pri[0]->c[0].cp == 'Y' && vt->pri[1]->c[0].cp == ' ' && !vt->pri[0]->wrap);
@@ -962,7 +962,7 @@ static void test_xterm_resets(void)
 	vt_free(vt);
 }
 
-/* VT_FUZZ_SEEDS=100000 ./test_vt for a long run */
+/* For a long run: VT_FUZZ_SEEDS=100000 ./test_vt */
 static void test_fuzz(void)
 {
 	const char *env = getenv("VT_FUZZ_SEEDS");
@@ -977,7 +977,7 @@ static void test_fuzz(void)
 		checks++;
 		int before = failures;
 
-		/* the same bytes in one piece and in small ones */
+		/* CHECK7. The same bytes in one piece and in small ones. */
 		static struct fuzz_said sw, ss;
 		sw = (struct fuzz_said){ .replies = 0xcbf29ce484222325ull };
 		ss = sw;
@@ -996,7 +996,7 @@ static void test_fuzz(void)
 		vt_free(whole);
 		vt_free(split);
 
-		/* in pieces, with what a window does in between */
+		/* The bytes in pieces, with what a window does in between. */
 		static struct fuzz_said sv;
 		struct vt_callbacks cbv = { .write = fuzz_write, .title = fuzz_title, .ud = &sv };
 		struct vt *vt = vt_new(cols, rows, 50, &cbv);
@@ -1028,11 +1028,11 @@ static void test_fuzz(void)
 	}
 }
 
-/* Text that is not ASCII goes in runs (put_utf8()) where vt_write() has the
- * whole sequence, and through put() byte by byte, which never has it: the two
- * must end the same, for runs that meet the end of the row, wide glyphs they
- * cut, a pending wrap, insert mode, characters of no width, sequences that are
- * cut off or no character, C1 controls, REP and all of fuzz_frags. */
+/* Text beyond ASCII is written in runs if vt_write() has all of it (put_utf8()), and
+ * through put() if it comes byte by byte. Both must end the same. The fragments make
+ * runs that meet the end of the row, a pending wrap or insert mode, cut wide
+ * characters, and mix with characters without width, broken UTF-8, C1 controls and
+ * REP. */
 static void test_utf8_runs(void)
 {
 	static const char *const frags[] = {
@@ -1073,9 +1073,10 @@ static void test_utf8_runs(void)
 		vt_free(whole);
 		vt_free(bytes);
 	}
-	CHECK(cut > 20); /* runs did end at the end of the row */
+	CHECK(cut > 20); /* runs that ended at the end of the row */
 
-	/* a run is one cell or two a character, and stops at the row's end */
+	/* A run stops at the end of the row, and its characters take one cell or
+	 * two. */
 	struct vt *vt = mk(5, 2, 0);
 	w(vt, "\xe6\xbc\xa2\xc3\xa4\xe5\xad\x97\xe6\xbc\xa2");
 	CHECK_STR(row(vt, 0), "\xe6\xbc\xa2\xc3\xa4\xe5\xad\x97");
@@ -1083,14 +1084,14 @@ static void test_utf8_runs(void)
 	CHECK(vt->pri[0]->wrap == 5 && vt->c.x == 2 && vt->c.y == 1);
 	CHECK((vt->pri[0]->c[0].attr & ATTR_WIDE) && (vt->pri[0]->c[1].attr & ATTR_WDUMMY));
 	CHECK(vt->pri[0]->c[2].attr & ATTR_TEXT);
-	/* and the row is drawn again */
+	/* A run marks its row. */
 	memset(vt->dirty, 0, 2);
 	w(vt, "\r\xc3\xb6\xc3\xb6");
 	CHECK(!vt->dirty[0] && vt->dirty[1]);
 	vt_free(vt);
 }
 
-/* What the display shows of row r: its cells, padded with default blanks */
+/* Returns what the display shows in row r, padded with default blanks. */
 static void shown_row(const struct vt *vt, int r, struct cell *out)
 {
 	int len;
@@ -1099,8 +1100,8 @@ static void shown_row(const struct vt *vt, int r, struct cell *out)
 		out[x] = l && x < len ? l[x] : (struct cell){ ' ', COL_DEFAULT_FG, COL_DEFAULT_BG, 0, 0 };
 }
 
-/* A frame as draw.c draws one: the block that moved up moved in the picture,
- * then the rows marked drawn anew; the marks taken as draw.c takes them (VT44) */
+/* VT44. A frame as draw.c draws it: moves the block that moved up within the
+ * picture, draws the marked rows, and takes the marks. */
 static void shift_frame(struct vt *vt, struct cell *pic)
 {
 	int c = vt->cols;
@@ -1116,12 +1117,10 @@ static void shift_frame(struct vt *vt, struct cell *pic)
 		}
 }
 
-/* VT33: rows that only move up are no rows to draw: the display moves their
- * pixels (vt.shift_n) and draws what is marked. A picture kept that way is the screen,
- * after any output, view and resize. */
+/* VT33. Draws only as the marks say, after any output, view and resize. The picture
+ * must be the screen. */
 static void test_shift(void)
 {
-	/* a line feed at the bottom: one block moved, one row to draw */
 	struct vt *vt = mk(10, 4, 10);
 	w(vt, "a\r\nb\r\nc\r\nd");
 	memset(vt->dirty, 0, 4);
@@ -1131,16 +1130,16 @@ static void test_shift(void)
 	CHECK(vt->dirty[0] && !vt->dirty[1] && !vt->dirty[2] && vt->dirty[3]); /* x went up */
 	w(vt, "\r\nf");
 	CHECK(vt->shift_n == 2 && vt->dirty[2] && vt->dirty[3] && !vt->dirty[1]);
-	/* as many rows as the region has: the region drawn anew */
+	/* As many rows as the region has: nothing moves. */
 	w(vt, "\r\n\r\n");
 	CHECK(vt->shift_n == 0 && vt->dirty[0] && vt->dirty[1] && vt->dirty[2] && vt->dirty[3]);
-	/* another region: the first drawn anew, the second moved */
+	/* Another region: the first one is drawn anew, and the second one moves. */
 	memset(vt->dirty, 0, 4);
 	w(vt, "\r\n\033[2;3r\033[3;1H\r\n");
 	CHECK(vt->shift_n == 1 && vt->shift_top == 1 && vt->shift_bot == 2);
 	CHECK(vt->dirty[0] && vt->dirty[3]);
-	/* the view scrolled back: nothing moves, what is shown of the history
-	 * stays where it is, and the rows of the screen below it are drawn anew */
+	/* The view is scrolled back, so nothing moves. The rows of the history stay
+	 * where they are, and those of the screen below are drawn anew. */
 	w(vt, "\033[r");
 	vt_mark_all(vt);
 	CHECK(vt->shift_n == 0);
@@ -1149,8 +1148,8 @@ static void test_shift(void)
 	w(vt, "\033[4;1H\r\n");
 	CHECK(vt->shift_n == 0 && !vt->dirty[0] && vt->dirty[3]);
 	vt_free(vt);
-	/* The rows move as a block also where none go into the history: without
-	 * one, on the alternate screen, by DL below the first row. */
+	/* Rows also move as a block if none go into the history: without a history,
+	 * on the alternate screen, and with DL below the first row. */
 	vt = mk(10, 4, 0);
 	w(vt, "a\r\nb\r\nc\r\nd");
 	vt_mark_all(vt);
@@ -1187,7 +1186,7 @@ static void test_shift(void)
 			} else if (k == 1) {
 				int oc = vt->cols, orows = vt->rows;
 				vt_resize(vt, 1 + (int)(fuzz_rand() % 30), 1 + (int)(fuzz_rand() % 8));
-				if (vt->cols != oc || vt->rows != orows) { /* the same size does nothing */
+				if (vt->cols != oc || vt->rows != orows) { /* A4 */
 					free(pic);
 					pic = calloc((size_t)vt->rows * vt->cols, sizeof *pic);
 				}
@@ -1215,13 +1214,11 @@ static void test_shift(void)
 	CHECK(shifted > 2000 && viewed > 200);
 }
 
-/* Cases RESIZE.md states explicitly: each as the code did it already, held
- * here so the text and the code stay one. */
-/* REP cut short leaves the screen as every copy would: cells, joins and the
- * cursor, from any row and column, in a region, in colors, with wide glyphs
- * and insert mode; only the history has fewer rows (RESIZE.md W1). The cut
- * once stopped at one screenful: 2x4, yy CR LF, red, a and REP 15 left the
- * first row as it was. */
+/* ---- what RESIZE.md says outright, so that the text and the code stay one ---- */
+/* W1. After a REP that was cut short, the screen is as with every copy: cells, joins
+ * and cursor, from any place, in a region, in colors, with wide characters and
+ * insert mode. Only the history has fewer rows. The cut once stopped at one
+ * screenful, and the first row stayed as it was: 2x4, yy CR LF, red, a and REP 15. */
 static void test_rep_cut(void)
 {
 	static const char *const chars[] = { "a", "\xe6\xbc\xa2", "q" };
@@ -1263,7 +1260,7 @@ static void test_rep_cut(void)
 		vt_free(b);
 	}
 	CHECK(bad == 0);
-	/* the smallest case: 2x4, a red a repeated from the second row */
+	/* that case */
 	struct vt *a = mk(2, 4, 0);
 	w(a, "yy\r\n\033[41ma\033[15b");
 	CHECK(a->pri[0]->c[0].cp == 'a' && a->pri[0]->c[1].bg == 1);
@@ -1272,7 +1269,7 @@ static void test_rep_cut(void)
 
 static void test_rules_text(void)
 {
-	/* A4: a resize to the size it has resets nothing */
+	/* A4 */
 	struct vt *vt = mk(10, 4, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\033[2;3r\033[1;4H\033H");
 	vt_scroll_view(vt, 2);
@@ -1280,8 +1277,7 @@ static void test_rules_text(void)
 	CHECK(vt->top == 1 && vt->bot == 2 && vt->tabs[3] && vt->view == 2);
 	vt_free(vt);
 
-	/* W2: without autowrap a wide glyph that does not fit goes into the last
-	 * two cells, and the cursor stays in the last column */
+	/* W2 */
 	vt = mk(5, 2, 0);
 	w(vt, "\033[?7labcd\xe4\xbd\xa0");
 	CHECK(vt->pri[0]->c[2].cp == 'c' && vt->pri[0]->c[3].cp == 0x4f60 &&
@@ -1289,14 +1285,14 @@ static void test_rules_text(void)
 	CHECK(vt->c.x == 4 && vt->c.y == 0 && !vt->c.wrapnext && !vt->pri[0]->wrap);
 	vt_free(vt);
 
-	/* the DECSTBM row: a resize resets the region and keeps DECOM */
+	/* 2.9 */
 	vt = mk(10, 4, 10);
 	w(vt, "\033[2;3r\033[?6h");
 	CHECK(vt_resize(vt, 8, 4));
 	CHECK(vt->c.origin && vt->top == 0 && vt->bot == 3);
 	vt_free(vt);
 
-	/* RIS leaves the alternate screen without DECRC */
+	/* RIS leaves the alternate screen without DECRC. */
 	vt = mk(10, 4, 10);
 	w(vt, "ab\033[1;8H\033[?1049hx");
 	CHECK(vt_resize(vt, 6, 4));
@@ -1306,9 +1302,9 @@ static void test_rules_text(void)
 	CHECK(used_ok(vt));
 	vt_free(vt);
 
-	/* 2.9: a resize leaves the tab stops alone, as xterm. Narrower and back
-	 * loses none, a wider window gets no new ones, and TBC 3 clears those
-	 * beyond the screen too. */
+	/* 2.9. A resize leaves the tab stops alone, as in xterm. Narrower and back,
+	 * none is lost. A wider window gets no new ones. TBC 3 also clears those
+	 * beyond the screen. */
 	vt = mk(20, 2, 0);
 	w(vt, "\033[3g\033[1;4H\033H\033[1;16H\033H");
 	CHECK(vt_resize(vt, 10, 2));
@@ -1332,9 +1328,7 @@ static void test_rules_text(void)
 	CHECK(vt->c.x == 24);
 	vt_free(vt);
 
-	/* H5: a row below a region that starts in the first row stays on the
-	 * screen and counts one more for each row H1 takes from the region; the
-	 * callback counts from the first row below it, row 3 as counted before */
+	/* H5. The callback gets the old number of the first row below the region. */
 	vt = mk(10, 5, 10);
 	w(vt, "\033[5;1HZ\033[1;3r\033[3;1Ha");
 	uint64_t s0 = vt->scrolled;
@@ -1344,8 +1338,8 @@ static void test_rules_text(void)
 	CHECK(renum_calls == 1 && renum_rows == 1 && renum_from == (int64_t)s0 + 3);
 	vt_free(vt);
 
-	/* E2: ICH and insert mode on the right half of a wide glyph erase both
-	 * halves in the cursor's background first; on the left half it moves */
+	/* E2. On the right half of a wide character, ICH and insert mode first erase
+	 * both halves in the cursor's background. On the left half, they move it. */
 	for (int irm = 0; irm < 2; irm++) {
 		vt = mk(8, 1, 0);
 		w(vt, "a\xe6\xbc\xa2" "b\033[41m\033[3G");
@@ -1362,8 +1356,7 @@ static void test_rules_text(void)
 	      vt->pri[0]->c[4].cp == 'b');
 	vt_free(vt);
 
-	/* E3: DCH removes cells, and blanks in the cursor's background come in
-	 * at the end, not written */
+	/* E3 */
 	vt = mk(6, 1, 0);
 	w(vt, "abcdef\033[41m\033[1;2H\033[2P");
 	CHECK(vt->pri[0]->c[1].cp == 'd' && vt->pri[0]->c[3].cp == 'f');
@@ -1371,8 +1364,7 @@ static void test_rules_text(void)
 	      !(vt->pri[0]->c[5].attr & ATTR_TEXT));
 	vt_free(vt);
 
-	/* E4: a character over the right half of a wide glyph erases its left
-	 * half in the cursor's background, one over the left half the right */
+	/* E4 */
 	for (int half = 0; half < 2; half++) {
 		vt = mk(6, 1, 0);
 		w(vt, "a\xe6\xbc\xa2" "b\033[44m");
@@ -1385,8 +1377,7 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* E1: 1049 erases the alternate screen on entering, 1047 on leaving, in
-	 * the cursor's background; 47 erases nothing */
+	/* E1 */
 	vt = mk(6, 2, 0);
 	w(vt, "\033[41m\033[?1049h");
 	CHECK(vt->alt[0]->c[0].bg == 1 && vt->alt[1]->c[5].bg == 1);
@@ -1400,8 +1391,9 @@ static void test_rules_text(void)
 	CHECK(vt->alt[0]->c[0].cp == ' ' && vt->alt[0]->c[0].bg == 4 && vt->alt[1]->c[5].bg == 4);
 	vt_free(vt);
 
-	/* X1: behind the main screen the alternate screen's saved cursor keeps
-	 * its rows, the first row without one; while it is shown its cursor */
+	/* X1. Behind the main screen, the saved cursor of the alternate screen
+	 * decides which rows stay, or the first row if there is none. While it is
+	 * shown, its cursor does. */
 	static const struct { const char *in; bool shown; char first; } x1[] = {
 		{ "\033[1;1H\033[?47l", false, '1' },
 		{ "\033[6;1H\033[?47l", false, '1' },
@@ -1420,22 +1412,20 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* W1: REP past two screenfuls and a row is cut to that; the screen is
-	 * the same as with every copy, the history has fewer rows */
+	/* W1 */
 	vt = mk(4, 2, 5000);
 	w(vt, "a\033[12b");
 	CHECK(vt->hist_count == 2);
 	vt_free(vt);
 	vt = mk(4, 2, 5000);
 	w(vt, "a\033[1000b");
-	/* 1001 characters: a full row and one in the last, as written one by
-	 * one; 21 written, in 6 rows */
+	/* Written out, 1001 characters would leave a full row, and one in the last
+	 * row. REP writes only 21, in 6 rows, and the screen is the same. */
 	CHECK(vt->hist_count == 4 && vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
 	CHECK(vt->pri[0]->c[3].cp == 'a' && vt->pri[1]->c[0].cp == 'a' && vt->pri[1]->c[1].cp == ' ');
 	vt_free(vt);
 
-	/* A4: the size is clamped first; at the most columns a resize to more is
-	 * one to the size it has, and keeps the region */
+	/* A4 */
 	vt = mk(10, 4, 0);
 	CHECK(vt_resize(vt, 100000, 3) && vt->cols == VT_MAX_COLS && vt->rows == 3);
 	w(vt, "\033[2;3r");
@@ -1444,8 +1434,7 @@ static void test_rules_text(void)
 	CHECK(vt_resize(vt, 10, 100000) && vt->rows == VT_MAX_ROWS);
 	vt_free(vt);
 
-	/* J3a: the last cell before the join, written or erased, ends the line
-	 * in this row; a cell before it does not */
+	/* J3a */
 	for (int k = 0; k < 3; k++) {
 		vt = mk(4, 3, 0);
 		w(vt, "abcde");
@@ -1455,8 +1444,7 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* J7: ED 1, ED 0 from the first cell and RIS end the history's newest
-	 * line; ED 0 from another cell of the first row does not */
+	/* J7 */
 	static const struct { const char *in; int wraps; } j7[] = {
 		{ "abcde\n\033[1J", 0 },
 		{ "abcde\n\033[H\033[J", 0 },
@@ -1470,7 +1458,7 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* 2.9: IL and DL take the cursor to column 0 */
+	/* 2.9 */
 	for (int dl = 0; dl < 2; dl++) {
 		vt = mk(4, 3, 10);
 		w(vt, dl ? "ab\033[M" : "ab\033[L");
@@ -1478,10 +1466,9 @@ static void test_rules_text(void)
 		vt_free(vt);
 	}
 
-	/* V2: a window taller than the screen Ctrl-L cleared shows as many rows
-	 * of the history above it as it is taller, all it has at most; at that
-	 * height again they stay on the screen, which did not reach its last row
-	 * (V1) */
+	/* V2. Ctrl+L cleared the screen, and then the window grows. As many rows
+	 * come back from the history as it grew by, or all that there are. At the
+	 * old height again they stay on the screen, as it was not full (V1). */
 	vt = mk(20, 6, 100);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\033[H\033[2J$ ");
 	CHECK(vt->hist_count == 4 && vt->pri[0]->c[0].cp == '$');
@@ -1492,9 +1479,7 @@ static void test_rules_text(void)
 	CHECK(vt->pri[0]->c[0].cp == '1');
 	vt_free(vt);
 
-	/* erasing the row a full row went on into keeps that join (J6); a wider
-	 * window keeps it where it was, writing into the row too, and so does
-	 * the width it had again (R4) */
+	/* J6, R4 */
 	for (int mid = 0; mid < 2; mid++) {
 		vt = mk(80, 4, 10);
 		char row[81];
@@ -1513,12 +1498,11 @@ static void test_rules_text(void)
 	}
 }
 
-/* A row of the history whose join goes is stored as push_hist() stores a row
- * that ends its line: the cells before the join that were none of its content
- * go with it (H1). */
+/* H1. If a row of the history loses its join, it is stored as push_hist() stores a
+ * row that ends its line: without the cells at the end that are no content. */
 static void test_hist_unjoined(void)
 {
-	/* by J7: ED 2 ends the history's newest line */
+	/* J7 */
 	struct vt *vt = mk(6, 2, 10), *b = mk(6, 2, 10);
 	w(vt, "\033[6G\xe6\xbc\xa2\r\n");
 	int len;
@@ -1532,7 +1516,7 @@ static void test_hist_unjoined(void)
 	CHECK(!same_state(vt, b));
 	vt_free(vt);
 	vt_free(b);
-	/* a row erased in a color keeps its cells to the last column */
+	/* A row that was erased in a color keeps its cells up to the last column. */
 	vt = mk(6, 2, 10);
 	w(vt, "\033[41m\033[2K\033[m\033[6G\xe6\xbc\xa2\r\n\033[2J");
 	vt_abs_line(vt, vt_abs_first(vt), &len);
@@ -1548,7 +1532,7 @@ static void test_altscreen(void)
 	CHECK(vt->mode & MODE_ALTSCREEN);
 	CHECK_STR(row(vt, 0), "");
 	w(vt, "\033[Halt\r\n\n\n\n\n");
-	CHECK(vt->hist_count == 0); /* alt screen never feeds history */
+	CHECK(vt->hist_count == 0);
 	w(vt, "\033[?1049l");
 	CHECK_STR(row(vt, 0), "main");
 	CHECK(vt->c.x == 2 && vt->c.y == 1);
@@ -1576,7 +1560,7 @@ static void test_replies(void)
 	w(vt, "\033[>0c");
 	CHECK_STR(replybuf, "\033[>1;10;0c");
 	replybuf[0] = 0;
-	/* other parameters ask nothing, as in xterm */
+	/* as in xterm */
 	w(vt, "\033[>1c\033[>1q");
 	CHECK_STR(replybuf, "");
 	w(vt, "\033[18t");
@@ -1585,53 +1569,54 @@ static void test_replies(void)
 	CHECK_STR(titlebuf, "hello");
 	w(vt, "\033]2;w\xc3\xa4rld\033\\");
 	CHECK_STR(titlebuf, "w\xc3\xa4rld");
-	/* DECRQM: set, reset, unknown; 2027 stays unknown until it is in */
+	/* VT23. 2027 is unknown until mwt has it. */
 	replybuf[0] = 0;
 	w(vt, "\033[?2004h\033[?2004$p\033[?1049$p\033[?2027$p\033[?25$p");
 	CHECK_STR(replybuf, "\033[?2004;1$y\033[?1049;2$y\033[?2027;0$y\033[?25;1$y");
 	replybuf[0] = 0;
-	w(vt, "\033[4h\033[4$p\033[20$p\033[99$p\033[4l"); /* 20, LNM: never set */
+	w(vt, "\033[4h\033[4$p\033[20$p\033[99$p\033[4l"); /* LNM (20) is never set */
 	CHECK_STR(replybuf, "\033[4;1$y\033[20;4$y\033[99;0$y");
-	/* 4: modes mwt knows of but does not have, so setting them never takes */
+	/* 4 is for modes that mwt knows but does not have: setting them does
+	 * nothing. */
 	replybuf[0] = 0;
 	w(vt, "\033[?3h\033[?3$p\033[?5$p\033[?12$p\033[?45$p\033[?69$p\033[?1005$p");
 	CHECK_STR(replybuf, "\033[?3;4$y\033[?5;4$y\033[?12;4$y\033[?45;4$y"
 			    "\033[?69;4$y\033[?1005;4$y");
-	/* the VT102's printer modes, DECPFF and DECPEX (COMPAT.md) */
+	/* the printer modes of the VT102, DECPFF and DECPEX (COMPAT.md) */
 	replybuf[0] = 0;
 	w(vt, "\033[?18h\033[?19h\033[?18$p\033[?19$p");
 	CHECK_STR(replybuf, "\033[?18;4$y\033[?19;4$y");
 	replybuf[0] = 0;
-	w(vt, "\033[2$p\033[19$p\033[12l\033[12$p\033[21$p"); /* SRM: no local echo */
+	w(vt, "\033[2$p\033[19$p\033[12l\033[12$p\033[21$p"); /* no local echo */
 	CHECK_STR(replybuf, "\033[2;4$y\033[19;4$y\033[12;3$y\033[21;0$y");
-	/* 3: 1035 is always on, the keypad sends the same in any mode; turning it
-	 * off does not take */
+	/* 3 is for modes that are always on. 1035 is one, as the keypad sends the
+	 * same in any mode. */
 	replybuf[0] = 0;
 	w(vt, "\033[?1035$p\033[?1035l\033[?1035$p\033=\033[?1035$p\033>");
 	CHECK_STR(replybuf, "\033[?1035;3$y\033[?1035;3$y\033[?1035;3$y");
-	/* so is 1007: the wheel scrolls the alternate screen always */
+	/* 1007 is another: the wheel always scrolls the alternate screen. */
 	replybuf[0] = 0;
 	w(vt, "\033[?1007$p\033[?1007l\033[?1007$p");
 	CHECK_STR(replybuf, "\033[?1007;3$y\033[?1007;3$y");
-	/* DECNKM is the keypad mode of ESC = and ESC > */
+	/* DECNKM is the keypad mode of ESC = and ESC >. */
 	replybuf[0] = 0;
 	w(vt, "\033[?66$p\033=\033[?66$p\033>\033[?66h");
 	CHECK(vt->mode & MODE_APPKEYPAD);
 	w(vt, "\033[?66l");
 	CHECK(!(vt->mode & MODE_APPKEYPAD));
 	CHECK_STR(replybuf, "\033[?66;2$y\033[?66;1$y");
-	/* a private mode with an intermediate is not a set or reset */
+	/* With an intermediate, this is no set or reset. */
 	w(vt, "\033[?2004$h\033[?2004$l");
 	CHECK(vt->mode & MODE_BRACKETED);
 	w(vt, "\033[?2004l");
-	/* DCS strings are swallowed without output */
+	/* DCS writes nothing. */
 	w(vt, "\033P+q544e\033\\ok");
 	CHECK_STR(row(vt, 2), "   ok");
 	vt_free(vt);
 }
 
-/* vt_key: the bytes of the keys tests/keys.py checks under sway, here without a
- * display; plus DECCKM, all F keys and the edge cases (VT35 to VT37). */
+/* VT35 to VT37. The same keys as in tests/keys.py, here without sway, and also
+ * DECCKM, all F keys and the edge cases. */
 static const char *key(struct vt *vt, enum vt_key k, unsigned mods)
 {
 	static char buf[17];
@@ -1668,7 +1653,7 @@ static void test_keys(void)
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
 		CHECK_STR(key(vt, cases[i].k, cases[i].mods), cases[i].want);
-	/* DECCKM: SS3 without modifiers, CSI 1 ; m with them, as xterm */
+	/* DECCKM, as in xterm: SS3 without modifiers, and CSI 1 ; m with them. */
 	w(vt, "\033[?1h");
 	CHECK_STR(key(vt, VT_KEY_UP, 0), "\033OA");
 	CHECK_STR(key(vt, VT_KEY_HOME, 0), "\033OH");
@@ -1676,25 +1661,24 @@ static void test_keys(void)
 	CHECK_STR(key(vt, VT_KEY_MENU, 0), "\033[29~");
 	CHECK_STR(key(vt, VT_KEY_UP, S), "\033[1;2A");
 	CHECK_STR(key(vt, VT_KEY_INSERT, 0), "\033[2~");
-	/* the keypad mode changes nothing, see CAVEATS.md */
+	/* The keypad mode changes nothing (CAVEATS.md). */
 	w(vt, "\033[?1l\033=");
 	CHECK_STR(key(vt, VT_KEY_ENTER, 0), "\r");
 	CHECK_STR(key(vt, VT_KEY_ENTER, A), "\033\r");
 	CHECK_STR(key(vt, VT_KEY_UP, 0), "\033[A");
-	/* no room, no key: nothing */
+	/* No room, or no such key. */
 	char small[3];
 	CHECK(vt_key(vt, VT_KEY_UP, 0, small, sizeof small) == 3);
 	CHECK(vt_key(vt, VT_KEY_UP, C, small, sizeof small) == 0);
 	CHECK(vt_key(vt, VT_KEY_COUNT, 0, small, sizeof small) == 0);
 	CHECK(vt_key(vt, (enum vt_key)-1, 0, small, sizeof small) == 0);
-	/* the longest there is, ESC [ 2 4 ; 8 ~, fits in 16 */
+	/* The longest key. */
 	char big[16];
 	CHECK(vt_key(vt, VT_KEY_F12, S | A | C, big, sizeof big) == 7);
 	vt_free(vt);
 }
 
-/* VT30: OSC 4, 10, 11 and 12 queries: answered with the colors as drawn, in
- * xterm's form, ended as the question was; setting a color is ignored. */
+/* VT30 */
 static void test_color_queries(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -1703,34 +1687,33 @@ static void test_color_queries(void)
 	replybuf[0] = 0;
 	w(vt, "\033]10;?\a");
 	CHECK_STR(replybuf, "\033]10;rgb:dcdc/dcdc/cccc\a");
-	/* each further entry is the next number: 10, 11, 12 */
 	replybuf[0] = 0;
 	w(vt, "\033]10;?;?;?\a");
 	CHECK_STR(replybuf, "\033]10;rgb:dcdc/dcdc/cccc\a\033]11;rgb:1e1e/1e1e/1e1e\a"
 			    "\033]12;rgb:0000/ffff/7f7f\a");
-	/* a set in the list is skipped, a query after it still answered */
+	/* A color that is to be set is skipped, and the query after it is answered. */
 	replybuf[0] = 0;
 	w(vt, "\033]10;#ffffff;?\a");
 	CHECK_STR(replybuf, "\033]11;rgb:1e1e/1e1e/1e1e\a");
-	/* the last number, asked for by itself */
+	/* The last number alone. */
 	replybuf[0] = 0;
 	w(vt, "\033]12;?\a");
 	CHECK_STR(replybuf, "\033]12;rgb:0000/ffff/7f7f\a");
-	/* palette entries, pairs of index and spec */
+	/* Palette entries, in pairs. */
 	replybuf[0] = 0;
 	w(vt, "\033]4;1;?;255;?\033\\");
 	CHECK_STR(replybuf, "\033]4;1;rgb:0101/0101/0202\033\\\033]4;255;rgb:ffff/0101/0202\033\\");
-	/* nothing for what is not a query or out of range */
+	/* These are no queries, or out of range. */
 	replybuf[0] = 0;
 	w(vt, "\033]4;1;red\a\033]4;256;?\a\033]4;x;?\a\033]4;1\a\033]11;\a"
 	      "\033]13;?\a\033]104\a\033]4x;1;?\a");
 	CHECK_STR(replybuf, "");
-	/* a query does not touch the screen or the title */
+	/* A query changes neither the screen nor the title. */
 	w(vt, "\033]0;t\aok");
 	CHECK_STR(row(vt, 0), "ok");
 	CHECK_STR(titlebuf, "t");
 	vt_free(vt);
-	/* without the callback no answer */
+	/* Without the callback there is no answer. */
 	struct vt_callbacks cb = { .write = on_write };
 	vt = vt_new(10, 3, 0, &cb);
 	replybuf[0] = 0;
@@ -1739,13 +1722,13 @@ static void test_color_queries(void)
 	vt_free(vt);
 }
 
-/* VT29: DECRQCRA. Each sum worked out by hand: the codes of the cells plus
- * their attribute bits, negated, in 16 bits; an erased cell is a blank, 0x20. */
+/* VT29. Each sum was worked out by hand: the codes of the cells plus their attribute
+ * bits, negated, in 16 bits. An erased cell counts as a blank, 0x20. */
 static void test_checksum(void)
 {
 	struct vt *vt = mk(10, 5, 0);
 	w(vt, "AB\033[1;1;1;1;1;2*y");
-	CHECK_STR(replybuf, ""); /* off unless allowed */
+	CHECK_STR(replybuf, ""); /* off unless it is allowed */
 	vt_allow_checksum(vt, true);
 	w(vt, "\033[2;1;1;1;1;2*y"); /* 'A' + 'B' = 0x83 */
 	CHECK_STR(replybuf, "\033P2!~FF7D\033\\");
@@ -1753,10 +1736,10 @@ static void test_checksum(void)
 	w(vt, "\033[3;1;1;2;1;2*y"); /* only column 2: 'B' = 0x42 */
 	CHECK_STR(replybuf, "\033P3!~FFBE\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[1;1;3;1;2;10*y"); /* top below bottom: nothing */
+	w(vt, "\033[1;1;3;1;2;10*y"); /* the top is below the bottom */
 	CHECK_STR(replybuf, "\033P1!~0000\033\\");
 	replybuf[0] = 0;
-	w(vt, "\b\033[K\033[1;1;1;1;1;2*y"); /* erased is a blank: 'A' + 0x20 */
+	w(vt, "\b\033[K\033[1;1;1;1;1;2*y"); /* 'A' + an erased cell */
 	CHECK_STR(replybuf, "\033P1!~FF9F\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[1;1;1;1;5;10*y"); /* the whole screen: 'A' + 49 blanks = 0x661 */
@@ -1771,45 +1754,46 @@ static void test_checksum(void)
 	w(vt, "\033[2J\033[H\033(0q\033(B\033[1;1;1;1;1;1*y"); /* DEC graphics: 'q' */
 	CHECK_STR(replybuf, "\033P1!~FF8F\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[2J\033[H\xe6\xbc\xa2\033[1;1;1;1;1;2*y"); /* wide: ESC, a blank */
+	w(vt, "\033[2J\033[H\xe6\xbc\xa2\033[1;1;1;1;1;2*y"); /* wide: ESC and a blank */
 	CHECK_STR(replybuf, "\033P1!~FFC5\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[2J\033[H\xe4\xb8\xadq\033[1;1;1;1;1;3*y"); /* xterm 390: FF54 */
 	CHECK_STR(replybuf, "\033P1!~FF54\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[2J\033[H\xc3\xa4\033[1;1;1;1;1;1*y"); /* Latin-1 cut to 7 bits: 0x64 */
+	w(vt, "\033[2J\033[H\xc3\xa4\033[1;1;1;1;1;1*y"); /* Latin-1, cut to 7 bits: 0x64 */
 	CHECK_STR(replybuf, "\033P1!~FF9C\033\\");
 	replybuf[0] = 0;
-	/* origin mode: rows count from the top margin */
+	/* In origin mode, rows count from the top margin. */
 	w(vt, "\033[2J\033[2;4r\033[?6h\033[HC\033[1;1;1;1;1;1*y");
 	CHECK_STR(replybuf, "\033P1!~FFBD\033\\");
 	replybuf[0] = 0;
-	/* a top left out is the region's as a row of the screen, counted from the
-	 * region's top again, as in xterm, a bottom the region's: 3 to 4 of 2 to 4,
-	 * 'B' + 'C' = 0x85 */
+	/* As in xterm, a top that is left out is the region's as a row of the
+	 * screen, and then counts from the region's top again. So this is 3 to 4 of
+	 * the rows 2 to 4, 'B' + 'C' = 0x85. */
 	w(vt, "\033[2J\033[HA\r\nB\r\nC\033[1;1;;1;;1*y");
 	CHECK_STR(replybuf, "\033P1!~FF7B\033\\");
 	replybuf[0] = 0;
-	/* 1 to 2 of 1 to 2: the blank of row 1 and 'A' */
+	/* 1 to 2 of 1 to 2: the blank of row 1, and 'A'. */
 	w(vt, "\033[1;2r\033[1;1;;1;;1*y");
 	CHECK_STR(replybuf, "\033P1!~FF9F\033\\");
 	replybuf[0] = 0;
-	/* without origin mode a region changes nothing: 'C' in row 2, and four
-	 * blanks and it */
+	/* Without origin mode a region changes nothing: 'C' in row 2, and then four
+	 * blanks and 'C'. */
 	w(vt, "\033[2;4r\033[2J\033[HC\033[?6l\033[1;1;2;1;2;1*y");
 	CHECK_STR(replybuf, "\033P1!~FFBD\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[1;1;;1;;1*y");
 	CHECK_STR(replybuf, "\033P1!~FF3D\033\\");
 	replybuf[0] = 0;
-	w(vt, "\033[r\033[1;1;1;1;1;1*y"); /* row 1 holds a blank */
+	w(vt, "\033[r\033[1;1;1;1;1;1*y"); /* row 1 has a blank */
 	CHECK_STR(replybuf, "\033P1!~FFE0\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[2J\033[H\033[8mA\033[0m\xc3\xbf\033[1;9;1;1;1;2*y"); /* + 0x08; 0xFF is 0 */
 	CHECK_STR(replybuf, "\033P1!~FFB7\033\\");
 	replybuf[0] = 0;
-	/* the first and the last of the graphics; as xterm 390 a no-break space and
-	 * what is past Latin-1 as ESC; U+00A1 is a Latin-1 one */
+	/* The first and the last character of the graphics. As in xterm 390, a
+	 * no-break space and anything past Latin-1 count as ESC. U+00A1 is in
+	 * Latin-1. */
 	static const struct { const char *s, *sum; } one[] = {
 		{ "\033(0_\033(B", "FFA1" }, { "\033(0~\033(B", "FF82" }, { "\xc2\xa0", "FFE5" },
 		{ "\xc2\xa1", "FFDF" }, { "\xc4\x80", "FFE5" },
@@ -1822,8 +1806,8 @@ static void test_checksum(void)
 		w(vt, seq);
 		CHECK_STR(replybuf, want);
 	}
-	/* without parameters Pi is 0; three are Pi, Pg and the top; and what is left
-	 * out is not one of the sequence before */
+	/* Without parameters Pi is 0, and three are Pi, Pg and the top. What is left
+	 * out does not come from the sequence before. */
 	w(vt, "\033[2J\033[HA\033[2;1HB\033[*y");
 	replybuf[0] = 0;
 	w(vt, "\033[*y\033[1;1;2*y\033[1;1;1;1;1;1*y\033[1;1;2;1*y\033[1;1;1;;1;1*y");
@@ -1831,12 +1815,12 @@ static void test_checksum(void)
 			    "\033P1!~FFBF\033\\");
 	replybuf[0] = 0;
 	w(vt, "\033[2J\033[H\033[8mA\033[0m\xc3\xbf");
-	w(vt, "\033[1;2*y"); /* two: the rectangle's top and left, 44 blanks and the 0xFF */
+	w(vt, "\033[1;2*y"); /* two are the top and the left: 44 blanks and the 0xFF */
 	CHECK_STR(replybuf, "\033P1!~FA80\033\\");
 	vt_free(vt);
 }
 
-/* The sum over a large screen passes INT_MAX: 4096x1500 cells of 374 each */
+/* The sum passes INT_MAX: 4096x1500 cells of 374 each. */
 static void test_checksum_large(void)
 {
 	struct vt *vt = mk(4096, 1500, 0);
@@ -1860,14 +1844,15 @@ static void test_checksum_large(void)
 
 static void test_osc_controls(void)
 {
-	/* DEL and C1 never get into a title, which goes on to the compositor */
+	/* DEL and C1 controls never get into a title, which goes on to the
+	 * compositor. */
 	struct vt *vt = mk(10, 2, 0);
 	w(vt, "\033]2;a\x7f" "b\xc2\x85" "c\xc2\x9b" "d\xc3\xa4\a");
 	CHECK_STR(titlebuf, "abcd\xc3\xa4");
-	/* U+001F, the first and the last of the C1 controls, and the character after */
+	/* U+001F, the first and the last C1 control, and the character after them. */
 	w(vt, "\033]2;a\x1f" "b\xc2\x80" "c\xc2\x9f" "d\xc2\xa0" "e\a");
 	CHECK_STR(titlebuf, "abcd\xc2\xa0" "e");
-	/* each length of UTF-8, with every bit of it set and not */
+	/* each length of UTF-8, with all of its bits set and not set */
 	static const char *const same[] = {
 		"\xc4\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xef\xbf\xbd", "\xf0\x9f\x98\x80", "\xf0\x9f\x9f\xbf",
 		"\xf0\xa0\x80\x80", "\xf4\x8f\xbf\xbd",
@@ -1881,20 +1866,20 @@ static void test_osc_controls(void)
 	vt_free(vt);
 }
 
-/* An OSC holds VT_OSC_MAX - 1 bytes, its number and the ';' among them. */
+/* An OSC holds VT_OSC_MAX - 1 bytes, including its number and the semicolon. */
 static void test_osc_long(void)
 {
 	struct vt *vt = mk(10, 2, 0);
 	char seq[VT_OSC_MAX + 64], *o = seq;
-	/* a title that fills it to the last byte is whole */
+	/* This title just fits. */
 	o += sprintf(o, "\033]2;");
 	memset(o, 'a', VT_OSC_MAX - 3);
 	o += VT_OSC_MAX - 3;
 	*o++ = '\a';
 	vt_write(vt, seq, (size_t)(o - seq));
 	CHECK(strlen(titlebuf) == VT_OSC_MAX - 3);
-	/* one that does not fit is cut at a whole character, and for good: the Z
-	 * after the character that did not fit would leave a hole */
+	/* One that does not fit is cut at a whole character, and nothing comes after
+	 * the cut: the Z would hide that a character is missing. */
 	o = seq + sprintf(seq, "\033]2;");
 	memset(o, 'b', VT_OSC_MAX - 5);
 	o += VT_OSC_MAX - 5;
@@ -1902,7 +1887,7 @@ static void test_osc_long(void)
 	vt_write(vt, seq, (size_t)(o - seq));
 	CHECK(strlen(titlebuf) == VT_OSC_MAX - 5);
 	CHECK(titlebuf[VT_OSC_MAX - 6] == 'b');
-	/* a query that does not fit is not answered in part */
+	/* A query that does not fit is not answered at all, not even its beginning. */
 	o = seq + sprintf(seq, "\033]4");
 	while (o - seq < VT_OSC_MAX + 16)
 		o += sprintf(o, ";1;?");
@@ -1910,7 +1895,7 @@ static void test_osc_long(void)
 	replybuf[0] = 0;
 	vt_write(vt, seq, (size_t)(o - seq));
 	CHECK_STR(replybuf, "");
-	/* and the next OSC starts anew */
+	/* The next OSC begins anew. */
 	w(vt, "\033]2;ok\a\033]4;1;?\a");
 	CHECK_STR(titlebuf, "ok");
 	CHECK_STR(replybuf, "\033]4;1;rgb:0101/0101/0202\a");
@@ -1933,24 +1918,20 @@ static void test_charset_and_misc(void)
 	CHECK_STR(row(vt, 1), "Za  bbbb");
 	w(vt, "\033[2;1H\033[3X");
 	CHECK_STR(row(vt, 1), "    bbbb");
-	/* tabs */
 	w(vt, "\033[3;1H\tT\033[Z\033[Z");
 	CHECK(vt->pri[2]->c[8].cp == 'T' && vt->c.x == 0);
-	/* split UTF-8 across writes */
 	vt_write(vt, "\xe2\x82", 2);
 	vt_write(vt, "\xac", 1);
 	CHECK(vt->pri[2]->c[0].cp == 0x20ac);
-	/* invalid UTF-8 shows a replacement char */
 	w(vt, "\xff");
 	CHECK(vt->pri[2]->c[1].cp == 0xfffd);
-	/* unknown sequences are ignored cleanly */
 	w(vt, "\033[?1234;5h\033[>4;2m\033[=5uX");
 	CHECK(vt->pri[2]->c[2].cp == 'X');
 	vt_free(vt);
 
-	/* Overlong UTF-8 is refused: E0 80 9B and F0 80 80 9B would be ESC, and the
-	 * [31m after them a color; so would E0 81 81 be an A. The shortest valid
-	 * three- and four-byte forms still pass. */
+	/* Overlong UTF-8 is refused. E0 80 9B and F0 80 80 9B would be ESC, and make
+	 * the [31m after them a color. E0 81 81 would be an A. The shortest valid
+	 * forms of three and four bytes still pass. */
 	vt = mk(10, 3, 0);
 	w(vt, "\xe0\x80\x9b[31mX");
 	CHECK(vt->pri[0]->c[0].cp == 0xfffd && vt->pri[0]->c[1].cp == '[');
@@ -1962,9 +1943,9 @@ static void test_charset_and_misc(void)
 	CHECK(vt->pri[2]->c[0].cp == 0x800 && vt->pri[2]->c[1].cp == 0x10000);
 	vt_free(vt);
 
-	/* REP writes about two screenfuls, so a few bytes cannot ask for 65535
-	 * cells, but leaves the last row as all 65536 x would: 6 on 10x3; five
-	 * lines go into the history instead of about 6550 */
+	/* VT50, W1. A few bytes must not ask for 65535 cells. REP writes about two
+	 * screenfuls, and leaves the last row as all 65536 x would: 6 of them on
+	 * 10x3. Five lines go into the history, and not about 6550. */
 	vt = mk(10, 3, 100);
 	w(vt, "x\033[65535b");
 	CHECK(vt->hist_count == 5);
@@ -1973,38 +1954,39 @@ static void test_charset_and_misc(void)
 	vt_free(vt);
 }
 
-/* VT100 features mwt does not have, as old animations and vttest send them:
- * they must leave text, cursor and modes as if they had not been sent. */
+/* What mwt does not have of the VT100, as old animations and vttest send it. Text,
+ * cursor and modes must stay as if it had not been sent. */
 static void test_unsupported_vt100(void)
 {
 	struct vt *vt = mk(10, 3, 0);
-	/* double height/width lines, single width: text stays normal */
+	/* Lines of double height or width and of single width: the text stays
+	 * normal. */
 	w(vt, "\033#3ab\033#4cd\033#6ef\033#5gh");
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	CHECK(vt->c.x == 8 && vt->c.y == 0);
-	/* 132 columns, reverse screen, smooth scroll, interlace: no change */
+	/* These modes change nothing. */
 	unsigned mode = vt->mode;
 	w(vt, "\033[?3h\033[?5h\033[?4h\033[?9h\033[?3l\033[?5l");
 	CHECK(vt->cols == 10 && vt->mode == mode && vt->c.x == 8);
-	/* blink is no attribute: the cell is as one written without it */
+	/* Blink is no attribute: the cell is as without it. */
 	w(vt, "\r\n\033[5;6mB\033[25m\033[m");
 	CHECK(vt->pri[1]->c[0].cp == 'B' && vt->pri[1]->c[0].attr == ATTR_TEXT);
-	/* DECREQTPARM, LEDs, ENQ, DECID: no answer, nothing written */
+	/* These get no answer and write nothing. */
 	replybuf[0] = 0;
 	w(vt, "\033[x\033[1x\033[1;2q\005\033ZC");
 	CHECK_STR(replybuf, "");
 	CHECK_STR(row(vt, 1), "BC");
-	/* a national set (UK) and G2/G3 shifts are plain ASCII */
+	/* A national set (UK) and the shifts to G2 and G3 give plain ASCII. */
 	w(vt, "\033(A#\033)A\016#\017\033*0\033nx\033o\033Ny");
 	CHECK_STR(row(vt, 1), "BC##xy");
 	CHECK(vt->c.charset[0] == 0 && vt->c.charset[1] == 0 && vt->c.gl == 0);
-	/* VT52 mode is not entered: ESC A afterwards is not "cursor up" */
+	/* VT52 mode is not entered, so ESC A does not move the cursor up. */
 	w(vt, "\033[?2l\033Az");
 	CHECK(vt->c.y == 1 && vt->pri[1]->c[6].cp == 'z');
-	/* nor newline mode: a line feed stays in its column */
+	/* No newline mode either. */
 	w(vt, "\033[20h\033[1;3H\nL");
 	CHECK(vt->c.y == 1 && vt->c.x == 3 && vt->pri[1]->c[2].cp == 'L');
-	/* the alignment pattern (DECALN) is not drawn */
+	/* No DECALN. */
 	w(vt, "\033#8");
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	CHECK_STR(row(vt, 2), "");
@@ -2019,7 +2001,6 @@ static void test_resize(void)
 	CHECK_STR(row(vt, 0), "3");
 	CHECK_STR(row(vt, 2), "5");
 	CHECK(vt->c.y == 2 && vt->hist_count == 2);
-	/* taller again, the lines pushed off come back, and the cursor with them */
 	vt_resize(vt, 12, 6);
 	CHECK_STR(row(vt, 0), "1");
 	CHECK_STR(row(vt, 4), "5");
@@ -2029,19 +2010,19 @@ static void test_resize(void)
 	CHECK(vt->pri[5]->c[11].cp == 'x');
 	vt_free(vt);
 
-	/* Behind the alternate screen the main one keeps the row its cursor was in
-	 * when that one took over, also with 47 and 1047, which save no cursor:
-	 * going by saved_pri, the top row then, it lost its last lines instead. */
+	/* S6. Behind the alternate screen, the main one keeps the row that its
+	 * cursor was in. 47 and 1047 save no cursor. When the resize went by
+	 * saved_pri, which was the first row then, the last lines were lost instead. */
 	static const char *const enter[] = { "\033[?47h", "\033[?1047h", "\033[?1049h" };
 	static const char *const leave[] = { "\033[?47l", "\033[?1047l", "\033[?1049l" };
 	for (int i = 0; i < 3; i++) {
 		vt = mk(10, 6, 10);
 		w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6");
 		w(vt, enter[i]);
-		w(vt, "\033[H"); /* the alternate screen's own cursor asks for no shift */
+		w(vt, "\033[H"); /* the cursor of the alternate screen needs no shift */
 		vt_resize(vt, 10, 4);
 		CHECK(vt->hist_count == 2);
-		/* again: the row counts from where the first resize left it */
+		/* The second resize counts from where the first one left the row. */
 		vt_resize(vt, 10, 2);
 		CHECK(vt->hist_count == 4);
 		CHECK_STR(hist_line(vt, 1), "4");
@@ -2049,13 +2030,14 @@ static void test_resize(void)
 		w(vt, leave[i]);
 		CHECK_STR(row(vt, 0), "5");
 		CHECK_STR(row(vt, 1), "6");
-		/* 1049 brings the cursor back to its line, 47 and 1047 leave it be */
+		/* 1049 brings the cursor back to its line. 47 and 1047 leave it
+		 * where it is. */
 		CHECK(vt->c.y == (i == 2 ? 1 : 0));
 		vt_free(vt);
 	}
 
-	/* a cursor DECSC saved further down than the one left behind moves with
-	 * the screen and stays on it */
+	/* DECSC saved a cursor below the one that was left behind. It moves with the
+	 * screen and stays on it. */
 	vt = mk(10, 6, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\0337\033[4;1H\033[?47h\033[H");
 	vt_resize(vt, 10, 3);
@@ -2065,8 +2047,8 @@ static void test_resize(void)
 	CHECK_STR(row(vt, 2), "6");
 	vt_free(vt);
 
-	/* and one saved above it moves up with its line, into the top row when
-	 * that line went into the history */
+	/* This one was saved above it. It moves up with its line, or to the first
+	 * row if the line went into the history. */
 	vt = mk(10, 6, 10);
 	w(vt, "1\r\n2\r\n3\0337\r\n4\r\n5\r\n6\033[?47h\033[H");
 	vt_resize(vt, 10, 5);
@@ -2075,8 +2057,8 @@ static void test_resize(void)
 	CHECK(vt->hist_count == 4 && vt->saved_pri.y == 0);
 	vt_free(vt);
 
-	/* the other way round: the alternate screen behind the main one keeps
-	 * the row of the cursor it saved, which moves with it once */
+	/* X1. The alternate screen is behind the main one. It keeps the row of its
+	 * saved cursor, which moves only once. */
 	vt = mk(10, 6, 10);
 	w(vt, "\033[?47h\033[6;1Hx\0337\033[?47l");
 	vt_resize(vt, 10, 4);
@@ -2085,8 +2067,9 @@ static void test_resize(void)
 	CHECK(vt->c.y == 3 && vt->c.x == 1);
 	vt_free(vt);
 
-	/* each screen by its own cursor: the alternate one's at the top keeps its
-	 * rows while the main one's at the bottom gives two to the history */
+	/* Each screen goes by its own cursor: the alternate one's is at the top and
+	 * keeps all rows, while the main one's is at the bottom and gives two to the
+	 * history. */
 	vt = mk(10, 6, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\033[?1049h\033[Ha");
 	vt_resize(vt, 10, 4);
@@ -2097,13 +2080,13 @@ static void test_resize(void)
 	CHECK_STR(row(vt, 3), "6");
 	CHECK(vt->c.y == 3);
 	vt_free(vt);
-	/* and the alternate one behind, by the cursor it saved */
+	/* Behind the main screen, the alternate one goes by its saved cursor. */
 	vt = mk(10, 6, 10);
 	w(vt, "\033[?47h\033[2;1Hx\0337\033[?47l\033[6;1H");
 	vt_resize(vt, 10, 4);
 	CHECK(vt->saved_alt.y == 1 && vt->alt[1]->c[0].cp == 'x' && vt->hist_count == 2);
 	vt_free(vt);
-	/* shown, its saved cursor moves up with its rows */
+	/* While it is shown, its saved cursor moves up with its rows. */
 	vt = mk(10, 6, 10);
 	w(vt, "\033[?47h\033[4;1Hy\0337\033[6;1H");
 	vt_resize(vt, 10, 4);
@@ -2112,13 +2095,13 @@ static void test_resize(void)
 	CHECK(vt->c.y == 1 && vt->c.x == 1);
 	vt_free(vt);
 
-	/* fewer columns alone move nothing up; a history too small, or none,
-	 * takes what it can and the rows are the same */
+	/* Fewer columns alone move nothing up. */
 	vt = mk(10, 6, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\033[?47h\033[H");
 	vt_resize(vt, 5, 6);
 	CHECK(vt->hist_count == 0 && vt->pri_y == 5);
 	vt_free(vt);
+	/* Without a history, or with one that is too small, the screen is the same. */
 	for (int cap = 0; cap < 2; cap++) {
 		vt = mk(10, 6, cap);
 		w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\033[?47h\033[H");
@@ -2133,17 +2116,13 @@ static void test_resize(void)
 	}
 }
 
-/* Another width lays the lines of the history out anew (RESIZE.md R1, R2) but
- * the one that goes on into the screen, cuts that one and the rows of both
- * screens (R3, R4, R5); the cursors keep their column (C1) and move with their
- * rows (C2), the screen shows the end of a text that reached its last row still
- * (V2), and the rows count on from the oldest (H5). */
+/* RESIZE.md 2.4 */
 static void test_reflow(void)
 {
-	/* R1, R2: narrower, a wide glyph that does not fit goes on in the next
-	 * row, a join one short behind it; wider again, the line is as it was;
-	 * taken back onto the screen (V2), the cell behind the join is a default
-	 * blank */
+	/* R1, R2. Narrower, a wide character that does not fit goes on in the next
+	 * row, and the join is one cell before the end. Wider again, the line is as
+	 * it was. Back on the screen (V2), the cell behind the join is a default
+	 * blank. */
 	struct vt *vt = mk(6, 3, 10);
 	w(vt, "abcd\xe6\xbc\xa2xy\r\n\r\n\r\n");
 	int64_t first = vt_abs_first(vt);
@@ -2163,7 +2142,7 @@ static void test_reflow(void)
 	CHECK(!vt->pri[1]->wrap && vt->c.x == 0 && vt->c.y == 4);
 	vt_free(vt);
 
-	/* R2: one column has no room for a wide glyph */
+	/* R2 */
 	vt = mk(4, 3, 10);
 	w(vt, "a\xe6\xbc\xa2" "b\r\n\r\n\r\n");
 	first = vt_abs_first(vt);
@@ -2174,8 +2153,8 @@ static void test_reflow(void)
 	CHECK(vt_abs_wraps(vt, first + 1) == 0);
 	vt_free(vt);
 
-	/* R1: a line that went on into a row that is empty now, as a line
-	 * editor leaves it, ends in an empty row still */
+	/* R1. A line went on into a row that is empty now, as a line editor may
+	 * leave it. It still ends in an empty row. */
 	vt = mk(4, 4, 10);
 	w(vt, "abcde\b\033[K\r\n\r\n\r\n\r\n");
 	first = vt_abs_first(vt);
@@ -2189,8 +2168,8 @@ static void test_reflow(void)
 	CHECK_STR(hist_line(vt, 1), "");
 	vt_free(vt);
 
-	/* R1, R2: a line of wide glyphs alone that went on into a row empty
-	 * now has no cell left in one column: it is one row */
+	/* R1, R2. The same with wide characters alone: in one column none is left,
+	 * and the line is one row. */
 	vt = mk(2, 4, 10);
 	w(vt, "\xe6\xbc\xa2\xe6\xbc\xa2\033[2K\r\n\r\n\r\n\r\n");
 	first = vt_abs_first(vt);
@@ -2200,9 +2179,9 @@ static void test_reflow(void)
 	CHECK(vt_abs_wraps(vt, first) == 0);
 	vt_free(vt);
 
-	/* R5: the history's newest line goes on into the screen's first row:
-	 * its rows in the history are cut as R3 has it, a wide glyph cut in half
-	 * erased, a join behind the cut cleared */
+	/* R5, R3. The newest line of the history goes on in the first row of the
+	 * screen, so its rows are only cut. A wide character that is cut in half is
+	 * erased, and a join behind the cut is cleared. */
 	vt = mk(4, 2, 10);
 	w(vt, "a\xe6\xbc\xa2" "bcdefghij");
 	first = vt_abs_first(vt);
@@ -2227,9 +2206,9 @@ static void test_reflow(void)
 	CHECK(!vt->pri[0]->wrap);
 	CHECK_STR(row(vt, 1), "x");
 	vt_free(vt);
-	/* R5, V2: a line editor's command line begins in the history; narrower
-	 * and taller, the rows taken back are those it counted, and the line
-	 * above stays where it was */
+	/* R5, V2. The command line of a line editor begins in the history. Narrower
+	 * and taller, the rows that come back are those that the editor counted, and
+	 * the line above stays in its place. */
 	vt = mk(4, 2, 10);
 	w(vt, "x\r\nabcdefghijkl");
 	CHECK(vt->hist_count == 2 && vt->c.y == 1);
@@ -2242,10 +2221,10 @@ static void test_reflow(void)
 	CHECK(vt->c.x == 1 && vt->c.y == 3);
 	vt_free(vt);
 
-	/* V2: text that reached the last row still does; taller and wider, the
-	 * history's rows, laid out, come back onto the screen above it. The
-	 * oldest row keeps its number (H5). V3: shorter and narrower, a row
-	 * that moves into the history goes on into the screen: it is cut (R5). */
+	/* V2, H5. Text that reached the last row still does. Taller and wider, rows
+	 * of the history are laid out and come back above it, and the oldest row
+	 * keeps its number. V3, R5: shorter and narrower, a row that goes into the
+	 * history still goes on in the screen, so it is only cut. */
 	vt = mk(4, 2, 10);
 	w(vt, "abcdefgh\r\nij");
 	first = vt_abs_first(vt);
@@ -2266,10 +2245,10 @@ static void test_reflow(void)
 	CHECK(vt->c.x == 1 && vt->c.y == 1 && !vt->c.wrapnext);
 	vt_free(vt);
 
-	/* R5: output without a line feed at its end, fish's mark of it wrapped
-	 * into the prompt's row, goes on into the screen: it is cut, and what
-	 * the narrower window cut off is not there again; the line before it
-	 * is laid out (R1) */
+	/* R5, R1. This output has no line feed at its end. fish marks that with a
+	 * sign that wraps into the prompt's row, so the output goes on into the
+	 * screen. It is cut, and what is cut off does not come back. The line before
+	 * it is laid out. */
 	vt = mk(10, 3, 100);
 	w(vt, "$ cat f\r\n0123456789abcdefghijABCDEFGHIJklm"
 	      "\xe2\x8f\x8e         \r\033[K$ ");
@@ -2287,8 +2266,7 @@ static void test_reflow(void)
 	CHECK_STR(row(vt, 2), "$");
 	vt_free(vt);
 
-	/* H3: narrower, more rows than the history holds; the oldest go, and
-	 * the first kept counts on from where they were */
+	/* H3 */
 	vt = mk(4, 1, 2);
 	w(vt, "abcdefghijkl\r\n");
 	first = vt_abs_first(vt);
@@ -2301,8 +2279,8 @@ static void test_reflow(void)
 	CHECK_STR(row(vt, 0), "");
 	CHECK(vt->c.x == 0);
 	vt_free(vt);
-	/* H5: without a history the numbers do not count on, also where a
-	 * shorter window moves rows out at another width */
+	/* H5. Without a history, the numbers do not count on, even if a shorter and
+	 * narrower window moves rows out. */
 	vt = mk(4, 3, 0);
 	w(vt, "abcdefgh\r\nij");
 	first = vt_abs_first(vt);
@@ -2310,9 +2288,8 @@ static void test_reflow(void)
 	CHECK_STR(row(vt, 0), "ij");
 	vt_free(vt);
 
-	/* C1, C2: the cursor keeps its column, the last at most; a saved cursor
-	 * whose row went into the history is clamped onto the first row, in its
-	 * column, and then moves with that row */
+	/* C1, C2. The row of the saved cursor went into the history. The cursor goes
+	 * to the first row in its column, and then moves with that row. */
 	vt = mk(10, 3, 10);
 	w(vt, "abcdefghij\033[1;5H\0337\033[3;1H$ ab\033[3C");
 	CHECK(vt->c.x == 7 && vt->c.y == 2 && vt->saved_pri.x == 4 && vt->saved_pri.y == 0);
@@ -2331,8 +2308,7 @@ static void test_reflow(void)
 	CHECK(vt->saved_pri.x == 4 && vt->saved_pri.y == 1);
 	vt_free(vt);
 
-	/* C1: a pending wrap stays at the same width, at another it goes, the
-	 * saved cursor's too */
+	/* C1 */
 	vt = mk(4, 2, 0);
 	w(vt, "abcd\0337");
 	CHECK(vt->c.wrapnext && vt->c.x == 3 && vt->saved_pri.wrapnext);
@@ -2341,9 +2317,9 @@ static void test_reflow(void)
 	CHECK(!vt->saved_pri.wrapnext && vt->saved_pri.x == 3);
 	vt_free(vt);
 
-	/* C1, X1: the alternate screen's saved cursor, its row cut off the top,
-	 * is clamped onto the first row and its pending wrap goes; the next
-	 * character writes over the last column */
+	/* C1, X1. The row of the alternate screen's saved cursor is cut off at the
+	 * top. The cursor goes to the first row without its pending wrap, so the
+	 * next character goes over the last column. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?1049h\033[1;10Hx\0337\033[4;1H");
 	CHECK(vt->saved_alt.wrapnext && vt->saved_alt.y == 0);
@@ -2352,9 +2328,7 @@ static void test_reflow(void)
 	CHECK(vt->c.y == 0 && vt->c.x == 9 && vt->alt[0]->c[9].cp == 'y');
 	vt_free(vt);
 
-	/* R3, R4: both screens are cut, the main one behind the alternate one
-	 * too, a join behind the cut cleared; the saved cursor 1049 brings back
-	 * keeps its column */
+	/* R3, R4. The main screen is cut behind the alternate one too. */
 	vt = mk(6, 4, 10);
 	w(vt, "xyzxyzxy\r\nabcdefgh\033[?1049h\033[HABCDEFGH");
 	CHECK(vt_resize(vt, 4, 4));
@@ -2372,10 +2346,10 @@ static void test_reflow(void)
 	CHECK(vt->c.x == 2 && vt->c.y == 3 && !vt->c.wrapnext);
 	vt_free(vt);
 
-	/* R4: a shell's line editor finds its prompt and its line in the rows
-	 * it counted: wider, each row stays where it was, a join that fits
-	 * short of the last column; narrower, a row is cut, a join behind the
-	 * cut cleared, and the text cut off is not there again */
+	/* R4. A line editor finds its prompt and its line in the rows that it
+	 * counted. Wider, each row stays in its place, and a join is then before the
+	 * last column. Narrower, the rows are cut, a join behind the cut is cleared,
+	 * and text that was cut off does not come back. */
 	vt = mk(10, 4, 10);
 	w(vt, "out1\r\nout2out2out2\r\n$ abcdefghijklm");
 	CHECK(vt->hist_count == 1 && vt->c.x == 5 && vt->c.y == 3);
@@ -2397,8 +2371,8 @@ static void test_reflow(void)
 	CHECK_STR(row(vt, 2), "$ abcd");
 	vt_free(vt);
 
-	/* R1: the default blanks before a join are the line's cells: a row that
-	 * goes on over blanks alone, as J2 leaves it, is laid out with them */
+	/* R1, J2. Default blanks before a join belong to the line, which goes on
+	 * over them. They are laid out with it. */
 	vt = mk(8, 3, 10);
 	w(vt, "\033[8G\xe6\xbc\xa2\033[2K\r\n\r\n\r\n");
 	first = vt_abs_first(vt);
@@ -2406,8 +2380,8 @@ static void test_reflow(void)
 	CHECK(vt_resize(vt, 6, 3) && vt->hist_count == 3);
 	CHECK(vt_abs_wraps(vt, first) == 6 && vt_abs_wraps(vt, first + 1) == 1);
 	vt_free(vt);
-	/* H1, R2: a row laid out keeps its content only: a default blank left
-	 * when the glyph after it is dropped in one column is none */
+	/* H1, R2. In one column the wide character is dropped. The default blank
+	 * that it leaves is no content, so the row does not keep it. */
 	vt = mk(2, 2, 10);
 	w(vt, "\033[2G\xe6\xbc\xa2\r\n\r\n");
 	first = vt_abs_first(vt);
@@ -2415,7 +2389,7 @@ static void test_reflow(void)
 	CHECK(vt_resize(vt, 1, 2) && vt->hist_count == 1);
 	CHECK(vt_abs_line(vt, first, &hl) && hl == 0 && vt_abs_wraps(vt, first) == 0);
 	vt_free(vt);
-	/* R2: a glyph dropped in one column ends no row: the line is one row */
+	/* R2. Nor does a dropped character end a row: the line is one row. */
 	vt = mk(4, 3, 10);
 	w(vt, "a\xe6\xbc\xa2\r\n\r\n\r\n");
 	CHECK(vt->hist_count == 1 && vt_resize(vt, 1, 3) && vt->hist_count == 1);
@@ -2423,8 +2397,8 @@ static void test_reflow(void)
 	CHECK(!vt_abs_wraps(vt, vt_abs_first(vt)));
 	vt_free(vt);
 
-	/* V3: e is the last row that has content or goes on: a join over
-	 * default blanks counts, at the same width and at another */
+	/* V3. A row that goes on counts for e too, even if it has only default
+	 * blanks, at the same width and at another. */
 	for (int cols = 4; cols < 6; cols++) {
 		vt = mk(4, 4, 10);
 		w(vt, "top\033[3;4H\xe6\xbc\xa2\033[2K\033[2;1H");
@@ -2433,8 +2407,7 @@ static void test_reflow(void)
 		vt_free(vt);
 	}
 
-	/* X2: behind the alternate screen S6 moves with the main screen's rows
-	 * at another width too */
+	/* X2, S6, at another width. */
 	vt = mk(10, 4, 10);
 	w(vt, "1\r\n2\r\n3\r\n4\033[?47h");
 	CHECK(vt->pri_y == 3 && vt_resize(vt, 8, 2) && vt->hist_count == 2 && vt->pri_y == 1);
@@ -2446,22 +2419,17 @@ static void test_reflow(void)
 
 #define MARK "\033]133;A\007"
 
-/* A prompt its shell marked (RESIZE.md 2.10): the mark is the row's the cursor
- * is in (P1) and stays with it until the row is new or erased from another
- * (P2); another width lays the rows above it out with the history (P3), and
- * the rows from it on stay where they were, the last rows laid out above them
- * (P4). */
+/* RESIZE.md 2.10 */
 static void test_prompt(void)
 {
-	/* P1: the cursor's row of the main screen; options behind the A are
-	 * passed over, ST ends it as BEL does */
+	/* P1 */
 	struct vt *vt = mk(6, 4, 10);
 	w(vt, "a\r\n" MARK "$ ");
 	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
 	w(vt, "\r\n\033]133;A;click_events=1\033\\$ ");
 	CHECK(vt->pri[2]->prompt);
-	/* P1: not the row a command line goes on in (k=s), not B, C or D, not
-	 * another word, and nothing on the alternate screen */
+	/* P1. None of these marks a row: k=s (the row that a command line goes on
+	 * in), B, C and D, other words, and anything on the alternate screen. */
 	w(vt, "\r\n\033]133;A;k=s\007\033]133;A;x=1;k=s\007\033]133;B\007\033]133;C\007"
 	      "\033]133;D;0\007\033]133;AA\007\033]133\007\033]133;\007");
 	CHECK(!vt->pri[3]->prompt);
@@ -2471,7 +2439,8 @@ static void test_prompt(void)
 	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt && vt->pri[2]->prompt && !vt->pri[3]->prompt);
 	vt_free(vt);
 
-	/* P1: one that VT9 cut marks nothing; one that just fits marks */
+	/* P1, VT9. A mark that is too long and gets cut marks nothing. One that just
+	 * fits does. */
 	{
 		static char seq[VT_OSC_MAX + 16];
 		for (int cut = 0; cut < 2; cut++) {
@@ -2487,8 +2456,8 @@ static void test_prompt(void)
 		}
 	}
 
-	/* P2: the mark goes up with its row, and not into the history: a taller
-	 * window takes the row back without it */
+	/* P2. The mark moves up with its row, but not into the history. When a
+	 * taller window takes the row back, it has none. */
 	vt = mk(6, 3, 10);
 	w(vt, "a\r\n" MARK "$ \r\nb\r\n");
 	CHECK(vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt);
@@ -2499,29 +2468,28 @@ static void test_prompt(void)
 	CHECK_STR(row(vt, 1), "$");
 	CHECK(!vt->pri[1]->prompt);
 	vt_free(vt);
-	/* P2: at another height it stays with its row */
+	/* P2 */
 	vt = mk(6, 3, 10);
 	w(vt, "a\r\nb\r\n" MARK "$ ");
 	CHECK(vt_resize(vt, 6, 2) && vt->hist_count == 1 && vt->pri[1]->prompt && !vt->pri[0]->prompt);
 	CHECK(vt_resize(vt, 6, 4) && vt->hist_count == 0 && vt->pri[2]->prompt && !vt->pri[1]->prompt);
 	vt_free(vt);
-	/* P2: IL moves it down with its row, and the row put in has none; DL
-	 * takes the row and its mark, and the row that comes in is new */
+	/* P2. IL and DL. */
 	vt = mk(6, 4, 0);
 	w(vt, MARK "$ \033[L");
 	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
 	w(vt, "\033[2;1H\033[M");
 	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt && !vt->pri[3]->prompt);
-	/* and RI at the top: the new first row has none */
+	/* RI: the new first row has no mark. */
 	w(vt, "\033[H" MARK "\033M");
 	CHECK(!vt->pri[0]->prompt && vt->pri[1]->prompt);
-	/* and the last row, which IL takes, comes in above as a new one */
+	/* IL pushes out the last row, which comes back above as a new one. */
 	w(vt, "\033[2J\033[4;1H" MARK "\033[H\033[L");
 	CHECK(!vt->pri[0]->prompt && !vt->pri[1]->prompt && !vt->pri[2]->prompt && !vt->pri[3]->prompt);
 	vt_free(vt);
-	/* P2: EL, a print over it and ED 0 in its own row leave it, as a line
-	 * editor draws its prompt again; ED that erases the row from another
-	 * one, ED 2 and RIS take it */
+	/* P2. A line editor draws its prompt again with EL, by writing over it, and
+	 * with ED 0 in its own row, and the mark stays. ED from another row, ED 2
+	 * and RIS remove it. */
 	vt = mk(6, 4, 0);
 	w(vt, "a\r\n" MARK "$ x\r\033[K$ \033[2K\r\033[J$ ");
 	CHECK(vt->pri[1]->prompt);
@@ -2541,11 +2509,11 @@ static void test_prompt(void)
 	CHECK(!vt->pri[2]->prompt && !vt->pri[0]->prompt);
 	vt_free(vt);
 
-	/* P3: narrower, the rows above the prompt are laid out with the history,
-	 * a line that began in it too; the prompt's rows are cut (R4). P4: they
-	 * stay in their rows, the last rows laid out above them and the others
-	 * in the history. Without the mark all four rows are cut, and the line
-	 * of the history with them (R5). */
+	/* P3, R4, P4. Narrower, the rows above the prompt are laid out with the
+	 * history, also a line that began there. The prompt's rows are cut and stay
+	 * in their place, with the last rows laid out above them, and the others in
+	 * the history. Without the mark, all four rows are cut, and with them the
+	 * line in the history (R5). */
 	for (int marked = 0; marked < 2; marked++) {
 		vt = mk(8, 4, 10);
 		w(vt, "abcdefghij\r\nkl\r\n");
@@ -2567,8 +2535,8 @@ static void test_prompt(void)
 		CHECK_STR(row(vt, 3), "78");
 		CHECK(!vt->pri[2]->wrap && vt->pri[2]->prompt == marked && !vt->pri[0]->prompt);
 		CHECK(vt->c.x == 2 && vt->c.y == 3);
-		/* wider again: the line above is whole, the prompt's rows are as
-		 * the narrower window cut them */
+		/* Wider again, the line above is whole. The rows of the prompt are
+		 * as the narrower window cut them. */
 		CHECK(vt_resize(vt, 8, 4) && vt->hist_count == 1 && vt_abs_first(vt) == first);
 		CHECK_STR(hist_line(vt, 1), marked ? "abcdefgh" : "abcd");
 		CHECK(vt_abs_wraps(vt, first) == (marked ? 8 : 0));
@@ -2580,9 +2548,9 @@ static void test_prompt(void)
 		vt_free(vt);
 	}
 
-	/* P4: wider, the rows above take fewer rows and the history has none to
-	 * show: the prompt's rows move up, the cursor with them. Narrower again,
-	 * they stay there, and the row that has no room goes into the history. */
+	/* P4. Wider, the lines above take fewer rows, and the history has none to
+	 * show. So the prompt's rows move up, and the cursor with them. Narrower
+	 * again they stay there, and the row that has no room goes into the history. */
 	vt = mk(4, 4, 10);
 	w(vt, "abcdef\r\n" MARK "$ x");
 	CHECK(vt->c.x == 3 && vt->c.y == 2 && vt->pri[2]->prompt);
@@ -2599,10 +2567,9 @@ static void test_prompt(void)
 	CHECK(vt->pri[1]->prompt && vt->c.x == 3 && vt->c.y == 1);
 	vt_free(vt);
 
-	/* P4, V2: taller and wider, the rows above the prompt are the last laid
-	 * out, as many as there are; V3: shorter and narrower, the window moves
-	 * a row into the history, and the rows laid out that have no room go
-	 * with it */
+	/* P4, V2, V3. Taller and wider, the last rows laid out are above the prompt,
+	 * as many as there are. Shorter and narrower, a row goes into the history,
+	 * and so do the rows laid out that have no room. */
 	vt = mk(4, 3, 10);
 	w(vt, "abcdef\r\ngh\r\n" MARK "$ ");
 	CHECK(vt->hist_count == 1 && vt->c.y == 2);
@@ -2619,9 +2586,10 @@ static void test_prompt(void)
 	CHECK(vt->pri[1]->prompt && vt->c.x == 2 && vt->c.y == 1);
 	vt_free(vt);
 
-	/* P3: the lowest mark at or above the cursor's row counts, and a row
-	 * laid out has none; a mark below the cursor does not count, and with
-	 * the one in the first row no row is above it: all are cut */
+	/* P3. Of two marks, the one at the cursor's row or next above it counts. A
+	 * row that is laid out has none. A mark below the cursor does not count. If
+	 * the one that counts is in the first row, there is nothing above it, and
+	 * all rows are cut. */
 	vt = mk(4, 4, 10);
 	w(vt, MARK "abcdef\r\n" MARK "ghijkl");
 	CHECK(vt->pri[0]->prompt && vt->pri[2]->prompt && vt->c.y == 3);
@@ -2642,8 +2610,8 @@ static void test_prompt(void)
 	CHECK(vt->pri[0]->prompt && vt->pri[2]->prompt && vt->c.y == 1);
 	vt_free(vt);
 
-	/* P3, R5: a line that goes on into the prompt's row is cut with it, the
-	 * line before it laid out */
+	/* P3, R5. A line that goes on into the prompt's row is cut with it. The line
+	 * before it is laid out. */
 	vt = mk(4, 3, 10);
 	w(vt, "abcdef\r\nghijkl" MARK "mn");
 	CHECK(vt->hist_count == 1 && vt->pri[2]->prompt && vt->pri[1]->wrap == 4);
@@ -2657,9 +2625,9 @@ static void test_prompt(void)
 	CHECK(vt->pri[2]->prompt && !vt->pri[1]->prompt);
 	vt_free(vt);
 
-	/* P3: shorter and narrower, the screen starts below the prompt's row
-	 * (V3): the row goes into the history with its mark, and the resize does
-	 * what it does without the mark */
+	/* P3, V3. Shorter and narrower, the screen begins below the prompt's row,
+	 * which goes into the history with its mark. The result is as without the
+	 * mark. */
 	{
 		struct vt *a = mk(4, 6, 10), *b = mk(4, 6, 10);
 		w(a, "abcdef" MARK "gh\r\n1\r\n2\r\n3\r\n4");
@@ -2675,8 +2643,8 @@ static void test_prompt(void)
 		vt_free(b);
 	}
 
-	/* P3, P4 behind the alternate screen: the row the cursor left there
-	 * stands for it (S6), and moves up with the prompt's rows */
+	/* P3, P4, S6. Behind the alternate screen, the row that the cursor left
+	 * counts as its row, and moves up with the prompt's rows. */
 	vt = mk(4, 3, 10);
 	w(vt, "abcdef\r\n" MARK "$ \033[?1049h");
 	CHECK(vt->pri_y == 2 && vt_resize(vt, 6, 3) && vt->pri_y == 1);
@@ -2687,13 +2655,12 @@ static void test_prompt(void)
 	vt_free(vt);
 }
 
-/* A taller window takes the newest history lines back onto the main screen, as
- * xterm does, so what a shorter one pushed off returns with it (RESIZE.md
- * H6). */
+/* H6 */
 static void test_resize_back(void)
 {
-	/* no more than the rows it grew by, and the history goes on after them: a
-	 * ring that has gone round, its head taken back past the start */
+	/* A taller window takes back no more rows than it grew by, and the history
+	 * goes on behind them. Here the history is a ring that has gone round, and
+	 * its head moves back past the start. */
 	struct vt *vt = mk(10, 3, 4);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9");
 	CHECK(vt->hist_count == 4 && vt->scrolled == 6);
@@ -2713,7 +2680,7 @@ static void test_resize_back(void)
 	CHECK_STR(row(vt, 4), "c");
 	vt_free(vt);
 
-	/* more rows than the history has lines: blank ones below, as before */
+	/* If the history has fewer lines, blank rows come in below. */
 	vt = mk(10, 2, 10);
 	w(vt, "1\r\n2\r\n3");
 	CHECK(vt_resize(vt, 10, 6));
@@ -2723,7 +2690,7 @@ static void test_resize_back(void)
 	CHECK(vt->c.y == 2 && vt->hist_count == 0 && vt->scrolled == 0);
 	vt_free(vt);
 
-	/* without a history there is nothing to take */
+	/* Without a history there is nothing to take back. */
 	vt = mk(10, 2, 0);
 	w(vt, "1\r\n2\r\n3");
 	CHECK(vt_resize(vt, 10, 4));
@@ -2732,7 +2699,7 @@ static void test_resize_back(void)
 	CHECK(vt->c.y == 1 && vt->scrolled == 0);
 	vt_free(vt);
 
-	/* a line that goes on in the next row still does on the screen */
+	/* A line that goes on in the next row still does on the screen. */
 	vt = mk(5, 2, 10);
 	w(vt, "abcdefgh\r\nX");
 	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 5);
@@ -2743,9 +2710,9 @@ static void test_resize_back(void)
 	CHECK(vt->pri[1]->wrap == 0);
 	vt_free(vt);
 
-	/* Behind the alternate screen too, which gets none itself: the main
-	 * screen's cursor row and its saved cursor move down with the lines, so a
-	 * shorter window afterwards pushes the same ones off again. */
+	/* Behind the alternate screen, the main one takes lines back too. The
+	 * cursor's row and the saved cursor move down with them, so a shorter window
+	 * then pushes off the same lines again. The alternate screen gets none. */
 	static const char *const enter[] = { "\033[?47h", "\033[?1049h" };
 	static const char *const leave[] = { "\033[?47l", "\033[?1049l" };
 	for (int i = 0; i < 2; i++) {
@@ -2767,17 +2734,17 @@ static void test_resize_back(void)
 		vt_free(vt);
 	}
 
-	/* Shorter and taller again leaves a full screen and its history as they
-	 * were, cell for cell: lines that wrap, wide glyphs and colors, against a
-	 * second terminal that was never resized. */
+	/* Shorter and then taller again, a full screen and its history must be as
+	 * they were, cell for cell. A second terminal that was never resized shows
+	 * it, with lines that wrap, wide characters and colors. */
 	fuzz_state = 0x9e3779b97f4a7c15ULL;
 	int bad = 0;
 	for (int round = 0; round < 300; round++) {
 		int cols = 2 + (int)(fuzz_rand() % 30), rows = 2 + (int)(fuzz_rand() % 8);
 		struct vt *a = mk(cols, rows, 256), *b = mk(cols, rows, 256);
-		/* at least a screenful, so the cursor ends in the last row */
+		/* at least a screenful, so that the cursor ends in the last row */
 		for (int i = rows + (int)(fuzz_rand() % 20); i > 0; i--) {
-			char s[2 * 31 * 5 + 3]; /* 2 * cols pieces of 5 bytes at most */
+			char s[2 * 31 * 5 + 3]; /* up to 2 * cols pieces of 5 bytes */
 			int n = 0;
 			for (int k = (int)(fuzz_rand() % (unsigned)(2 * cols)); k > 0; k--) {
 				switch (fuzz_rand() % 12) {
@@ -2815,13 +2782,11 @@ static void test_resize_back(void)
 static void test_index_and_charsets(void)
 {
 	struct vt *vt = mk(5, 3, 10);
-	/* IND keeps the column, and scrolls at the bottom */
 	w(vt, "a\033Db");
 	CHECK(vt->pri[1]->c[1].cp == 'b' && vt->c.y == 1 && vt->c.x == 2);
 	w(vt, "\033[3;2H\033D");
 	CHECK(vt->c.y == 2 && vt->c.x == 1 && vt->hist_count == 1);
 	CHECK_STR(row(vt, 0), " b");
-	/* NEL goes to the start of the next row, and scrolls too */
 	w(vt, "\033[1;4H\033E");
 	CHECK(vt->c.y == 1 && vt->c.x == 0);
 	w(vt, "\033[3;4H\033E");
@@ -2829,16 +2794,16 @@ static void test_index_and_charsets(void)
 	vt_free(vt);
 
 	vt = mk(10, 3, 0);
-	/* G1 is ASCII until it is set: SO alone changes nothing */
+	/* G1 is ASCII until it is set, so SO alone changes nothing. */
 	w(vt, "\016q\017");
 	CHECK(vt->pri[0]->c[0].cp == 'q');
-	/* with G1 as line drawing SO and SI switch, and G0 stays */
+	/* Graphics in G1. */
 	w(vt, "\033)0q\016q\017q");
 	CHECK(vt->pri[0]->c[1].cp == 'q' && vt->pri[0]->c[2].cp == 0x2500 && vt->pri[0]->c[3].cp == 'q');
-	/* G0 as line drawing does not touch G1 */
+	/* Graphics in G0. */
 	w(vt, "\033)B\033(0q\016q\017q\033(B");
 	CHECK(vt->pri[0]->c[4].cp == 0x2500 && vt->pri[0]->c[5].cp == 'q' && vt->pri[0]->c[6].cp == 0x2500);
-	/* DECSC and DECRC take the charsets along, and the position */
+	/* DECSC and DECRC also save the charsets. */
 	w(vt, "\033[2;1H\033)0\016\0337\017\033)Bq");
 	CHECK(vt->pri[1]->c[0].cp == 'q' && vt->c.gl == 0);
 	w(vt, "\0338q");
@@ -2846,14 +2811,11 @@ static void test_index_and_charsets(void)
 	vt_free(vt);
 }
 
-/* VT44: the marks as what draws takes them. A row marked, rows marked, asked
- * for, counted and taken, and none of it for a row the screen does not have,
- * nor past the marks (under ASan); the block that moved, and none once it is
- * taken. */
+/* VT44. Under ASan, which finds anything past the marks. */
 static void test_vt44_marks(void)
 {
 	struct vt *vt = mk(10, 4, 10);
-	CHECK(vt_marked_rows(vt, 0, 3) == 4 && vt_shift(vt).n == 0); /* as new: all, no block */
+	CHECK(vt_marked_rows(vt, 0, 3) == 4 && vt_shift(vt).n == 0); /* as new: all rows, no block */
 	for (int r = 0; r < 4; r++)
 		vt_drawn(vt, r);
 	CHECK(!vt_marked_rows(vt, 0, 3));
@@ -2861,7 +2823,7 @@ static void test_vt44_marks(void)
 	CHECK(!vt_marked(vt, 0) && !vt_marked(vt, 1) && vt_marked(vt, 2) && !vt_marked(vt, 3));
 	CHECK(vt_marked_rows(vt, 0, 3) == 1 && vt_marked_rows(vt, 2, 2) == 1);
 	CHECK(!vt_marked_rows(vt, 0, 1) && !vt_marked_rows(vt, 3, 3));
-	/* a row the screen does not have is not marked, asked for or taken */
+	/* A row that the screen does not have is not marked, asked for or taken. */
 	vt_mark(vt, -1);
 	vt_mark(vt, 4);
 	CHECK(!vt_marked(vt, -1) && !vt_marked(vt, 4) && vt_marked_rows(vt, 0, 3) == 1);
@@ -2870,11 +2832,11 @@ static void test_vt44_marks(void)
 	CHECK(vt_marked(vt, 2));
 	vt_drawn(vt, 2);
 	CHECK(!vt_marked(vt, 2) && !vt_marked_rows(vt, 0, 3));
-	/* rows a to b, both of them, and those of them the screen has */
+	/* Of rows a to b, both included, those that the screen has. */
 	vt_mark_rows(vt, 1, 2);
 	CHECK(!vt_marked(vt, 0) && vt_marked(vt, 1) && vt_marked(vt, 2) && !vt_marked(vt, 3));
 	CHECK(vt_marked_rows(vt, 1, 2) == 2 && vt_marked_rows(vt, 1, 1) == 1);
-	vt_mark_rows(vt, 1, 0); /* none */
+	vt_mark_rows(vt, 1, 0); /* no rows */
 	CHECK(vt_marked_rows(vt, 0, 3) == 2 && !vt_marked_rows(vt, 2, 1));
 	vt_mark_rows(vt, -5, 0);
 	CHECK(vt_marked(vt, 0) && !vt_marked(vt, 3));
@@ -2883,15 +2845,16 @@ static void test_vt44_marks(void)
 	CHECK(vt_marked(vt, 0));
 	vt_mark_rows(vt, 3, 99);
 	CHECK(vt_marked_rows(vt, 0, 3) == 4 && vt_marked_rows(vt, -5, 99) == 4);
-	/* what the VT core marks is asked for and taken the same way (VT33) */
+	/* VT33 */
 	for (int r = 0; r < 4; r++)
 		vt_drawn(vt, r);
 	w(vt, "\033[2;1Hx");
 	CHECK(vt_marked(vt, 1) && vt_marked_rows(vt, 0, 3) == 1);
 	vt_mark_all(vt);
 	CHECK(vt_marked_rows(vt, 0, 3) == 4);
-	/* the block: a region that scrolled, its first and last row and by how
-	 * many; taken, none waits, the marks stay, and the next starts anew */
+	/* A region scrolls: the block has its first and last row, and by how many.
+	 * Once it is taken, none is left, the marks stay, and the next one begins
+	 * anew. */
 	w(vt, "\033[1;1Ha\r\nb\r\nc\r\nd");
 	for (int r = 0; r < 4; r++)
 		vt_drawn(vt, r);
@@ -2907,8 +2870,7 @@ static void test_vt44_marks(void)
 	vt_free(vt);
 }
 
-/* VT48: what the other modules ask, each a number of its own, so that one
- * given for another shows */
+/* VT48. Each answer is a different number, so that a mix-up shows. */
 static void test_vt48_asked(void)
 {
 	struct vt *vt = mk(10, 4, 20);
@@ -2919,8 +2881,8 @@ static void test_vt48_asked(void)
 	w(vt, "\033[?1000;1006h\033[5 q\033[2;8H");
 	CHECK(vt_mode(vt) == (MODE_AUTOWRAP | MODE_MOUSE_BTN | MODE_MOUSE_SGR));
 	CHECK(vt_cursor_x(vt) == 7 && vt_cursor_y(vt) == 1 && vt_cursor_style(vt) == CURSOR_BAR);
-	/* five rows into the history; the cursor's is the screen's, also with
-	 * the view back */
+	/* Five rows go into the history. The cursor is the screen's, also with the
+	 * view scrolled back. */
 	w(vt, "\033[4;1H\n\n\n\n\nabc");
 	CHECK(vt_history(vt) == 5 && vt_view(vt) == 0);
 	vt_scroll_view(vt, 2);
@@ -2928,7 +2890,8 @@ static void test_vt48_asked(void)
 	CHECK(vt_cursor_x(vt) == 3 && vt_cursor_y(vt) == 3);
 	vt_scroll_view(vt, vt_history(vt)); /* as far as it goes (VT32) */
 	CHECK(vt_view(vt) == 5);
-	/* the alternate screen: the history is there, the view does not go to it */
+	/* On the alternate screen the history is still there, but the view does not
+	 * go to it. */
 	w(vt, "\033[?1049h");
 	vt_scroll_view(vt, vt_history(vt));
 	CHECK(vt_history(vt) == 5 && vt_view(vt) == 0);
@@ -2937,15 +2900,14 @@ static void test_vt48_asked(void)
 	CHECK(vt_resize(vt, 12, 3) && vt_cols(vt) == 12 && vt_rows(vt) == 3);
 	vt_free(vt);
 
-	/* the last cell before the wrap, as the cursor is drawn there */
+	/* With a wrap pending, the cursor is in the last column. */
 	vt = mk(4, 2, 0);
 	w(vt, "abcd");
 	CHECK(vt_cursor_x(vt) == 3 && vt_cursor_y(vt) == 0);
 	vt_free(vt);
 }
 
-/* VT33: the display draws dirty rows, and a new cursor shape must reach the
- * screen */
+/* VT33 */
 static void test_cursor_style_redraw(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -2967,37 +2929,38 @@ static void test_origin(void)
 	vt_free(vt);
 }
 
-/* Where mwt follows xterm 407 (measured 2026-11-17) */
+/* Where mwt follows xterm 407 (measured 2026-11-17). */
 static void test_xterm_details(void)
 {
 	struct vt *vt = mk(5, 6, 0);
-	/* parameters past the 24th are dropped, digits included: 0;x24 3;1 was red.
-	 * xterm keeps 30, so there it is bold italic; dropping is DEC's rule */
+	/* Parameters after the 24th are dropped with their digits, as on a DEC
+	 * terminal. The digits after these 24 zeros were once read as 31, which is
+	 * red. xterm keeps 30 parameters, so there it is bold and italic. */
 	w(vt, "\033[0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;3;1mX");
 	CHECK(vt->pri[0]->c[0].fg == COL_DEFAULT_FG);
 	w(vt, "\033[1;3;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;5H");
 	CHECK(vt->c.y == 0 && vt->c.x == 2);
 
-	/* DECXCPR is relative to the scroll region in origin mode, as CPR */
+	/* In origin mode, DECXCPR counts from the top margin, as CPR does. */
 	w(vt, "\033[3;5r\033[?6h\033[2;2H");
 	replybuf[0] = 0;
 	w(vt, "\033[6n\033[?6n");
 	CHECK_STR(replybuf, "\033[2;2R\033[?2;2R");
 	w(vt, "\033[?6l\033[r\033[2J\033[H");
 
-	/* EL and ECH drop a pending wrap, as in xterm 407: x lands in the last column */
+	/* EL and ECH drop a pending wrap, so the x goes into the last column. */
 	w(vt, "abcde\033[Kx");
 	CHECK_STR(row(vt, 0), "abcdx");
 	CHECK_STR(row(vt, 1), "");
 	w(vt, "\033[2;1Habcde\033[Xx");
 	CHECK_STR(row(vt, 1), "abcdx");
-	/* so do ED 0 to 2, checked against xterm 407; ED 3 erases only history */
+	/* So do ED 0 to 2. ED 3 only erases the history. */
 	w(vt, "\033[2J\033[Habcde\033[1Jx");
 	CHECK_STR(row(vt, 0), "    x");
 	w(vt, "\033[2J\033[Habcde\033[3Jx");
 	CHECK_STR(row(vt, 1), "x");
 	w(vt, "\033[2J\033[H");
-	/* ESC = and ESC > (smkx, is2) keep it, and so does DECSC/DECRC */
+	/* ESC = and ESC > (smkx, is2) keep it, and so do DECSC and DECRC. */
 	w(vt, "\033[3;1Habcde\033=x");
 	CHECK_STR(row(vt, 2), "abcde");
 	CHECK_STR(row(vt, 3), "x");
@@ -3006,7 +2969,7 @@ static void test_xterm_details(void)
 	CHECK_STR(row(vt, 5), "x");
 	vt_free(vt);
 
-	/* 47 never clears; 1047 clears the alternate screen when leaving it */
+	/* 47 never clears the alternate screen. 1047 clears it on leaving. */
 	vt = mk(10, 3, 0);
 	w(vt, "\033[?47hALT\033[?47l\033[?1047h");
 	CHECK_STR(row(vt, 0), "ALT");
@@ -3017,35 +2980,39 @@ static void test_xterm_details(void)
 	vt_free(vt);
 }
 
-/* The ASCII fast path in vt_write writes runs; it must leave what put() would */
+/* vt_write() writes ASCII in runs. The result must be as with put(). */
 static void test_ascii_runs(void)
 {
 	struct vt *vt = mk(5, 3, 0);
-	/* a run starting on a wide glyph's right half, one ending on a left half */
+	/* One run begins on the right half of a wide character, and one ends on a
+	 * left half. */
 	w(vt, "\xe4\xb8\x80xy\033[1;2Hab");
 	CHECK_STR(row(vt, 0), " aby");
 	CHECK(!(vt->pri[0]->c[0].attr & (ATTR_WIDE | ATTR_WDUMMY)));
 	w(vt, "\033[2;4H\xe4\xb8\x80\033[2;1Habcd");
 	CHECK_STR(row(vt, 1), "abcd");
 	CHECK(!(vt->pri[1]->c[4].attr & (ATTR_WIDE | ATTR_WDUMMY)));
-	/* a run to the end of the row defers the wrap, the next byte takes it */
+	/* A run to the end of the row leaves the wrap pending, and the next byte
+	 * wraps. */
 	w(vt, "\033[3;1Habcde");
 	CHECK(vt->c.x == 4 && vt->c.wrapnext);
-	w(vt, "f"); /* the bottom row: the screen scrolls */
+	w(vt, "f"); /* in the last row, so the screen scrolls */
 	CHECK_STR(row(vt, 1), "abcde");
 	CHECK_STR(row(vt, 2), "f");
 	CHECK(vt->lastcp == 'f');
-	/* no autowrap: the run stops at the edge, the rest lands in the last column */
+	/* Without autowrap the run stops at the edge, and the last byte ends up in
+	 * the last column. */
 	w(vt, "\033[?7l\033[1;1Hvwxyz123");
 	CHECK_STR(row(vt, 0), "vwxy3");
 	w(vt, "\033[?7h");
-	/* insert mode goes through put() */
+	/* Insert mode. */
 	w(vt, "\033[2J\033[1;1Habc\033[1;1H\033[4hXY\033[4l");
 	CHECK_STR(row(vt, 0), "XYabc");
 	w(vt, "\033(0q\033(B");
 	CHECK(vt->pri[0]->c[2].cp == 0x2500 && (vt->pri[0]->c[2].attr & ATTR_DECGFX));
-	/* DEC graphics in a run: from 0x5f mapped and marked, below as they are,
-	 * with the template's attributes; REP repeats the byte, mapped again */
+	/* DEC graphics in a run: bytes from 0x5f on are mapped and marked, and those
+	 * below stay as they are, all with the cursor's attributes. REP repeats the
+	 * byte, and it is mapped again. */
 	w(vt, "\033[2J\033[1;1H\033[1m\033(0Aqx_\033(B\033[0m");
 	CHECK(vt->pri[0]->c[0].cp == 'A' && !(vt->pri[0]->c[0].attr & ATTR_DECGFX) &&
 	      (vt->pri[0]->c[0].attr & ATTR_BOLD));
@@ -3053,13 +3020,14 @@ static void test_ascii_runs(void)
 	CHECK((vt->pri[0]->c[1].attr & (ATTR_DECGFX | ATTR_BOLD)) == (ATTR_DECGFX | ATTR_BOLD));
 	w(vt, "\033[1;1H\033(0q\033[b\033(B");
 	CHECK(vt->pri[0]->c[1].cp == 0x2500 && (vt->pri[0]->c[1].attr & ATTR_DECGFX));
-	/* attributes and color from the template, on every cell of the run */
+	/* Attributes and color, on every cell of the run. */
 	w(vt, "\033[2;1H\033[1;31mabc\033[0m");
 	CHECK(vt->pri[1]->c[0].fg == 1 && vt->pri[1]->c[2].fg == 1 && (vt->pri[1]->c[2].attr & ATTR_BOLD));
 	vt_free(vt);
 }
 
-/* CSI parameters skip feed() in vt_write; split anywhere they must add up the same */
+/* CHECK7. vt_write() reads CSI parameters without feed(). Split anywhere, they must
+ * give the same. */
 static void test_csi_params(void)
 {
 	struct vt *vt = mk(20, 10, 0);
@@ -3071,40 +3039,38 @@ static void test_csi_params(void)
 		CHECK(vt->c.y == 4 && vt->c.x == 12);
 		CHECK(vt->pri[4]->c[11].cp == 'x' && vt->pri[4]->c[11].fg == (COL_RGB | 0x010203));
 	}
-	/* a private marker after the parameters makes the sequence ignored */
+	/* A private marker after a parameter: the sequence does nothing. */
 	w(vt, "\033[?25l\033[H\033[1;?25hA");
 	CHECK((vt->mode & MODE_HIDECURSOR) && vt->pri[0]->c[0].cp == 'A');
 	w(vt, "\033[?25h");
-	/* parameters clamp at 65535 however they come */
+	/* Parameters are clamped to 65535, also when they are split. */
 	w(vt, "\033[H\033[99999999999");
 	w(vt, "99C");
 	CHECK(vt->c.x == 19);
 	vt_free(vt);
 }
 
-/* Sequences that are not quite the ones they look like. */
 static void test_malformed_sequences(void)
 {
 	struct vt *vt = mk(20, 3, 0);
-	/* a second intermediate makes another sequence: ESC ( % 0 is DEC Turkish,
-	 * not the graphics, nor is ESC ) % 0 for G1 */
+	/* A second intermediate makes it another sequence. ESC ( % 0 is DEC Turkish
+	 * and not the graphics, and ESC ) % 0 the same for G1. */
 	w(vt, "\033(%0q\033)%0");
 	CHECK(vt->c.charset[0] == 0 && vt->c.charset[1] == 0);
 	CHECK_STR(row(vt, 0), "q");
-	/* so with CSI, and with more of them than are kept */
+	/* The same goes for CSI, also with more intermediates than are kept. */
 	replybuf[0] = 0;
 	w(vt, "\033[?1h\033[4 !q\033[4 !\"#q\033[!\"p\033[>!c\033[> q\033[4$!p\033[?7$!p");
 	CHECK(vt->cursor_style == CURSOR_BLOCK);
 	CHECK(vt->mode & MODE_APPCURSOR); /* no DECSTR */
 	CHECK_STR(replybuf, "");
-	/* with one, or none, they are what they were */
+	/* With one intermediate, or none, they work. */
 	w(vt, "\033[4 q\033[>c");
 	CHECK(vt->cursor_style == CURSOR_UNDERLINE);
 	CHECK_STR(replybuf, "\033[>1;10;0c");
 
-	/* a character that is not ASCII ends a sequence wherever it comes, also
-	 * after an intermediate and in a sequence that is ignored: the rest is
-	 * text (CAVEATS.md) */
+	/* A character beyond ASCII ends any sequence, also after an intermediate or
+	 * in one that is ignored. The rest is text (CAVEATS.md). */
 	w(vt, "\033[2J\033[H\033(\xc3\xa4" "0q");
 	CHECK(vt->c.charset[0] == 0);
 	CHECK_STR(row(vt, 0), "0q");
@@ -3113,28 +3079,28 @@ static void test_malformed_sequences(void)
 	CHECK_STR(row(vt, 0), "q");
 	w(vt, "\033[2K\r\033[1?\xc3\xa4hx");
 	CHECK_STR(row(vt, 0), "hx");
-	/* DEL does not */
+	/* DEL does not end it. */
 	w(vt, "\033[2K\r\033[6 \x7fq\033(\x7f" "0q\033(B");
 	CHECK(vt->cursor_style == CURSOR_BAR);
 	CHECK(vt->pri[0]->c[0].cp == 0x2500 && vt->pri[0]->c[1].cp == ' ');
 
-	/* sub-parameters are SGR's alone: with a ':' anything else is ignored, also
-	 * when it comes after the last parameter that is kept */
+	/* Only SGR has sub-parameters. With a ':', any other sequence is ignored,
+	 * even if the ':' comes after the last parameter that is kept. */
 	replybuf[0] = 0;
 	w(vt, "\033[H\033[2:5H\033[2:1B\033[?25:1l\033[5:1n\033[0:1c\033[?7:1$p");
 	CHECK(vt->c.x == 0 && vt->c.y == 0 && !(vt->mode & MODE_HIDECURSOR));
 	CHECK_STR(replybuf, "");
 	w(vt, "\033[2;2;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1:1H");
 	CHECK(vt->c.x == 0 && vt->c.y == 0);
-	/* the next sequence is not held to it, and SGR keeps them */
+	/* This does not affect the next sequence. */
 	w(vt, "\033[2;3H\033[4:3mU");
 	CHECK(vt->c.y == 1 && vt->c.x == 3);
 	CHECK(vt->pri[1]->c[2].cp == 'U' && (vt->pri[1]->c[2].attr & ATTR_UNDERLINE));
 	vt_free(vt);
 }
 
-/* widths from the table, filled a block of 256 at a time: as wcwidth() says, for
- * every code point of the BMP that prints (a combining mark goes nowhere) */
+/* The table of widths is filled 256 at a time. It must say what wcwidth() says, for
+ * every printing code point of the BMP. A combining mark has no cell. */
 static void test_width_table(void)
 {
 	struct vt *vt = mk(4, 2, 0);
@@ -3159,10 +3125,10 @@ static void test_width_table(void)
 	vt_free(vt);
 }
 
-/* VT10: a DEC graphic is as wide as the locale says, also where a run of
- * ASCII starts on it. In a forked child before every other test: charwidth()
- * keeps what it asked first for the rest of the process, and a locale of our
- * own, where U+2500 (q) is two cells wide, the box drawing around it one. */
+/* VT10. A DEC graphic is as wide as the locale says, also if a run of ASCII begins
+ * with it. This needs a locale of its own, in which U+2500 (q) is two cells wide and
+ * the box drawing around it one. charwidth() keeps its first answers for the life of
+ * the process, so this runs in a child, before every other test. */
 static void test_dec_graphic_wide(void)
 {
 	char dir[] = "/tmp/test_vt.XXXXXX", cmd[512];
@@ -3183,8 +3149,8 @@ static void test_dec_graphic_wide(void)
 		CHECK(c[0].cp == 0x2500 && (c[0].attr & ATTR_WIDE) && (c[1].attr & ATTR_WDUMMY));
 		CHECK(c[2].cp == 0x2502 && !(c[2].attr & (ATTR_WIDE | ATTR_WDUMMY)));
 		CHECK(vt->c.x == 3);
-		/* and where a write begins with it: the run of none reads nothing
-		 * before it (under ASan) */
+		/* A write begins with it: the empty run before it must read nothing
+		 * (ASan). */
 		w(vt, "\r\n\033(0");
 		w(vt, "q");
 		CHECK(vt->line[vt->c.y]->c[0].cp == 0x2500 && vt->c.x == 2);
@@ -3197,8 +3163,8 @@ static void test_dec_graphic_wide(void)
 	(void)!system(cmd);
 }
 
-/* VT33: scrolled back, dirty marks the rows shown: screen row y is in row y +
- * view */
+/* VT33. Scrolled back, the marks count the rows as shown: screen row y is in row y +
+ * view. */
 static void test_dirty_scrolled_back(void)
 {
 	struct vt *vt = mk(10, 4, 20);
@@ -3212,19 +3178,19 @@ static void test_dirty_scrolled_back(void)
 	w(vt, "\0337\033[1;1HX\0338"); /* screen row 0, shown in row 2 */
 	CHECK_STR(row(vt, 2), "X7");
 	CHECK(vt->dirty[2] && !vt->dirty[0] && !vt->dirty[1]);
-	/* the screen's last two rows are below the view: written to, they mark
-	 * nothing, and nothing past the marks (under ASan) */
+	/* The last two rows of the screen are below the view. Writing to them marks
+	 * nothing, and nothing past the marks (ASan). */
 	memset(vt->dirty, 0, 4);
 	w(vt, "\0337\033[4;1HY\033[3;1HZ\0338");
 	CHECK(!vt->dirty[0] && !vt->dirty[1] && !vt->dirty[2] && !vt->dirty[3]);
-	/* a line scrolled off: the history shown stays, the rows below move */
+	/* A line scrolls off: the history shown stays, and the rows below it move. */
 	memset(vt->dirty, 0, 4);
 	w(vt, "b\r\n");
 	CHECK(vt->view == 3);
 	CHECK(!vt->dirty[0] && !vt->dirty[1] && !vt->dirty[2] && vt->dirty[3]);
 	vt_free(vt);
 
-	/* at the top of a full history the text shown moves: all of it */
+	/* At the top of a full history, all of the text shown moves. */
 	vt = mk(10, 4, 3);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n");
 	vt_scroll_view(vt, 100);
@@ -3234,8 +3200,8 @@ static void test_dirty_scrolled_back(void)
 	CHECK(vt->dirty[0] && vt->dirty[3]);
 	vt_free(vt);
 
-	/* a region above a footer (DECSTBM): the history grows, the view moves,
-	 * and the footer below the region is shown a row lower */
+	/* A region above a footer scrolls. The history grows and the view moves, so
+	 * the footer is shown one row lower. */
 	vt = mk(10, 6, 20);
 	w(vt, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n");
 	w(vt, "\033[4;1HF3\033[5;1HF4\033[6;1HF5\033[1;3r\033[3;1H");
@@ -3247,7 +3213,7 @@ static void test_dirty_scrolled_back(void)
 	CHECK(vt->view == 2);
 	CHECK_STR(row(vt, 5), "F3");
 	CHECK(vt->dirty[5]);
-	/* with the view at the bottom nothing below the region moves */
+	/* Without the view scrolled back, nothing below the region moves. */
 	vt_scroll_view(vt, -100);
 	memset(vt->dirty, 0, 6);
 	w(vt, "\n");
@@ -3255,11 +3221,10 @@ static void test_dirty_scrolled_back(void)
 	vt_free(vt);
 }
 
-/* Cases no other test here holds: each a change to vt.c that the other tests
- * let pass. */
+/* Each of these catches a change to vt.c that all other tests let pass. */
 
-/* ESC D, E and M drop a pending wrap, as they move the cursor; ESC H keeps it,
- * and so does ESC Z, which is nothing here. */
+/* ESC D, E and M move the cursor and drop a pending wrap. ESC H keeps it, and so
+ * does ESC Z, which does nothing. */
 static void test_wrap_flag_esc(void)
 {
 	struct vt *vt = mk(10, 4, 0);
@@ -3273,8 +3238,8 @@ static void test_wrap_flag_esc(void)
 	CHECK(vt->pri[0]->c[9].cp == '9' && vt->pri[1]->c[0].cp == 'y');
 	w(vt, "\033c0123456789\033Zy");
 	CHECK(vt->pri[0]->c[9].cp == '9' && vt->pri[1]->c[0].cp == 'y');
-	/* a tab forward leaves the wrap pending, as xterm 407: the cursor is in
-	 * the last column and stays there; a tab back takes it, moving */
+	/* A tab keeps the wrap pending, as in xterm 407, since the cursor is in the
+	 * last column already. A tab back moves it, and drops the wrap. */
 	w(vt, "\033c0123456789\ty");
 	CHECK(vt->pri[0]->c[9].cp == '9' && vt->pri[1]->c[0].cp == 'y');
 	w(vt, "\033c0123456789\033[2Iy");
@@ -3282,17 +3247,17 @@ static void test_wrap_flag_esc(void)
 	w(vt, "\033c0123456789\033[Zy");
 	CHECK(vt->pri[0]->c[8].cp == 'y' && vt->pri[0]->c[9].cp == '9' && vt->pri[1]->c[0].cp == ' ');
 	CHECK(vt->c.x == 9 && vt->c.y == 0 && !vt->c.wrapnext);
-	/* one that reaches the last column leaves none pending */
+	/* A tab that reaches the last column leaves no wrap pending. */
 	w(vt, "\033c\033[1;9H\ty");
 	CHECK(vt->pri[0]->c[9].cp == 'y' && vt->pri[1]->c[0].cp == ' ' && vt->c.wrapnext);
 	vt_free(vt);
 }
 
-/* That a line goes on in the next row is the row's, not a cell's. Cells put in
- * before its end (ICH, insert mode, REP in it) push that end off the row and
- * leave the line going on, in the history too; it ends when its last cell is
- * written or erased, and with DCH before it, which empties that cell. After a
- * wider window the wrap is left of the end, and moves with what is inserted. */
+/* RESIZE.md 2.3. The join belongs to the row and not to a cell. What is inserted
+ * before the end (ICH, insert mode, REP) pushes cells off, but the line still goes
+ * on, in the history too. It ends when its last cell is written or erased, and with
+ * DCH, which empties that cell. In a wider window the join is before the end of the
+ * row, and moves with what is inserted. */
 static void test_wrap_row(void)
 {
 	struct vt *vt = mk(10, 4, 5);
@@ -3311,20 +3276,20 @@ static void test_wrap_row(void)
 	CHECK(l && len == 10 && l[9].cp == 'd' && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
 
-	/* half a wide glyph pushed off the end: what is left of it goes, the line
-	 * goes on */
+	/* Half a wide character is pushed off the end. Its other half goes too, and
+	 * the line still goes on. */
 	vt = mk(10, 4, 0);
 	w(vt, "abcdefgh\xe6\xbc\xa2K\033[1;1H\033[@");
 	CHECK_STR(row(vt, 0), " abcdefgh");
 	CHECK(vt->pri[0]->c[9].cp == ' ' && !vt->pri[0]->c[9].attr && vt_abs_wraps(vt, 0) == 10);
 	vt_free(vt);
 
-	/* The cell a wide glyph did not fit in is not the line's, which goes on
-	 * after the nine before it, in the history too; put in before it, it moves
-	 * along as the wrap does (J4). That is so for a cell that is no text: a blank of
-	 * what the row's end was erased in, in a color too (RESIZE.md J2). With
-	 * text there, a blank that shows before that color as well, the cell is
-	 * the line's as before. */
+	/* J2, J4. A wide character did not fit into the last cell, which then does
+	 * not belong to the line: it goes on after the nine before it, in the
+	 * history too. What is inserted before it moves it along, and the join too.
+	 * This holds if the cell has no text, but a blank from an erase, in any
+	 * color. If it has text, even a blank that was written, it belongs to the
+	 * line. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghi\xe6\xbc\xa2");
 	CHECK(vt->pri[0]->wrap == 9 && used_ok(vt) && vt_abs_wraps(vt, 0) == 9);
@@ -3349,10 +3314,8 @@ static void test_wrap_row(void)
 	w(vt, "abcdefghiJ\033[1;10H\xe6\xbc\xa2");
 	CHECK(vt->pri[0]->wrap == 10 && vt_abs_wraps(vt, 0) == 10);
 	vt_free(vt);
-	/* The last cell before the wrap is the ninth then, and writing it ends the
-	 * line as writing the last cell of a full row does (unwrap); before, with
-	 * the cell left over counted, it took writing that one. Writing further
-	 * left leaves the line going on. */
+	/* J3a. The cell before the gap is the last one of the line, here the second.
+	 * Writing it ends the line, and writing further left does not. */
 	vt = mk(3, 3, 5);
 	w(vt, "ab\xe4\xb8\xad\033[1;2Hx");
 	CHECK_STR(row(vt, 0), "ax");
@@ -3370,16 +3333,16 @@ static void test_wrap_row(void)
 		{ "\033[1;5H\033[1K", 10 },
 		{ "\033[1;3H\033[2@", 10 },
 		{ "\033[1;9H\033[4hX\033[4l", 10 },
-		{ "\033[1;3H\033[8@", 0 },             /* ICH to the end erases to it */
+		{ "\033[1;3H\033[8@", 0 },             /* ICH up to the end erases that too */
 		{ "\033[1;10H\033[@", 0 },
-		{ "\033[1;10H\033[4hX\033[4l", 0 },    /* the last cell written */
+		{ "\033[1;10H\033[4hX\033[4l", 0 },    /* the last cell is written */
 		{ "\033[1;10HX", 0 },
-		{ "\033[1;10HXY", 10 },                /* and running into the end again */
+		{ "\033[1;10HXY", 10 },                /* runs into the end again */
 		{ "\033[1;10H\033[X", 0 },             /* erased */
 		{ "\033[1;5H\033[K", 0 },
 		{ "\033[1;10H\033[1K", 0 },
 		{ "\033[1;3H\033[P", 0 },              /* DCH */
-		{ "\033[1;1H\033[M", 0 },              /* the row gone: KLM is the first */
+		{ "\033[1;1H\033[M", 0 },              /* KLM is in the first row now */
 		{ "\033[1;1H\033[L", 0 },              /* a new row above it */
 		{ "\033[2J", 0 },
 	};
@@ -3396,12 +3359,11 @@ static void test_wrap_row(void)
 		vt_free(vt);
 	}
 
-	/* A wider window, which lays nothing out anew there (R3), on the
-	 * alternate screen: the line still ends after 10 cells, 12 with two put
-	 * in before them (J4); DCH before them ends it (J3d); blanks put in
-	 * after them change nothing, text there ends it, for good (J3b: erased
-	 * again, the line does not go on again), and a window narrower than the
-	 * line cuts it */
+	/* On the alternate screen, a wider window lays nothing out anew (R3). The
+	 * line still ends after 10 cells, or 12 with two inserted before its end
+	 * (J4). DCH before its end ends the line (J3d). Blanks inserted behind its
+	 * end change nothing, but text there ends it for good, even if it is erased
+	 * again (J3b). A window narrower than the line cuts it. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47habcdefghijKLM");
 	CHECK(vt_resize(vt, 20, 4) && vt_abs_wraps(vt, 0) == 10);
@@ -3433,9 +3395,9 @@ static void test_wrap_row(void)
 	CHECK(vt_resize(vt, 19, 4) && vt_abs_wraps(vt, 0) == 0);
 	vt_free(vt);
 
-	/* the first cell after the wrap is not the line's: written, the line ends
-	 * in its row. The wrap is gone from the row then, not held back where
-	 * it is read: the cell erased again does not bring it back. */
+	/* J3b. Text in the first cell behind the join ends the line. The join must
+	 * be gone from the row then, and not only be hidden when it is read: erasing
+	 * the cell does not bring it back. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47habcdefghijKLM");
 	CHECK(vt_resize(vt, 20, 4) && vt->alt[0]->wrap == 10);
@@ -3445,8 +3407,8 @@ static void test_wrap_row(void)
 	CHECK(vt->alt[0]->wrap == 0 && vt_abs_wraps(vt, 0) == 0);
 	vt_free(vt);
 
-	/* a row has one wrap: wrapped, made wider and wrapped again at the new
-	 * end, a narrower window cuts that off, and the first is not back (R3) */
+	/* R3. The first join of this row must not be back when a narrower window
+	 * cuts off the second one. */
 	vt = mk(4, 3, 0);
 	w(vt, "\033[?47habcdEF");
 	CHECK(vt_resize(vt, 8, 3) && vt_abs_wraps(vt, 0) == 4);
@@ -3457,8 +3419,8 @@ static void test_wrap_row(void)
 	CHECK(vt_abs_wraps(vt, 0) == 0);
 	vt_free(vt);
 
-	/* blanks erased past what was written are no content, and rows a
-	 * taller window adds are blank, with no join */
+	/* Blanks erased behind the text are no content. Rows that a taller window
+	 * adds are blank and have no join. */
 	vt = mk(10, 2, 0);
 	w(vt, "ab\033[1;6H\033[K");
 	CHECK_STR(row(vt, 0), "ab");
@@ -3467,8 +3429,9 @@ static void test_wrap_row(void)
 	CHECK_STR(row(vt, 3), "");
 	vt_free(vt);
 
-	/* a wide glyph before the wrap with its left half overwritten: the right
-	 * half, the last cell of the line, goes, and the line ends there */
+	/* J3a. A wide character is before the join, and its left half is
+	 * overwritten. Its right half is the last cell of the line. It goes too,
+	 * which ends the line. */
 	vt = mk(10, 4, 0);
 	w(vt, "abcdefgh\xe6\xbc\xa2KLM");
 	CHECK(vt_abs_wraps(vt, 0) == 10);
@@ -3478,17 +3441,16 @@ static void test_wrap_row(void)
 	vt_free(vt);
 }
 
-/* The joins are kept right where a row changes, and nothing is checked where
- * one is read (RESIZE.md J3b, J6, I2, R1, R3, R4, R5). The checks read the
- * row's own wrap for that: vt_abs_wraps() gave these answers before, by
- * looking at the cells. */
+/* RESIZE.md J3b, J6, I2, R1, R3, R4, R5. Joins are kept right where a row changes,
+ * and nothing is checked where one is read. So these checks read row.wrap itself:
+ * vt_abs_wraps() once gave the right answers by looking at the cells. */
 static void test_joins(void)
 {
 	struct vt *vt;
 
-	/* J3b. A wider window leaves a join short of its row, and blanks behind
-	 * it (R4). What is written there ends the line in its row; what an
-	 * erase or a shift leaves there, blanks in any color, does not (I2). */
+	/* J3b, I2, R4. In a wider window the join is before the end of the row, with
+	 * blanks behind it. Text there ends the line. What an erase or a shift
+	 * leaves there does not, in any color. */
 	static const struct { const char *seq; int wraps; } gap[] = {
 		{ "", 10 },
 		{ "\033[1;13H\033[2X", 10 },             /* ECH, default */
@@ -3501,13 +3463,13 @@ static void test_joins(void)
 		{ "\033[1;13H\033[41m\033[P", 10 },
 		{ "\033[1;11H\033[41m\033[10P", 10 },
 		{ "\033[1;13Hx", 0 },                    /* print */
-		{ "\033[1;13H ", 0 },                    /* a written blank is no erased one (1.1) */
+		{ "\033[1;13H ", 0 },                    /* a written blank is text (1.1) */
 		{ "\033[1;13H\033[41m ", 0 },
-		{ "\033[1;13H\033[9b", 10 },             /* REP has nothing to repeat here */
-		{ "\033[1;13Hx\033[1;13H\033[X", 0 },    /* erased again, the join is not back */
-		{ "\033[1;15H\033[K", 0 },              /* J3c: erased to its end, the row ends its line */
+		{ "\033[1;13H\033[9b", 10 },             /* REP has nothing to repeat */
+		{ "\033[1;13Hx\033[1;13H\033[X", 0 },    /* the join is not back */
+		{ "\033[1;15H\033[K", 0 },              /* J3c: erased to its end */
 		{ "\033[1;15H\033[6X", 0 },
-		{ "\033[1;15H\033[5X", 10 },            /* not short of it */
+		{ "\033[1;15H\033[5X", 10 },            /* ends one cell before it */
 		{ "\033[1;15H\033[J", 0 },
 	};
 	for (size_t i = 0; i < sizeof gap / sizeof *gap; i++) {
@@ -3523,7 +3485,7 @@ static void test_joins(void)
 		}
 		vt_free(vt);
 	}
-	/* REP that writes behind the join */
+	/* REP writes behind the join. */
 	vt = mk(10, 3, 10);
 	w(vt, "abcdefghijk\r\033[K");
 	CHECK(vt_resize(vt, 20, 3));
@@ -3531,36 +3493,36 @@ static void test_joins(void)
 	CHECK(vt->pri[0]->wrap == 0);
 	vt_free(vt);
 
-	/* J6. A join stays whatever is written into the next row: one short of
-	 * the last column, where a wide glyph did not fit, as one after it */
+	/* J6. Whatever is written into the next row, a join stays. This one is
+	 * before the last column, as a wide character did not fit. */
 	vt = mk(10, 4, 10);
 	w(vt, "aaaaaaaaa\xe6\xbc\xa2");
 	CHECK(vt->pri[0]->wrap == 9);
 	w(vt, "\033[2;1Hx\033[2K\033[2;5Hy");
 	CHECK(vt->pri[0]->wrap == 9);
 	vt_free(vt);
-	/* a join after the last column stays, whatever is written: a full row
-	 * goes on into the row a line editor erased and wrote again (J6) */
+	/* J6. The same with a join after the last column. A line editor erases the
+	 * next row and writes it again. */
 	vt = mk(10, 4, 10);
 	w(vt, "abcdefghijk\r\033[Kxyz");
 	CHECK(vt->pri[0]->wrap == 10);
 	vt_free(vt);
-	/* so does one a wider window left, from the history's newest line into
-	 * the first row of the screen too (R5) */
+	/* R5. The same with a join that a wider window left, in the newest line of
+	 * the history. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijk\r\033[K");
 	CHECK(vt_resize(vt, 20, 1) && vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	w(vt, "xyz");
 	CHECK(vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
-	/* where the join there is after the last column, it stays */
+	/* There too, with the join after the last column. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijk");
 	CHECK(vt_resize(vt, 10, 1) && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	w(vt, "\r\033[Kxyz");
 	CHECK(vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
-	/* the first row of the alternate screen is not the history's next */
+	/* The first row of the alternate screen does not follow the history. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijk\r\033[K");
 	CHECK(vt_resize(vt, 20, 1));
@@ -3570,15 +3532,14 @@ static void test_joins(void)
 	CHECK(vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
 
-	/* X1. The alternate screen's rows keep their joins whatever the next
-	 * begins with, as the main screen's do (J6). */
+	/* X1, J6, for the alternate screen. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47haaaaaaaaa\xe6\xbc\xa2\033[2;1Hx");
 	CHECK(vt->alt[0]->wrap == 9);
 	vt_free(vt);
-	/* A wider window pads its rows with default blanks, blanks an erase
-	 * left: a join holds with them behind it, and with the cell erased in a
-	 * color that a wide glyph did not fit in (R3, I2). */
+	/* R3, I2. A wider window pads its rows with default blanks. The join stays
+	 * with those behind it, also if the cell that a wide character did not fit
+	 * into was erased in a color. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[?47haaaaaaaaa\xe6\xbc\xa2");
 	CHECK(vt_resize(vt, 20, 4) && vt->alt[0]->wrap == 9);
@@ -3591,10 +3552,8 @@ static void test_joins(void)
 	      vt->alt[0]->c[10].bg == COL_DEFAULT_BG);
 	vt_free(vt);
 
-	/* I2 and I3 (fuzz_broken()) after every piece of output and every
-	 * resize, for streams of text, wide glyphs, colors, erases, shifts,
-	 * cursor addresses, rows that move, scroll regions, both screens and a
-	 * reset. */
+	/* I2, I3. fuzz_broken() checks them after every piece of output and every
+	 * resize. */
 	static const char *const frags[] = {
 		"\r", "\n", "\r\n", "\b", "abc", " ", "x", "xxxxxxxxxxxxxxxxxxxx", "  ",
 		"\xe6\xbc\xa2", "\xe6\xbc\xa2\xe5\xad\x97", "\xf0\x9f\x99\x82", "\xe6\xbc\xa2",
@@ -3610,7 +3569,7 @@ static void test_joins(void)
 		"\033M", "\033M", "\033[2;4r", "\033[1;2r", "\033[3;99r", "\033[r", "\033[99;1H",
 	};
 	long short_joins = 0, glyph_joins = 0, cleared = 0;
-	int broken = 0; /* the rounds stop at the first, not at a failure before them */
+	int broken = 0; /* only failures of these rounds count */
 	for (long round = 0; round < 4000 && !broken; round++) {
 		fuzz_state = (unsigned long long)(round + 1) * 0x9E3779B97F4A7C15ULL + 1;
 		for (int i = 0; i < 5; i++)
@@ -3660,7 +3619,7 @@ static void test_joins(void)
 		}
 		vt_free(vt);
 	}
-	/* and the streams had what the rules are about, where they all ran */
+	/* The cases must have come often enough, if all rounds ran. */
 	CHECK(broken || (short_joins > 1000 && glyph_joins > 1000 && cleared > 500));
 	if (getenv("VT_TEST_STATS"))
 		fprintf(stderr, "joins: %ld short, %ld before a glyph, %ld times fewer\n", short_joins,
@@ -3668,42 +3627,42 @@ static void test_joins(void)
 }
 
 
-/* Rows that move (RESIZE.md J5, J1): a row goes on only in the row
- * that followed it before. Each case is a line of two rows at ten columns,
- * "abcdefghij" and "KLM", some rows around it, and what moves them: whether
- * the first still goes on, and the row it is in then. */
+/* J1, J5. A row only goes on in the row that followed it before. Each case has a
+ * line over two rows of ten columns, "abcdefghij" and "KLM", and moves them in some
+ * way. Then it gives the row that the first half is in, and whether it still goes
+ * on. */
 static void test_rows_move(void)
 {
 	struct vt *vt;
 	static const struct { const char *seq; int y, wraps; } move[] = {
-		/* written at rows 2 and 3 of six, "xyz" below */
+		/* in rows 2 and 3 of six, with "xyz" below */
 		{ "", 1, 10 },
-		{ "\033[3;1H\033[M", 1, 0 },             /* DL takes KLM: xyz is no part of it */
+		{ "\033[3;1H\033[M", 1, 0 },             /* DL removes KLM, and xyz does not follow */
 		{ "\033[3;1H\033[L", 1, 0 },             /* IL between the two */
-		{ "\033[2;1H\033[L", 2, 10 },            /* above both: they move as one */
+		{ "\033[2;1H\033[L", 2, 10 },            /* above both, so they move together */
 		{ "\033[1;1H\033[M", 0, 10 },
 		{ "\033[1;1H\033[4L", 5, 0 },            /* KLM falls off the screen */
 		{ "\033[T", 2, 10 },                     /* SD */
 		{ "\033[4T", 5, 0 },
 		{ "\033[S", 0, 10 },                     /* SU */
-		{ "\033[H\033M", 2, 10 },                /* RI at the top */
-		{ "\033[6;1H\n", 0, 10 },                /* LF at the bottom */
-		/* a region that takes in both: they roll as one */
+		{ "\033[H\033M", 2, 10 },                /* RI in the first row */
+		{ "\033[6;1H\n", 0, 10 },                /* LF in the last row */
+		/* A region with both halves: they move together. */
 		{ "\033[1;5r\033[5;1H\n", 0, 10 },
 		{ "\033[2;5r\033[2;1H\033M", 2, 10 },
 		{ "\033[1;3r\033[S", 0, 10 },
-		/* one that begins with KLM pushes it out */
+		/* A region that begins with KLM pushes it out. */
 		{ "\033[3;5r\033[5;1H\n", 1, 0 },
 		{ "\033[3;5r\033[S", 1, 0 },
 		{ "\033[3;5r\033[3;1H\033M", 1, 0 },     /* or away from its row */
 		{ "\033[3;5r\033[T", 1, 0 },
-		/* one that ends with the first row: KLM stays below it */
+		/* A region that ends with the first half: KLM stays below it. */
 		{ "\033[1;2r\033[2;1H\n", 0, 0 },
 		{ "\033[1;2r\033[S", 0, 0 },
 		{ "\033[1;2r\033[1;1H\033[M", 0, 0 },
-		{ "\033[1;2r\033[2;1H\033D", 0, 0 },    /* IND and NEL as LF */
+		{ "\033[1;2r\033[2;1H\033D", 0, 0 },    /* IND and NEL are as LF */
 		{ "\033[1;2r\033[2;1H\033E", 0, 0 },
-		/* one of just the two: SD takes KLM, and xyz is what follows */
+		/* A region of just the two: SD pushes out KLM, and xyz follows. */
 		{ "\033[2;3r\033[T", 2, 0 },
 		{ "\033[2;3r\033[2;1H\033[L", 2, 0 },
 	};
@@ -3727,8 +3686,8 @@ static void test_rows_move(void)
 		}
 	}
 
-	/* and in the history at another width they are laid out as what they
-	 * were: one line, or two (R1) */
+	/* R1. In the history, at another width, the rows are laid out as what they
+	 * were: one line, or two. */
 	vt = mk(10, 4, 10);
 	w(vt, "abcdefghijKLM\r\nxyz\033[2;1H\033[M");
 	CHECK(vt_resize(vt, 20, 1));
@@ -3747,15 +3706,15 @@ static void test_rows_move(void)
 	CHECK_STR(hist_line(vt, 1), "abcdefghijKLM");
 	CHECK(!vt_abs_wraps(vt, vt->scrolled - 1));
 	vt_free(vt);
-	/* a region below the first row, with the line in it */
+	/* A region below the first row, with the line in it. */
 	vt = mk(10, 6, 10);
 	w(vt, "top\033[2;6r\033[3;1HabcdefghijKLM\033[6;1H\n");
 	CHECK_STR(row(vt, 1), "abcdefghij");
 	CHECK(vt->pri[1]->wrap == 10 && vt->pri[0]->wrap == 0);
 	vt_free(vt);
 
-	/* The history's newest line is the row before the first: rows that roll
-	 * into it follow it as before, a new first row does not. */
+	/* The newest line of the history is the row before the first. Rows that
+	 * scroll into the history still follow it, but a new first row does not. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijKLM\r\nx");
 	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
@@ -3771,16 +3730,15 @@ static void test_rows_move(void)
 		CHECK_STR(row(vt, 1), "KLM");
 		vt_free(vt);
 	}
-	/* not from behind the alternate screen */
+	/* Behind the alternate screen, the main one does not change. */
 	vt = mk(10, 2, 5);
 	w(vt, "abcdefghijKLM\r\nx\033[?47h\033[T");
 	CHECK(vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
 
-	/* The row put() has just wrapped keeps its join where that scrolls: the
-	 * line goes on in the new row, in a region as at the bottom of the
-	 * screen, with a wide glyph that did not fit as well, and from the row
-	 * that rolls into the history. */
+	/* put() has just wrapped, and that scrolls. The line goes on in the new row:
+	 * in a region as in the last row of the screen, with a wide character that
+	 * did not fit, and if its first row went into the history. */
 	vt = mk(10, 2, 5);
 	w(vt, "\r\nabcdefghijKLM");
 	CHECK(vt->pri[0]->wrap == 10);
@@ -3794,8 +3752,8 @@ static void test_rows_move(void)
 	w(vt, "abcdefghijKLM");
 	CHECK(vt->hist_count == 1 && vt_abs_wraps(vt, vt_abs_first(vt)) == 10);
 	vt_free(vt);
-	/* LF there is not put(): the row above the new one ends its line. It had
-	 * its join from when the row below the region was the next. */
+	/* A line feed there is no wrap, so the row above the new one ends its line.
+	 * It went on in the row below the region before. */
 	vt = mk(10, 4, 5);
 	w(vt, "\033[2;1HabcdefghijKLM\033[1;2r\033[2;1H\n");
 	CHECK_STR(row(vt, 0), "abcdefghij");
@@ -3803,9 +3761,9 @@ static void test_rows_move(void)
 	CHECK(vt->pri[0]->wrap == 0);
 	vt_free(vt);
 
-	/* J1. Below a scroll region the cursor stays in the last row of the
-	 * screen, and the character goes over the row's first cell: the row
-	 * goes on nowhere. One row higher there is a next row. */
+	/* J1. Below a region, the cursor stays in the last row of the screen, and
+	 * the text goes on over the same row. So that row goes on nowhere. One row
+	 * higher, there is a next row. */
 	vt = mk(10, 4, 5);
 	w(vt, "\033[1;2r\033[4;1HabcdefghijKLM");
 	CHECK_STR(row(vt, 3), "KLMdefghij");
@@ -3823,7 +3781,7 @@ static void test_rows_move(void)
 }
 
 
-/* a row of the main screen, shown or not */
+/* Returns a row of the main screen, shown or not. */
 static const char *pri_row(struct vt *vt, int r)
 {
 	struct row **shown = vt->line;
@@ -3833,27 +3791,25 @@ static const char *pri_row(struct vt *vt, int r)
 	return s;
 }
 
-/* Another height (RESIZE.md 2.6, V1 to V5): the end of the text stays on the screen
- * in a shorter window, rows go into the history from the top as far as the cursor's
- * row stays, and what is below the screen then is lost. Each case is rows "r1" to
- * "r5" of six, the cursor's row, the new height: the first row shown, how many went
- * into the history, and the cursor's row then. */
+/* RESIZE.md 2.6, V1 to V5. Each case has the rows "r1" to "r5" on six rows, the row
+ * of the cursor, and the new height. Then come the first row shown, how many rows
+ * went into the history, and the cursor's row. */
 static void test_height(void)
 {
 	struct vt *vt;
 	static const struct { int cy, rows; const char *first; int hist, y; } h[] = {
-		{ 1, 3, "r2", 1, 0 },    /* the end does not fit: the cursor's row is the first */
-		{ 4, 3, "r3", 2, 2 },    /* the cursor in the last row of text: as it was */
+		{ 1, 3, "r2", 1, 0 },    /* the end does not fit */
+		{ 4, 3, "r3", 2, 2 },    /* the cursor is in the last row of text */
 		{ 2, 3, "r3", 2, 0 },
-		{ 3, 3, "r3", 2, 1 },    /* the end fits before the cursor is the first */
-		{ 0, 3, "r1", 0, 0 },    /* nothing above the cursor to give */
+		{ 3, 3, "r3", 2, 1 },    /* the end fits before the cursor's row comes first */
+		{ 0, 3, "r1", 0, 0 },    /* nothing above the cursor can go */
 		{ 0, 5, "r1", 0, 0 },    /* the end fits */
 		{ 1, 4, "r2", 1, 0 },
 		{ 2, 4, "r2", 1, 1 },
-		{ 5, 3, "r4", 3, 2 },    /* the cursor below the text is the end */
+		{ 5, 3, "r4", 3, 2 },    /* the cursor is below the text, and is the end */
 		{ 5, 1, "", 5, 0 },
 		{ 1, 1, "r2", 1, 0 },
-		{ 1, 9, "r1", 0, 1 },    /* taller: nothing to take back */
+		{ 1, 9, "r1", 0, 1 },    /* taller, and nothing to take back */
 	};
 	for (size_t i = 0; i < sizeof h / sizeof *h; i++) {
 		for (int alt = 0; alt < 2; alt++) {
@@ -3874,7 +3830,8 @@ static void test_height(void)
 			vt_free(vt);
 		}
 	}
-	/* shorter and taller again: one row is lost where two were */
+	/* One row is lost when the window gets shorter and taller again. Once it was
+	 * two. */
 	vt = mk(10, 6, 10);
 	w(vt, "r1\r\nr2\r\nr3\r\nr4\r\nr5\033[2;1H");
 	CHECK(vt_resize(vt, 10, 3));
@@ -3887,9 +3844,9 @@ static void test_height(void)
 	CHECK_STR(row(vt, 4), "");
 	CHECK(vt->c.y == 1 && vt->hist_count == 0);
 	vt_free(vt);
-	/* A taller window takes as many rows back from the history as it grew
-	 * (V2), above a screen that is not full too: here one that was
-	 * cleared, and the rows from before are over its text again. */
+	/* V2. A taller window takes back as many rows as it grew by, also above a
+	 * screen that is not full. This one was cleared, and the rows from before
+	 * are above its text again. */
 	vt = mk(10, 4, 10);
 	w(vt, "l1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\033[H\033[2Jx");
 	CHECK(vt->hist_count == 2 && vt->c.y == 0);
@@ -3899,8 +3856,8 @@ static void test_height(void)
 	CHECK_STR(row(vt, 1), "l2");
 	CHECK_STR(row(vt, 2), "x");
 	vt_free(vt);
-	/* a row erased in a color is an end as text is, and so is a row a
-	 * line goes on from */
+	/* A row erased in a color counts as text for the end, and so does a row that
+	 * a line goes on from. */
 	vt = mk(10, 6, 10);
 	w(vt, "r1\r\nr2\033[5;1H\033[41m\033[K\033[m\033[3;1H");
 	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 2 && vt->c.y == 0);
@@ -3911,10 +3868,11 @@ static void test_height(void)
 	CHECK(vt->pri[3]->wrap == 10);
 	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 1 && vt->c.y == 0);
 	CHECK_STR(row(vt, 2), "abcdefghij");
-	/* and the row it went on into is below the screen: the line ends */
+	/* The row that it went on in is below the screen now, so the line ends. */
 	CHECK(vt->pri[2]->wrap == 0);
 	vt_free(vt);
-	/* the same rows as with another width at once, which went this way before */
+	/* The rows must be as with another width at once, which takes another path
+	 * in the code. */
 	for (int cy = 0; cy < 6; cy++) {
 		for (int rows = 1; rows < 9; rows++) {
 			char s[16];
@@ -3927,7 +3885,7 @@ static void test_height(void)
 			CHECK(vt_resize(a, 10, rows) && vt_resize(b, 11, rows));
 			bool same = a->hist_count == b->hist_count && a->c.y == b->c.y;
 			for (int r = 0; same && r < rows; r++) {
-				char ra[16]; /* row() has one buffer */
+				char ra[16]; /* row() has only one buffer */
 				snprintf(ra, sizeof ra, "%s", row(a, r));
 				same = !strcmp(ra, row(b, r));
 			}
@@ -3938,9 +3896,9 @@ static void test_height(void)
 	}
 }
 
-/* A row's cells start on 16 bytes, in every row of both screens and after a
- * resize: 12 bytes in, the 8-byte stores of fill_row() and put() went across
- * a cache line for every fourth cell. */
+/* The cells of every row begin at a multiple of 16 bytes, also after a resize. At 12
+ * bytes, the 8-byte stores of fill_row() and put() crossed a cache line at every
+ * fourth cell. */
 static void test_row_align(void)
 {
 	struct vt *vt = mk(7, 3, 10);
@@ -3954,15 +3912,15 @@ static void test_row_align(void)
 	vt_free(vt);
 }
 
-/* A saved cursor that was never set is none (RESIZE.md S5, C2): DECRC goes
- * home at any size, and no resize carries the home position along with the
- * text as if a program had saved it there. */
+/* S5, C2. A saved cursor that was never set is none. DECRC then goes home at any
+ * size, and no resize moves the home position with the text, as if a program had
+ * saved it there. */
 static void test_saved_none(void)
 {
 	struct vt *vt;
 	static const char *const lines = "1\r\n2\r\n3\r\n4\r\n5\r\n6";
 
-	/* another width: the text of the first row moves, the place does not */
+	/* At another width too: the text of the first row moves, and home does not. */
 	static const struct { const char *seq; bool saved; } set[] = {
 		{ "", false },
 		{ "\0337", true },                       /* DECSC */
@@ -3972,20 +3930,20 @@ static void test_saved_none(void)
 		{ "\033[?47h\033[?47l", false },         /* saves none */
 		{ "\0337\033c", false },                 /* RIS */
 		{ "\0337\033[!p", false },               /* DECSTR */
-		{ "\0337\033[?47h\033[!p\033[?47l", true }, /* DECSTR on the other screen: its own */
-		{ "\033[?47h\0337\033[?47l", false },    /* DECSC there: that screen's */
+		{ "\0337\033[?47h\033[!p\033[?47l", true }, /* DECSTR only resets its own screen */
+		{ "\033[?47h\0337\033[?47l", false },    /* DECSC there saves only that one */
 	};
 	for (size_t i = 0; i < sizeof set / sizeof *set; i++) {
 		for (int height = 0; height < 2; height++) {
 			vt = mk(10, 3, 10);
 			w(vt, "top\r\n");
-			w(vt, set[i].seq);                   /* in the second row, if it saves */
-			w(vt, lines);                        /* scrolls: four rows in the history */
+			w(vt, set[i].seq);                   /* in the second row */
+			w(vt, lines);                        /* four rows into the history */
 			bool ok = vt->pri_saved == set[i].saved && vt->saved_pri.y == set[i].saved;
 			ok = ok && (height ? vt_resize(vt, 10, 8) : vt_resize(vt, 20, 3));
-			/* A place that was saved goes with the text in its row: four
-			 * rows down with the history back in a taller window. None
-			 * is the first row at any size. */
+			/* A place that was saved goes with the text of its row: four
+			 * rows down when a taller window brings back the history. If
+			 * there is none, it is the first row at any size. */
 			int y = !set[i].saved ? 0 : height ? 5 : 1;
 			checks++;
 			if (!ok || vt->pri_saved != set[i].saved || vt->saved_pri.x != 0 || vt->saved_pri.y != y) {
@@ -4003,7 +3961,7 @@ static void test_saved_none(void)
 			vt_free(vt);
 		}
 	}
-	/* as a terminal of that size given the same bytes has it */
+	/* DECRC goes where it would on a terminal that always had this size. */
 	for (int cols = 4; cols < 30; cols += 5) {
 		struct vt *a = mk(10, 3, 10), *b = mk(cols, 5, 10);
 		w(a, lines);
@@ -4012,14 +3970,14 @@ static void test_saved_none(void)
 		w(a, "\0338x");
 		w(b, "\0338x");
 		CHECK(a->c.x == b->c.x && a->c.y == b->c.y && a->c.y == 0);
-		char ra[32]; /* row() has one buffer */
+		char ra[32]; /* row() has only one buffer */
 		snprintf(ra, sizeof ra, "%s", row(a, 0));
 		CHECK_STR(ra, row(b, 0));
 		vt_free(a);
 		vt_free(b);
 	}
-	/* None saved after DECSTR is home with no wrap pending, at any size:
-	 * DECRC and a character write the first cell, as at the new size (C2) */
+	/* C2. After DECSTR none is saved, which means home without a pending wrap,
+	 * at any size. So DECRC and a character write the first cell. */
 	vt = mk(6, 3, 10);
 	w(vt, "abcdef\033[!p");
 	CHECK(vt->c.wrapnext && !vt->saved_pri.wrapnext && !vt->pri_saved);
@@ -4032,9 +3990,8 @@ static void test_saved_none(void)
 }
 
 
-/* A resize in the alternate screen keeps each screen's cursor row (X1, V4), and
- * the primary's lines above go to the history; a view scrolled back comes down.
- */
+/* X1, V4. In a resize, the cursor's row stays on each screen, and the lines above go
+ * from the main screen into the history. The view goes back to the screen. */
 static void test_resize_alt_and_view(void)
 {
 	struct vt *vt = mk(10, 5, 10);
@@ -4048,7 +4005,7 @@ static void test_resize_alt_and_view(void)
 	CHECK_STR(row(vt, 0), "3");
 	CHECK_STR(row(vt, 2), "5");
 	CHECK(vt->c.y == 2 && vt->c.x == 1);
-	/* scrolled back: the view is the live screen again after a resize */
+	/* The view was scrolled back. */
 	vt_scroll_view(vt, 2);
 	CHECK(vt->view == 2);
 	vt_resize(vt, 8, 3);
@@ -4057,9 +4014,9 @@ static void test_resize_alt_and_view(void)
 	vt_free(vt);
 }
 
-/* SGR 22 ends dim too, 4:0 ends the underline and 4:3 starts one, blinking (5
- * and 25) changes nothing, and sub-parameters of what mwt does not know are
- * skipped, not read as the next parameters. */
+/* SGR 22 also ends dim. 4:0 ends the underline, and 4:3 begins one. Blink (5 and 25)
+ * changes nothing. Sub-parameters that mwt does not know are skipped, and not read
+ * as the next parameters. */
 static void test_sgr_details(void)
 {
 	struct vt *vt = mk(20, 2, 0);
@@ -4075,8 +4032,8 @@ static void test_sgr_details(void)
 	vt_free(vt);
 }
 
-/* CNL and CPL stop at the scroll region from inside it; mode 1048 saves and
- * restores the cursor; DECRQM tells origin mode (6). */
+/* CNL and CPL stop at the region's edge from within it. Mode 1048 saves and restores
+ * the cursor. DECRQM tells origin mode (6). */
 static void test_cnl_cpl_1048_decom(void)
 {
 	struct vt *vt = mk(10, 8, 0);
@@ -4084,7 +4041,7 @@ static void test_cnl_cpl_1048_decom(void)
 	CHECK(vt->c.y == 5 && vt->c.x == 0);
 	w(vt, "\033[4;5H\033[9F");
 	CHECK(vt->c.y == 2 && vt->c.x == 0);
-	/* outside the region: the screen's edge */
+	/* From outside the region, they stop at the edge of the screen. */
 	w(vt, "\033[8;5H\033[2F");
 	CHECK(vt->c.y == 5);
 	w(vt, "\033[1;5H\033[1F");
@@ -4097,8 +4054,8 @@ static void test_cnl_cpl_1048_decom(void)
 	vt_free(vt);
 }
 
-/* Lines out of range: none, and no length, below the oldest in the history and
- * past the last of the screen. */
+/* Before the oldest line of the history and after the last of the screen, there is
+ * no line, and the length is 0. */
 static void test_abs_line_range(void)
 {
 	struct vt *vt = mk(10, 3, 2);
@@ -4118,7 +4075,7 @@ static void test_abs_line_range(void)
 
 static void test_alloc_failures(void)
 {
-	/* vt_new: any one allocation failing gives NULL and leaks nothing (VT34) */
+	/* VT34. If any allocation fails, vt_new() returns NULL and leaks nothing. */
 	for (long n = 0;; n++) {
 		injected = false;
 		countdown = n;
@@ -4131,7 +4088,7 @@ static void test_alloc_failures(void)
 		}
 		CHECK(vt == NULL);
 	}
-	/* vt_resize: a failure leaves the terminal as it was, and it goes on */
+	/* If vt_resize() fails, the terminal is as before, and works on. */
 	int fails = 0;
 	for (long n = 0;; n++) {
 		struct vt *vt = mk(10, 4, 10);
@@ -4140,7 +4097,7 @@ static void test_alloc_failures(void)
 		countdown = n;
 		bool ok = vt_resize(vt, 30, 2);
 		countdown = -1;
-		if (ok) { /* only with nothing failed (A6) */
+		if (ok) { /* only if nothing failed (A6) */
 			CHECK(!injected && vt->cols == 30 && vt->rows == 2 && vt->c.y == 1);
 			CHECK_STR(row(vt, 1), "abc");
 		} else {
@@ -4158,10 +4115,10 @@ static void test_alloc_failures(void)
 			break;
 	}
 	CHECK(fails > 0);
-	/* A shorter window alone, rows into the history, one a line that goes
-	 * on: a failure leaves the state as it was, success is the state of a
-	 * resize that had the memory (A6). The history's cells too: they were
-	 * allocated after the point from which nothing could fail. */
+	/* A6. A shorter window moves rows into the history, and one of them goes on.
+	 * After a failure the state is as before, and otherwise as after a resize
+	 * that had the memory. The cells of the history count too: they were once
+	 * allocated when it was too late to fail. */
 	static const char *const shorter[] = { "1\r\n2\r\n3\r\nabc",
 					       "0123456789abcdefghijKL\r\nx\r\nyz" };
 	for (int k = 0; k < 2; k++) {
@@ -4190,8 +4147,8 @@ static void test_alloc_failures(void)
 		}
 		CHECK(fails > 0);
 	}
-	/* the same behind the alternate screen: the main screen's row and its
-	 * saved cursor are as they were */
+	/* Behind the alternate screen, the main one keeps the cursor's row and its
+	 * saved cursor. */
 	fails = 0;
 	for (long n = 0;; n++) {
 		struct vt *vt = mk(10, 6, 10);
@@ -4212,7 +4169,7 @@ static void test_alloc_failures(void)
 			break;
 	}
 	CHECK(fails > 0);
-	/* the same for a taller one: the history keeps its lines when it fails */
+	/* A taller window: if it fails, the history keeps its lines. */
 	fails = 0;
 	for (long n = 0;; n++) {
 		struct vt *vt = mk(10, 2, 10);
@@ -4238,15 +4195,13 @@ static void test_alloc_failures(void)
 			break;
 	}
 	CHECK(fails > 0);
-	/* and for another width, where the history is laid out anew as well:
-	 * a failure leaves the state as it was, success is the state of a
-	 * resize that had the memory (A6); also behind the alternate screen, and
-	 * without a history */
+	/* A6. Another width also lays out the history: on the main screen, behind
+	 * the alternate one, and without a history. */
 	static const struct { const char *out; int hist; } wider[] = {
 		{ "0123456789abcdefghijKLM\r\nxy", 10 },
 		{ "0123456789abcdefghijKLM\r\nxy\033[?1049h\033[HALT", 10 },
 		{ "0123456789abcdefghijKLM\r\nxy", 0 },
-		/* a prompt marked: the row above it is laid out too (P3) */
+		/* with a prompt, above which the row is laid out too (P3) */
 		{ "0123456789abcdefghijKLM\r\nxyz\r\n\033]133;A\007$ ", 10 },
 	};
 	for (size_t k = 0; k < sizeof wider / sizeof *wider; k++) {
@@ -4277,7 +4232,7 @@ static void test_alloc_failures(void)
 		}
 		CHECK(fails > 3);
 	}
-	{ /* and what the resize that had the memory gave, by R1, R5 and V2 */
+	{ /* what the resize with memory must give (R1, R5, V2) */
 		struct vt *vt = mk(10, 2, 10);
 		w(vt, "0123456789abcdefghijKLM\r\nxy");
 		CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 1 && vt->scrolled == 1);
@@ -4289,8 +4244,8 @@ static void test_alloc_failures(void)
 		CHECK_STR(row(vt, 2), "xy");
 		vt_free(vt);
 	}
-	/* a history line that cannot be kept goes in empty: it scrolled off all the
-	 * same, so the numbers of the lines after it stay */
+	/* Without memory for it, a line goes into the history empty. It counts all
+	 * the same, so the lines after it keep their numbers. */
 	{
 		struct vt *vt = mk(10, 3, 10);
 		w(vt, "a\r\nb\r\nc");
@@ -4310,7 +4265,7 @@ static void test_alloc_failures(void)
 		CHECK(l && len == 1 && l[0].cp == 'b');
 		vt_free(vt);
 	}
-	/* and one that wrapped does not go on: it has no cells before a wrap */
+	/* If that line wrapped, it does not go on: it has no cells before a wrap. */
 	{
 		struct vt *vt = mk(10, 3, 10);
 		w(vt, "0123456789ab\r\nc");
@@ -4324,7 +4279,7 @@ static void test_alloc_failures(void)
 		CHECK(len == 0 && vt_abs_wraps(vt, 0) == 0);
 		vt_free(vt);
 	}
-	/* sizes are clamped, the largest grid still works */
+	/* Sizes are clamped, and the largest grid works. */
 	struct vt *vt = mk(INT_MAX, INT_MAX, 0);
 	CHECK(vt && vt->cols == VT_MAX_COLS && vt->rows == VT_MAX_ROWS);
 	w(vt, "\033[2048;4096Hz");
@@ -4333,10 +4288,10 @@ static void test_alloc_failures(void)
 	vt_free(vt);
 }
 
-/* A region from the first row of the main screen that scrolls into the
- * history: the lines below it count on, and the callback says from which line
- * and by how many. Only then: not for the whole screen, a region further down,
- * the alternate screen or no history. */
+/* H5. A region that begins in the first row of the main screen scrolls into the
+ * history. The lines below it get new numbers, and the callback tells from which
+ * line on, and by how many. It does not come for the whole screen, for a region
+ * further down, on the alternate screen, or without a history. */
 static void test_renumber(void)
 {
 	struct vt *vt = mk(10, 6, 20);
@@ -4344,25 +4299,25 @@ static void test_renumber(void)
 	uint64_t s0 = vt->scrolled;
 	w(vt, "\n");
 	CHECK(vt->scrolled == s0 + 1 && renum_calls == 1 && renum_rows == 1);
-	CHECK(renum_from == (int64_t)s0 + 4); /* row 4 below the region, as counted before */
-	/* the text below kept its line: e is row 4 still, its line one more */
+	CHECK(renum_from == (int64_t)s0 + 4); /* row 4, below the region, in the old numbers */
+	/* e is still in row 4, and the number of its line is one more. */
 	int len;
 	const struct cell *l = vt_abs_line(vt, (int64_t)s0 + 5, &len);
 	CHECK(l && len >= 1 && l[0].cp == 'e');
 	w(vt, "\033[3S");
 	CHECK(renum_calls == 2 && renum_rows == 4 && renum_from == (int64_t)s0 + 1 + 4);
-	/* the whole screen: everything moves with the text, nothing to say */
+	/* The whole screen: every line keeps its number. */
 	w(vt, "\033[r\033[6;1H\n");
 	CHECK(renum_calls == 2);
-	/* a region further down keeps its lines in place: no history */
+	/* A region further down. */
 	w(vt, "\033[2;4r\033[4;1H\n");
 	CHECK(renum_calls == 2);
-	/* the alternate screen has no history */
+	/* The alternate screen. */
 	w(vt, "\033[r\033[?1049h\033[1;4r\033[4;1H\n\033[?1049l");
 	CHECK(renum_calls == 2);
 	vt_free(vt);
 
-	/* Each scroll is told by itself, with the lines as they are counted then */
+	/* Each scroll is told by itself, with the line numbers of that moment. */
 	vt = mk(10, 6, 200);
 	w(vt, "\033[1;4r\033[4;1H");
 	s0 = vt->scrolled;
@@ -4376,7 +4331,7 @@ static void test_renumber(void)
 	w(vt, "\n\n\033[1;3r\033[3;1H\n\n");
 	CHECK(renum_calls == 105 && renum_rows == 105 && renum_from == (int64_t)s0 + 104 + 3);
 	vt_free(vt);
-	vt = mk(10, 6, 0); /* no history: the lines do not count on */
+	vt = mk(10, 6, 0); /* without a history, the numbers do not count on */
 	w(vt, "\033[1;4r\033[4;1H\n");
 	CHECK(renum_calls == 0);
 	vt_free(vt);
@@ -4387,7 +4342,6 @@ static void test_renumber(void)
 static int bells;
 static void on_bell(void *ud) { (void)ud; bells++; }
 
-/* mk() with a bell */
 static struct vt *mkb(int cols, int rows, int hist)
 {
 	struct vt *vt = mk(cols, rows, hist);
@@ -4401,8 +4355,7 @@ static const struct cell *at(struct vt *vt, int y, int x)
 	return &vt->line[y]->c[x];
 }
 
-/* VT3: UTF-8, split over calls; what is none is U+FFFD, and a byte that cut a
- * sequence short is read anew */
+/* VT3, over several calls. A byte that cuts a sequence short is read anew. */
 static void test_vt3_utf8(void)
 {
 	static const struct { const char *in; const char *want; } cases[] = {
@@ -4411,15 +4364,15 @@ static void test_vt3_utf8(void)
 		{ "\xc1\xbf", "\xef\xbf\xbd\xef\xbf\xbd" },
 		{ "\xf5\x80", "\xef\xbf\xbd\xef\xbf\xbd" },
 		{ "\xff", "\xef\xbf\xbd" },
-		/* its last bits and what follows would be U+5F600 */
+		/* With its last bits and what follows, this would be U+5F600. */
 		{ "\xf9\x9f\x98\x80", "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd" },
-		{ "\xe2\x82" "A", "\xef\xbf\xbd" "A" },            /* cut short, A read anew */
-		{ "\xe0\x80\x9b" "[2J", "\xef\xbf\xbd[2J" },        /* overlong ESC: no ESC */
+		{ "\xe2\x82" "A", "\xef\xbf\xbd" "A" },            /* the A is read anew */
+		{ "\xe0\x80\x9b" "[2J", "\xef\xbf\xbd[2J" },        /* an overlong ESC is no ESC */
 		{ "\xed\xa0\x80", "\xef\xbf\xbd" },                 /* a surrogate */
 		{ "\xf4\x90\x80\x80", "\xef\xbf\xbd" },             /* past U+10FFFF */
 		{ "\xf4\x8f\xbf\xbf", "\xf4\x8f\xbf\xbf" },          /* U+10FFFF itself */
 		{ "\xed\xbf\xbf", "\xef\xbf\xbd" },                 /* the last surrogate */
-		{ "\xee\x80\x80", "\xee\x80\x80" },                 /* the first one after them */
+		{ "\xee\x80\x80", "\xee\x80\x80" },                 /* the first after them */
 		{ "\xe0\x9f\xbf", "\xef\xbf\xbd" },                 /* U+07FF, overlong */
 		{ "\xe0\xa0\x80", "\xe0\xa0\x80" },                 /* U+0800, the first of three bytes */
 		{ "\xf0\x8f\xbf\xbf", "\xef\xbf\xbd" },             /* U+FFFF, overlong */
@@ -4431,7 +4384,7 @@ static void test_vt3_utf8(void)
 		w(vt, cases[i].in);
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
-		/* behind a whole character, which begins a run of them */
+		/* Behind a whole character, which begins a run of them. */
 		char in[16], want[24];
 		snprintf(in, sizeof in, "\xc3\xa9%s", cases[i].in);
 		snprintf(want, sizeof want, "\xc3\xa9%s", cases[i].want);
@@ -4439,14 +4392,15 @@ static void test_vt3_utf8(void)
 		w(vt, in);
 		CHECK_STR(row(vt, 0), want);
 		vt_free(vt);
-		/* a byte at a time: whole characters are read elsewhere in vt.c */
+		/* One byte at a time, as whole characters are read elsewhere in
+		 * vt.c. */
 		vt = mk(20, 2, 0);
 		for (const char *s = cases[i].in; *s; s++)
 			vt_write(vt, s, 1);
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
-	/* a character split over two calls, in every place */
+	/* Each character split over two calls, in every place. */
 	static const char *const chars[] = { "\xc3\xa4", "\xe4\xb8\xad", "\xf0\x9f\x98\x80" };
 	for (size_t c = 0; c < 3; c++) {
 		size_t n = strlen(chars[c]);
@@ -4460,19 +4414,19 @@ static void test_vt3_utf8(void)
 	}
 }
 
-/* VT4: outside a sequence DEL and the C1 controls do nothing; U+009B is no CSI */
+/* VT4. U+009B is no CSI. */
 static void test_vt4_ground(void)
 {
 	struct vt *vt = mk(10, 2, 0);
 	w(vt, "a\x7f" "b\xc2\x9b" "2Jc\xc2\x85" "d\xc2\x90" "e");
 	CHECK_STR(row(vt, 0), "ab2Jcde");
 	CHECK(vt->c.x == 7 && vt->c.y == 0);
-	w(vt, "\r\xc2\x80" "x\xc2\x9f" "y\xc2\xa0z"); /* the first and the last, and the one after */
+	w(vt, "\r\xc2\x80" "x\xc2\x9f" "y\xc2\xa0z"); /* the first and the last C1, and U+00A0 */
 	CHECK_STR(row(vt, 0), "xy\xc2\xa0zcde");
 	vt_free(vt);
 }
 
-/* VT5: the C0 controls */
+/* VT5 */
 static void test_vt5_controls(void)
 {
 	struct vt *vt = mkb(10, 4, 0);
@@ -4490,7 +4444,7 @@ static void test_vt5_controls(void)
 	CHECK(vt->c.x == 0 && vt->c.y == 3);
 	w(vt, "\033)0\x0eq\x0fq");
 	CHECK(at(vt, 3, 0)->cp == 0x2500 && at(vt, 3, 1)->cp == 'q');
-	/* NUL, ENQ and the others: nothing, no answerback */
+	/* NUL, ENQ and the others do nothing, and nothing is answered. */
 	replybuf[0] = 0;
 	w(vt, "\033[1;1H\033[2K");
 	for (int c = 0; c < 0x20; c++)
@@ -4504,7 +4458,7 @@ static void test_vt5_controls(void)
 	vt_free(vt);
 }
 
-/* VT6: ESC ends what was begun, an OSC as complete; CAN and SUB end anything */
+/* VT6 */
 static void test_vt6_esc_can_sub(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -4525,7 +4479,7 @@ static void test_vt6_esc_can_sub(void)
 	vt_free(vt);
 }
 
-/* VT7: the form of a sequence */
+/* VT7 */
 static void test_vt7_syntax(void)
 {
 	struct vt *vt = mkb(10, 3, 0);
@@ -4535,12 +4489,13 @@ static void test_vt7_syntax(void)
 	CHECK(vt->cursor_style == CURSOR_BLOCK);
 	w(vt, "\033[5 q");
 	CHECK(vt->cursor_style == CURSOR_BAR);
-	w(vt, "\033[1\xc3\xa4m");       /* not ASCII: ended, not printed */
+	w(vt, "\033[1\xc3\xa4m");       /* ends it, and is not printed */
 	CHECK_STR(row(vt, 0), "m");
 	CHECK(!(at(vt, 0, 0)->attr & ATTR_BOLD));
 	w(vt, "\033\xc3\xa4x\033(\xc3\xa4y");
 	CHECK_STR(row(vt, 0), "mxy");
-	/* U+0080 is the first that is not ASCII, in each part of a sequence */
+	/* U+0080 is the first character beyond ASCII. It comes in each part of a
+	 * sequence. */
 	static const char *const cut[] = {
 		"\033\xc2\x80", "\033(\xc2\x80", "\033[\xc2\x80", "\033[1\xc2\x80", "\033[1 \xc2\x80",
 		"\033[ 5\xc2\x80",
@@ -4552,20 +4507,20 @@ static void test_vt7_syntax(void)
 		CHECK_STR(row(v, 0), "m");
 		vt_free(v);
 	}
-	w(vt, "\r\033[1\x7f" "C\033\x7f" "D");  /* DEL ignored */
+	w(vt, "\r\033[1\x7f" "C\033\x7f" "D");  /* DEL is ignored */
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
-	w(vt, "\033[1;1H\033[2Kab\033[\r3Cx");   /* a control acts, the sequence goes on */
+	w(vt, "\033[1;1H\033[2Kab\033[\r3Cx");   /* a control acts, and the sequence goes on */
 	CHECK_STR(row(vt, 0), "ab x");
 	w(vt, "\033[\a1\aC\033(\a0q");
 	CHECK(bells == 3 && vt->c.x == 6 && at(vt, 0, 5)->cp == 0x2500);
-	/* also in one that does nothing to its final */
+	/* Also in a sequence that is to do nothing. */
 	w(vt, "\033(B\033[1;1H\033[2Kab\033[ 5\bq\033[5?\bCx");
 	CHECK_STR(row(vt, 0), "xb");
 	CHECK(vt->c.x == 1 && vt->cursor_style == CURSOR_BAR);
 	vt_free(vt);
 }
 
-/* VT8: parameters */
+/* VT8 */
 static void test_vt8_params(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -4573,19 +4528,19 @@ static void test_vt8_params(void)
 	CHECK_STR(replybuf, "\033[?65535;0$y");
 	w(vt, "\033[99999999999999999999C");
 	CHECK(vt->c.x == 9);
-	/* 24 read, the rest dropped, and the sequence acts */
+	/* 24 are read, and the rest is dropped. The sequence acts. */
 	char s[128] = "\033[";
 	for (int i = 0; i < 23; i++)
 		strcat(s, "0;");
 	strcat(s, "1;4m");
 	w(vt, s);
 	CHECK(vt->c.tmpl.attr == ATTR_BOLD);
-	/* sub-parameters only for SGR */
+	/* Only SGR has sub-parameters. */
 	w(vt, "\033[m\033[1;1H\033[2:3H\033[4:1 m\033[?4:1m");
 	CHECK(vt->c.x == 0 && vt->c.y == 0 && !vt->c.tmpl.attr);
 	w(vt, "\033[4:1m");
 	CHECK(vt->c.tmpl.attr == ATTR_UNDERLINE);
-	/* what this section does not name does nothing */
+	/* VT8. What the rules do not name does nothing. */
 	w(vt, "\033[m\033[3;3H");
 	replybuf[0] = 0;
 	w(vt, "\033[5x\033[>5c\033[=c\033[<1m\033#8\033[2 c\033[?5n\033[1c\033[19t\033%G");
@@ -4595,13 +4550,13 @@ static void test_vt8_params(void)
 	vt_free(vt);
 }
 
-/* VT9: OSC strings, and the strings that are swallowed */
+/* VT9 */
 static void test_vt9_strings(void)
 {
 	struct vt *vt = mkb(10, 3, 0);
 	w(vt, "\033]2;a\tb\x7f" "c\xc2\x85" "d\xc3\xa4\a");
 	CHECK_STR(titlebuf, "abcd\xc3\xa4");
-	/* a number of at most 999, nothing else before the ';' */
+	/* Before the ';' there must be a number up to 999, and nothing else. */
 	static const char *const none[] = { "\033]2\a", "\033];T\a", "\033]2x;T\a",
 					    "\033]1000;T\a", "\033] 2;T\a" };
 	for (size_t i = 0; i < sizeof none / sizeof *none; i++) {
@@ -4611,16 +4566,16 @@ static void test_vt9_strings(void)
 	}
 	w(vt, "\033]002;T\a");
 	CHECK_STR(titlebuf, "T");
-	w(vt, "\033]00000000000000000002;U\a"); /* the value, not the digits */
+	w(vt, "\033]00000000000000000002;U\a"); /* the value counts, and not the digits */
 	CHECK_STR(titlebuf, "U");
-	/* 1023 bytes, and none after the first that does not fit */
+	/* 1023 bytes, and none after the first character that does not fit. */
 	static char big[VT_OSC_MAX + 16];
 	strcpy(big, "\033]2;");
 	memset(big + 4, 'x', VT_OSC_MAX - 4);
 	strcpy(big + 4 + VT_OSC_MAX - 4, "\xc3\xa4y\a");
 	w(vt, big);
 	CHECK(strlen(titlebuf) == VT_OSC_MAX - 4);
-	/* DCS, SOS, PM and APC: swallowed, a BEL in them too */
+	/* DCS, SOS, PM and APC are swallowed, and a BEL in them too. */
 	bells = 0;
 	w(vt, "\033Pab\acd\033\\1\033Xe\af\033\\2\033^g\033\\3\033_h\a\033\\4");
 	CHECK_STR(row(vt, 0), "1234");
@@ -4628,36 +4583,37 @@ static void test_vt9_strings(void)
 	vt_free(vt);
 }
 
-/* VT10: what is printed, how wide, and where the cursor goes */
+/* VT10 */
 static void test_vt10_print(void)
 {
 	struct vt *vt = mk(4, 3, 0);
 	w(vt, "\xe4\xb8\xad" "a");
 	CHECK(at(vt, 0, 0)->cp == 0x4e2d && at(vt, 0, 1)->cp == 0 && at(vt, 0, 2)->cp == 'a');
 	CHECK(vt->c.x == 3);
-	/* one wcwidth() calls unprintable: one cell */
+	/* A character that wcwidth() calls unprintable takes one cell. */
 	if (wcwidth(0x378) < 0) {
 		w(vt, "\r\xcd\xb8" "b");
 		CHECK(at(vt, 0, 0)->cp == 0x378 && at(vt, 0, 1)->cp == 'b');
 	}
-	/* width 0 dropped, the cursor stays */
+	/* Characters of width 0 take no cell. These are dropped: there is no letter
+	 * before the mark, and U+1160 is a filler of Hangul, which box_blank() does
+	 * not have (BOX13). */
 	w(vt, "\r\xcc\x81");
 	CHECK(vt->c.x == 0 && at(vt, 0, 0)->cp == 0x378);
-	/* U+1160 too, a filler of Hangul: box_blank() has it not (BOX13) */
 	w(vt, "\r\xe1\x85\xa0");
 	CHECK(vt->c.x == 0 && at(vt, 0, 0)->cp == 0x378);
-	/* past the last column a wrap is pending; the next goes to the next row */
+	/* A pending wrap. */
 	w(vt, "\033[2;1Habcd");
 	CHECK(vt->c.x == 3 && vt->c.wrapnext);
 	w(vt, "e");
 	CHECK_STR(row(vt, 2), "e");
 	CHECK(vt->c.x == 1 && vt->c.y == 2);
-	/* one that does not fit in the rest of the row */
+	/* No room in the rest of the row. */
 	w(vt, "\033[3;4H\xe4\xb8\xad");
-	CHECK_STR(row(vt, 0), "abcd");  /* scrolled: the region's bottom */
+	CHECK_STR(row(vt, 0), "abcd");  /* it scrolled, as this was the region's last row */
 	CHECK_STR(row(vt, 1), "e");
 	CHECK(at(vt, 2, 0)->cp == 0x4e2d && vt->c.x == 2 && vt->c.y == 2);
-	/* insert mode */
+	/* Insert mode. */
 	w(vt, "\033[1;1H\033[2Kabc\033[1G\033[4hX\033[4l");
 	CHECK_STR(row(vt, 0), "Xabc");
 	CHECK(vt->c.x == 1);
@@ -4668,7 +4624,7 @@ static void test_vt10_print(void)
 	vt_free(vt);
 }
 
-/* VT11: G0 and G1, and the DEC special graphics */
+/* VT11 */
 static void test_vt11_charsets(void)
 {
 	struct vt *vt = mk(40, 3, 0);
@@ -4689,16 +4645,16 @@ static void test_vt11_charsets(void)
 	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q");
 	w(vt, "\033)0\x0eq\x0fq\033)A\x0eq\x0f");
 	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q\xe2\x94\x80qq");
-	w(vt, "\033(%0q");                     /* a second intermediate: nothing */
+	w(vt, "\033(%0q");                     /* a second intermediate: does nothing */
 	CHECK_STR(row(vt, 1), "A^q#\xe2\x94\x80q\xe2\x94\x80q\xe2\x94\x80qqq");
 	vt_free(vt);
 	vt = mk(10, 2, 0);
-	w(vt, "q\x0eq"); /* new: ASCII in both, G0 in use */
+	w(vt, "q\x0eq"); /* a new terminal has ASCII in both, and G0 in use */
 	CHECK_STR(row(vt, 0), "qq");
 	vt_free(vt);
 }
 
-/* VT12: REP, and what ends what it repeats */
+/* VT12 */
 static void test_vt12_rep(void)
 {
 	static const struct { const char *in; const char *want; } cases[] = {
@@ -4709,13 +4665,13 @@ static void test_vt12_rep(void)
 		{ "a\033[m\033[3b", "a" },                /* a sequence that ends */
 		{ "a\033[2b\033[2b", "aaa" },             /* REP too */
 		{ "a\xc2\x85\033[2b", "a" },              /* not printed */
-		{ "a\xcc\x81\033[2b", "\xc3\xa1" "aa" },   /* a mark: not an end */
+		{ "a\xcc\x81\033[2b", "\xc3\xa1" "aa" },   /* a mark does not end it */
 		{ "a\xe2\x80\x8b\033[2b", "a" },          /* a format character */
 		{ "a\xef\xbb\xbf\033[2b", "a" },
-		{ "a\033[\a2b", "aaa" },                  /* a control within it */
+		{ "a\033[\a2b", "aaa" },                  /* a control within the sequence */
 		{ "\033(0q\033[2b", "\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80" },
 		{ "\033[2b", "" },
-		{ "\xef\xbf\xbf\033[2b", "\xef\xbf\xbf" },             /* unprintable: once */
+		{ "\xef\xbf\xbf\033[2b", "\xef\xbf\xbf" },             /* unprintable: only once */
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
 		struct vt *vt = mk(20, 2, 0);
@@ -4725,28 +4681,29 @@ static void test_vt12_rep(void)
 	}
 }
 
-/* VT47: a mark and the character before the cursor */
+/* VT47 */
 static void test_vt47_marks(void)
 {
 	static const struct { const char *in; const char *want; } cases[] = {
 		{ "Mu\xcc\x88ller", "M\xc3\xbcller" },
 		{ "e\xcc\x82\xcc\x81x", "\xe1\xba\xbfx" },           /* two marks, ế */
-		{ "\xc3\xaa\xcc\x81x", "\xe1\xba\xbfx" },            /* ê and one */
-		{ "u\033[1;31m\033[K\xcc\x88x", "\xc3\xbcx" },      /* colors between */
-		{ "q\xcc\x88x", "qx" },                           /* no such letter */
-		{ "u\xe2\x80\x8d\xcc\x88x", "\xc3\xbcx" },          /* over a ZWJ, dropped */
-		{ "\xcc\x88x", "x" },                             /* none before it */
+		{ "\xc3\xaa\xcc\x81x", "\xe1\xba\xbfx" },            /* ê and one mark */
+		{ "u\033[1;31m\033[K\xcc\x88x", "\xc3\xbcx" },      /* with colors in between */
+		{ "q\xcc\x88x", "qx" },                           /* there is no such letter */
+		{ "u\xe2\x80\x8d\xcc\x88x", "\xc3\xbcx" },          /* after a dropped ZWJ */
+		{ "\xcc\x88x", "x" },                             /* no character before it */
 		{ "u\r\n\xcc\x88x", "u" },
 		{ "\xe7\x95\x8c\xcc\x88x", "\xe7\x95\x8cx" },        /* a wide one */
 		{ "\033(0y\xcc\xb8", "\xe2\x89\xa4" },            /* a graphic: no U+2270 */
 		{ "ab\r\033[4hu\xcc\x88", "\xc3\xbc" "ab" },      /* insert mode */
-		/* the last column, the wrap pending */
+		/* In the last column, with the wrap pending. */
 		{ "\033[1;12Hu\xcc\x88", "           \xc3\xbc" },
-		/* without autowrap the cursor stays on what it wrote there */
+		/* Without autowrap, the cursor stays on the character that it wrote
+		 * there. */
 		{ "\033[?7l\033[1;11Hau\xcc\x88", "          a\xc3\xbc" },
 		{ "\033[?7l\033[1;11Hue\xcc\x82\xcc\x81", "          u\xe1\xba\xbf" },
 		{ "\033[?7l\033[1;11Hu\xcc\x88", "          \xc3\xbc" },
-		/* and where nothing tells which, neither */
+		/* If nothing tells which of the two it is for, it goes into neither. */
 		{ "\033[?7l\033[1;11Hau\033[m\xcc\x88", "          au" },
 	};
 	for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
@@ -4755,7 +4712,8 @@ static void test_vt47_marks(void)
 		CHECK_STR(row(vt, 0), cases[i].want);
 		vt_free(vt);
 	}
-	/* the base's colors and attributes, not those since; drawn and changed */
+	/* The letter keeps the colors and attributes of its base. It is drawn, and
+	 * the line counts as changed. */
 	struct vt *vt = mk(10, 3, 0);
 	w(vt, "\033[4;31mu\033[m");
 	vt_changed_start(vt);
@@ -4766,7 +4724,8 @@ static void test_vt47_marks(void)
 	CHECK(c.cp == 0xfc && c.fg == 1 && (c.attr & ATTR_UNDERLINE) && (c.attr & ATTR_APART));
 	CHECK(vt->dirty[0] && vt_changed(vt) && vt->c.x == 1);
 	vt_free(vt);
-	/* every letter: one cell, and apart what came */
+	/* Every letter takes one cell. It is marked as one that came in parts,
+	 * unless its base was composed already, as ê is. */
 	vt = mk(10, 3, 0);
 	int bad = 0;
 	for (size_t i = 0; i < sizeof composed / sizeof *composed; i++) {
@@ -4788,23 +4747,23 @@ static void test_vt47_marks(void)
 	vt_free(vt);
 }
 
-/* VT13: cursor movement, its margins and origin mode */
+/* VT13 */
 static void test_vt13_moves(void)
 {
 	struct vt *vt = mk(10, 6, 0);
 	w(vt, "\033[2;4r");                       /* rows 1 to 3 */
 	static const struct { const char *in; int x, y; } cases[] = {
-		{ "\033[4;3H\033[9A", 2, 1 },         /* CUU: the top margin */
-		{ "\033[1;3H\033[9A", 2, 0 },         /* from above it: the first row */
+		{ "\033[4;3H\033[9A", 2, 1 },         /* CUU */
+		{ "\033[1;3H\033[9A", 2, 0 },         /* from above the region */
 		{ "\033[6;3H\033[2A", 2, 3 },
-		{ "\033[2;3H\033[9B", 2, 3 },         /* CUD: the bottom margin */
-		{ "\033[5;3H\033[9B", 2, 5 },         /* from below it: the last row */
-		{ "\033[2;3H\033[9e", 2, 5 },         /* VPR: the last row */
-		{ "\033[2;3H\033[3e", 2, 4 },         /* past the margin */
+		{ "\033[2;3H\033[9B", 2, 3 },         /* CUD */
+		{ "\033[5;3H\033[9B", 2, 5 },         /* from below the region */
+		{ "\033[2;3H\033[9e", 2, 5 },         /* VPR */
+		{ "\033[2;3H\033[3e", 2, 4 },         /* and past the margin */
 		{ "\033[2;3H\033[9E", 0, 3 },         /* CNL */
 		{ "\033[4;3H\033[9F", 0, 1 },         /* CPL */
 		{ "\033[1;3H\033[F", 0, 0 },
-		{ "\033[2;3H\033[A", 2, 1 },          /* in the margin already: it stays */
+		{ "\033[2;3H\033[A", 2, 1 },          /* already in the margin, so it stays */
 		{ "\033[4;3H\033[B", 2, 3 },
 		{ "\033[4;3H\033[E", 0, 3 },
 		{ "\033[2;3H\033[F", 0, 1 },
@@ -4820,7 +4779,7 @@ static void test_vt13_moves(void)
 		{ "\033[;7H", 6, 0 },
 		{ "\033[9;99f", 9, 5 },               /* HVP */
 		{ "\033[1;3H\033[5d", 2, 4 },         /* VPA */
-		/* origin mode: from the top margin, and in the region */
+		/* Origin mode: counted from the top margin, and within the region. */
 		{ "\033[?6h\033[2;7H", 6, 2 },
 		{ "\033[?6h\033[9;1H", 0, 3 },
 		{ "\033[?6h\033[2d", 0, 2 },
@@ -4841,7 +4800,7 @@ static void test_vt13_moves(void)
 	vt_free(vt);
 }
 
-/* VT14: index, next line and reverse index */
+/* VT14 */
 static void test_vt14_index(void)
 {
 	struct vt *vt = mk(4, 5, 0);
@@ -4852,7 +4811,7 @@ static void test_vt14_index(void)
 	CHECK_STR(row(vt, 3), "");
 	CHECK_STR(row(vt, 4), "e");
 	CHECK(vt->c.x == 1 && vt->c.y == 3);
-	w(vt, "\033[5;2H\n\v\f\033D");                 /* the last row, below the region */
+	w(vt, "\033[5;2H\n\v\f\033D");                 /* in the last row, below the region */
 	CHECK(vt->c.y == 4);
 	CHECK_STR(row(vt, 1), "c");
 	w(vt, "\033[3;3H\033E");                       /* NEL */
@@ -4862,19 +4821,18 @@ static void test_vt14_index(void)
 	CHECK_STR(row(vt, 1), "");
 	CHECK_STR(row(vt, 2), "c");
 	CHECK(vt->c.x == 2 && vt->c.y == 1);
-	w(vt, "\033[1;3H\033M");                       /* the first row, above it */
+	w(vt, "\033[1;3H\033M");                       /* in the first row, above the region */
 	CHECK(vt->c.y == 0);
 	CHECK_STR(row(vt, 0), "a");
 	CHECK_STR(row(vt, 2), "c");
 	w(vt, "\033[3;3H\033M");
 	CHECK(vt->c.y == 1 && vt->c.x == 2);
-	/* the rows brought in are erased, in the background */
 	w(vt, "\033[44m\033[4;1H\n");
 	CHECK(at(vt, 3, 0)->bg == 4 && at(vt, 3, 3)->bg == 4);
 	vt_free(vt);
 }
 
-/* VT15: tab stops */
+/* VT15 */
 static void test_vt15_tabs(void)
 {
 	struct vt *vt = mk(30, 2, 0);
@@ -4900,8 +4858,8 @@ static void test_vt15_tabs(void)
 	CHECK(vt->c.x == 0);
 	w(vt, "\033c\t");
 	CHECK(vt->c.x == 8);
-	/* from the second column, and from the one behind a stop: the column
-	 * before is the first, or the stop */
+	/* From the second column, and from the one after a stop: the column before
+	 * it is the first one, or the stop. */
 	w(vt, "\033[1;2H\033[Z");
 	CHECK(vt->c.x == 0);
 	w(vt, "\033[1;2H\033[2Z");
@@ -4913,7 +4871,7 @@ static void test_vt15_tabs(void)
 	vt_free(vt);
 }
 
-/* VT16: DECSTBM */
+/* VT16 */
 static void test_vt16_region(void)
 {
 	struct vt *vt = mk(10, 6, 0);
@@ -4935,7 +4893,7 @@ static void test_vt16_region(void)
 	vt_free(vt);
 }
 
-/* VT17: ICH, DCH, ECH, EL and ED */
+/* VT17 */
 static void test_vt17_edit(void)
 {
 	static const struct { const char *in; const char *r0, *r1, *r2; } cases[] = {
@@ -4965,8 +4923,8 @@ static void test_vt17_edit(void)
 		CHECK_STR(row(vt, 2), cases[i].r2);
 		vt_free(vt);
 	}
-	/* every EL drops a pending wrap, also one with another value; ED with
-	 * another value keeps it: the next character goes to the next row */
+	/* Every EL drops a pending wrap, even with a value that it does not know. ED
+	 * with such a value keeps it, so the next character goes to the next row. */
 	static const struct { const char *in; const char *r0, *r1; } wraps[] = {
 		{ "\033[K", "abcdefghiX", "" },
 		{ "\033[1K", "         X", "" },
@@ -4983,7 +4941,7 @@ static void test_vt17_edit(void)
 		CHECK_STR(row(vt, 1), wraps[i].r1);
 		vt_free(vt);
 	}
-	/* in the cursor's background, and nothing of its other attributes */
+	/* only the cursor's background */
 	struct vt *vt = mk(10, 2, 0);
 	w(vt, "abcdef\033[1;7;4;33;42m\033[1;3H\033[2X");
 	const struct cell *c = at(vt, 0, 2);
@@ -4991,7 +4949,7 @@ static void test_vt17_edit(void)
 	vt_free(vt);
 }
 
-/* VT18: IL and DL in the region, SU and SD wherever the cursor is */
+/* VT18 */
 static void test_vt18_rows(void)
 {
 	static const struct { const char *in; const char *rows[5]; } cases[] = {
@@ -5019,7 +4977,7 @@ static void test_vt18_rows(void)
 	}
 }
 
-/* 58 with the color R G B, k packed as a byte each */
+/* Writes SGR 58 with this color. k has R, G and B as a byte each. */
 static void ul_rgb(struct vt *vt, uint32_t k)
 {
 	char s[48];
@@ -5027,13 +4985,11 @@ static void ul_rgb(struct vt *vt, uint32_t k)
 	w(vt, s);
 }
 
-/* VT40: a terminal keeps 65535 colors of underlines as they were sent; full,
- * the colors no cell holds go at most once in 4096 new ones, and without
- * room or memory the one before stays */
+/* VT40 */
 static void test_vt40_underline_colors(void)
 {
-	/* each cell of a screen in another color: all of them as sent; the
-	 * last color only the cursor's */
+	/* Each cell of the screen has another color, and all are kept as sent. Only
+	 * the cursor has the last one. */
 	struct vt *vt = mk(256, 256, 0);
 	w(vt, "\033[4m");
 	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
@@ -5047,13 +5003,14 @@ static void test_vt40_underline_colors(void)
 		bad += vt_underline(vt, c) != (COL_RGB | k);
 	}
 	CHECK(!bad);
-	/* full, and each color held, by a cell or the cursor: a new one is not
-	 * taken, a kept one is */
+	/* The table is full, and every color is in use. A new one is not taken, and
+	 * one that is there still is. */
 	ul_rgb(vt, 0x10000);
 	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | VT_UL_MAX));
-	/* VT42: that cleaned up, with every color held: none moved */
+	/* VT42. That made it clean up. No color was let go, so vt_ul_moved() does
+	 * not count it. */
 	CHECK(vt->ul_new == 0 && vt->ul_moved == 0);
-	bad = 0; /* each is still found under its number */
+	bad = 0; /* each must still have its number */
 	for (uint32_t k = 1; k <= VT_UL_MAX; k++) {
 		ul_rgb(vt, k);
 		bad += vt->c.tmpl.ul != k;
@@ -5061,8 +5018,8 @@ static void test_vt40_underline_colors(void)
 	CHECK(!bad);
 	ul_rgb(vt, 5);
 	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 5));
-	/* the cells erased, the next clean-up comes with the 4096th new color
-	 * since the last; until then the one before stays */
+	/* The cells are erased now. The next clean-up comes with the 4096th new
+	 * color since the last one. Until then the color before stays. */
 	w(vt, "\033[2J");
 	for (uint32_t k = 0x10001; k < 0x10001 + 4095; k++)
 		ul_rgb(vt, k);
@@ -5071,7 +5028,8 @@ static void test_vt40_underline_colors(void)
 	ul_rgb(vt, 0x20000);
 	CHECK(vt_underline(vt, vt->c.tmpl) == (COL_RGB | 0x20000));
 	CHECK(vt->ul_moved == 1); /* VT42 */
-	/* a color let go is a new one, with a number no other takes */
+	/* A color that was dropped counts as new, and gets a number that no other
+	 * color has. */
 	uint32_t gone = vt->ul_col[vt->ul_n];
 	vt_write(vt, "\0337", 2);
 	ul_rgb(vt, gone & 0xffffff);
@@ -5085,9 +5043,10 @@ static void test_vt40_underline_colors(void)
 	CHECK(vt->line[0]->c[0].cp == 'y' && vt_underline(vt, vt->line[0]->c[0]) == (COL_RGB | 0x20000));
 	vt_free(vt);
 
-	/* VT42: only the last colors go, each kept one keeps its number, and
-	 * that counts too: the next new color takes a number let go, so a cell
-	 * written as before stands for another color */
+	/* VT42. Only colors at the end of the table are dropped, and the others keep
+	 * their numbers. That must count as a change too: the next new color gets a
+	 * number that was free, so a cell with the same number now has another
+	 * color. */
 	vt = mk(256, 256, 0);
 	w(vt, "\033[4m");
 	for (uint32_t k = 1; k < VT_UL_MAX; k++) {
@@ -5107,17 +5066,17 @@ static void test_vt40_underline_colors(void)
 	CHECK(now.cp == was.cp && now.ul == was.ul && vt_underline(vt, now) != was_col);
 	vt_free(vt);
 
-	/* A clean-up keeps what the history, the alternate screen, the saved
-	 * cursor and the screen hold, and the cursor's own */
+	/* A clean-up keeps the colors of the history, of both screens, of the saved
+	 * cursor and of the cursor. */
 	vt = mk(10, 3, 5);
-	w(vt, "\033[58;5;200m\033[58;5;201m");                  /* no cell holds these */
-	w(vt, "\033[4;58;5;1ma\r\n\033[58;5;2mb\r\n\r\n\r\n"); /* a into the history */
-	w(vt, "\033[58;5;4md");                                /* d on the screen */
+	w(vt, "\033[58;5;200m\033[58;5;201m");                  /* no cell has these */
+	w(vt, "\033[4;58;5;1ma\r\n\033[58;5;2mb\r\n\r\n\r\n"); /* a goes into the history */
+	w(vt, "\033[58;5;4md");                                /* d is on the screen */
 	CHECK(vt->hist_count >= 1);
-	w(vt, "\033[?47h\033[H\033[58;5;3mc\033[?47l");       /* c on the alternate screen */
-	w(vt, "\033[58:2::1:2:3m\0337\033[0m");                /* the saved cursor's */
+	w(vt, "\033[?47h\033[H\033[58;5;3mc\033[?47l");       /* c is on the alternate screen */
+	w(vt, "\033[58:2::1:2:3m\0337\033[0m");                /* for the saved cursor */
 	w(vt, "\033[58:2::4:5:6m");
-	for (uint32_t k = 0x100; k < 0x100 + VT_UL_MAX + 4096; k++) /* colors no cell holds */
+	for (uint32_t k = 0x100; k < 0x100 + VT_UL_MAX + 4096; k++) /* colors that no cell has */
 		ul_rgb(vt, k);
 	uint32_t last = COL_RGB | (0x100 + VT_UL_MAX + 4095);
 	CHECK(vt_underline(vt, vt->c.tmpl) == last);
@@ -5132,8 +5091,8 @@ static void test_vt40_underline_colors(void)
 	CHECK(vt_underline(vt, vt->line[vt->c.y]->c[vt->c.x - 1]) == (COL_RGB | 0x010203));
 	vt_free(vt);
 
-	/* out of memory: the one before stays, and the next 58 takes it; the
-	 * first color and one past 16 */
+	/* Out of memory, the color before stays, and the next 58 works. This tries
+	 * the first color, and the one after 16. */
 	for (int before = 0; before <= 16; before += 16) {
 		int fails = 0;
 		for (long n = 0;; n++) {
@@ -5144,7 +5103,7 @@ static void test_vt40_underline_colors(void)
 				w(vt, s);
 			}
 			if (before)
-				w(vt, "\033[58;5;100m"); /* the first kept, not the last */
+				w(vt, "\033[58;5;100m"); /* the cursor has the first now, not the last */
 			uint32_t kept = vt_underline(vt, vt->c.tmpl);
 			injected = false;
 			countdown = n;
@@ -5164,12 +5123,11 @@ static void test_vt40_underline_colors(void)
 	}
 }
 
-/* VT40 at random, and what W1 says of a cell's colors. Each color
- * 58 gets here, 38 gets in the same SGR, and 59 comes with 39. So a cell's
- * underline has its text's color wherever the cell ends up, on either
- * screen or in the history, after scrolls, erases, resizes and clean-ups,
- * and so have the cursor's templates: no cell may keep another color's
- * number, lose its own, or keep one past the colors kept. */
+/* VT40, W1. At random: each color that 58 sets, 38 sets in the same SGR, and 59
+ * comes with 39. So the underline of a cell has the color of its text, wherever the
+ * cell ends up: on either screen or in the history, after scrolls, erases, resizes
+ * and clean-ups. The same goes for the cursors. No cell may have the number of
+ * another color, lose its own, or have one beyond the table. */
 static long ulr_bad;
 
 static void ulr_cell(const struct vt *vt, struct cell c, const char *where)
@@ -5200,7 +5158,8 @@ static void ulr_check(const struct vt *vt)
 	ulr_cell(vt, vt->saved_alt.tmpl, "saved cursor of the alternate screen");
 }
 
-/* the SGR that gives the text the color col, and the underline with ul */
+/* Writes the SGR for a text in the color col, and with ul also for its underline.
+ * Returns its length. */
 static int ulr_sgr(char *o, uint32_t col, bool ul)
 {
 	if (col == COL_DEFAULT_FG)
@@ -5220,19 +5179,20 @@ static int ulr_sgr(char *o, uint32_t col, bool ul)
 	return (int)(s - o);
 }
 
-/* a color no other call gave: odd times n is each of 2^24 once */
+/* Returns a color that no other call gave. As n grows, n times an odd number gives
+ * each of the 2^24 colors once. */
 static uint32_t ulr_next;
 static uint32_t ulr_new(void)
 {
 	return COL_RGB | (ulr_next++ * 2654435761u & 0xffffff);
 }
 
-/* what the streams had: clean-ups, colors not taken, colors found again */
+/* how often there was a clean-up, a color that was not taken, and one that was found
+ * again */
 static long ulr_cleaned, ulr_left, ulr_found;
 
-/* n colors never sent and held by no cell, one 58 after the other; the
- * cursor's own is back after them. As many as there is room for fill the
- * table, so that the next color not kept finds none. */
+/* Sends n new colors, which no cell gets, and then the cursor's own again. If that
+ * fills the table, there is no room for the next new color. */
 static void ulr_burst(struct vt *vt, int n)
 {
 	uint32_t own = vt_underline(vt, vt->c.tmpl);
@@ -5246,42 +5206,42 @@ static void ulr_burst(struct vt *vt, int n)
 		}
 		int was_new = vt->ul_new;
 		vt_write(vt, buf, (size_t)len);
-		cleaned |= vt->ul_new < was_new; /* counted from the last clean-up */
+		cleaned |= vt->ul_new < was_new; /* ul_new counts from the last clean-up */
 	}
 	vt_write(vt, buf, (size_t)ulr_sgr(buf, own, true));
 	if (vt_underline(vt, vt->c.tmpl) != own)
-		ulr_bad++; /* it was the cursor's at each clean-up, so it is kept */
+		ulr_bad++; /* the cursor had it at each clean-up, so it must be kept */
 	if (cleaned) {
 		ulr_cleaned++;
 		ulr_check(vt);
 	}
 }
 
-/* 58 and 38 with col, a color never sent, the palette's, or the one the
- * cell held has */
+/* Sends 58 and 38 with col: a new color, one of the palette, or the one that the
+ * cell held has. */
 static void ulr_color(struct vt *vt, uint32_t col, struct cell held)
 {
 	char buf[96];
 	int was_n = vt->ul_n, was_new = vt->ul_new;
 	uint16_t was = vt->c.tmpl.ul;
 	vt_write(vt, buf, (size_t)ulr_sgr(buf, col, true));
-	bool cleaned = vt->ul_new < was_new; /* counted from the last clean-up */
+	bool cleaned = vt->ul_new < was_new; /* ul_new counts from the last clean-up */
 	if (vt_underline(vt, vt->c.tmpl) != col) {
-		/* not taken: there was no room, and the one before stays; the
-		 * text's color back to it */
+		/* The color was not taken, as there was no room. The one before
+		 * stays, and the text gets it back too. */
 		ulr_left++;
 		if (was_n != VT_UL_MAX || vt->ul_n != VT_UL_MAX || vt->c.tmpl.ul != was)
 			ulr_bad++;
 		vt_write(vt, buf, (size_t)ulr_sgr(buf, vt_underline(vt, vt->c.tmpl), false));
 	} else if (held.ul) {
-		/* one a cell has is found, not kept a second time */
+		/* A cell has this color, so it must be found, and not be kept twice. */
 		ulr_found++;
 		if (vt->c.tmpl.ul != held.ul || vt->ul_n != was_n)
 			ulr_bad++;
 	}
 	if (cleaned) {
 		ulr_cleaned++;
-		ulr_check(vt); /* the clean-up alone, before anything moves */
+		ulr_check(vt); /* after the clean-up, before anything else moves */
 	}
 }
 
@@ -5299,9 +5259,9 @@ static void test_vt40_random(void)
 		int hist = big ? 120 : (int)(fuzz_rand() % 80);
 		struct vt *vt = mk(cols, rows, hist);
 		if (big) {
-			/* The last round: more cells than colors. Each cell of the
-			 * history and of both screens is written in a color of its
-			 * own, as long as there is room for one. */
+			/* In the last round there are more cells than colors. Each
+			 * cell of the history and of both screens is written in its
+			 * own color, as long as there is room. */
 			for (int i = 0; i < (hist + 2 * rows) * cols && !ulr_bad; i++) {
 				if (i == (hist + rows) * cols)
 					w(vt, "\033[?47h\033[H");
@@ -5317,10 +5277,11 @@ static void test_vt40_random(void)
 			char buf[256], *o = buf;
 			unsigned k = fuzz_rand() % 100;
 			if (big && k >= 72 && k < 78)
-				k = 99; /* nothing that lets go of a screen or the history at once */
-			/* In one round of seven a full table, so that the next new
-			 * color brings a clean-up with few colors held. In the last
-			 * round as many new ones more as bring one with most held. */
+				k = 99; /* nothing that drops a screen or the history at once */
+			/* One round of seven fills the table while few colors are in
+			 * use, and the next new one makes it clean up. The last
+			 * round sends enough new colors for a clean-up with most of
+			 * them in use. */
 			if (big ? op % 500 == 250 : op == 750 && round % 7 == 3)
 				ulr_burst(vt, VT_UL_MAX - vt->ul_n + (big ? 4096 : 0));
 			if (k < 50) {
@@ -5357,7 +5318,8 @@ static void test_vt40_random(void)
 			} else if (k < 86) {
 				o += sprintf(o, "\r\n");
 			}
-			/* text in the cursor's colors, at times a wide character */
+			/* Text in the cursor's colors, sometimes with a wide
+			 * character. */
 			for (int i = (int)(fuzz_rand() % 4); i > 0; i--)
 				enc(&o, fuzz_rand() % 9 ? 'a' + fuzz_rand() % 26 : 0x4e00 + fuzz_rand() % 64);
 			vt_write(vt, buf, (size_t)(o - buf));
@@ -5369,14 +5331,14 @@ static void test_vt40_random(void)
 		vt_free(vt);
 	}
 	CHECK(!ulr_bad);
-	/* and the streams had what the rule is about */
+	/* The cases must have come often enough. */
 	CHECK(ulr_cleaned >= 15 && ulr_left > 5000 && ulr_found > 1000 && resized > 50 && most_kept == VT_UL_MAX);
 	if (getenv("VT_TEST_STATS"))
 		fprintf(stderr, "underline colors: %ld clean-ups, %ld colors not taken, %ld found again, %ld resizes\n",
 			ulr_cleaned, ulr_left, ulr_found, resized);
 }
 
-/* VT19: SGR's attributes and the colors 0 to 15 */
+/* VT19 */
 static void test_vt19_sgr(void)
 {
 	struct vt *vt = mk(10, 2, 0);
@@ -5385,8 +5347,9 @@ static void test_vt19_sgr(void)
 		{ "7", ATTR_REVERSE }, { "8", ATTR_INVISIBLE },
 		{ "9", ATTR_STRIKE }, { "4:1", ATTR_UNDERLINE },
 		{ "5", 0 }, { "6", 0 }, { "25", 0 }, { "99", 0 }, { "1:2:3", ATTR_BOLD },
-		/* the underline's forms: 21 a double one, 4:2 to 4:5, any other
-		 * number a line; the last one said holds, and 4 alone is a line */
+		/* The forms of underlines. 21 and 4:2 are double, 4:3 to 4:5 are the
+		 * others. Any other number is a line, and so is 4 alone. The last
+		 * one counts. */
 		{ "21", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
 		{ "4:2", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
 		{ "4:3", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT },
@@ -5397,12 +5360,12 @@ static void test_vt19_sgr(void)
 		{ "4;4:3", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT },
 		{ "4:3;21", ATTR_UNDERLINE | UL_DOUBLE << ATTR_UL_SHIFT },
 		{ "4:4;1", ATTR_BOLD | ATTR_UNDERLINE | UL_DOTTED << ATTR_UL_SHIFT },
-		/* ended, no form is left for the next one */
+		/* Once ended, the form is not there for the next underline. */
 		{ "4:3;24", 0 }, { "21;4:0", 0 }, { "4:5;24;4", ATTR_UNDERLINE }, { "21;4:0;4", ATTR_UNDERLINE },
-		{ "4:3:7", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT }, /* a sub-parameter SGR does not read */
+		{ "4:3:7", ATTR_UNDERLINE | UL_CURLY << ATTR_UL_SHIFT }, /* not read by SGR */
 	};
 	CHECK(ATTR_UL_FORM(ATTR_UNDERLINE | UL_DASHED << ATTR_UL_SHIFT) == UL_DASHED && ATTR_UL_FORM(ATTR_UNDERLINE) == UL_LINE);
-	/* its bits are no other attribute's */
+	/* The bits of the form are no other attribute's. */
 	CHECK(!(ATTR_UL_MASK & (ATTR_TEXT | ATTR_DECGFX | ATTR_WDUMMY | ATTR_WIDE | ATTR_STRIKE | ATTR_UNDERLINE)));
 	char s[32];
 	for (size_t i = 0; i < sizeof on / sizeof *on; i++) {
@@ -5443,7 +5406,7 @@ static void test_vt19_sgr(void)
 	vt_free(vt);
 }
 
-/* VT20: the colors of 38, 48 and 58 */
+/* VT20 */
 static void test_vt20_colors(void)
 {
 	struct vt *vt = mk(10, 2, 0);
@@ -5459,18 +5422,18 @@ static void test_vt20_colors(void)
 		{ "48:5:9;4", COL_DEFAULT_FG, 9, ATTR_UNDERLINE },
 		{ "58;5;3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "58:2::1:2:3;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
-		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD | ATTR_UNDERLINE }, /* another kind: no value */
+		{ "1;38;9;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD | ATTR_UNDERLINE }, /* no such kind: no value */
 		{ "38;7;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "38;5;255;48;2;255;255;255", 255, COL_RGB | 0xffffff, 0 },
 		{ "38;5;256;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* past 255: no color */
-		{ "38;5;3;38;5;300", 3, COL_DEFAULT_BG, 0 },                  /* the one before stays */
+		{ "38;5;3;38;5;300", 3, COL_DEFAULT_BG, 0 },                  /* the color before stays */
 		{ "48;2;300;0;0;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "48;2;0;0;256", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
 		{ "38:5:300;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "48:2:1:2:256;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "48:2:9:256:2:3", COL_DEFAULT_FG, COL_DEFAULT_BG, 0 },
 		{ "48:2:256:1:2:3", COL_DEFAULT_FG, COL_RGB | 0x010203, 0 },  /* the color space */
-		{ "38:7:1;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* with colons: goes on */
+		{ "38:7:1;1", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },   /* colons: the next one counts */
 		{ "38:5;4", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_UNDERLINE },
 		{ "1;38;5", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
 		{ "1;48;2;1;2", COL_DEFAULT_FG, COL_DEFAULT_BG, ATTR_BOLD },
@@ -5491,9 +5454,9 @@ static void test_vt20_colors(void)
 			CHECK(!"VT20");
 		}
 	}
-	/* 58 is the underline's color, kept as it was sent (VT40); taken or
-	 * left as 38 and 48 are, ended by 59 and by SGR 0, and no part of the
-	 * foreground or the background */
+	/* VT40. 58 is the color of the underline, as it was sent. It is taken or
+	 * ignored as with 38 and 48, and 59 and SGR 0 end it. It changes neither
+	 * foreground nor background. */
 	static const struct { const char *in; uint32_t ul; } ul[] = {
 		{ "58;5;3", 3 }, { "58:5:200", 200 }, { "58;5;0", 0 }, { "58:5:255", 255 },
 		{ "58;2;255;128;0", COL_RGB | 0xff8000 },
@@ -5503,7 +5466,7 @@ static void test_vt20_colors(void)
 		{ "58:2::8:16:249", COL_RGB | 0x0810f9 }, { "58:2::255:255:255", COL_RGB | 0xffffff },
 		{ "58;5;256", COL_DEFAULT_FG }, { "58;2;1;2;256", COL_DEFAULT_FG }, { "58:5", COL_DEFAULT_FG },
 		{ "58;2;1;2", COL_DEFAULT_FG }, { "58;7", COL_DEFAULT_FG },
-		{ "58;5;3;58;5;300", 3 }, /* the one before stays */
+		{ "58;5;3;58;5;300", 3 }, /* the color before stays */
 		{ "58;5;3;59", COL_DEFAULT_FG }, { "58:2::1:2:3;0", COL_DEFAULT_FG },
 		{ "58;5;3;", COL_DEFAULT_FG }, { "58;5;3;39;49;24", 3 },
 		{ "59;58;5;9", 9 }, { "58;5;3;4:3;38;5;1", 3 },
@@ -5522,9 +5485,9 @@ static void test_vt20_colors(void)
 	CHECK(!vt->c.tmpl.ul);
 	vt_free(vt);
 
-	/* A cell keeps the form and the color it was written with, both halves
-	 * of a wide character, each of a run of ASCII and of REP; what an erase
-	 * leaves has neither; DECSC and DECRC take both along. */
+	/* A cell keeps the form and the color that it was written with: both halves
+	 * of a wide character, and each cell of a run of ASCII and of REP. Erased
+	 * cells have neither. DECSC and DECRC save both. */
 	vt = mk(12, 3, 0);
 	w(vt, "\033[4:3;58:2::255:0:0mab\xe4\xb8\x80\033[21;58;5;4mcd\033[2b\033[m"
 	      "e\033[4;58;5;9m\0337\033[0mf\0338g");
@@ -5535,8 +5498,8 @@ static void test_vt20_colors(void)
 	CHECK((l[2].attr & ATTR_WIDE) && (l[3].attr & ATTR_WDUMMY));
 	for (int x = 4; x < 8; x++)
 		CHECK((l[x].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == dbl && vt_underline(vt, l[x]) == 4);
-	CHECK(!(l[8].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) && !l[8].ul);  /* e, after SGR 0 */
-	/* f was written without them; g, where DECRC put the cursor back, with them */
+	CHECK(!(l[8].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) && !l[8].ul);  /* e came after SGR 0 */
+	/* f was written without them, and g with them, where DECRC put the cursor. */
 	CHECK(l[9].cp == 'g' && (l[9].attr & (ATTR_UNDERLINE | ATTR_UL_MASK)) == ATTR_UNDERLINE && vt_underline(vt, l[9]) == 9);
 	CHECK(!l[10].attr && !l[10].ul);
 	w(vt, "\033[4:3;58;5;1;41m\033[1;3H\033[K\033[2;1H\033[2X\033[3;1H\033[J\033[1;1H\033[2@");
@@ -5548,7 +5511,7 @@ static void test_vt20_colors(void)
 	vt_free(vt);
 }
 
-/* VT21: the modes, and those of a new terminal */
+/* VT21, and what a new terminal has */
 static void test_vt21_modes(void)
 {
 	struct vt *vt = mk(10, 4, 0);
@@ -5581,17 +5544,17 @@ static void test_vt21_modes(void)
 	CHECK(vt->mode & MODE_HIDECURSOR);
 	w(vt, "\033[?25h");
 	CHECK(!(vt->mode & MODE_HIDECURSOR));
-	/* SM and RM: IRM alone */
+	/* SM and RM only know IRM. */
 	w(vt, "\033[1;2;3;5;12;20;34h");
 	CHECK(vt->mode == MODE_AUTOWRAP);
-	/* one mouse mode resets the other two; each parameter in turn */
+	/* One mouse mode resets the other two. */
 	w(vt, "\033[?1000;1002h");
 	CHECK((vt->mode & MODE_MOUSE) == MODE_MOUSE_DRAG);
 	w(vt, "\033[?1003;1006h");
 	CHECK((vt->mode & MODE_MOUSE) == MODE_MOUSE_ANY && (vt->mode & MODE_MOUSE_SGR));
 	w(vt, "\033[?1002l");
 	CHECK((vt->mode & MODE_MOUSE) == 0);
-	/* origin, set or reset: home */
+	/* Origin mode: the cursor goes home. */
 	w(vt, "\033[2;3r\033[4;4H\033[?6h");
 	CHECK(vt->c.origin && vt->c.x == 0 && vt->c.y == 1);
 	w(vt, "\033[2;2H\033[?6l");
@@ -5599,34 +5562,34 @@ static void test_vt21_modes(void)
 	vt_free(vt);
 }
 
-/* VT22: the alternate screen */
+/* VT22 */
 static void test_vt22_altscreen(void)
 {
 	struct vt *vt = mk(10, 3, 10);
 	w(vt, "main\033[?47halt\033[?47l");
 	CHECK_STR(row(vt, 0), "main");
-	CHECK(vt->c.x == 7);                          /* the cursor goes as it is */
+	CHECK(vt->c.x == 7);                          /* the cursor goes along as it is */
 	w(vt, "\033[?47h");
 	CHECK_STR(row(vt, 0), "    alt");             /* as it was */
 	w(vt, "\033[?1047l\033[?1047h");
 	CHECK_STR(row(vt, 0), "");                    /* 1047 erased it on leaving */
 	w(vt, "x\033[?1047l\033[2;2H\033[?1049h");
-	CHECK_STR(row(vt, 0), "");                    /* 1049 erases on entering */
+	CHECK_STR(row(vt, 0), "");                    /* 1049 erases it on entering */
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
-	w(vt, "y\033[?1049h");                        /* asked again: no screen changes */
+	w(vt, "y\033[?1049h");                        /* set again, which changes no screen */
 	CHECK_STR(row(vt, 1), " y");
 	w(vt, "\033[3;3H\033[?1049l");
 	CHECK_STR(row(vt, 0), "main");
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
-	w(vt, "\033[3;3H\033[?1049l");               /* still brings it back */
+	w(vt, "\033[3;3H\033[?1049l");               /* and the cursor still comes back */
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
-	/* a pending wrap goes with the switch, but not where it erases, as
-	 * ED 2 */
+	/* A switch keeps a pending wrap. If it also erases, the wrap is gone, as
+	 * with ED 2. */
 	static const struct { const char *in; bool wrap; } wrap[] = {
 		{ "\033[?47h", true }, { "\033[?47h\033[?47l", true },
 		{ "\033[?1047h", true }, { "\033[?1047h\033[?1047l", false },
 		{ "\033[?1049h", false }, { "\033[?1049h\033[?1049l", true },
-		{ "\033[?1049h\033[1;10Hx\033[?1049h", true }, /* asked again */
+		{ "\033[?1049h\033[1;10Hx\033[?1049h", true }, /* set again */
 	};
 	for (size_t i = 0; i < sizeof wrap / sizeof *wrap; i++) {
 		struct vt *v = mk(10, 3, 0);
@@ -5635,7 +5598,7 @@ static void test_vt22_altscreen(void)
 		CHECK(v->c.wrapnext == wrap[i].wrap && v->c.x == 9);
 		vt_free(v);
 	}
-	/* a switch ends a view scrolled back */
+	/* VT32. A switch ends a view that is scrolled back. */
 	w(vt, "\r\n\n\n\n");
 	vt_scroll_view(vt, 2);
 	CHECK(vt->view == 2);
@@ -5644,7 +5607,7 @@ static void test_vt22_altscreen(void)
 	vt_free(vt);
 }
 
-/* VT23: DECRQM */
+/* VT23 */
 static void test_vt23_decrqm(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -5697,7 +5660,7 @@ static void test_vt23_decrqm(void)
 	vt_free(vt);
 }
 
-/* VT24: the saved cursor */
+/* VT24 */
 static void test_vt24_saved(void)
 {
 	struct vt *vt = mk(10, 4, 0);
@@ -5706,18 +5669,17 @@ static void test_vt24_saved(void)
 	CHECK(vt->c.x == 4 && vt->c.y == 2 && vt->c.origin && vt->c.gl == 1 &&
 	      vt->c.charset[1] == 1);
 	CHECK(vt->c.tmpl.attr == ATTR_BOLD && vt->c.tmpl.fg == 1 && vt->c.tmpl.bg == 2);
-	/* a pending wrap too */
 	w(vt, "\033[?6l\033[r\033[m\x0f\033(B\033[1;8Habc\033[s\033[1;1H\033[u");
 	CHECK(vt->c.x == 9 && vt->c.wrapnext);
 	w(vt, "\033[2;2H\033[?1048h\033[3;3H\033[?1048l");
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
-	/* each screen its own */
 	w(vt, "\033[?47h\033[3;4H\0337\033[?47l\0338");
 	CHECK(vt->c.x == 1 && vt->c.y == 1);
 	w(vt, "\033[?47h\033[1;1H\0338");
 	CHECK(vt->c.x == 3 && vt->c.y == 2);
 	vt_free(vt);
-	/* in origin mode into the region of now, from above it and from below */
+	/* In origin mode the cursor comes back into the region as it is now, from
+	 * above and from below. */
 	vt = mk(10, 10, 0);
 	w(vt, "\033[2;10r\033[?6h\033[1;3H\0337\033[6;9r\0338");
 	CHECK(vt->c.x == 2 && vt->c.y == 5 && vt->c.origin);
@@ -5726,20 +5688,21 @@ static void test_vt24_saved(void)
 	CHECK_STR(replybuf, "\033[1;3R");
 	w(vt, "\033[2;10r\033[8;3H\033[?1048h\033[2;4r\033[?1048l");
 	CHECK(vt->c.x == 2 && vt->c.y == 3);
-	/* one in it keeps its row of the screen, and without origin mode any does */
+	/* A cursor within the region keeps its row, and so does any without origin
+	 * mode. */
 	w(vt, "\033[2;10r\033[6;3H\0337\033[4;9r\0338");
 	CHECK(vt->c.y == 6);
 	w(vt, "\033[?6l\033[2;3H\0337\033[4;9r\033[?6h\0338");
 	CHECK(vt->c.y == 1 && !vt->c.origin);
 	vt_free(vt);
-	/* none saved: home, as new */
+	/* If none was saved, it goes home, as on a new terminal. */
 	vt = mk(10, 4, 0);
 	w(vt, "\033[1;4m\033[3;3H\0338");
 	CHECK(vt->c.x == 0 && vt->c.y == 0 && !vt->c.tmpl.attr);
 	vt_free(vt);
 }
 
-/* VT25: RIS makes it new, but for the history */
+/* VT25 */
 static void test_vt25_ris(void)
 {
 	struct vt *vt = mk(10, 3, 10);
@@ -5759,7 +5722,7 @@ static void test_vt25_ris(void)
 	vt_free(vt);
 }
 
-/* VT26: what DECSTR leaves */
+/* VT26 */
 static void test_vt26_decstr(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -5771,7 +5734,7 @@ static void test_vt26_decstr(void)
 	vt_free(vt);
 }
 
-/* VT43: XTMODKEYS for modifyOtherKeys */
+/* VT43 */
 static void test_vt43_modkeys(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -5781,13 +5744,13 @@ static void test_vt43_modkeys(void)
 		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;2m", MODE_MOK2 },
 		{ "\033[>4;1m", MODE_MOK1 }, { "\033[>4;0m", 0 },
 		{ "\033[>4;2m\033[>4m", 0 }, { "\033[>4;2m\033[>4;m", 0 },
-		{ "\033[>4;2m\033[>m", 0 }, /* xterm resets all there */
-		/* changes nothing */
+		{ "\033[>4;2m\033[>m", 0 }, /* in xterm this resets all of them */
+		/* These change nothing. */
 		{ "\033[>4;2m\033[>4;3m", MODE_MOK2 }, { "\033[>4;2m\033[>1;1m", MODE_MOK2 },
 		{ "\033[>4;2m\033[>0;0m", MODE_MOK2 }, { "\033[>4;2m\033[>;m", MODE_MOK2 },
 		{ "\033[>4;2m\033[>4;1;1m", MODE_MOK2 }, { "\033[>4;2m\033[>4;0 m", MODE_MOK2 },
 		{ "\033[>4;2m\033[4;0m", MODE_MOK2 }, { "\033[>4;2m\033[?4;0m", MODE_MOK2 },
-		/* RIS and DECSTR (VT26) */
+		/* VT26, for DECSTR, and RIS. */
 		{ "\033[>4;1m\033[!p", 0 }, { "\033[>4;2m\033[!p", 0 },
 		{ "\033[>4;1m\033c", 0 },
 	};
@@ -5800,7 +5763,7 @@ static void test_vt43_modkeys(void)
 	vt_free(vt);
 }
 
-/* VT27: DECSCUSR */
+/* VT27 */
 static void test_vt27_cursor_style(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -5821,7 +5784,7 @@ static void test_vt27_cursor_style(void)
 	vt_free(vt);
 }
 
-/* VT28: the replies, and none for another parameter */
+/* VT28 */
 static void test_vt28_replies(void)
 {
 	struct vt *vt = mk(10, 5, 0);
@@ -5842,7 +5805,7 @@ static void test_vt28_replies(void)
 		w(vt, cases[i].in);
 		CHECK_STR(replybuf, cases[i].want);
 	}
-	/* without a write callback: none, and nothing else either */
+	/* Without a write callback, there is no answer and nothing else. */
 	vt->cb.write = NULL;
 	replybuf[0] = 0;
 	w(vt, "\033[c\033[6n");
@@ -5850,7 +5813,7 @@ static void test_vt28_replies(void)
 	vt_free(vt);
 }
 
-/* VT31: the title, OSC 0 and 2 alone */
+/* VT31 */
 static void test_vt31_title(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -5860,7 +5823,8 @@ static void test_vt31_title(void)
 	CHECK_STR(titlebuf, "two;and more");
 	w(vt, "\033]2;\a");
 	CHECK_STR(titlebuf, "");
-	/* U+07FF, U+0800, U+FFFF, U+10000: the last and the first of each length */
+	/* The last and the first character of each length: U+07FF, U+0800, U+FFFF,
+	 * U+10000. */
 	w(vt, "\033]2;\xdf\xbf" "a\xe0\xa0\x80" "b\xef\xbf\xbf" "c\xf0\x90\x80\x80\a");
 	CHECK_STR(titlebuf, "\xdf\xbf" "a\xe0\xa0\x80" "b\xef\xbf\xbf" "c\xf0\x90\x80\x80");
 	strcpy(titlebuf, "kept");
@@ -5869,7 +5833,7 @@ static void test_vt31_title(void)
 	vt_free(vt);
 }
 
-/* VT32: the view */
+/* VT32 */
 static void test_vt32_view(void)
 {
 	struct vt *vt = mk(10, 3, 5);
@@ -5880,14 +5844,15 @@ static void test_vt32_view(void)
 	vt_scroll_view(vt, 9);
 	CHECK(vt->view == 2);
 	CHECK_STR(row(vt, 0), "1");
-	/* the lines shown count from the view, the screen's from its first row */
+	/* vt_view_abs() counts from the view, and vt_screen_abs() from the first row
+	 * of the screen. */
 	CHECK(vt_view_abs(vt, 0) == vt_abs_first(vt));
 	CHECK(vt_view_abs(vt, 2) == vt_screen_abs(vt));
 	vt_scroll_view(vt, -1);
 	CHECK(vt->view == 1);
 	vt_scroll_view(vt, -9);
 	CHECK(vt->view == 0);
-	/* it stays on its text, until the history's oldest row */
+	/* The view stays on its text, until that leaves the history. */
 	vt_scroll_view(vt, 2);
 	w(vt, "\r\n6\r\n7\r\n8");
 	CHECK(vt->view == 5 && vt->hist_count == 5);
@@ -5895,14 +5860,14 @@ static void test_vt32_view(void)
 	w(vt, "\r\n9");
 	CHECK(vt->view == 5);
 	CHECK_STR(row(vt, 0), "2");
-	/* ED 3 and RIS bring it to the screen */
+	/* ED 3 and RIS end it. */
 	w(vt, "\033[3J");
 	CHECK(vt->view == 0);
 	w(vt, "\r\n\n\n");
 	vt_scroll_view(vt, 1);
 	w(vt, "\033c");
 	CHECK(vt->view == 0);
-	/* the alternate screen: nothing */
+	/* None on the alternate screen. */
 	w(vt, "\r\n\n\n\n\033[?47h");
 	vt_scroll_view(vt, 1);
 	CHECK(vt->view == 0);
@@ -5913,11 +5878,11 @@ static void test_vt32_view(void)
 	vt_free(vt);
 }
 
-/* VT38: one line watched, which goes with its text as a selection does */
+/* VT38. One line that is watched. It moves with its text, as a selection does. */
 static struct {
 	struct vt *vt;
 	int64_t line;
-	bool gone; /* it scrolled out in place */
+	bool gone; /* it scrolled away in place */
 } watch;
 
 static void watch_line(void)
@@ -5930,7 +5895,7 @@ static void watch_line(void)
 static void watch_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	CHECK(watch.line >= lo && watch.line <= hi); /* told of no other (VT39) */
+	CHECK(watch.line >= lo && watch.line <= hi); /* it comes for no other line (VT39) */
 	watch.line -= n;
 	watch.gone = watch.line < lo || watch.line > hi;
 	watch_line();
@@ -5944,12 +5909,13 @@ static void watch_renumber(void *ud, int64_t from, int64_t n)
 	watch_line();
 }
 
-/* VT38: which lines out changes in cols x rows after setup. Each line there is then,
- * and two above the history's first, is watched in a terminal of its own, and
- * looked for in want where its text is after out: a character a line, 'x' for
- * changed, those before '|' above the screen, the last just above it. Behind '>'
- * those that scrolled out in place, from the first on. What want leaves out did not
- * change. "*": the screens were switched, and so said. */
+/* VT38. Checks which lines out changes, in cols x rows after setup. Each line that
+ * there is then, and two above the history, is watched in a terminal of its own.
+ *
+ * want has one character for each line, where its text is after out: 'x' if it
+ * changed. Lines before '|' are above the screen, and the last of them is right
+ * above it. After '>' come those that scrolled away in place, from the first one on.
+ * What want leaves out did not change. "*" means that the screen was switched. */
 static void changed_lines(const char *what, int cols, int rows, int hist, const char *setup,
 			  const char *out, const char *want)
 {
@@ -5975,7 +5941,7 @@ static void changed_lines(const char *what, int cols, int rows, int hist, const 
 		bool exp = false, got = vt_changed(vt);
 		if (!all && !watch.gone) {
 			int64_t k = watch.line - (int64_t)vt->scrolled + (bar - want);
-			k += k >= bar - want; /* the bar itself */
+			k += k >= bar - want; /* not the bar itself */
 			exp = k >= 0 && k < len && want[k] == 'x';
 		} else if (watch.gone) {
 			gone++;
@@ -5990,7 +5956,7 @@ static void changed_lines(const char *what, int cols, int rows, int hist, const 
 		}
 		checks++;
 		vt_changed_start(vt);
-		CHECK(!vt_changed(vt) && !vt_switched(vt)); /* none until more output */
+		CHECK(!vt_changed(vt) && !vt_switched(vt)); /* nothing until more output */
 		vt_free(vt);
 	}
 	if (!all && seen != x) {
@@ -5999,8 +5965,8 @@ static void changed_lines(const char *what, int cols, int rows, int hist, const 
 	}
 }
 
-/* the same in 10x5, the screen rows want_lo to want_hi, as they are after out;
- * want_lo > want_hi for none, ALL for a switch of screens */
+/* The same in 10x5, where the screen rows want_lo to want_hi changed, as they are
+ * after out. want_lo > want_hi means none, and ALL a switch of the screen. */
 #define ALL -1000, 1000
 static void changed_case(const char *what, int hist, const char *setup, const char *out,
 			 int want_lo, int want_hi)
@@ -6042,7 +6008,8 @@ static void test_vt38_changed(void)
 	changed_case("DL", 100, "\033[2;1H", "\033[M", 1, 0);
 	changed_case("SU in a region", 100, "\033[2;4r", "\033[S", 1, 0);
 	changed_case("SD in a region", 100, "\033[2;4r", "\033[T", 1, 0);
-	/* twice in one go, and again after the start: each new row too */
+	/* No line changes, not even the new rows: scrolled twice at once, and again
+	 * after the start. */
 	changed_case("a region scrolled twice", 100, "\033[2;4r\033[4;1H", "\n\n", 1, 0);
 	changed_case("SD twice", 100, "\033[2;4r", "\033[T\033[T", 1, 0);
 	changed_case("a region again after the start", 100, "\033[2;4r\033[4;1H\n", "\033[4;1H\n", 1, 0);
@@ -6059,23 +6026,24 @@ static void test_vt38_changed(void)
 		     "\033[4;5r\033[5;1H\n\033[1;3r\033[3;1H\n", 1, 0);
 	changed_case("on the alternate screen and back", 100, "",
 		     "a\033[?1049h\033[3;1Hb\033[?1049l", ALL);
-	/* a switch there and back in one go, either way and by each mode */
+	/* There and back at once, from either screen and with each mode. */
 	changed_case("1049 there and back", 100, "\033[?1049h", "\033[?1049l\033[?1049h", ALL);
 	changed_case("1047 there and back", 100, "", "\033[?1047h\033[?1047l", ALL);
 	changed_case("47 there and back", 100, "\033[?47h", "\033[?47l\033[?47h", ALL);
 	changed_case("the screen shown asked for again", 100, "\033[?1049h", "\033[?1049h\033[?47h", 1, 0);
-	/* lines between those changed keep theirs: on the screen, in a region,
-	 * and in the history */
+	/* The lines between two that changed did not change: on the screen, in a
+	 * region, and in the history. */
 	changed_mask("above and below", "", "\033[1;1Hx\033[5;1Hy", "|x...x");
 	changed_mask("a region and a line below", "\033[2;3r", "\033[3;1H\n\033[5;1Hy",
 		     "|....x");
-	/* a region in place, the screen into the history, the region again */
+	/* A region scrolls in place, then the screen into the history, and then the
+	 * region again. */
 	changed_mask("a region, the screen, the region", "",
 		     "\033[2;4r\033[4;1H\n\033[r\033[5;1H\n\033[2;4r\033[4;1H\n", ".|.....");
 	changed_mask("into the history with a line between", "",
 		     "a\033[5;1Hb\n\n\n\n\n", "x...x|.....");
-	/* the history's newest that went on into the screen: an erase from the
-	 * first cell or RIS ends its line, so it changed (J7); EL does not */
+	/* J7. The newest line of the history went on in the screen. ED from the
+	 * first cell and RIS end it, so it changed. EL does not. */
 	changed_mask("ED 2 behind a line that went on", "abcdefghijkl\033[5;1H\n", "\033[2J", "x|xxxxx");
 	changed_mask("ED 0 from the first cell behind it", "abcdefghijkl\033[5;1H\n",
 		     "\033[1;1H\033[J", "x|xxxxx");
@@ -6083,22 +6051,23 @@ static void test_vt38_changed(void)
 	changed_mask("RIS behind it", "abcdefghijkl\033[5;1H\n", "\033c", "x|xxxxx");
 	changed_mask("EL in the first row behind it", "abcdefghijkl\033[5;1H\n", "\033[1;1H\033[K",
 		     ".|x....");
-	/* ED 3: the lines it erased, gone from the history, then one that went in */
+	/* ED 3 changes the lines that it erases from the history. Then one more goes
+	 * in. */
 	changed_mask("ED 3, then a line into the history", "\033[5;1H\n\n",
 		     "\033[3J\033[1;1Hc\033[5;1H\n", "xxx|.....");
 
-	/* A scroll in place changes no line: one that changed has where its text goes,
-	 * and also where it went */
+	/* A scroll in place changes no line. A line that had changed counts as
+	 * changed where its text goes, also if it scrolls away. */
 	changed_mask("a changed row goes up with its text", "\033[2;4r", "\033[3;1Hx\033[S", "|.x...");
 	changed_mask("a changed row goes down with its text", "\033[2;4r", "\033[3;1Hx\033[T", "|...x.");
 	changed_mask("a changed row scrolled out, SU", "\033[2;4r", "\033[2;1Hx\033[S", "|.....>x");
 	changed_mask("a changed row scrolled out, SD", "\033[2;4r", "\033[4;1Hx\033[T", "|.....>x");
-	/* A row whose line ends where it went on, or goes on where it ended, is
-	 * copied otherwise (SEL8): it changed. The row above a region that
-	 * scrolls, up or down; the last row of a region that scrolls up; the
-	 * last that stays of one that scrolls down; the history's newest above
-	 * a screen that scrolls down, an older line than the start and one that
-	 * went in since, a changed line before it kept. */
+	/* SEL8. A row whose line ends or goes on other than before is copied
+	 * differently, so it changed. That is the row above a region that scrolls,
+	 * up or down; the last row of a region that scrolls up; the last one that
+	 * stays in a region that scrolls down; and the newest line of the history
+	 * above a screen that scrolls down, whether it is older than the start or
+	 * not. A line that changed before that one must not be lost. */
 	changed_mask("the row above a region scrolled up", "abcdefghijkl\033[2;4r", "\033[S", "|x....");
 	changed_mask("the row above a region scrolled down", "abcdefghijkl\033[2;4r", "\033[T", "|x....");
 	changed_mask("the last row of a region scrolled up", "\033[3;1Habcdefghijkl\033[2;3r", "\033[S",
@@ -6113,21 +6082,22 @@ static void test_vt38_changed(void)
 		     "\033[1;1Hz\033[5;1H\n\n\033[T", "...xx|.....");
 	changed_mask("the history's newest ends its line, the screen scrolled down", "\033[5;1H\n\n",
 		     "\033[T", "..|.....");
-	/* a character that does not fit makes the row it leaves go on: a wide
-	 * one in the last column, or the next after a full row; not where the
-	 * row went on that way already */
+	/* A character that does not fit makes its row go on: a wide one in the last
+	 * column, or any after a full row. If the row went on in the same way
+	 * before, it did not change. */
 	changed_mask("a wide character that does not fit", "ab", "\033[1;10H\xe4\xb8\x80", "|xx...");
 	changed_mask("the character after a full row", "abcdefghij", "k", "|xx...");
 	changed_mask("the same join again", "\033[1;10H\xe4\xb8\x80", "\033[1;10H\xe4\xb8\x80", "|.x...");
 
-	/* a region from the first row into the history: a line changed below it
-	 * goes with its text, the region's lines keep theirs */
+	/* A region scrolls into the history from the first row. A line below it that
+	 * changed goes with its text, and the lines of the region did not change. */
 	changed_mask("a region into the history, a line below", "\033[1;3r", "\033[5;1Hy\033[3;1H\n\n",
 		     "..|....x");
-	/* two ED 3 with lines between: all their lines */
+	/* Two ED 3 with lines in between: all of their lines changed. */
 	changed_mask("ED 3 twice", "\033[5;1H\n\n", "\033[3J\033[5;1H\n\n\n\033[3J", "xxxxx|.....");
-	/* of the lines that go in place each for itself: the first and the last of
-	 * them, and none that did not change, up and down, in one scroll or in two */
+	/* Of the lines that scroll away in place, each counts by itself: the first
+	 * and the last, and none that did not change. Up and down, in one scroll or
+	 * in two. */
 	changed_mask("the first and the last that go", "", "\033[2;5r\033[2;1Hx\033[4;1Hy\033[3S", "|.....>x.x");
 	changed_mask("the last that goes, one behind it", "\033[2;5r", "\033[3;1Hx\033[4;1Hy\033[2S",
 		     "|.x...>.x");
@@ -6135,8 +6105,8 @@ static void test_vt38_changed(void)
 	changed_mask("gone in the second scroll", "\033[2;5r", "\033[3;1Hx\033[S\033[S", "|.....>.x");
 	changed_mask("changed between two scrolls", "\033[2;5r", "\033[S\033[2;1Hx\033[S", "|.....>.x");
 
-	/* lines that fall out of a full history after output changed them have
-	 * changed still, and no other */
+	/* Lines that changed and then fall out of a full history still count, and no
+	 * others do. */
 	changed_lines("two that fell out", 10, 5, 3, "", "\033[1;1Hx\033[3;1Hy\033[5;1H\n\n\n\n\n\n\n\n",
 		      "x.x.....|.....");
 	changed_lines("lines that fall out unchanged", 10, 5, 3, "x\033[5;1H\n\n\n", "\n\n\n\n\n", "|.....");
@@ -6147,12 +6117,13 @@ static void test_vt38_changed(void)
 	changed_lines("changed before the start, then out", 10, 5, 3, "\033[1;1Hx\033[5;1H\n", "\n\n\n", "|.....");
 	changed_lines("changed, then ED 3, then its slot taken", 5, 2, 2, "", "a\r\n\n\033[3J\n\n\nb\n\n\n\n",
 		      "x.......|..");
-	/* the history's newest changes as its line ends, not the one before it */
+	/* ED 2 ends the newest line of the history, so that one changed, and not the
+	 * one before it. */
 	changed_lines("the newest before ED 2", 10, 5, 10, "\033[4;1Hx\033[5;1Habcdefghijkl\n\n\n\n", "\033[2J",
 		      "....x|xxxxx");
 
-	/* more lines than one, meeting it at either end; none; ones beside it, and
-	 * too far away for an int */
+	/* Several lines watched: they meet the changed one at either end, or there
+	 * are none, or they lie beside it, or too far away for an int. */
 	static const struct { int64_t lo, hi; bool changed; } of[] = {
 		{ 2, 2, true }, { 0, 2, true }, { 2, 4, true }, { 0, 4, true }, { INT64_MIN, INT64_MAX, true },
 		{ INT64_MIN, 2, true }, { 2, INT64_MAX, true }, { 0, 1, false }, { 3, 4, false },
@@ -6165,7 +6136,7 @@ static void test_vt38_changed(void)
 		vt_watch(vt, of[i].lo, of[i].hi);
 		w(vt, "\033[3;1Hx");
 		CHECK(vt_changed(vt) == of[i].changed);
-		/* what changed stays said as other lines are watched, or none */
+		/* What changed stays so, if other lines are watched then, or none. */
 		vt_watch(vt, INT64_MAX, INT64_MIN);
 		CHECK(vt_changed(vt) == of[i].changed);
 		vt_changed_start(vt);
@@ -6173,14 +6144,14 @@ static void test_vt38_changed(void)
 		CHECK(!vt_changed(vt));
 		vt_free(vt);
 	}
-	/* ED 3 without a line in the history changes none, not the first row either */
+	/* ED 3 without a line in the history changes none, not even the first row. */
 	struct vt *vt = mk(10, 5, 3);
 	vt_watch(vt, -1, 0);
 	w(vt, "\033[3J");
 	CHECK(!vt_changed(vt));
 	vt_free(vt);
-	/* a line that goes into the history without the memory for it is empty there: it
-	 * changed, and neither the next one nor one that had nothing in it */
+	/* Without memory for it, a line goes into the history empty. So it changed,
+	 * unless it was empty, and the next line did not. */
 	static const struct { int line; const char *text; bool changed; } lost[] = {
 		{ 0, "ab", true }, { 1, "ab", false }, { 0, "", false },
 	};
@@ -6200,13 +6171,13 @@ static void test_vt38_changed(void)
 		CHECK(vt_changed(vt) == lost[i].changed);
 		vt_free(vt);
 	}
-	/* a new terminal watches none */
+	/* A new terminal watches no line. */
 	vt = mk(10, 5, 3);
 	w(vt, "x\033[2J\033c");
 	CHECK(!vt_changed(vt));
 	vt_free(vt);
 
-	/* a resize starts anew, after a write as after a switch of screens */
+	/* A resize begins anew, after output and after a switch of the screen. */
 	vt = mk(10, 5, 100);
 	vt_watch(vt, INT64_MIN, INT64_MAX);
 	w(vt, "x");
@@ -6216,7 +6187,8 @@ static void test_vt38_changed(void)
 	vt_free(vt);
 }
 
-/* VT39: what a scroll in place tells; lines counted from s, vt->scrolled */
+/* VT39. Checks what a scroll in place tells. The lines count from s, which is
+ * vt->scrolled. */
 static void moved_case(const char *what, bool alt, int hist, const char *setup, const char *out,
 		       const char *want_fmt)
 {
@@ -6226,7 +6198,8 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
 	w(vt, setup);
 	evlog[0] = 0;
 	w(vt, out);
-	/* want_fmt: "m lo hi n;" with lo and hi rows of the screen, one a move */
+	/* want_fmt has one "m lo hi n;" for each move, with rows of the screen for
+	 * lo and hi. */
 	char want[256] = "";
 	int lo, hi, n, used;
 	for (const char *p = want_fmt; sscanf(p, " m %d %d %d;%n", &lo, &hi, &n, &used) == 3; p += used) {
@@ -6234,7 +6207,7 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
 		snprintf(want + l, sizeof want - l, "m %lld %lld %d;",
 			 (long long)vt->scrolled + lo, (long long)vt->scrolled + hi, n);
 	}
-	/* the moves alone: a renumber is test_renumber()'s */
+	/* Only the moves: test_renumber() checks the others. */
 	char got[sizeof evlog] = "";
 	for (const char *p = evlog; *p; p = strchr(p, ';') + 1)
 		if (*p == 'm')
@@ -6247,22 +6220,22 @@ static void moved_case(const char *what, bool alt, int hist, const char *setup, 
 	vt_free(vt);
 }
 
-/* VT46: with sync_stop, vt_write() stops after the sequence that resets
- * 2026 while it is set, and takes all otherwise */
+/* VT46 */
 static void test_vt46_sync_stop(void)
 {
 	struct vt *vt = mk(10, 3, 0);
 	static const char out[] = "\033[?2026hab\033[?2026lcd\033[?2026hef\033[?2026lgh";
 	size_t n = strlen(out);
-	CHECK(vt_write(vt, out, n) == n); /* without sync_stop all of it */
+	CHECK(vt_write(vt, out, n) == n);
 	CHECK_STR(row(vt, 0), "abcdefgh");
 	w(vt, "\033c");
 	vt_set_sync_stop(vt, true);
-	/* a newer whole picture follows in the same call: not at the first (VT49) */
+	/* VT49. A newer whole picture follows in the same call, so it does not stop
+	 * at the first one. */
 	CHECK(vt_write(vt, out, n) == n - 2 && vt_sync_stopped(vt));
 	CHECK_STR(row(vt, 0), "abcdef");
 	w(vt, "\033c");
-	/* a call that ends before its reset: it stops at the first */
+	/* This call ends before the second reset, so it stops at the first. */
 	size_t k = vt_write(vt, out, n - 3);
 	CHECK(k == strlen("\033[?2026hab\033[?2026l"));
 	CHECK(vt_sync_stopped(vt));
@@ -6274,20 +6247,20 @@ static void test_vt46_sync_stop(void)
 	CHECK(vt_write(vt, out + k + k2, n - k - k2) == n - k - k2);
 	CHECK(!vt_sync_stopped(vt));
 	CHECK_STR(row(vt, 0), "abcdefgh");
-	/* a reset while it is reset, and RIS, do not stop; nor a reset with
-	 * another mode after it in one sequence before its end */
+	/* A reset while 2026 is reset does not stop, nor does RIS. If a sequence
+	 * resets another mode after 2026, the stop comes only after it. */
 	w(vt, "\033c");
 	static const char none[] = "\033[?2026lx\033[?2026h\033cy";
 	CHECK(vt_write(vt, none, strlen(none)) == strlen(none));
 	CHECK(!vt->sync_ended);
 	static const char two[] = "\033[?2026h\033[?2026;1049lz";
 	CHECK(vt_write(vt, two, strlen(two)) == strlen(two) - 1);
-	CHECK(vt->sync_ended); /* set and reset in one call: it stops too */
+	CHECK(vt->sync_ended); /* set and reset in one call stops too */
 	CHECK(vt_write(vt, "z", 1) == 1 && !vt->sync_ended);
 	CHECK(!(vt->mode & (MODE_SYNC | MODE_ALTSCREEN)));
 	vt_free(vt);
 
-	/* what moved is told before the stop (VT39) */
+	/* VT39. Moves are told before the stop. */
 	static const struct { const char *out, *want; } told[] = {
 		{ "\033[?2026h\033[2;4r\033[4;1H\n\033[?2026lx", "m 1 3 1;" },
 		{ "\033[?2026h\033[1;3r\033[3;1H\n\033[?2026lx", "r 3 1;" },
@@ -6303,12 +6276,11 @@ static void test_vt46_sync_stop(void)
 	}
 }
 
-/* VT50: with work_stop, vt_write() stops after the sequence that brings its cells
- * to VT_WORK_STOP, and called on from each stop ends as without */
+/* VT50. Called on after each stop, the result is as without stops. */
 static void test_vt50_work_stop(void)
 {
-	/* 100x40: a REP of 65535 is cut to 81 rows (W1), 8100 cells and the rest
-	 * of a row: 8135, so that the ninth of them passes 65536 */
+	/* On 100x40, a REP of 65535 is cut to 81 rows (W1), which is 8100 cells and
+	 * the rest of a row: 8135. So the ninth one passes 65536. */
 	static const char rep[] = "x\033[65535b";
 	enum { REPS = 20, LEN = sizeof rep - 1 };
 	char out[REPS * LEN + 3];
@@ -6316,24 +6288,24 @@ static void test_vt50_work_stop(void)
 		memcpy(out + i * LEN, rep, LEN);
 	memcpy(out + REPS * LEN, "end", 3);
 	struct vt *whole = mk(100, 40, 50), *vt = mk(100, 40, 50);
-	CHECK(vt_write(whole, out, sizeof out) == sizeof out); /* without work_stop all of it */
+	CHECK(vt_write(whole, out, sizeof out) == sizeof out);
 	vt_set_work_stop(vt, true);
 	CHECK(vt_write(vt, out, sizeof out) == 9 * LEN && !vt_sync_stopped(vt));
-	/* counted from each call on */
+	/* Each call counts from 0. */
 	CHECK(vt_write(vt, out + 9 * LEN, sizeof out - 9 * LEN) == 9 * LEN);
 	CHECK(vt_write(vt, out + 18 * LEN, sizeof out - 18 * LEN) == 2 * LEN + 3);
 	static const struct fuzz_said none;
 	CHECK(fuzz_same(whole, vt, &none, &none));
-	/* eight are none, however much else there is */
+	/* Eight of them do not stop it, however much else there is. */
 	CHECK(vt_write(vt, out, 8 * LEN) == 8 * LEN);
-	/* a wide character is two cells: 8000 each, the ninth stops */
+	/* Wide characters: 8000 cells each time, and the ninth stops. */
 	static const char wide[] = "\xe4\xb8\xad\033[4000b";
 	for (int i = 0; i < 12; i++)
 		memcpy(out + i * 10, wide, 10);
 	CHECK(vt_write(vt, out, 120) == 90);
 	for (int i = 0; i < REPS; i++)
 		memcpy(out + i * LEN, rep, LEN);
-	/* 65536 to the cell are enough: 64 of 1024 */
+	/* Exactly 65536 cells stop it: 64 times 1024. */
 	struct vt *even = mk(64, 40, 50);
 	vt_set_work_stop(even, true);
 	char exact[64 * 8 + 1];
@@ -6342,13 +6314,13 @@ static void test_vt50_work_stop(void)
 	exact[sizeof exact - 1] = 'y';
 	CHECK(vt_write(even, exact, sizeof exact) == sizeof exact - 1);
 	vt_free(even);
-	/* a picture that ended is said as before (VT46), also after such a stop */
+	/* VT46. After such a stop, the end of a picture still stops it. */
 	vt_set_sync_stop(vt, true);
 	CHECK(vt_write(vt, out, 9 * LEN) == 9 * LEN);
 	CHECK(vt_write(vt, "\033[?2026h\033[?2026lx", 17) == 16 && vt_sync_stopped(vt));
-	/* both in one read. REP within a picture stops as well, and the picture ends
-	 * later as one does; a picture with a newer one behind the REP is passed by, as
-	 * without a stop in between (VT49) */
+	/* VT49. Both in one read: a REP within a picture stops it, and the picture
+	 * ends later as always. A picture with a newer one behind the REP is
+	 * skipped, as without the stop in between. */
 	enum { SETS = 8, MUCH = 9 * LEN };
 	char two[3 * SETS + MUCH + 3 + 2 * SETS];
 	memcpy(two, "\033[?2026h", SETS);
@@ -6367,11 +6339,11 @@ static void test_vt50_work_stop(void)
 	vt_free(vt);
 }
 
-/* VT50: the rows that scroll out or are erased count as well, those of the region
- * alone, and a stop at a picture does not begin the count anew */
+/* VT50. Rows that scroll away or are erased count as well, in a region only its own.
+ * A stop at a picture does not reset the count. */
 static void test_vt50_rows(void)
 {
-	/* 128x64: 8192 cells a screen, eight of them stop */
+	/* 128x64 are 8192 cells, so eight screens stop it. */
 	static const struct { const char *before, *out; int n; } rows[] = {
 		{ "", "\033[99S", 8 }, { "", "\033[99T", 8 },
 		{ "", "\033[32S", 16 }, { "", "\033[32T", 16 },
@@ -6382,7 +6354,7 @@ static void test_vt50_rows(void)
 		{ "\033[H", "\033[J", 8 }, { "\033[33H", "\033[J", 16 },
 		{ "\033[64H", "\033[1J", 8 }, { "\033[32H", "\033[1J", 16 },
 		{ "", "\033[2J", 8 },
-		{ "\033[33;64r\033[H", "\033[99L", 0 }, /* outside the region: nothing */
+		{ "\033[33;64r\033[H", "\033[99L", 0 }, /* outside: nothing */
 		{ "", "\033[3J", 0 }, { "", "\033[K", 0 }, { "", "\n", 0 },
 		{ "", "\033[*y", 8 }, { "", "\033[y", 0 }, { "", "\033[$y", 0 }, /* DECRQCRA */
 	};
@@ -6409,13 +6381,14 @@ static void test_vt50_rows(void)
 		vt_free(whole);
 		vt_free(vt);
 	}
-	/* not allowed, DECRQCRA reads nothing (VT29) */
+	/* VT29. If it is not allowed, DECRQCRA reads nothing. */
 	struct vt *mute = mk(640, 180, 0);
 	vt_set_work_stop(mute, true);
 	CHECK(vt_write(mute, "\033[*y\033[*y", 8) == 8);
 	vt_free(mute);
-	/* a picture ends after each screenful, in a form that VT49 does not look for:
-	 * vt_write() stops at each, and at the eighth screenful before its end */
+	/* A picture ends after each screenful, in a form that VT49 does not look
+	 * for. So it stops at each picture, and at the eighth screenful even before
+	 * the picture's end. */
 	static const char pic[] = "\033[?2026h\033[2J\033[?2026;25l";
 	enum { PIC = sizeof pic - 1 };
 	char out[12 * PIC];
@@ -6432,9 +6405,8 @@ static void test_vt50_rows(void)
 	vt_free(vt);
 }
 
-/* VT46: called on from each stop, the VT core ends as one that took all at
- * once without stops; random output in random reads, as term_write()
- * writes them */
+/* VT46. Called on after each stop, the result is as without stops. This tries random
+ * output in random reads, as term_write() writes them. */
 static void test_vt46_random(void)
 {
 	static const char *const sync[] = {
@@ -6487,32 +6459,33 @@ static void test_vt46_random(void)
 		vt_free(whole);
 		vt_free(stop);
 	}
-	CHECK(stops > 1000); /* and there were some */
+	CHECK(stops > 1000); /* there must have been some */
 }
 
-/* VT49: a newer whole picture is a set and a reset after it */
+/* VT49 */
 static void test_sync_newer(void)
 {
 #define NEWER(lit) sync_newer(lit, sizeof lit - 1)
 	CHECK(!NEWER(""));
 	CHECK(NEWER("\033[?2026hx\033[?2026l"));
 	CHECK(NEWER("y\033[?2026l\033[?2026hx\033[?2026lz"));
-	/* a reset with no set before it ends nothing: twice, or before a set */
+	/* A reset without a set before it ends nothing. */
 	CHECK(!NEWER("\033[?2026l"));
 	CHECK(!NEWER("\033[?2026l\033[?2026h"));
 	CHECK(!NEWER("\033[?2026l\033[?2026hx"));
-	/* a set at the very end, a reset at the very end */
+	/* A set at the very end, and a reset there. */
 	CHECK(!NEWER("x\033[?2026h"));
 	CHECK(NEWER("\033[?2026h\033[?2026l"));
-	/* split, or among other parameters: not seen, so drawn */
+	/* A set or a reset among other parameters, or a split one, is not found.
+	 * Then the picture is drawn. */
 	CHECK(!NEWER("\033[?2026hx\033[?2026"));
 	CHECK(!NEWER("\033[?25;2026hx\033[?2026l"));
-	CHECK(!NEWER("\033[?2026hx\033[?2026$p")); /* asked for, not reset */
-	/* and what lies behind the end, of a read before, is not looked at */
+	CHECK(!NEWER("\033[?2026hx\033[?2026$p")); /* asks for the mode, and does not reset it */
+	/* What is behind the end, from a read before, is not looked at. */
 	CHECK(!sync_newer("\033[?2026h\033[?2026l", 15));
 	CHECK(!sync_newer("\033[?2026h\033[?2026l", 7));
-	/* nor behind an ESC in the last byte: a copy with nothing after it, for
-	 * the sanitizers */
+	/* Nor is anything behind an ESC in the last byte. These are copies with
+	 * nothing behind them, for the sanitizers. */
 	static const char *const cut[] = { "\033[?2026h\033", "\033[?2026", "\033[?2026h\033[?2026" };
 	for (size_t i = 0; i < sizeof cut / sizeof *cut; i++) {
 		size_t n = strlen(cut[i]);
@@ -6524,26 +6497,26 @@ static void test_sync_newer(void)
 		CHECK(!sync_newer(last, n));
 		free(last);
 	}
-	/* a RIS between resets 2026: the reset after it ends nothing, also
-	 * where the rest ends held; a set after the RIS starts one anew */
+	/* A RIS resets 2026, so a reset after it ends nothing, even if 2026 is set
+	 * at the end. After a RIS, a set begins a new picture. */
 	CHECK(!NEWER("\033[?2026h\033c\033[?2026l"));
 	CHECK(!NEWER("\033[?2026hx\033cy\033[?2026l\033[?2026hz"));
 	CHECK(NEWER("\033[?2026h\033c\033[?2026hx\033[?2026l"));
 	CHECK(NEWER("\033[?2026hx\033[?2026l\033c"));
-	/* a RIS with C0 controls or DEL between ESC and c, as the VT core
-	 * takes one; CAN and SUB end the ESC, and there is no RIS */
+	/* C0 controls or DEL between ESC and c: it is still a RIS, as for the VT
+	 * core. CAN and SUB end the ESC, so then there is none. */
 	CHECK(!NEWER("\033[?2026h\033\0c\033[?2026l"));
 	CHECK(!NEWER("\033[?2026h\033\nc\033[?2026l"));
 	CHECK(!NEWER("\033[?2026h\033\177c\033[?2026l"));
 	CHECK(!NEWER("\033[?2026h\033\a\177\r\033c\033[?2026l"));
-	CHECK(!NEWER("\033[?2026h\033\037c\033[?2026l")); /* U+001F acts */
+	CHECK(!NEWER("\033[?2026h\033\037c\033[?2026l")); /* U+001F is a control too */
 	CHECK(NEWER("\033[?2026h\033\030c\033[?2026l"));
 	CHECK(NEWER("\033[?2026h\033\032c\033[?2026l"));
 	CHECK(NEWER("\033[?2026h\033 c\033[?2026l"));
 	CHECK(!NEWER("\033[?2026h\033\033\033c\033[?2026l"));
 #undef NEWER
-	/* a run of ESC is gone through once, not once from each: over a second
-	 * for a full read else */
+	/* A run of ESC is read once, and not again from each ESC. That took over a
+	 * second for a full read. */
 	static char run[65536];
 	memset(run, 033, sizeof run);
 	memcpy(run, "\033[?2026h", 8);
@@ -6551,8 +6524,8 @@ static void test_sync_newer(void)
 	clock_t t0 = clock();
 	CHECK(sync_newer(run, sizeof run));
 	CHECK(clock() - t0 < CLOCKS_PER_SEC / 4);
-	/* so are sets with a RIS after each: a search for the reset from each set
-	 * took 0.09 s, here thirty times */
+	/* So are sets with a RIS after each. Searching from each set for its reset
+	 * took 0.09 s. This does it thirty times. */
 	size_t n = 0;
 	for (; n + 18 <= sizeof run; n += 10)
 		memcpy(run + n, "\033[?2026h\033c", 10);
@@ -6563,17 +6536,16 @@ static void test_sync_newer(void)
 	CHECK(clock() - t0 < CLOCKS_PER_SEC / 2);
 }
 
-/* VT46, VT49: vt_write() stops at those resets, of all that end 2026, that
- * sync_newer() sees no newer whole picture after, and at none else. Which end
- * it a VT core says that gets each byte by itself, where nothing follows. That
- * one also ends a picture after each that is passed over, so none is drawn
- * less. In random output of pieces with C0 controls and DEL all through the
- * sequences. */
+/* VT46, VT49. vt_write() must stop at each reset that ends 2026 and has no newer
+ * whole picture after it, by sync_newer(), and nowhere else. A second VT core tells
+ * which resets end 2026: it gets every byte alone, so nothing follows. After a reset
+ * that was skipped there must be a stop at a later one, or its picture would get
+ * lost. The output is random, with C0 controls and DEL anywhere in the sequences. */
 static void test_vt49_stops(void)
 {
 #define P(lit) { lit, sizeof lit - 1 }
 	static const struct { const char *s; size_t n; } piece[] = {
-		/* a set and a reset thrice as often as the rest */
+		/* sets and resets come three times as often as the others */
 		P("\033[?2026h"), P("\033[?2026l"), P("\033[?2026h"), P("\033[?2026l"),
 		P("\033[?2026h"), P("\033[?2026l"), P("\033c"), P("x"), P("\r\n"), P("\033"),
 		P("\033\0c"), P("\033\nc"), P("\033\177c"), P("\033\030c"), P("\033\032c"),
@@ -6597,7 +6569,7 @@ static void test_vt49_stops(void)
 		vt_set_sync_stop(vt, true);
 		vt_set_sync_stop(each, true);
 		size_t at = 0;
-		bool ok = true, due = false; /* passed over, and no stop since */
+		bool ok = true, due = false; /* one was skipped, and there was no stop since */
 		for (size_t i = 0; i < n; i++) {
 			vt_write(each, buf + i, 1);
 			if (!vt_sync_stopped(each))
@@ -6612,7 +6584,7 @@ static void test_vt49_stops(void)
 			due = false;
 			stops++;
 		}
-		if (at < n) /* the rest has none */
+		if (at < n)
 			ok = ok && vt_write(vt, buf + at, n - at) == n - at && !vt_sync_stopped(vt);
 		wrong += !ok || due;
 		vt_free(vt);
@@ -6621,12 +6593,11 @@ static void test_vt49_stops(void)
 	if (wrong)
 		fprintf(stderr, "VT49: %ld of 40000 stopped elsewhere, or no more\n", wrong);
 	CHECK(!wrong);
-	/* and the output had what the rule is about */
+	/* The cases must have come often enough. */
 	CHECK(stops > 1000 && passed > 1000);
 }
 
-/* VT45: each time 2026 goes from reset to set counts, a set while it is set
- * does not; nor DECSTR, RIS or a resize */
+/* VT45 */
 static void test_vt45_sync_n(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -6643,18 +6614,16 @@ static void test_vt45_sync_n(void)
 	CHECK(vt_sync_n(vt) == 2 && !(vt->mode & MODE_SYNC));
 	w(vt, "\033[?2026h");
 	CHECK(vt_sync_n(vt) == 3);
-	/* ended by the display: that mode alone, and nothing counted */
+	/* The display ends it: only that mode is reset, and nothing is counted. */
 	unsigned mode = vt->mode;
 	CHECK(vt_sync_end(vt) && vt->mode == (mode & ~MODE_SYNC) && vt_sync_n(vt) == 3);
 	CHECK(!vt_sync_end(vt));
-	w(vt, "\033[?1;2004h"); /* nor another mode */
+	w(vt, "\033[?1;2004h"); /* another mode does not count */
 	CHECK(vt_sync_n(vt) == 3);
 	vt_free(vt);
 }
 
-/* VT21, VT23: with sync_off there is no 2026: a set takes nothing and counts
- * nothing, DECRQM says 4, also after RIS, which keeps sync_off; a reset does
- * not stop (VT46) */
+/* VT21, VT23, VT46. With sync_off there is no 2026, even after RIS. */
 static void test_vt21_sync_off(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -6671,16 +6640,15 @@ static void test_vt21_sync_off(void)
 	w(vt, "\033[?2026;1049h\033[?2026$p");
 	CHECK(!(vt->mode & MODE_SYNC) && (vt->mode & MODE_ALTSCREEN));
 	CHECK_STR(replybuf, "\033[?2026;4$y");
-	w(vt, "\033[?1006;2004h"); /* the other modes are there */
+	w(vt, "\033[?1006;2004h");
 	CHECK((vt->mode & MODE_MOUSE_SGR) && (vt->mode & MODE_BRACKETED));
 	vt_free(vt);
 }
 
-/* VT39: while a move or renumber is told, the core is as it left it: the
- * text of line l of a move is in l - n, that of line l of a renumber in
- * l + n; logged as "m TEXT;" and "r TEXT;", the first four characters, of
- * the move's line that stays at its far end (hi up, lo down) and of the
- * renumber's first */
+/* VT39. During a callback, the VT core is as the scroll left it: the text of line l
+ * is in l - n after a move, and in l + n after a renumber. This logs "m TEXT;" and
+ * "r TEXT;" with its first four characters. For a move it is the line that stays at
+ * the far end (hi if up, lo if down), and for a renumber the first one. */
 static struct vt *told_vt;
 static char told_log[128];
 static void told_text(char kind, int64_t abs)
@@ -6737,7 +6705,7 @@ static void test_vt39_told(void)
 
 static void test_vt39_moved(void)
 {
-	/* the alternate screen, which has no history: its rows 0 to 5 */
+	/* The alternate screen has no history. Its rows are 0 to 5. */
 	moved_case("a line feed in the last row", true, 100, "\033[6;1H", "\n", "m 0 5 1;");
 	moved_case("RI in the first row", true, 100, "\033[1;1H", "\033M", "m 0 5 -1;");
 	moved_case("IND in the last row", true, 100, "\033[6;1H", "\033D", "m 0 5 1;");
@@ -6751,11 +6719,11 @@ static void test_vt39_moved(void)
 	moved_case("SD", true, 100, "", "\033[3T", "m 0 5 -3;");
 	moved_case("more than the rows there are", true, 100, "", "\033[99S", "m 0 5 6;");
 	moved_case("a region", true, 100, "\033[2;4r", "\033[S", "m 1 3 1;");
-	/* IL and DL: from the cursor's row to the region's last */
+	/* IL and DL move the rows from the cursor's to the last of the region. */
 	moved_case("IL", true, 100, "\033[3;1H", "\033[L", "m 2 5 -1;");
 	moved_case("DL", true, 100, "\033[2;4r\033[3;1H", "\033[2M", "m 2 3 2;");
 	moved_case("IL outside the region", true, 100, "\033[2;4r\033[6;1H", "\033[L", "");
-	/* each scroll by itself, also one that goes on as the last did */
+	/* Each scroll is told by itself, even if it continues the last one. */
 	moved_case("three line feeds", true, 100, "\033[6;1H", "\n\n\n", "m 0 5 1;m 0 5 1;m 0 5 1;");
 	moved_case("text between them", true, 100, "\033[6;1H", "a\nb\nc", "m 0 5 1;m 0 5 1;");
 	moved_case("up and down", true, 100, "", "\033[S\033[T\033[T", "m 0 5 1;m 0 5 -1;m 0 5 -1;");
@@ -6764,9 +6732,9 @@ static void test_vt39_moved(void)
 	moved_case("IL in two rows", true, 100, "", "\033[2;1H\033[L\033[3;1H\033[L", "m 1 5 -1;m 2 5 -1;");
 	moved_case("a region grown at its end", true, 100, "", "\033[2;4r\033[S\033[2;6r\033[S",
 		   "m 1 3 1;m 1 5 1;");
-	/* the main screen: into the history nothing moves in place, also from
-	 * the first row of a region; below the first row it does, and without
-	 * a history from the first row too */
+	/* On the main screen, nothing moves in place if it goes into the history,
+	 * also in a region that begins in the first row. In a region further down it
+	 * does, and without a history always. */
 	moved_case("the screen into the history", false, 100, "\033[6;1H", "\n\n", "");
 	moved_case("a region from the first row", false, 100, "\033[1;3r\033[3;1H", "\n", "");
 	moved_case("a region below the first row", false, 100, "\033[2;4r\033[4;1H", "\n", "m 1 3 1;");
@@ -6776,9 +6744,9 @@ static void test_vt39_moved(void)
 		   "m 0 2 1;");
 	moved_case("nothing scrolls", true, 100, "", "x\033[3;3H\033[K\033[2J", "");
 
-	/* In the order they happened, with the lines as they were counted then:
-	 * rows 3 to 5 scroll in place, then rows 0 to 2 into the history, which
-	 * renumbers the rows below; and the other way round. */
+	/* In the order in which they happened, with the line numbers of that moment:
+	 * rows 3 to 5 scroll in place, and then rows 0 to 2 into the history, which
+	 * gives new numbers to the rows below. Then the other way round. */
 	char want[128];
 	struct vt *vt = mk(10, 6, 100);
 	int64_t s = (int64_t)vt->scrolled;
@@ -6792,14 +6760,14 @@ static void test_vt39_moved(void)
 	snprintf(want, sizeof want, "r %lld 1;m %lld %lld 1;", (long long)s + 3, (long long)s + 1 + 3,
 		 (long long)s + 1 + 5);
 	CHECK(!strcmp(evlog, want));
-	/* a renumber between two moves of the same rows: three, in their order */
+	/* A renumber between two moves of the same rows. */
 	evlog[0] = 0;
 	s = (int64_t)vt->scrolled;
 	w(vt, "\033[4;6r\033[S\033[1;3r\033[S\033[4;6r\033[S");
 	snprintf(want, sizeof want, "m %lld %lld 1;r %lld 1;m %lld %lld 1;", (long long)s + 3,
 		 (long long)s + 5, (long long)s + 3, (long long)s + 1 + 3, (long long)s + 1 + 5);
 	CHECK(!strcmp(evlog, want));
-	/* and a move between two renumbers of the same region: three */
+	/* A move between two renumbers from the same region. */
 	evlog[0] = 0;
 	s = (int64_t)vt->scrolled;
 	w(vt, "\033[1;3r\033[S\033[4;6r\033[S\033[1;3r\033[S");
@@ -6808,7 +6776,7 @@ static void test_vt39_moved(void)
 	CHECK(!strcmp(evlog, want));
 	vt_free(vt);
 
-	/* without the callbacks: nothing told, nothing asked of them */
+	/* Without the callbacks, none is called. */
 	struct vt_callbacks cb = { .write = on_write };
 	for (int hist = 0; hist <= 10; hist += 10) {
 		vt = vt_new(10, 6, hist, &cb);
@@ -6819,12 +6787,12 @@ static void test_vt39_moved(void)
 	}
 }
 
-/* VT39: a scroll that reaches none of the lines held is not told: rows 2 to 4
- * of 0 to 5 up, down, and rows 0 to 2 into the history with the lines below */
+/* VT39. Checks whether the callback tells of the scroll in out, with lines lo to hi
+ * held. */
 static void hold_case(const char *out, int lo, int hi, bool want)
 {
 	struct vt *vt = mk(10, 6, 100);
-	w(vt, "\n\n\n\n\n\n\n"); /* lines counted from 2 */
+	w(vt, "\n\n\n\n\n\n\n"); /* the lines now count from 2 */
 	int64_t s = (int64_t)vt->scrolled;
 	vt_hold(vt, s + lo, s + hi);
 	evlog[0] = 0;
@@ -6837,11 +6805,11 @@ static void hold_case(const char *out, int lo, int hi, bool want)
 	vt_free(vt);
 }
 
-/* VT39: told once the rows, their marks and the line count are as the scroll
- * leaves them: a row marked in the callback is that row of the new picture */
+/* VT39. The callback comes once the rows, their marks and the number of lines are as
+ * the scroll leaves them. So a row that it marks is a row of the new picture. */
 static struct vt *tell_vt;
-static int tell_row; /* the one marked */
-static uint32_t tell_cp; /* its first cell in the callback */
+static int tell_row; /* the row that it marks */
+static uint32_t tell_cp; /* the first cell of that row during the callback */
 static uint64_t tell_scrolled;
 static void tell_mark(void)
 {
@@ -6860,8 +6828,9 @@ static void tell_renumber(void *ud, int64_t from, int64_t n)
 	tell_mark();
 }
 
-/* rows "a" to "f", row marked in the callback of out: the character it has
- * then, the block that moved, and the rows marked after it, x for each */
+/* The rows are "a" to "f", and the callback of out marks row. Checks the character
+ * in it at that moment, the block that moved, and the marks afterwards, with x for a
+ * marked row. */
 static void tell_case(const char *what, int hist, const char *setup, const char *out, int row,
 		      char cp, int shift, const char *want)
 {
@@ -6902,21 +6871,22 @@ static void test_vt39_told_after(void)
 
 static void test_vt39_held(void)
 {
+	/* Rows 2 to 4, counted from 0, scroll in place. */
 	static const char *const in_place[] = { "\033[3;5r\033[S", "\033[3;5r\033[T" };
 	for (int i = 0; i < 2; i++) {
-		hold_case(in_place[i], 0, 1, false); /* above, to the row before */
+		hold_case(in_place[i], 0, 1, false); /* above them, up to the row before */
 		hold_case(in_place[i], 0, 2, true);
-		hold_case(in_place[i], 3, 3, true); /* between */
+		hold_case(in_place[i], 3, 3, true); /* within them */
 		hold_case(in_place[i], 0, 5, true); /* around them */
 		hold_case(in_place[i], 4, 5, true);
-		hold_case(in_place[i], 5, 5, false); /* the row behind */
+		hold_case(in_place[i], 5, 5, false); /* the row after them */
 	}
 	static const char into[] = "\033[1;3r\033[S";
-	hold_case(into, 0, 2, false); /* they go into the history and count as they did */
-	hold_case(into, 0, 3, true); /* the first below */
+	hold_case(into, 0, 2, false); /* they go into the history, and their numbers stay */
+	hold_case(into, 0, 3, true); /* the first one below */
 	hold_case(into, 5, 5, true);
 
-	/* at first none is, and vt_hold() may be said anew */
+	/* At first none is held. vt_hold() may be called again. */
 	struct vt_callbacks cb = { .renumber = on_renumber, .moved = on_moved };
 	struct vt *vt = vt_new(10, 6, 100, &cb);
 	evlog[0] = 0;
@@ -6931,7 +6901,7 @@ static void test_vt39_held(void)
 	vt_free(vt);
 }
 
-/* VT34: vt_new()'s size, and a terminal as new */
+/* VT34. The size, and everything that a new terminal has. */
 static void test_vt34_new(void)
 {
 	static const struct { int c, r, h, wc, wr, wh; } cases[] = {
@@ -6949,8 +6919,8 @@ static void test_vt34_new(void)
 	}
 }
 
-/* What one output leaves as another does: the whole state, whether a prompt
- * begins in a row, and what was said */
+/* Returns what differs after the outputs a and b: the whole state, prompts too, and
+ * what was said. */
 static const char *differs(const char *start, const char *a, const char *b)
 {
 	static struct fuzz_said said[2];
@@ -6974,7 +6944,7 @@ static const char *differs(const char *start, const char *a, const char *b)
 	return why;
 }
 
-/* with the control characters in octal */
+/* Control characters are printed in octal. */
 static void print_out(const char *s)
 {
 	for (; *s; s++)
@@ -6997,11 +6967,11 @@ static void check_same(const char *start, const char *a, const char *b)
 	fprintf(stderr, "\"\n");
 }
 
-/* VT8, VT9, VT20: a sequence that is not named does nothing, nor one that is
- * but for a marker, an intermediate, a colon or its value */
+/* VT8, VT9, VT20. A sequence that the rules do not name does nothing. Nor does one
+ * that they name, but with another marker, intermediate, colon or value. */
 static void test_vt8_nothing(void)
 {
-	/* a region, a tab, colors and text for it to change */
+	/* What the sequences could change: a region, a tab stop, colors and text. */
 	static const char start[] = "\033[?2004h\033[2;5r\033[2;3H\033H\033[1;4;9;31;42mabc\033[3;5Hde";
 	static const char *const none[] = {
 		"\033[5 x", "\033[4!q", "\033[!x", "\033[4*q", "\033[1*x", "\033[4$q", "\033[4$r",
@@ -7012,10 +6982,12 @@ static void test_vt8_nothing(void)
 		"\033[38:2:1:2m", "\033[38:9:1:2:3m", "\033[38;2;1;2m",
 		"\033]5;?\a", "\033]9;?\a", "\033]13;?\a", "\033]17;?\a", "\033]1;A\a", "\033]7;A\a",
 		"\033]4;1/;?\a",
-		/* a kind of color alone is none, and no other parameter: 2 is dim */
+		/* Without its value a kind of color does nothing, and is not read as
+		 * another parameter: 2 would be dim. */
 		"\033[38;2m", "\033[48;2m", "\033[38;5m", "\033[38m", "\033[38;5;256m", "\033[38;2;256;1;1m",
 		"\033[38;2;1;256;1m", "\033[38;2;1;1;256m",
-		/* / is the last intermediate, and one more or a ? after one is too many */
+		/* '/' is the last intermediate. Two of them are too many, and a '?'
+		 * after one is not allowed. */
 		"\033/c", "\033(/0", "\033[2/J", "\033[5  q", "\033[ ?5q", "\033[ 5?5q",
 		"\0330", "\033~", "\033[~", "\033[5~", "\033[5 ~", "\033[5?~", "\033[5 @", "\033[5?5\0375C",
 	};
@@ -7023,60 +6995,65 @@ static void test_vt8_nothing(void)
 		check_same(start, none[i], "");
 }
 
-/* Two ways to the same state */
+/* Two ways to the same state. */
 static void test_same_state(void)
 {
 	static const struct { const char *start, *a, *b; } same[] = {
-		/* DEL within a sequence is ignored, not its end (VT7) */
+		/* VT7. DEL within a sequence is ignored, and does not end it. */
 		{ "", "\033[2\177C", "\033[2C" },
-		/* a control among intermediates acts, and the sequence goes on */
+		/* A control among intermediates acts, and the sequence goes on. */
 		{ "abc", "\033[3 \rq", "\r\033[3 q" },
-		/* one with a marker in the wrong place goes on to its final, @ too, and
-		 * does nothing (VT7) */
+		/* VT7. With a marker in the wrong place, a sequence goes on to its
+		 * final byte, which may be @, and does nothing. */
 		{ "", "\033[1?2\1773mx", "x" }, { "", "\033[1?2@x", "x" },
-		/* a blank is an intermediate, also behind another, and a 0 is none (VT7) */
+		/* VT7. A blank is an intermediate, also after another one, and 0 is
+		 * none. */
 		{ "ab", "\033 cx", "x" }, { "", "\033( 0q", "q" }, { "", "\0330x", "x" },
-		/* the last C0 control is no intermediate, and a control acts once */
+		/* The last C0 control is no intermediate. A control acts only once. */
 		{ "ab", "\033\037cx", "\033cx" }, { "", "\033(\0370q", "\033(0q" }, { "", "\033[2\037Cx", "\033[2Cx" },
 		{ "", "\033[3 \037qx", "\033[3 qx" }, { "abcd", "\033[3 \bq", "\b\033[3 q" },
 		{ "", "\033[5?\a5Cx", "\ax" },
-		/* any final but 0 is ASCII, ~ too (VT11) */
+		/* VT11. Any final byte but 0 gives ASCII, also ~. */
 		{ "", "\033(0\033(~q", "q" },
-		/* a sequence has no parameters of the one before (VT8) */
+		/* VT8. A sequence has no parameters of the one before. */
 		{ "", "\033[1;2004m\033[?7h", "\033[1m" }, { "", "\033[1;4m\033[20h", "\033[1;4m" },
 		{ "", "\033[38:5:1m\033[1;38m", "\033[38;5;1;1m" },
-		/* TBC is no RM (VT15) */
+		/* VT15. TBC is no RM, so insert mode stays. */
 		{ "\033[4h", "\033[4g", "" },
+		/* VT43 */
 		{ "", "\033[>4;1m\033[>4;0m", "" },
-		/* IL and DL leave the cursor in the first column, no wrap pending (VT18) */
+		/* VT18. After IL and DL, the cursor is in the first column without a
+		 * pending wrap. */
 		{ "top\r\nab", "\033[Lx", "\033[L\rx" }, { "top\r\nab", "\033[Mx", "\033[M\rx" },
-		/* CNL below the region goes to the last row (VT13) */
+		/* VT13 */
 		{ "\033[1;2r\033[4;3H", "\033[9E", "\033[6;1H" },
-		/* DECRC is no window report */
+		/* DECRC is no window report. */
 		{ "ab\033[s\r\n", "\033[18u", "\033[u" },
-		/* DECSTR (VT26): what it resets is as new, the cursor stays */
+		/* VT26. What DECSTR resets is as in a new terminal, and the cursor
+		 * stays. */
 		{ "", "\033[?7l\033[2;4r\033[?6h\033[1;31;42m\033(0\033)0\016\033[4h\0337\033[2;3H\033[!p",
 		  "\033[3;3H" },
-		/* RIS (VT25): the alternate screen too */
+		/* VT25 */
 		{ "", "\033[?47hxyz\033c", "" },
-		/* 1047 reset on the main screen changes nothing (VT22) */
+		/* VT22 */
 		{ "0123456789", "\033[?1047lx", "x" },
-		/* XTMODKEYS leaves the other modes (VT43) */
+		/* VT43 */
 		{ "", "\033[?1;2004h\033[4h\033[>4;1m", "\033[>4;1m\033[?1;2004h\033[4h" },
 		{ "", "\033[?1;2004h\033[?7l\033[>4;1m\033[>4;0m", "\033[?1;2004h\033[?7l" },
-		/* 21 is a double underline and leaves bold (VT19) */
+		/* VT19. 21 is a double underline, and does not end bold. */
 		{ "", "\033[1;21mx", "\033[1;4:2mx" },
-		/* DL outside the region does nothing (VT18) */
+		/* VT18 */
 		{ "a\r\nb\r\nc\r\nd\033[3;5r\033[2;1H", "\033[M", "" },
 		{ "a\r\nb\r\nc\r\nd\033[2;3r\033[4;1H", "\033[M", "" },
-		/* DEC graphics one at a time as in a run, from _ to ~ (VT11) */
+		/* VT11. DEC graphics, from _ to ~, come out the same one by one and
+		 * as a run. */
 		{ "", "\033(0\033[4h_`}~^\033[4l", "\033(0_`}~^" },
 	};
 	for (size_t i = 0; i < sizeof same / sizeof *same; i++)
 		check_same(same[i].start, same[i].a, same[i].b);
 
-	/* what drops a pending wrap (VT5, VT14, VT17, VT18): the character after
-	 * it goes where it goes from the last column without one */
+	/* VT5, VT14, VT17, VT18. These drop a pending wrap: the next character goes
+	 * where it would from the last column without one. */
 	static const char *const drop[] = {
 		"\b", "\r", "\n", "\033D", "\033M", "\033[@", "\033[P", "\033[X", "\033[K",
 		"\033[1K", "\033[2K", "\033[J", "\033[1J", "\033[2J", "\033[L", "\033[M", "\033[A",
@@ -7089,8 +7066,8 @@ static void test_same_state(void)
 	}
 }
 
-/* What a sequence leaves alone, and what it answers: it does nothing of what
- * another final does */
+/* What a sequence does not change, and what it answers. It must not do anything that
+ * another final byte does. */
 static void test_leaves(void)
 {
 	static const struct { const char *out, *reply; } cases[] = {
@@ -7112,8 +7089,8 @@ static void test_leaves(void)
 		CHECK(!memcmp(tabs, vt->tabs, sizeof tabs));
 		vt_free(vt);
 	}
-	/* ED 0 from the first column, but not the first row: a line of the history
-	 * still goes on in that (RESIZE.md J7) */
+	/* J7. ED 0 from the first column, but not in the first row: a line of the
+	 * history still goes on there. */
 	{
 		struct vt *vt = mk(10, 3, 10);
 		w(vt, "0123456789abc\r\nd\r\ne");
@@ -7124,14 +7101,14 @@ static void test_leaves(void)
 		CHECK(!vt_abs_wraps(vt, vt_abs_first(vt)));
 		vt_free(vt);
 	}
-	/* VPA to the first row at a tab stop */
+	/* VPA to the first row, in the column of a tab stop. */
 	struct vt *vt = mk(10, 3, 0);
 	w(vt, "\033[2;9H\033[d");
 	CHECK(vt->c.y == 0 && vt->c.x == 8 && vt->tabs[8]);
 	vt_free(vt);
 }
 
-/* VT35: the keys with a number, each by its own */
+/* VT35. Each key that has a number has its own. */
 static void test_vt35_numbers(void)
 {
 	static const struct { enum vt_key key; int n; } keys[] = {
@@ -7148,7 +7125,7 @@ static void test_vt35_numbers(void)
 		snprintf(want, sizeof want, "\033[%d~", keys[i].n);
 		CHECK_STR(got, want);
 	}
-	/* Shift alone is the parameter 2, as the least of them */
+	/* Shift alone gives 2, the smallest parameter. */
 	static const struct { enum vt_key key; const char *want; } shift[] = {
 		{ VT_KEY_UP, "\033[1;2A" }, { VT_KEY_END, "\033[1;2F" }, { VT_KEY_F1, "\033[1;2P" },
 		{ VT_KEY_F5, "\033[15;2~" },
@@ -7162,8 +7139,8 @@ static void test_vt35_numbers(void)
 	vt_free(vt);
 }
 
-/* VT3: the first and the last character of each length, and those next to the
- * surrogates, in one read and a byte at a time */
+/* VT3. The first and the last character of each length, and those beside the
+ * surrogates, in one read and byte by byte. */
 static void test_vt3_limits(void)
 {
 	static const char *const in[] = {
@@ -7183,19 +7160,19 @@ static void test_vt3_limits(void)
 		CHECK(vt->line[1]->c[0].cp == cp[i]);
 		vt_free(vt);
 	}
-	/* one cut short is one U+FFFD, and what follows is whole */
+	/* One that is cut short gives one U+FFFD, and what follows is whole. */
 	struct vt *vt = mk(10, 3, 0);
 	w(vt, "\xe4\xb8" "abc\r\n\xc3" "de");
 	CHECK_STR(row(vt, 0), "\xef\xbf\xbd" "abc");
 	CHECK_STR(row(vt, 1), "\xef\xbf\xbd" "de");
 	vt_free(vt);
-	/* and one cut off at the end of a read, behind whole ones */
+	/* Here the read ends within a character, after whole ones. */
 	vt = mk(10, 3, 0);
 	w(vt, "\xc3\xa9\xc3\xa9\xc3\xa9\xe4\xb8");
 	w(vt, "\xad");
 	CHECK_STR(row(vt, 0), "\xc3\xa9\xc3\xa9\xc3\xa9\xe4\xb8\xad");
 	vt_free(vt);
-	/* a run longer than put_utf8() takes at once */
+	/* A run that is longer than put_utf8() takes at once. */
 	vt = mk(600, 2, 0);
 	char run[2 * 600 + 1];
 	for (int i = 0; i < 600; i++)
@@ -7206,7 +7183,7 @@ static void test_vt3_limits(void)
 	for (int x = 0; x < 600; x++)
 		bad += vt->line[0]->c[x].cp != 0xe9;
 	CHECK(!bad && vt->c.wrapnext);
-	/* VT38: it changed the line, as a run of ASCII does */
+	/* VT38. This changed the line, as a run of ASCII does. */
 	vt_changed_start(vt);
 	vt_watch(vt, 1, 1);
 	w(vt, "\r\xc3\xa9");
@@ -7217,7 +7194,7 @@ static void test_vt3_limits(void)
 	vt_free(vt);
 }
 
-/* VT30: a number with a 9; three colors from 10 on, and no fourth */
+/* VT30. A number with a 9, and three colors from 10 on, but no fourth. */
 static void test_vt30_limits(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -7229,31 +7206,32 @@ static void test_vt30_limits(void)
 	vt_free(vt);
 }
 
-/* What the tests of a limit left out, a line and a cursor at a time */
+/* Limits that the other tests left out. */
 static void test_edges(void)
 {
-	/* a narrow character over the left half of a wide one before the last
-	 * cell: the line goes on, as that cell was not written (RESIZE.md J3a) */
+	/* J3a. A narrow character goes over the left half of a wide one before the
+	 * last cell. The last cell was not written, so the line goes on. */
 	struct vt *vt = mk(5, 3, 0);
 	w(vt, "ab\xe4\xb8\xad" "cd\033[1;3Hx");
 	CHECK_STR(row(vt, 0), "abx c");
 	CHECK(vt_abs_wraps(vt, 0) == 5);
 	vt_free(vt);
-	/* VT47: without autowrap, the cursor moved to the last column: a mark is
-	 * dropped, as nothing tells whose it is */
+	/* VT47. The cursor was moved to the last column without autowrap. Nothing
+	 * tells which character the mark is for, so it is dropped. */
 	vt = mk(5, 3, 0);
 	w(vt, "\033[?7labcuv\033[1;5H\xcc\x88");
 	CHECK_STR(row(vt, 0), "abcuv");
 	vt_free(vt);
-	/* with autowrap, or in another column, it goes into the character before the
-	 * cursor, also where a sequence brought that there */
+	/* With autowrap or in another column, it goes into the character before the
+	 * cursor, even if a sequence moved the cursor there. */
 	vt = mk(5, 3, 0);
 	w(vt, "abcu\033[1;5H\xcc\x88\r\nu\033[?7l\033[2;2H\xcc\x88");
 	CHECK_STR(row(vt, 0), "abc\xc3\xbc");
 	CHECK_STR(row(vt, 1), "\xc3\xbc");
 	vt_free(vt);
-	/* and in the first there is none before it: the row's head, as long as a
-	 * cell, is none, though the 97 cells it counts read as an a */
+	/* In the first column there is none before it. In memory, the head of the
+	 * row lies there, as long as a cell. With 97 used cells it would read as an
+	 * a. */
 	vt = mk(120, 3, 0);
 	w(vt, "\033[1;97Hx\r");
 	struct row *head = vt->line[0];
@@ -7261,40 +7239,41 @@ static void test_edges(void)
 	w(vt, "\xcc\x88");
 	CHECK(head->used == 97);
 	vt_free(vt);
-	/* the last cell erased, but the cursor back with its wrap pending: it was
-	 * written, so it is the line's, not the gap that a wide glyph leaves there
-	 * (RESIZE.md J2) */
+	/* J2. The last cell is erased, and then the cursor comes back with its wrap
+	 * pending. The cell had been written, so it belongs to the line, and is not
+	 * the gap before a wide character. */
 	vt = mk(5, 3, 0);
 	w(vt, "abcde\0337\033[2K\0338x");
 	CHECK_STR(row(vt, 1), "x");
 	CHECK(vt_abs_wraps(vt, 0) == 5);
 	vt_free(vt);
-	/* a reverse blank at a line's end goes into the history with it */
+	/* H1. A reverse blank is content, also at the end of a line. */
 	vt = mk(5, 3, 3);
 	w(vt, "a\033[7m \033[m\r\n\n\n");
 	CHECK(vt->hist_count == 1 && vt->hist_len[0] == 2);
 	vt_free(vt);
-	/* VT33: a region with the top of the last one but another bottom is another:
-	 * its last two rows went up by one, the first three by two */
+	/* VT33. A region with the same top as the last one but another bottom is
+	 * another region. The last two rows moved up by one, and the first three by
+	 * two. */
 	vt = mk(5, 6, 0);
 	for (int r = 0; r < 6; r++)
 		vt_drawn(vt, r);
 	w(vt, "\033[1;5r\033[5;1H\n\033[1;3r\033[3;1H\n");
 	CHECK(vt_marked(vt, 3) && vt_marked(vt, 4) && !vt_marked(vt, 5));
 	vt_free(vt);
-	/* EL 1 and ED 1 in the first column take that one cell (VT17) */
+	/* VT17 */
 	vt = mk(5, 3, 0);
 	w(vt, "abc\r\033[1K\r\ndef\r\033[1J");
 	CHECK_STR(row(vt, 1), " ef");
 	w(vt, "\033[Habc\r\033[1K");
 	CHECK_STR(row(vt, 0), " bc");
-	/* VT12: REP answers nothing */
+	/* VT12. REP answers nothing. */
 	replybuf[0] = 0;
 	w(vt, "\033[Hx\033[b");
 	CHECK_STR(replybuf, "");
 	CHECK_STR(row(vt, 0), "xxc");
 	vt_free(vt);
-	/* a history of one line has the last that went */
+	/* A history of one line has the last one that went in. */
 	vt = mk(10, 3, 1);
 	w(vt, "a\r\nb\r\nc\r\nd\r\ne");
 	CHECK(vt->hist_count == 1 && vt_abs_first(vt) == 1);
@@ -7302,15 +7281,16 @@ static void test_edges(void)
 	const struct cell *l = vt_abs_line(vt, 1, &len);
 	CHECK_STR(text(l, len), "b");
 	vt_free(vt);
-	/* RESIZE.md P2: ED 1 and ED 2 take the first row's mark too */
+	/* P2 */
 	vt = mk(10, 3, 0);
 	w(vt, "\033]133;A\a\r\n\033[1J");
 	CHECK(!vt->pri[0]->prompt);
 	w(vt, "\033[H\033]133;A\a\033[2J");
 	CHECK(!vt->pri[0]->prompt);
 	vt_free(vt);
-	/* C1: the alternate screen's cursor goes up with its row, its pending wrap
-	 * kept; a saved one whose row was cut off is clamped, and loses it */
+	/* C1. The alternate screen's cursor moves up with its row, and keeps its
+	 * pending wrap. The row of a saved one was cut off, so that is clamped and
+	 * loses it. */
 	vt = mk(5, 4, 0);
 	w(vt, "\033[?1049h\033[4;1Habcde");
 	CHECK(vt_resize(vt, 5, 3) && vt->c.y == 2 && vt->c.x == 4 && vt->c.wrapnext);
@@ -7321,17 +7301,17 @@ static void test_edges(void)
 	w(vt, "\0338");
 	CHECK(vt->c.y == 2 && vt->c.x == 4 && !vt->c.wrapnext);
 	vt_free(vt);
-	/* R5: a row of the history whose line goes on into the screen, as wide as
-	 * the window is made: it goes on still */
+	/* R5. The line goes on from the history into the screen. Its row in the
+	 * history is just as wide as the new window, and still goes on. */
 	vt = mk(5, 3, 10);
 	w(vt, "abcdefghijklmnopqrstuvwxyz");
 	CHECK(vt->hist_count == 3);
 	CHECK(vt_resize(vt, 10, 3) && vt->hist_count == 3 && vt_abs_wraps(vt, vt_abs_first(vt)) == 5);
 	CHECK(vt_resize(vt, 5, 3) && vt->hist_count == 3 && vt_abs_wraps(vt, vt_abs_first(vt)) == 5);
 	vt_free(vt);
-	/* VT40: seventeen colors that all begin at an even slot of the 32 there are
-	 * for the first sixteen: each finds its own, in the odd ones too. Looks for
-	 * ever where only every second slot is tried. */
+	/* VT40. Of seventeen colors, each would first go into an even one of the 32
+	 * slots that there are for the first sixteen. Each must get a slot, in the
+	 * odd ones too. A search that tries only every second slot would never end. */
 	vt = mk(20, 3, 0);
 	uint32_t even[17];
 	int found = 0;
@@ -7347,8 +7327,8 @@ static void test_edges(void)
 	for (int k = 0; k < 17; k++)
 		CHECK(vt_underline(vt, vt->line[0]->c[k]) == (COL_RGB | even[k]));
 	vt_free(vt);
-	/* vt_reset() by itself, not by a RIS: in the middle of a sequence, of a
-	 * character, and after one that REP would repeat */
+	/* vt_reset() alone, without RIS: within a sequence, within a character, and
+	 * after one that REP would repeat. */
 	static const struct { const char *before, *after, *want; } reset[] = {
 		{ "\033[", "mx", "mx" }, { "\xc3", "x", "x" }, { "a", "\033[2b", "" },
 	};
@@ -7360,12 +7340,12 @@ static void test_edges(void)
 		CHECK_STR(row(vt, 0), reset[i].want);
 		vt_free(vt);
 	}
-	/* 24 parameters, the last one that takes more: none is read behind it */
+	/* The 24th parameter would need more after it. Nothing is read behind it. */
 	vt = mk(10, 3, 0);
 	w(vt, "\033[1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;38m");
 	CHECK(vt->c.tmpl.attr == ATTR_BOLD && vt->c.tmpl.fg == COL_DEFAULT_FG);
 	vt_free(vt);
-	/* an ED 3 lets go of the colors the history held (VT40) */
+	/* VT40. ED 3 drops the colors that only the history had. */
 	vt = mk(256, 1, 257);
 	w(vt, "\033[4m");
 	for (uint32_t k = 1; k <= VT_UL_MAX; k++) {
@@ -7379,7 +7359,7 @@ static void test_edges(void)
 	vt_free(vt);
 }
 
-/* VT40: the count of new colors stays at its highest, as an int has none after */
+/* VT40. The number of new colors stays at INT_MAX instead of overflowing. */
 static void test_vt40_count(void)
 {
 	struct vt *vt = mk(10, 3, 0);
@@ -7391,8 +7371,8 @@ static void test_vt40_count(void)
 	vt_free(vt);
 }
 
-/* VT23: 6, 8 and 9 are not in DEC's table, nor is 0; the alternate screen's
- * three modes are one */
+/* VT23. 0, 6, 8 and 9 are not in DEC's table. The three modes of the alternate
+ * screen are one. */
 static void test_vt23_rest(void)
 {
 	static const struct { const char *out, *reply; } cases[] = {
@@ -7403,7 +7383,9 @@ static void test_vt23_rest(void)
 		{ "\033[?2026$p", "\033[?2026;2$y" }, { "\033[?2026h\033[?2026$p", "\033[?2026;1$y" },
 	};
 	struct vt *vt = mk(10, 3, 0);
-	/* the ANSI modes one by one, 1 to 21: 4 never, 2 IRM reset, 3 SRM */
+	/* The answers for the ANSI modes 1 to 21: 4 means that it can never be set,
+	 * 2 that it is reset (IRM), 3 that it is always set (SRM), and 0 that it is
+	 * unknown. */
 	for (int m = 1; m <= 21; m++) {
 		char out[16], want[16];
 		snprintf(out, sizeof out, "\033[%d$p", m);
@@ -7532,7 +7514,7 @@ int main(void)
 	test_vt30_limits();
 	test_edges();
 	test_vt35_numbers();
-	/* the slow ones last: what the others catch shows sooner */
+	/* The slow ones come last, so that what the others find shows sooner. */
 	test_vt46_random();
 	test_joins();
 	test_fuzz();

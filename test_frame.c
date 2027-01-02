@@ -221,6 +221,7 @@ static void test_sync_timer(void)
 	CHECK(sync_timer(false, 1, &armed) == SYNC_OFF);
 	/* Reset and set again within one read: its time starts anew. */
 	CHECK(sync_timer(true, 2, &armed) == SYNC_ARM && armed == 2);
+	/* The timer or a resize resets it, and then output comes without a set. */
 	CHECK(sync_timer(false, 2, &armed) == SYNC_OFF && armed == 2);
 	CHECK(sync_timer(true, 3, &armed) == SYNC_ARM && armed == 3);
 }
@@ -301,6 +302,7 @@ static void test_results(void)
 	ASKED("out0 ");
 	CHECK(!frame_due(w.f));
 	frame_done(w.f);
+	/* The next picture goes into the buffer that is free. */
 	say("b");
 	frame_released(w.f, 1);
 	CHECK(draw() == FRAME_DRAWN);
@@ -318,6 +320,7 @@ static void test_results(void)
 	w.no_memory = false;
 	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_DRAWN);
 	ASKED("stop new0 out0 ");
+	/* The new buffer is held too. */
 	frame_done(w.f);
 	say("c");
 	CHECK(frame_draw(w.f, &w.in, W + 1, H) == FRAME_NO_BUFFER);

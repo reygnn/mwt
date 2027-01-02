@@ -17,7 +17,8 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* Make the countdown-th call of malloc or realloc from now fail, once. */
+/* Make one call of malloc or realloc fail, once countdown others have succeeded. -1
+ * is for none. */
 void *__real_malloc(size_t n);
 void *__real_realloc(void *p, size_t n);
 static long countdown = -1;
@@ -133,6 +134,8 @@ static void test_utf8_seq(void)
 		}
 	}
 
+	/* Every sequence of up to three bytes, and then those of four: every first
+	 * two, with the last two at the limits. */
 	long wrong = 0;
 	unsigned char b[4];
 	for (unsigned v = 0; v < 1u << 24; v++) {
@@ -232,8 +235,10 @@ static void test_decode(void)
 	DECODE("\x80\x9f", "");
 	/* C0 controls stay here. paste_filter takes them out. */
 	DECODE("\x03\x1b\x7f\t", "\x03\x1b\x7f\t");
+	/* A NUL. */
 	DECODE("a\0b", "a\0b");
 
+	/* No text comes out, and no buffer. */
 	size_t len;
 	int r;
 	char *o = dec("", 0, 10, &len, &r);
@@ -275,6 +280,8 @@ static void test_decode(void)
 	}
 	CHECK(seen >= 5); /* the buffer doubles from 256 bytes to 10000 */
 
+	/* From random bytes comes valid UTF-8 without C1 controls, and every
+	 * character is kept. */
 	long bad = 0;
 	for (int round = 0; round < 3000; round++) {
 		char in[64];
@@ -402,8 +409,10 @@ static void test_brackets(void)
 	CHECK(!feed("\033[2000~", 7).open);
 	CHECK(!feed("[200~", 5).open);
 	CHECK(!feed("~~~", 3).open);
+	/* An ESC begins a new sequence. */
 	CHECK(feed("\033[2\033[200~", 9).open);
 	CHECK(feed("\033\033[200~", 7).open);
+	/* The text of the paste does not matter. */
 	CHECK(feed("\033[200~a~b[20~c", 14).open);
 	/* F9 is ESC [ 20 ~. During a paste that was cut off, it leaves the bracket
 	 * open. */
@@ -467,6 +476,7 @@ static void test_mime(void)
 	CHECK(MIME_COUNT == 4 && mime_rank("STRING") == MIME_COUNT);
 	for (int i = 0; i < MIME_COUNT; i++)
 		CHECK(mime_rank(mimes[i]) == i);
+	/* Only the exact names. */
 	CHECK(mime_rank("text/html") == MIME_COUNT);
 	CHECK(mime_rank("text/plain;charset=UTF-8") == MIME_COUNT);
 	CHECK(mime_rank("text/plain;charset=utf-8 ") == MIME_COUNT);
@@ -546,6 +556,7 @@ static void test_read(void)
 	CHECK(read_n(10001, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE);
 	CHECK(read_n(9999, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 9999);
 	CHECK(read_n(0, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 0);
+	/* The source has not ended. */
 	CHECK(read_n(5000, 10000, 1 << 20, &got, false, -1) == PASTE_MORE && got == 5000);
 	/* A turn reads its share, and the next one goes on. The read that passes the
 	 * limit of the turn is taken whole. Each record is a read of 1000 bytes, so
@@ -555,6 +566,7 @@ static void test_read(void)
 	CHECK(read_records(20, 1000, 3000, &got) == PASTE_MORE && got == 3000);
 	CHECK(read_records(20, 1000, 1, &got) == PASTE_MORE && got == 1000);
 	CHECK(read_n(20000, 100000, 5000, &got, true, -1) == PASTE_MORE && got >= 5000);
+	/* Far more than max. */
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
 	/* The same if that byte used up the turn: it is too large at once, not
 	 * later. */
@@ -562,6 +574,7 @@ static void test_read(void)
 	/* If max bytes used up the turn, they still fit (PASTE4). */
 	CHECK(read_n(99, 100, 99, &got, false, -1) == PASTE_MORE && got == 99);
 	CHECK(read_n(100, 100, 100, &got, false, -1) == PASTE_MORE && got == 100);
+	/* Out of memory. */
 	CHECK(read_n(100, 10000, 1 << 20, &got, true, 0) == PASTE_NOMEM);
 }
 

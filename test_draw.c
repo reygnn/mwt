@@ -18,8 +18,8 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* Makes allocations fail while draw.c runs: the countdown-th from now once, or with
- * all_fail each of them. */
+/* Makes allocations fail while draw.c runs: one, once countdown others have
+ * succeeded, or each of them with all_fail. -1 is for none. */
 void *__real_malloc(size_t n);
 void *__real_calloc(size_t n, size_t sz);
 void *__real_realloc(void *p, size_t n);
@@ -195,14 +195,17 @@ static void test_frames(void)
 	say("hello");
 	CHECK(frame() == FRAME_DRAWN && damaged_all() && s.last == 1);
 	CHECK(took(WAY_FULL) == 1);
+	/* The first picture again. */
 	say("\r\nthere");
 	CHECK(frame() == FRAME_DRAWN && s.last == 0);
 	CHECK(took(WAY_CATCH_UP) == 1);
 	CHECK(!took(WAY_FULL));
 	CHECK(s.ndamage == 1 && damaged_rows(0, 0, 1));
+	/* Nothing new. */
 	unsigned frames = s.frames;
 	CHECK(frame() == FRAME_NOTHING && s.frames == frames);
 	CHECK(took(WAY_NONE) == 1);
+	/* The same text again. */
 	say("\rthere");
 	CHECK(frame() == FRAME_NOTHING);
 	CHECK(took(WAY_SHOWN) == 1);
@@ -265,6 +268,8 @@ static void test_cursor(void)
 	CHECK(px(PAD + 3 * CW + 1, PAD + 2 * CH + 1) == (0xff000000 | s.col.bg));
 	sim_focus(&s, true);
 	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 2, 2));
+	/* The row that shows the cursor scrolls with the screen. Then a region
+	 * scrolls twice, while the cursor is shown outside it. */
 	say("\033[8;1H\n\n");
 	CHECK(frame() == FRAME_DRAWN);
 	say("\033[2;5r\033[5;1H\n\033[7;1H");
@@ -363,6 +368,7 @@ static void test_region(void)
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_LAG) == 1);
 	CHECK(took(WAY_REGION) == 2);
+	/* Rows 0 to 10, with one row outside. */
 	say("\033[1;11r\033[11;1H\nwhole");
 	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == CH);
 	CHECK(took(WAY_WHOLE) == 1);
@@ -375,6 +381,7 @@ static void test_region(void)
 	say("\nagain");
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_WHOLE) == 1);
+	/* Rows 1 to 11, with one row outside. */
 	say("\033[2;12r\033[12;1H\nabove");
 	int at = s.start[1 - s.last];
 	CHECK(frame() == FRAME_DRAWN && s.start[s.last] == at + 2 * CH);
@@ -383,6 +390,7 @@ static void test_region(void)
 	 * left, which went up with the block, and the new row. */
 	CHECK(s.ndamage == 4 && damaged_rows(0, 0, 11) && damaged_rows(1, 0, 0) &&
 	      damaged_rows(2, 9, 9) && damaged_rows(3, 11, 11));
+	/* Down. */
 	say("\033[r\033[1;11r\033[1;1H\033M");
 	CHECK(frame() == FRAME_DRAWN);
 	/* Scrolls by more than the block's rows in one frame, so each row is new. */
@@ -394,6 +402,7 @@ static void test_region(void)
 	CHECK(took(WAY_ANEW) == 1);
 	CHECK(!took(WAY_SCROLL));
 	CHECK(!took(WAY_REGION));
+	/* IL and DL. */
 	say("\033[4;1H\033[2L");
 	CHECK(frame() == FRAME_DRAWN);
 	say("\033[3M");
@@ -439,6 +448,7 @@ static void test_too_tall(void)
 	say("\033[1;3r\033[3;1H\nabove\033[r");
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
+	/* The grid follows. */
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 16 && vt_rows(s.vt) == 4);
 	CHECK(frame() == FRAME_DRAWN && damaged_all());
 	CHECK(took(WAY_FULL) == 1);
@@ -482,6 +492,7 @@ static void test_pictures(void)
 	taken();
 	CHECK(sim_frame(&s) == FRAME_DRAWN && s.last == 1 && right(__LINE__));
 	CHECK(took(WAY_FULL) == 1);
+	/* Both are held. */
 	say("\033[3;1Hwaits\033[8;1H\nscrolled");
 	unsigned frames = s.frames;
 	CHECK(sim_frame(&s) == FRAME_NO_BUFFER && s.frames == frames);
@@ -601,6 +612,7 @@ static void test_grid(void)
 	say("c");
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(!took(WAY_FULL));
+	/* Other cells, and another grid. */
 	sim_cells(&s, CW + 2, CH - 3, ASCENT - 3);
 	CHECK(sim_grid(&s) && vt_cols(s.vt) == 11 && vt_rows(s.vt) == 11);
 	CHECK(frame() == FRAME_DRAWN && damaged_all());
@@ -663,6 +675,7 @@ static void test_selection(void)
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(took(WAY_REGION) == 1);
 	CHECK(frame() == FRAME_NOTHING);
+	/* A double click, a triple click, everything, and a click with Shift. */
 	sim_press(&s, 3, 1, 5000);
 	sim_press(&s, 3, 1, 5001);
 	sim_let_go(&s);
@@ -699,6 +712,7 @@ static void test_lost(void)
 	say("\033[1;1Hxy\033[2;3H");
 	CHECK(frame() == FRAME_DRAWN && s.ndamage == 1 && damaged_rows(0, 0, 0));
 	CHECK(took(WAY_SHOWN) == 0);
+	/* The row was drawn whole, so there is nothing left to draw. */
 	say("\033[1;1Hxy\033[2;3H");
 	CHECK(frame() == FRAME_NOTHING);
 	/* A glyph is lost in the row, which then becomes what it was before. The
@@ -749,6 +763,7 @@ static void test_cells(void)
 	CHECK(frame() == FRAME_NOTHING);
 	vt_scroll_view(s.vt, -vt_view(s.vt));
 	CHECK(frame() == FRAME_DRAWN);
+	/* To the alternate screen and back. */
 	say("\033[?1049h\033[2J\033[3;3Halt");
 	CHECK(frame() == FRAME_DRAWN);
 	say("\033[?1049l");
@@ -869,6 +884,7 @@ static void test_row(void)
 	CHECK(glyph_px(0, 5, 1, 'A', 0, 5, 5, red, green));
 	CHECK(glyph_px(0, 8, 1, 'H', 2, 7, 10, fg, bg));
 	CHECK(glyph_px(0, 11, 1, 'A', 1, 10, 13, fg, bg));
+	/* Glyphs that lean into the next cell and into the one before. */
 	say("\033[2;3HB\033[2;8HC");
 	CHECK(frame() == FRAME_DRAWN);
 	CHECK(glyph_px(1, 2, 1, 'B', 0, 0, 5, fg, bg) && glyph_px(1, 7, 1, 'C', 0, 6, 19, fg, bg));
@@ -904,6 +920,8 @@ static void test_row(void)
 	CHECK(px(PAD, PAD + CH - 1) != (0xff000000 | bg));
 	end();
 
+	/* Underlines of each form, also in a color of their own, and crossed-out
+	 * text. */
 	start(20, 4, 0);
 	say("\033[?25l\033[1;3H\033[4m \033[0m\033[1;6H\033[4;58;2;10;200;30m \033[0m");
 	say("\033[1;9H\033[9m \033[0m\033[1;12H\033[31;9mH\033[0m");
@@ -921,6 +939,7 @@ static void test_row(void)
 	rc[0] = (struct look_rect){ 0, look_strike_y(ASCENT), CW, 1 };
 	CHECK(cell_px(0, 8, 1, bg, rc, 1, fg));
 	CHECK(px(PAD + 11 * CW, PAD + rc[0].y) == (0xff000000 | red));
+	/* The lines go through and under both cells of a wide character. */
 	rc[0].w = 2 * CW;
 	CHECK(cell_px(2, 6, 2, bg, rc, 1, fg));
 	for (n = 0; look_underline_rect(UL_LINE, n, 2 * CW, 2 * CW, ASCENT, CH, &rc[n]); n++)
