@@ -1,34 +1,30 @@
-/* fuzz_sel.c - coverage-guided fuzzing of the selection over the VT core,
- * with libFuzzer: what term.c does with a read, and update_grid() with a
- * resize, done by sel.c against the VT core's callbacks.
+/* fuzz_sel.c - coverage-guided fuzzing of the selection over the VT core, with
+ * libFuzzer. It calls sel.c as term.c does for a read, and as update_grid() does for a
+ * resize.
  *
- * The first six bytes pick the screen (main or alternate), the selection (done
- * or dragged, by characters, words or lines, its anchor and end among the
- * history's last rows and the screen) and the press before a double click; the
- * next three the size and the history. The rest is the program's output, in
- * rounds split by the bytes FF FE: each round after the first begins with two
- * bytes of a new size and six of a new selection, as the first six but the
- * screen. The output goes into three terminals: one read, reads whose lengths
- * come from the input itself, a byte a read. Each read as term.c takes it:
- * the callbacks move or end the selection, SEL18 ends it, one being dragged is
- * made anew over the text (SEL22), then counting starts anew. A resize ends it
- * and the press before (SEL20). After each round:
+ * The first six bytes give the screen, the selection (done or dragged, by characters,
+ * words or lines, and its ends) and the press before. The next three give the size and
+ * the history. The rest is output, in rounds divided by the bytes FF FE. Each round
+ * after the first begins with two bytes for a new size and six for a new selection, as
+ * above but on the same screen.
  *
- *   - the three end the same: a selection that ended ended in each, one that
- *     did not is the same in each, and so is the press before (CHECK7);
- *   - a selection that is done and stayed copies what it held: the same text
- *     where none of its lines went, a piece of it where some did (SEL6,
- *     SEL18, SEL19); the three copy the same;
- *   - sel_fit() and sel_text() come back: libFuzzer's -timeout catches one
- *     that does not, as the cut word that counted down from INT_MAX did.
+ * The output goes into three terminals: in one read, in reads whose lengths come from
+ * the input, and byte by byte. After each round:
+ *
+ *   - All three have the same selection and the same press before, or the selection
+ *     ended in all three (CHECK7).
+ *   - A selection that is done and stayed gives the text that it had, or a piece of it
+ *     if some of its lines went (SEL6, SEL18, SEL19). All three give the same.
+ *   - sel_fit() and sel_text() return. libFuzzer's -timeout catches a loop that takes
+ *     too long, like the one that counted down from INT_MAX for a cut word.
  *
  * Sanitizers catch the rest.
  *
  *   make fuzz FUZZ=sel            ten minutes, corpus in tests/fuzz/sel
  *   ./fuzz_sel tests/fuzz/sel/crash-…   replay one finding (needs clang)
  *
- * Built with -DFUZZ_STANDALONE it needs no clang: `make check` runs it over
- * tests/fuzz-sel-regress, the findings kept for good. How to keep one is in
+ * With -DFUZZ_STANDALONE it needs no clang. make check runs it over
+ * tests/fuzz-sel-regress, where findings are kept. How to keep one is in
  * tests/fuzz_vt.c. */
 #define _XOPEN_SOURCE 700
 #include "sel_priv.h"
@@ -42,7 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PRE 30 /* rows written before: some go into the history */
+#define PRE 30 /* rows written first, some of which go into the history */
 #define HEAD 9 /* the bytes before the first round's output */
 #define NEXT 8 /* the bytes before a later round's output */
 
@@ -52,12 +48,12 @@ struct run {
 	bool cut; /* lines of the selection went (SEL19) */
 };
 
-static struct run *cur; /* the run the callbacks are for */
+static struct run *cur; /* the run that the callbacks are for */
 
 static void on_moved(void *ud, int64_t lo, int64_t hi, int64_t n)
 {
 	(void)ud;
-	bool went; /* as term_moved() */
+	bool went; /* as in term_moved() */
 	enum sel_moved m = sel_rows_moved(cur->vt, &cur->sel, lo, hi, n, &went);
 	if (m == SEL_ENDS)
 		cur->sel.active = cur->sel.dragging = false;
@@ -76,8 +72,9 @@ static void on_write(void *ud, const char *b, size_t n)
 	(void)ud, (void)b, (void)n;
 }
 
-/* a terminal with rows "r000" to "r029" written, the alternate screen with
- * "a00" on too, as one read; then counted anew. No row wraps: cols >= 5. */
+/* Makes a terminal with the rows "r000" to "r029", and with "a00" on for the
+ * alternate screen. That was one read, and then counting starts anew. No row wraps,
+ * as cols >= 5. */
 static void start(struct run *r, int cols, int rows, int hist, bool alt)
 {
 	static const struct vt_callbacks cb = { .write = on_write, .moved = on_moved,
@@ -101,7 +98,7 @@ static void start(struct run *r, int cols, int rows, int hist, bool alt)
 	vt_changed_start(r->vt);
 }
 
-/* one read, as term_write() and term_written() take it */
+/* One read, taken as term_write() and term_written() do. */
 static void read_one(struct run *r, const uint8_t *d, size_t n)
 {
 	cur = r;
@@ -118,8 +115,8 @@ static bool on(const struct sel *s)
 	return s->active || s->dragging;
 }
 
-/* CHECK7: a selection that ended keeps the lines it had last; only that it
- * ended counts then */
+/* CHECK7. A selection that ended keeps the lines that it had last, so then only that
+ * it ended is compared. */
 static void same(const struct run *a, const struct run *b, const char *how)
 {
 	bool on_a = on(&a->sel), on_b = on(&b->sel);
@@ -143,16 +140,15 @@ static void same(const struct run *a, const struct run *b, const char *how)
 	free(tb);
 }
 
-/* whether all lines from a to b are still there */
+/* Returns whether all lines from a to b are still there. */
 static bool there(const struct vt *vt, int64_t a, int64_t b)
 {
 	int len;
 	return vt_abs_line(vt, a < b ? a : b, &len) && vt_abs_line(vt, a < b ? b : a, &len);
 }
 
-/* SEL6, SEL18, SEL19: a selection that is done and stayed copies what it
- * held when it was made: all of it where it kept its lines, a piece of it
- * where some went */
+/* SEL6, SEL18, SEL19. A selection that is done and stayed gives the text that it had
+ * before the output, or a piece of it if some of its lines went. */
 static void held(const struct run *r, const char *was, bool whole)
 {
 	if (!r->sel.active || r->sel.dragging || !was)
@@ -172,13 +168,13 @@ int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
 	(void)argc, (void)argv;
-	setlocale(LC_CTYPE, "C.UTF-8"); /* as mwt (UTIL16) */
+	setlocale(LC_CTYPE, "C.UTF-8"); /* as in mwt (UTIL16) */
 	return 0;
 }
 
-/* the selection and the press before from six bytes, d[0] & 1 aside: lines
- * from five of the history's last, as far as it has them, to the screen's
- * last; mwt has no other */
+/* Makes the selection and the press before it from six bytes, without bit 0 of d[0].
+ * Its lines are at most five rows back in the history and at most the last row of
+ * the screen, as mwt has no others. */
 static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, int64_t *lo, int *span)
 {
 	int top = (vt_mode(vt) & MODE_ALTSCREEN) ? 0 : -(vt_history(vt) < 5 ? vt_history(vt) : 5);
@@ -195,7 +191,7 @@ static void pick(const struct vt *vt, const uint8_t *d, struct sel *s, int64_t *
 				     .abs = *lo + d[5] % *span };
 }
 
-/* the next round's output: up to FF FE or the end */
+/* Returns the length of a round's output, which goes up to FF FE or the end. */
 static size_t round_len(const uint8_t *d, size_t n)
 {
 	for (size_t i = 0; i + 1 < n; i++)
@@ -220,7 +216,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	size -= HEAD;
 
 	for (bool first = true;; first = false) {
-		if (!first) { /* a resize, then a selection made anew (SEL20) */
+		if (!first) { /* a resize, and then a new selection (SEL20) */
 			if (size < NEXT)
 				break;
 			bool ok[3];
@@ -235,7 +231,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 				break; /* out of memory */
 			same(&r[0], &r[1], "reads of their lengths");
 			same(&r[0], &r[2], "a byte a read");
-			/* and a press after it, which counts from there */
+			/* Then comes a new selection with its press. Only lines that
+			 * go from now on count as cut. */
 			for (int i = 0; i < 3; i++) {
 				pick(r[i].vt, data + 2, &r[i].sel, &(int64_t){ 0 }, &(int){ 0 });
 				r[i].cut = false;
@@ -243,14 +240,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			data += NEXT;
 			size -= NEXT;
 		}
-		/* what it holds before the output, with all its lines there */
+		/* The text that it has before the output, and whether all its lines
+		 * are there. */
 		char *was = sel_text(r[0].vt, &r[0].sel);
 		bool whole = there(r[0].vt, r[0].sel.ra, r[0].sel.rb);
 
 		size_t n = round_len(data, size);
 		if (n) /* read_pty() never has an empty read */
 			read_one(&r[0], data, n);
-		/* lengths from the bytes themselves, as fuzz_vt.c */
+		/* The bytes themselves give the lengths, as in fuzz_vt.c. */
 		for (size_t off = 0; off < n;) {
 			size_t k = 1 + (data[off] * 7 + off) % 23;
 			if (k > n - off)
@@ -265,8 +263,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		held(&r[0], was, whole);
 		free(was);
 
-		/* what draw() and a copy ask of it come back; a drag extended past its
-		 * anchor too, which made a cut end its begin */
+		/* What draw() and a copy ask of the selection must return. So must a
+		 * drag extended past its anchor: after a cut the anchor may be at
+		 * the end of a row (INT_MAX), and the selection then begins there. */
 		for (int i = 0; i < 3; i++) {
 			int64_t lo;
 			int span;
@@ -288,7 +287,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 }
 
 #ifdef FUZZ_STANDALONE
-/* Each file once through LLVMFuzzerTestOneInput: a failed check aborts, and
+/* Passes each file once through LLVMFuzzerTestOneInput. A failed check aborts, so
  * the name printed before it says which file it was. */
 int main(int argc, char **argv)
 {

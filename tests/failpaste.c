@@ -1,7 +1,7 @@
-/* tests/failpaste.c - LD_PRELOAD for tests/wayland.py: what a paste needs is not
- * to be had while the file FAIL_PASTE names is there. It says what: "pipe" for
- * pipe2, which fails as with no descriptors left, "malloc" for a malloc of
- * FAIL_PASTE_SIZE bytes or more. */
+/* tests/failpaste.c - LD_PRELOAD for wayland.py: a paste lacks something while the
+ * file that FAIL_PASTE names exists. The file says what: with "pipe", pipe2 fails as
+ * without descriptors, and with "malloc", a malloc of FAIL_PASTE_SIZE bytes or more
+ * fails. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -49,5 +49,5 @@ void *malloc(size_t n)
 
 __attribute__((constructor)) static void install(void)
 {
-	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+	unsetenv("LD_PRELOAD"); /* not for mwt's shell */
 }

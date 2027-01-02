@@ -1,25 +1,25 @@
-/* tests/font_fallback.c - glyphs of fallback faces, fitted to their cells,
- * monospaced faces first (CAVEATS.md, Fonts). Each is drawn inside its one or two
- * cells: one too large smaller and centered, one that fits at its own size; the
- * faces keep their size after a glyph was drawn smaller, and the font's own faces
- * are not fitted. A monospaced face that has a character draws it, also where a
- * proportional face opened before has it too. font.c is built in so that this file
- * can ask which face drew what. Needs the fonts of make fonts: NanumGothic and
- * Droid Sans Fallback proportional, D2Coding monospaced, Symbola for emoji. */
-/* font.c's clock, which mono_oom sets */
+/* tests/font_fallback.c - glyphs of fallback faces are fitted to their cells, and
+ * monospaced faces come first (CAVEATS.md, Fonts). Each glyph is drawn inside its
+ * one or two cells. One that fits keeps its size, and one that is too large is made
+ * smaller and centered. The face itself keeps its size. The font's own faces are not
+ * fitted. A monospaced face that has a character draws it, even if a proportional
+ * one that has it too was opened before. font.c is included, so that this file can
+ * ask which face drew what. Needs the fonts of make fonts: NanumGothic and Droid
+ * Sans Fallback are proportional, D2Coding is monospaced, and Symbola has emoji. */
+/* font.c's clock. mono_oom() sets it. */
 static long long clock_ms;
 #define NOW_MS() clock_ms
 #include "../font.c"
 
-/* what face_for says of memory; these tests do not fail it */
+/* Set by face_for() without memory. Only mono_oom() tests that. */
 static bool face_oom;
 
 #include <stdio.h>
 
 FT_Error __real_FT_New_Face(FT_Library, const char *, FT_Long, FT_Face *);
 
-/* faces opened from a file FreeType cannot draw from: Noto Color Emoji, which
- * fontconfig calls monospaced and scalable, is bitmaps only */
+/* Counts faces opened from a file that FreeType cannot draw from. Noto Color Emoji
+ * has only bitmaps, but fontconfig calls it monospaced and scalable. */
 static int unusable, new_faces;
 
 FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face)
@@ -32,7 +32,7 @@ FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_
 
 char *__real_strdup(const char *);
 
-/* a strdup of a path with this in it fails, counted in refused */
+/* A strdup of a path that contains this fails, and is counted in refused. */
 static const char *refuse;
 static int refused;
 
@@ -61,7 +61,7 @@ static const struct range {
 	{ 0x0900, 0x097f, false }, /* Devanagari */
 	{ 0x0e00, 0x0e7f, false }, /* Thai */
 	{ 0x1200, 0x137f, false }, /* Ethiopic */
-	{ 0x2460, 0x24ff, false }, /* ① and friends, NanumGothic's are 14 px in 9 */
+	{ 0x2460, 0x24ff, false }, /* ① etc., 14 px in NanumGothic, the cell has 9 */
 	{ 0x3040, 0x30ff, true },  /* kana */
 	{ 0x4e00, 0x4fff, true },  /* CJK */
 	{ 0xac00, 0xadff, true },  /* Hangul */
@@ -73,7 +73,7 @@ struct raw {
 	int w, h, left, top, adv;
 };
 
-/* the bitmap cp has in fc at the font's size, unfitted */
+/* Gets the bitmap that cp has in fc at the font's size, before it is fitted. */
 static bool raw(struct face *fc, uint32_t cp, bool emb, struct raw *r)
 {
 	FT_UInt gi = FT_Get_Char_Index(fc->ft, cp);
@@ -91,7 +91,8 @@ static int clamp(int v, int lo, int hi)
 	return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* glyphs drawn smaller for their height, at all sizes: at some none are */
+/* Glyphs made smaller for their height, over all sizes. At some sizes there are
+ * none. */
 static int all_tall;
 
 static void fit_at(double pt)
@@ -117,8 +118,9 @@ static void fit_at(double pt)
 				bool wide = ranges[r].wide;
 				int W = (wide ? 2 : 1) * f->cw;
 				const struct glyph *g = font_glyph(f, cp, st, wide);
-				/* none only where the glyph in its cells would be less
-				 * than a pixel high or wide: U+FDFD at 6 pt */
+				/* A glyph may be missing only if it would be less
+				 * than a pixel high or wide in its cells, like
+				 * U+FDFD at 6 pt. */
 				if (!g->w) {
 					if ((double)rh * W / rw >= 1.5 && (double)rw * f->ch / rh >= 1.5)
 						FAIL("%g pt: U+%04X not drawn\n", pt,
@@ -132,14 +134,15 @@ static void fit_at(double pt)
 					     (unsigned)cp, g->left, y, g->w, g->h, W, f->ch);
 				if (rw > W || rh > f->ch) {
 					shrunk++;
-					/* down only if too tall; else on the baseline,
-					 * which keeps its ink at the scaled height */
+					/* It moves down only if it is too tall.
+					 * Otherwise it stays on the baseline. */
 					bool down = rh > f->ch;
 					tall += down;
-					/* below the baseline as much as at its own size,
-					 * scaled; hinting may move it a pixel or two, a
-					 * little more far from the baseline.
-					 * Clamped into the row, it may not be. */
+					/* It reaches below the baseline as far as at
+					 * its own size, scaled. Hinting may move
+					 * that by a pixel or two, and by a little
+					 * more far from the baseline. A glyph
+					 * clamped into the row may be anywhere. */
 					double below = (double)(rh - rr.top) * g->h / rh;
 					bool clamped = g->top == f->ascent || g->top - g->h == f->ascent - f->ch;
 					if (!down && !clamped && fabs((g->h - g->top) - below) > 2 + fabs(below) / 8)
@@ -155,8 +158,9 @@ static void fit_at(double pt)
 					FAIL("%g pt: U+%04X fits at %dx%d, drawn %dx%d\n", pt,
 					     (unsigned)cp, rw, rh, g->w, g->h);
 				} else {
-					/* where a monospaced font would put it: its advance
-					 * centered, the ink kept in the cells */
+					/* It is where a monospaced font would put
+					 * it: its advance is centered, and the ink
+					 * stays in the cells. */
 					int left = clamp(rr.left + (rr.adv > 0 ? (W - rr.adv) / 2 : 0), 0, W - rw);
 					int top = clamp(rr.top, rh + f->ascent - f->ch, f->ascent);
 					if (g->left != left || g->top != top)
@@ -168,17 +172,17 @@ static void fit_at(double pt)
 	if (checked < 1000 || shrunk < 100 || moved < 100 || shrunk - tall < 100)
 		FAIL("%g pt: only %d glyphs from fallback faces, %d too large (%d too "
 		     "tall), %d with another advance\n", pt, checked, shrunk, tall, moved);
-	/* tried once, not at each emoji */
+	/* Such a face is tried once, and not for each emoji. */
 	if (unusable > 1)
 		FAIL("%g pt: a face that cannot be drawn from opened %d times\n", pt,
 		     unusable);
-	/* the size the faces are set to after all that */
+	/* All faces have their own size again. */
 	for (int i = 0; i < f->nfallback; i++)
 		if (f->fallback[i].ft->size->metrics.y_ppem != f->style[0].ft->size->metrics.y_ppem)
 			FAIL("%g pt: %s left at %d ppem, not %d\n", pt,
 			     f->fallback[i].path, f->fallback[i].ft->size->metrics.y_ppem,
 			     f->style[0].ft->size->metrics.y_ppem);
-	/* the font's own glyphs as they are, also in a wide cell */
+	/* The font's own glyphs are not moved in a wide cell. */
 	for (uint32_t cp = 0x21; cp < 0x7f; cp++) {
 		struct glyph a = *font_glyph(f, cp, STYLE_REGULAR, false);
 		const struct glyph *b = font_glyph(f, cp, STYLE_REGULAR, true);
@@ -191,7 +195,7 @@ static void fit_at(double pt)
 	       "advance\n", pt, checked, shrunk, tall, moved);
 }
 
-/* fonts fontconfig calls monospaced that mwt can load: the oracle */
+/* The reference: the fonts that fontconfig calls monospaced and that mwt can load. */
 static FcFontSet *monos;
 
 static void find_monos(struct font *f)
@@ -255,7 +259,7 @@ static void mono_order(const char *name, const uint32_t (*walk)[2], int n)
 			if (FT_Get_Char_Index(f->style[0].ft, (uint32_t)cp))
 				continue;
 			bool want = mono_has((uint32_t)cp);
-			/* a proportional face open already that has it */
+			/* Whether a proportional face that is already open has it. */
 			bool prop = false;
 			for (int i = 0; i < f->nfallback; i++)
 				prop |= !f->fallback[i].mono && FT_Get_Char_Index(f->fallback[i].ft, (uint32_t)cp);
@@ -271,17 +275,17 @@ static void mono_order(const char *name, const uint32_t (*walk)[2], int n)
 	}
 	printf("%s: %d from monospaced fonts, %d with a proportional face open that has them\n",
 	       name, expect, contest);
-	/* else the order would not matter */
+	/* Without enough of these, the order would not matter. */
 	if (expect < 1000 || contest < 100)
 		FAIL("%s: only %d characters a monospaced font has, %d contested\n", name,
 		     expect, contest);
 	font_close(f);
 }
 
-/* A face that did not load for want of memory gives no face, and says so,
- * rather than the next font's: 한 is not kept. No face is loaded for a second
- * after, by font.c's clock; then it is tried again, unlike one that cannot
- * load: D2Coding, refused for 한, draws 핝 a second after it. */
+/* If a face does not load for lack of memory, face_for() gives no face and says so.
+ * It does not take the next font, or 한 would keep that. For a second by font.c's
+ * clock no face is loaded, and then it is tried again, unlike a face that cannot be
+ * loaded. So D2Coding, which was refused for 한, draws 핝 a second later. */
 static void mono_oom(void)
 {
 	struct font *f = font_open("monospace:size=11");
@@ -331,11 +335,12 @@ static char *family_file(const char *family)
 	return path;
 }
 
-/* A monospaced font with nothing a proportional one ranked before it lacks, as
- * Noto Sans Mono CJK behind Noto Sans CJK: a trimmed FcFontSort leaves it out.
- * sub is D2Coding Bold cut to the hanja Droid Sans Fallback has, ranked after
- * it as bold; the system's fonts are left out, so these three are all there
- * is. Last: the configuration stays. */
+/* A proportional font may have every character of a monospaced one that is ranked
+ * behind it, as Noto Sans CJK has those of Noto Sans Mono CJK. A trimmed FcFontSort
+ * then leaves the monospaced one out, but its characters must still come from it.
+ * Here sub is that font: D2Coding Bold, cut to the hanja of Droid Sans Fallback. It
+ * is ranked behind that, as it is bold. The system's fonts are left out, so there
+ * are only these three. This must run last, as the configuration stays. */
 static void mono_covered(const char *sub)
 {
 	char *own = family_file("DejaVu Sans Mono"), *prop = family_file("Droid Sans Fallback");
@@ -355,7 +360,7 @@ static void mono_covered(const char *sub)
 		FAIL("no sorted list\n");
 		goto close;
 	}
-	/* else a trimmed list would do as well */
+	/* Otherwise a trimmed list would do as well. */
 	FcResult res;
 	FcFontSet *trimmed = FcFontSort(NULL, f->sort_pat, FcTrue, NULL, &res);
 	for (int k = 0; trimmed && k < trimmed->nfont; k++) {
@@ -403,8 +408,8 @@ int main(int argc, char **argv)
 		fit_at(pts[i]);
 	if (all_tall < 5)
 		FAIL("only %d glyphs too tall for their row\n", all_tall);
-	/* CJK first: hanzi D2Coding lacks open Droid Sans Fallback or NanumGothic,
-	 * which have Hangul too */
+	/* With CJK first, hanzi that D2Coding lacks open Droid Sans Fallback or
+	 * NanumGothic, which have Hangul too. */
 	static const uint32_t cjk_first[][2] = { { 0x9fff, 0x4e00 }, { 0xac00, 0xd7a3 } };
 	static const uint32_t hangul_first[][2] = { { 0xac00, 0xd7a3 }, { 0x4e00, 0x9fff } };
 	mono_order("CJK first", cjk_first, 2);

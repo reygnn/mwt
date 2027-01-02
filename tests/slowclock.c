@@ -1,8 +1,8 @@
-/* tests/slowclock.c - LD_PRELOAD for tests/seat.py: a look at the clock takes mwt
- * 20 ms, longer than a turn of reading (mwt.c READ_TURN_MS). So each piece of a read
- * is a turn of its own, however fast the machine is. Built with -DSTANDS the clock
- * stands still besides: no turn ends by its time. LOOK_NS is how long a look takes.
- * The program does without. */
+/* tests/slowclock.c - LD_PRELOAD for seat.py: each look at the clock takes LOOK_NS.
+ * The default of 20 ms is longer than a turn of reading (READ_TURN_MS in mwt.c), so
+ * each piece of a read is a turn of its own, however fast the machine is. With
+ * -DSTANDS the clock also stands still, and no turn ends by its time. Not for mwt's
+ * shell. */
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <sys/syscall.h>

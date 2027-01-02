@@ -1,50 +1,29 @@
 /* fuzz_draw.c - coverage-guided fuzzing of the drawing with libFuzzer: frame.c and
  * draw.c over the VT core and the selection, in the window of tests/drawsim.h.
  *
- * The bytes are a scene (sim_scene()): seven for the cells, the padding, the
- * history, the window and the room of a picture's pool, then commands, a
- * byte each with its arguments: output, as bytes or one of the pieces kept
- * there; a frame, and which pictures the compositor lets go of after it; a
- * picture let go of later; a configure, with the grid following at once or
- * at a command of its own; other cells; the selection pressed, dragged, let
- * go, extended, all of it; the view scrolled; the focus; a scroll callback
- * that says no; and what else comes to a window: a turn of the loop, the frame
- * callback, 2026 set, reset and timed out, no memory for a picture or a
- * callback, a timer that cannot be set. Only what a compositor can do: a size
- * comes with a configure, and the grid and the cells change as in mwt.c's
- * update_grid() and zoom(). Windows, cells and pools are small, so that a
- * pool's end and a grid larger than its picture come often.
+ * The bytes are a scene, see sim_scene() and the commands above it. A scene can do only
+ * what a compositor and mwt.c can. Windows, cells and pools are small, so that the end
+ * of a pool and a grid larger than its picture come often.
  *
- * After each frame the picture, and what a compositor shows that took only
- * the damage told from where the picture starts in its pool, are compared
- * with a full redraw (RULES.md DRAW1, DRAW2). A difference is a finding, said
- * with its frame and its pixel, and so is a frame that goes out when it may not,
- * or none where one is due (FRAME1 to FRAME8, MWT4). Sanitizers catch the rest
- * (DRAW7).
+ * After each frame the picture, and what a compositor would show, are compared with a
+ * full redraw (RULES.md DRAW1, DRAW2). A difference is a finding, and is printed with
+ * its frame and its pixel. So is a frame that may not go out, or a missing one that is
+ * due (FRAME1 to FRAME8, MWT4). Sanitizers catch the rest (DRAW7).
  *
  *   make fuzz FUZZ=draw           ten minutes, corpus in tests/fuzz/draw
  *   ./fuzz_draw tests/fuzz/draw/crash-…   replay one finding (needs clang)
  *
- * Built with -DFUZZ_STANDALONE it needs no clang: `make check` runs it over
- * tests/fuzz-draw-regress, and says which ways a frame comes to its picture
- * (enum way) those scenes take. With -v before the files it says each command
- * of a scene as it plays it. How to keep a finding is in tests/fuzz_vt.c.
+ * With -DFUZZ_STANDALONE it needs no clang. make check runs it over
+ * tests/fuzz-draw-regress and prints which ways to a picture (enum way) those scenes
+ * take. With -v before the files it prints each command as it plays it. How to keep a
+ * finding is in tests/fuzz_vt.c.
  *
- * The first scenes there play what test_draw.c and tests/redraw.py do, at
- * this harness's sizes, and take every way between them. They depend on how
- * sim_scene() reads its bytes: change the header or a command, and they may
- * no longer mean what they meant.
- *
- * The scenes named planted-… are what this harness found, from no corpus and
- * each in under a minute, with one bug put into draw.c: buffers_differ_rows()
- * not called, shown_shift() not called, the move of the frame before
- * (lag_px) not caught up, the condition in drawn_anew() turned around, a
- * damage rectangle a pixel row too small. The planted-frame-… are the same for
- * frame_draw() and frame_output(): the commit alone for a configure ends the wait
- * for the callback, or is not made; other cells do not end 2026; a configure is
- * forgotten where there is no buffer; a callback there was no memory for is
- * waited for; 2026 stays without a timer. A harness that does not find
- * these lacks a command or has its sizes wrong. */
+ * The scenes there depend on how sim_scene() reads its bytes. If the first bytes or a
+ * command change, they may no longer mean what they meant. Some play what test_draw.c
+ * and tests/redraw.py do, and together they take every way. Those named planted-… were
+ * found by this harness, without a corpus and in under a minute each, after the bug in
+ * their name was put into draw.c or frame.c. If a changed harness does not find them,
+ * it lacks a command or its sizes are wrong. */
 #define _XOPEN_SOURCE 700
 #include <locale.h>
 #include <stdint.h>
@@ -60,7 +39,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
 	(void)argc, (void)argv;
-	setlocale(LC_CTYPE, "C.UTF-8"); /* as mwt (UTIL16) */
+	setlocale(LC_CTYPE, "C.UTF-8"); /* as in mwt (UTIL16) */
 	return 0;
 }
 
@@ -82,7 +61,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 }
 
 #ifdef FUZZ_STANDALONE
-/* Each file once through LLVMFuzzerTestOneInput: a failed check aborts, and
+/* Passes each file once through LLVMFuzzerTestOneInput. A failed check aborts, so
  * the name printed before it says which file it was. */
 int main(int argc, char **argv)
 {

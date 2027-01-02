@@ -1,7 +1,6 @@
-/* tests/failpidfd.c - LD_PRELOAD for evil.sh no_pidfd: pidfd_open fails, as
- * before Linux 5.3 or under a seccomp filter, so that mwt goes without one.
- * mwt calls it through syscall(), which is caught here and passed on for every
- * other number. */
+/* tests/failpidfd.c - LD_PRELOAD for evil.sh no_pidfd: pidfd_open fails, as before
+ * Linux 5.3 or under a seccomp filter. mwt calls it through syscall(), which is
+ * replaced here. Every other number is passed on. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>

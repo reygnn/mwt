@@ -1,15 +1,15 @@
-/* tests/font_style.c - which face each style draws a character from. One the
- * regular face has is drawn in every style, also where the bold or italic face
- * lacks it; one only a style face has comes from a style face that fits before
- * any other font, from one that does not only where no font has it, the same
- * whatever was drawn before; a bold face is not made bolder; a style name in
- * the spec keeps the four faces. font.c is built in so that this file can ask
- * the faces what they cover. Needs a font whose style faces cover less than
- * its regular one and have some it lacks, as DejaVu Sans Mono does; make fonts
+/* tests/font_style.c - which face draws a character in each style. One that the
+ * regular face has is drawn in every style, even if the bold or italic face lacks
+ * it. One that only a style face has comes from a style face that fits, before any
+ * other font. If no font has it, it comes from a style face that does not fit. What
+ * was drawn before makes no difference. A bold face is not made bolder. A style name
+ * in the spec keeps the four faces. font.c is included, so that this file can ask
+ * the faces what they have. Needs a font whose style faces have fewer characters
+ * than its regular one, and some that it lacks, like DejaVu Sans Mono. make fonts
  * runs it. */
 #include "../font.c"
 
-/* what face_for says of memory; these tests do not fail it */
+/* Set by face_for() without memory, which is not tested here. */
 static bool face_oom;
 
 #include <stdio.h>
@@ -17,8 +17,8 @@ static bool face_oom;
 static const char *name[4] = { "regular", "bold", "italic", "bold italic" };
 static int fails;
 
-/* Whether the style face i may stand in for style: it adds nothing that was not
- * asked for. Bold Italic takes Bold; Regular takes none of the others. */
+/* Returns whether style face i may stand in for style: it must not add anything that
+ * was not asked for. Bold Italic takes Bold, and Regular takes none of the others. */
 static bool style_fits(int i, int style)
 {
 	return (i & ~style) == 0;
@@ -26,7 +26,7 @@ static bool style_fits(int i, int style)
 
 #define FAIL(...) do { if (fails++ < 10) printf("FAIL: " __VA_ARGS__); } while (0)
 
-/* spec at pt points, whatever size it names */
+/* Opens spec at pt points, whatever size it names. */
 static struct font *open_at(const char *spec, double pt)
 {
 	FcPattern *p = FcNameParse((const FcChar8 *)spec);
@@ -48,8 +48,8 @@ static bool is_style_face(struct font *f, const char *file, int index)
 	return false;
 }
 
-/* a font on the system, not one of the style faces, that has cp: asked of
- * fontconfig's list, not of the sorted one font.c walks */
+/* Returns whether a font of the system that is no style face has cp. This asks
+ * fontconfig's list, and not the sorted one that font.c walks. */
 static bool other_font_has(struct font *f, uint32_t cp)
 {
 	FcPattern *p = FcPatternCreate();
@@ -78,7 +78,8 @@ static bool other_font_has(struct font *f, uint32_t cp)
 
 static void check_bold(uint32_t cp, int s, struct face *fc, bool emb);
 
-/* a font on the system of at least or below weight that has cp */
+/* Returns whether the system has a bold font with cp, or if bold is false, one that
+ * is not bold. */
 static bool weight_font_has(uint32_t cp, bool bold)
 {
 	FcPattern *p = FcPatternCreate();
@@ -102,10 +103,9 @@ static bool weight_font_has(uint32_t cp, bool bold)
 	return found;
 }
 
-/* The fallback faces in regular text are as bold as regular: a bold face, or
- * one made bold, with a bold regular; a regular one not made bold otherwise,
- * where the system has one for the character. The first 200 characters
- * none of the style faces has. */
+/* Fallback faces are as bold as the regular face. With a bold regular one, they are
+ * bold or made bold. Otherwise they are not, if the system has a font for the
+ * character that is not bold. Tries the first 200 characters that no style face has. */
 static void fallback_weight(const char *spec, struct font *f)
 {
 	bool bold = f->style[STYLE_REGULAR].weight >= FC_WEIGHT_DEMIBOLD;
@@ -140,14 +140,13 @@ static int style_index(struct font *f, struct face *fc)
 	return fc >= f->style && fc < f->style + 4 ? (int)(fc - f->style) : -1;
 }
 
-/* A face that is bold already is not emboldened. */
 static void check_bold(uint32_t cp, int s, struct face *fc, bool emb)
 {
 	if (fc && emb && !fc->embolden && fc->weight >= FC_WEIGHT_DEMIBOLD)
 		FAIL("U+%04X in %s: a bold face (%s) made bolder\n", (unsigned)cp, name[s], fc->path);
 }
 
-/* What regular has: drawn in every style, and not made bolder than bold. */
+/* What the regular face has is drawn in every style, and not made bolder than bold. */
 static int from_regular(struct font *f)
 {
 	int gaps = 0;
@@ -155,7 +154,7 @@ static int from_regular(struct font *f)
 		if (!FT_Get_Char_Index(f->style[STYLE_REGULAR].ft, cp))
 			continue;
 		if (!font_glyph(f, cp, STYLE_REGULAR, false)->w)
-			continue; /* blank in regular too */
+			continue; /* blank in the regular face too */
 		for (int s = 1; s < 4; s++) {
 			bool emb = false;
 			check_bold(cp, s, face_for(f, cp, s, &emb, &face_oom), emb);
@@ -169,8 +168,8 @@ static int from_regular(struct font *f)
 	return gaps;
 }
 
-/* What regular lacks and a style face has, in each style on a fresh font, and
- * again after the other styles drew it. */
+/* What only a style face has, in each style with a fresh font, and again after the
+ * other styles drew it. */
 static int style_only(const char *spec, struct font *f)
 {
 	int tested = 0;
@@ -222,8 +221,8 @@ static int style_only(const char *spec, struct font *f)
 	return tested;
 }
 
-/* spec:style=<regular's style, as fontconfig names it> gives the faces the
- * spec alone gives */
+/* With spec:style=<the regular face's style, as fontconfig names it>, the faces are
+ * those of the spec alone. */
 static void spec_style(const char *spec, struct font *plain)
 {
 	int count;
@@ -253,8 +252,9 @@ static void spec_style(const char *spec, struct font *plain)
 	font_close(f);
 }
 
-/* The other faces keep regular's weight, bold at least bold: with a bold
- * regular italic is not lighter. A face synthesized from regular's file is. */
+/* The other faces keep the weight of the regular one, and bold is at least bold. So
+ * italic is not lighter than a bold regular face. A face made from the regular file
+ * is not checked, as it keeps that weight and is made bold when it is drawn. */
 static void follow_weight(const char *spec, struct font *f)
 {
 	double r = f->style[STYLE_REGULAR].weight;
@@ -266,9 +266,9 @@ static void follow_weight(const char *spec, struct font *f)
 	}
 }
 
-/* Box drawing fills the cell from box.c, not the face: │ inks every row of the
- * cell, which Noto Sans Mono's left short; at least a pixel thick, and bold is
- * heavier. */
+/* Box drawing comes from box.c and fills the cell. │ has ink in every row of the
+ * cell, which Noto Sans Mono's own did not. It is at least a pixel thick, and
+ * heavier in bold. */
 static void box_cells(const char *spec)
 {
 	for (double pt = 6; pt <= 40; pt += 1.5) {
@@ -289,7 +289,6 @@ static void box_cells(const char *spec)
 		g = font_glyph(f, 0x2500, STYLE_BOLD, false);
 		for (int y = 0; y < g->h; y++)
 			heavy += g->alpha[y * g->w] == 255;
-		/* italic draws the same, from one entry of the cache */
 		if (font_glyph(f, 0x2500, STYLE_ITALIC, false) !=
 		    font_glyph(f, 0x2500, STYLE_REGULAR, false))
 			FAIL("'%s' at %g pt: ─ in italic is a glyph of its own\n", spec, pt);
@@ -299,8 +298,8 @@ static void box_cells(const char *spec)
 	}
 }
 
-/* The cell is as wide as the printable ASCII characters are, loaded as the
- * glyphs are drawn (LOAD_FLAGS). */
+/* The cell is as wide as the printable ASCII characters, loaded with the flags that
+ * the glyphs are drawn with (LOAD_FLAGS). */
 static void cell_width(const char *spec)
 {
 	for (double pt = 4; pt <= 80; pt += pt < 20 ? 0.5 : 2) {
@@ -325,9 +324,9 @@ static void cell_width(const char *spec)
 	}
 }
 
-/* font_open_at(), a zoom's: the font at the caller's size whatever size or
- * pixelsize the pattern has, at the pattern's for 0; font_size_pt() says which.
- * Twice the size has larger cells. */
+/* font_open_at() is for the zoom. It opens the font at the caller's size, whatever
+ * size or pixelsize the pattern has, and at the pattern's for 0. font_size_pt() says
+ * which. Twice the size has larger cells. */
 static void at_size(const char *spec)
 {
 	struct font *a = font_open(spec), *b = font_open_at(spec, 0);
@@ -364,7 +363,7 @@ static void at_size(const char *spec)
 int main(int argc, char **argv)
 {
 	const char *spec = argc > 1 ? argv[1] : "monospace:size=11";
-	/* and with a bold regular: no face made bolder that is bold */
+	/* And with a bold regular face: no bold face is made bolder. */
 	char bold[512];
 	snprintf(bold, sizeof bold, "%s:weight=bold", spec);
 	const char *specs[2] = { spec, bold };

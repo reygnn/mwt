@@ -1,12 +1,11 @@
-/* tests/failproxy.c - LD_PRELOAD for tests/wayland.py: libwayland has no memory for
- * an object. A request that makes an object of an interface named in
- * FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as libwayland does
- * when its calloc fails; with FAIL_PROXY_WHILE only while that file is there; with
- * FAIL_PROXY_TIMES=n only the first n requests that would fail, of all those
- * interfaces together. Every other request goes on to libwayland with its
- * arguments, read by the request's signature as libwayland reads them: the
- * interface of the object it is sent to is one a request before it made an object
- * of. */
+/* tests/failproxy.c - LD_PRELOAD for wayland.py: libwayland has no memory for an
+ * object. A request that makes an object of an interface in
+ * FAIL_PROXY="wl_keyboard,wl_pointer" gives NULL and ENOMEM, as when calloc fails in
+ * libwayland. With FAIL_PROXY_WHILE it does so only while that file exists, and with
+ * FAIL_PROXY_TIMES=n only for the first n such requests, over all the interfaces.
+ * Every other request goes on to libwayland. Its arguments are read by its
+ * signature, as libwayland does. The interface of the object that it is sent to is
+ * known from the request that made the object. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <stdarg.h>
@@ -32,9 +31,9 @@ static const struct wl_interface *interface_of(struct wl_proxy *p)
 	abort();
 }
 
-/* An interface a request made an object of, and with it those its events and
- * requests name: an object the compositor makes, as a wl_data_offer, is sent
- * requests too. */
+/* Learns an interface that a request made an object of, and those that its events
+ * and requests name: the compositor makes objects too, like a wl_data_offer, and
+ * requests are sent to them. */
 static void learn(const struct wl_interface *iface)
 {
 	int i = 0;
@@ -73,7 +72,7 @@ static int fails(const char *iface)
 		if (!strncmp(s, iface, n) && (!s[n] || s[n] == ',')) {
 			if (!times)
 				return 1;
-			if (atol(times) < 1) { /* would fail nothing: a test with it holds nothing */
+			if (atol(times) < 1) { /* would never fail */
 				fprintf(stderr, "failproxy: FAIL_PROXY_TIMES is not 1 or more\n");
 				abort();
 			}
@@ -89,7 +88,7 @@ struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode,
 					const struct wl_interface *interface, uint32_t version,
 					uint32_t flags, ...)
 {
-	union wl_argument args[20]; /* libwayland's most (WL_CLOSURE_MAX_ARGS) */
+	union wl_argument args[20]; /* the most that libwayland takes (WL_CLOSURE_MAX_ARGS) */
 	int n = 0;
 	va_list ap;
 	if (interface) {
@@ -118,5 +117,5 @@ struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode,
 
 __attribute__((constructor)) static void install(void)
 {
-	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+	unsetenv("LD_PRELOAD"); /* not for mwt's shell */
 }

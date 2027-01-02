@@ -1,7 +1,7 @@
-/* tests/reseat.c - LD_PRELOAD for tests/wayland.py: the seat goes and another
- * comes. Once the file RESEAT names is there, mwt's registry listener is told,
- * before its next wait, that the seat went and that a seat came: the same
- * global, which the compositor lets mwt bind again. The file goes with it. */
+/* tests/reseat.c - LD_PRELOAD for wayland.py: the seat goes and another comes. Once
+ * the file that RESEAT names exists, mwt's registry listener is told before its next
+ * wait that the seat went and that one came. It is the same global, which the
+ * compositor lets mwt bind again. The file is then deleted. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -65,5 +65,5 @@ int wl_display_prepare_read(struct wl_display *display)
 
 __attribute__((constructor)) static void install(void)
 {
-	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+	unsetenv("LD_PRELOAD"); /* not for mwt's shell */
 }

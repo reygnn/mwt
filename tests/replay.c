@@ -1,25 +1,23 @@
-/* replay.c - feed recorded terminal output (VT100 animations, ANSI art,
- * vttest logs) through the VT core and check that nothing breaks.
+/* replay.c - plays recorded terminal output (VT100 animations, ANSI art, vttest logs)
+ * through the VT core and checks that nothing breaks. Built with ASan and UBSan, see
+ * make replay.
  *
- * Every file is played three times per grid size: in one write, byte by byte,
- * and in pseudo-random chunks of 1 to 4096 bytes. The three runs must end in
- * the same state (screens, history, cursor, modes, replies), because a pty
- * splits output wherever it likes. After every write the grid must be
- * consistent: cursor and scroll region inside the screen, wide cells in pairs.
- * A fourth run resizes the grid between chunks, as a user dragging the window
- * would; it is only checked for consistency, its result depends on the sizes.
- * Built with ASan/UBSan, see `make replay`.
+ * Every file is played three times in each grid size: in one write, byte by byte, and
+ * in pseudo-random chunks of 1 to 4096 bytes. All three must end in the same state
+ * (screens, history, cursor, modes, replies), as a pty splits output anywhere. After
+ * every write the grid must be consistent: the cursor and the scroll region are inside
+ * the screen, and wide cells come in pairs. A fourth run resizes the grid between
+ * chunks, as a user does by dragging the window. Its result depends on the sizes, so
+ * only the consistency is checked.
  *
- * The three runs agreeing does not say they are right: a sequence broken in
- * all of them the same way passes. With -s SUMS the end state of the whole run
- * at 80x24 is hashed and compared with what SUMS holds for the file; -u writes
- * SUMS anew instead. The widths come from the C library's wcwidth, which
- * changes between versions: SUMS records a hash of them, and with other widths
- * the comparison is skipped with a note.
+ * All three may agree and still be wrong. So with -s SUMS, the end state at 80x24 is
+ * hashed and compared with the hash for the file in SUMS. -u writes SUMS anew instead.
+ * The widths of characters come from wcwidth() and change with the C library. SUMS has
+ * a hash of them, and with other widths the comparison is skipped with a note.
  *
- * With -r it also reports, per file, the sequences mwt ignores on purpose or
- * does not have (double-size lines, 132 columns, blink, ...), so a file that
- * looks wrong on screen can be told apart from a bug.
+ * With -r it also prints for each file the sequences that mwt ignores or does not have
+ * (double size, 132 columns, blink, ...). So a file that looks wrong because of them is
+ * not taken for a bug.
  *
  * usage: replay [-r] [-q] [-s SUMS [-u]] file...
  * exit:  0 all passed, 1 a check failed, 2 usage or I/O error */
@@ -33,9 +31,9 @@
 #include <wchar.h>
 
 static const struct { int cols, rows; } sizes[] = {
-	{ 80, 24 },  /* what the files were made for */
+	{ 80, 24 },  /* the size that the files were made for */
 	{ 20, 5 },   /* everything clipped */
-	{ 132, 50 }, /* larger than expected */
+	{ 132, 50 }, /* larger than the files expect */
 };
 #define HIST 200
 
@@ -82,14 +80,14 @@ static void fail(const char *how, const char *what, size_t off)
 		cur_file, cur_cols, cur_rows, how, what, off);
 }
 
-/* A blank an erase left, in any background (RESIZE.md 1.1): what the cells
- * behind a join are (I2). */
+/* Returns whether c is a blank that an erase left, in any background (RESIZE.md
+ * 1.1). The cells behind a join are such blanks (I2). */
 static bool erased_blank(struct cell c)
 {
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && !c.attr;
 }
 
-/* first problem in the grid, or NULL */
+/* Returns the first problem in the grid, or NULL. */
 static const char *grid_problem(const struct vt *vt)
 {
 	if (vt->c.x < 0 || vt->c.x >= vt->cols || vt->c.y < 0 || vt->c.y >= vt->rows)
@@ -98,7 +96,6 @@ static const char *grid_problem(const struct vt *vt)
 		return "scroll region outside the screen";
 	if (vt->c.gl < 0 || vt->c.gl > 1)
 		return "GL is neither G0 nor G1";
-	/* a history line wraps within what it has */
 	for (int i = 0; i < vt->hist_count; i++) {
 		int slot = (vt->hist_head - 1 - i + vt->hist_cap) % vt->hist_cap;
 		if (vt->hist_wrap[slot] < 0 || vt->hist_wrap[slot] > vt->hist_len[slot])
@@ -114,15 +111,15 @@ static const char *grid_problem(const struct vt *vt)
 		for (int r = 0; r < vt->rows; r++) {
 			const struct cell *l = screens[s][r]->c;
 			int used = screens[s][r]->used, wrap = screens[s][r]->wrap;
-			if (used < 0 || used > vt->cols) /* blank from here on */
+			if (used < 0 || used > vt->cols) /* blank from there on */
 				return "row written past its end";
 			if (wrap < 0 || wrap > used)
 				return "row wraps past what was written";
-			/* nothing is checked where a wrap is read (RESIZE.md I2) */
+			/* RESIZE.md I2. The code that reads a wrap relies on this. */
 			for (int x = wrap; wrap && x < vt->cols; x++)
 				if (!erased_blank(l[x]))
 					return "cell behind a row's wrap that no erase left";
-			/* the last row of a screen does not go on (I3) */
+			/* I3 */
 			if (r == vt->rows - 1 && wrap)
 				return "last row of a screen goes on";
 			for (int x = used; x < vt->cols; x++)
@@ -159,7 +156,7 @@ static bool same_cells(const struct cell *a, const struct cell *b, int n)
 	return true;
 }
 
-/* a row's cells and where its line goes on */
+/* Compares the cells and where the line goes on. */
 static bool same_row(const struct row *a, const struct row *b, int cols)
 {
 	return a->wrap == b->wrap && same_cells(a->c, b->c, cols);
@@ -173,7 +170,7 @@ static bool same_cursor(const struct vt_cursor *a, const struct vt_cursor *b)
 	       a->gl == b->gl && a->origin == b->origin;
 }
 
-/* what differs between two terminals fed the same bytes, or NULL */
+/* Returns what differs between two terminals that were fed the same bytes, or NULL. */
 static const char *difference(const struct vt *a, const struct vt *b)
 {
 	if (a->mode != b->mode)
@@ -189,7 +186,7 @@ static const char *difference(const struct vt *a, const struct vt *b)
 		return "scroll region";
 	if (a->cursor_style != b->cursor_style)
 		return "cursor style";
-	if (memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs)) /* those beyond the screen too */
+	if (memcmp(a->tabs, b->tabs, VT_MAX_COLS * sizeof *a->tabs)) /* beyond the screen too */
 		return "tab stops";
 	for (int r = 0; r < a->rows; r++) {
 		if (!same_row(a->pri[r], b->pri[r], a->cols))
@@ -220,9 +217,9 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n)
 	return h;
 }
 
-/* A line's wrap goes into the hash as the sums have it, from when it was a bit
- * of the last cell before it: 1 << 10 of that cell's attributes. Not ATTR_TEXT,
- * which the sums predate: what was written shows in the other three. */
+/* Adds cells to the hash as the sums have them. They are from when a line's wrap was
+ * a bit in the last cell before it, 1 << 10 of its attributes. ATTR_TEXT is newer
+ * and is left out. What was written shows in the other three values. */
 static uint64_t fnv_cells(uint64_t h, const struct cell *c, int n, int wrap)
 {
 	for (int i = 0; i < n; i++) {
@@ -239,8 +236,8 @@ static uint64_t fnv_cursor(uint64_t h, const struct vt_cursor *c)
 	return fnv_cells(fnv(h, v, sizeof v), &c->tmpl, 1, 0);
 }
 
-/* what difference() compares, and the replies and bells; not pri_y, which the
- * sums predate and only a resize reads */
+/* Hashes what difference() compares, the replies and the bells. pri_y is left out,
+ * as it is newer than the sums and only a resize reads it. */
 static uint64_t state_hash(const struct vt *vt, const struct run *run)
 {
 	uint64_t h = 0xcbf29ce484222325u;
@@ -263,7 +260,7 @@ static uint64_t state_hash(const struct vt *vt, const struct run *run)
 	return fnv(h, run->reply ? run->reply : "", run->reply_len);
 }
 
-/* the widths the C library gives, as vt.c asks for them */
+/* Hashes the widths that the C library gives, asked for as in vt.c. */
 static uint64_t width_hash(void)
 {
 	uint64_t h = 0xcbf29ce484222325u;
@@ -283,7 +280,7 @@ static size_t nsums, sums_cap;
 static bool sums_skip, sums_update;
 static int sums_bad, sums_new;
 
-/* the name below videos/, so that VT_DIR does not matter */
+/* Returns the name below videos/, so that VT_DIR does not matter. */
 static const char *sum_name(const char *path)
 {
 	const char *p = strstr(path, "videos/");
@@ -316,12 +313,12 @@ static void sum_add(const char *name, uint64_t hash)
 	sums[nsums++].hash = hash;
 }
 
-/* SUMS: "widths HASH", then "HASH name" per file */
+/* Reads SUMS. It has "widths HASH", and then "HASH name" for each file. */
 static bool sums_read(const char *path, uint64_t widths)
 {
 	FILE *f = fopen(path, "r");
 	if (!f)
-		return sums_update; /* to be written */
+		return sums_update; /* it will be written */
 	char line[1024];
 	unsigned long long w = 0;
 	if (!fgets(line, sizeof line, f) || sscanf(line, "widths %llx", &w) != 1) {
@@ -397,7 +394,7 @@ static unsigned next_rand(void)
 	return rng >> 33;
 }
 
-/* returns the terminal with run->reply filled, or NULL after a failure */
+/* Returns the terminal, and fills run->reply. Returns NULL after a failure. */
 static struct vt *play(const char *buf, size_t len, int how, struct run *run)
 {
 	struct vt_callbacks cb = { .write = on_write, .bell = on_bell, .ud = run };
@@ -419,7 +416,8 @@ static struct vt *play(const char *buf, size_t len, int how, struct run *run)
 			fputs("replay: out of memory\n", stderr);
 			exit(2);
 		}
-		/* bytewise checks every 64th byte, or it takes minutes */
+		/* Byte by byte, only every 64th is checked, or this would take
+		 * minutes. */
 		if (how != BYTEWISE || off % 64 == 0 || off == len) {
 			const char *p = grid_problem(vt);
 			if (p) {
@@ -429,7 +427,7 @@ static struct vt *play(const char *buf, size_t len, int how, struct run *run)
 			}
 		}
 	}
-	/* scrolling back and forth must not break the history either */
+	/* Scrolling through the history and back must not break anything either. */
 	vt_scroll_view(vt, HIST);
 	for (int r = 0; r < vt->rows; r++) {
 		int n;
@@ -482,8 +480,8 @@ static void check_file(const char *buf, size_t len)
 /* ---- report of what mwt does not do ---------------------------------- */
 
 enum {
-	R_DOUBLE,  /* ESC # 3/4/6: double height and width lines */
-	R_DECCOLM, /* CSI ? 3 h/l: 132 columns */
+	R_DOUBLE,  /* ESC # 3, 4 and 6: double height and width */
+	R_DECCOLM, /* CSI ? 3 h and l: 132 columns */
 	R_DECSCNM, /* CSI ? 5 h: reverse screen */
 	R_BLINK,   /* SGR 5/6 */
 	R_VT52,    /* CSI ? 2 l: VT52 mode */
@@ -492,8 +490,8 @@ enum {
 	R_LNM,     /* CSI 20 h: newline mode */
 	R_REQTP,   /* CSI x: DECREQTPARM */
 	R_DECLL,   /* CSI q: keyboard LEDs */
-	R_NATCS,   /* ESC ( or ) with a national set, e.g. UK */
-	R_G23,     /* ESC * + . / and SS2/SS3, LS2/LS3 */
+	R_NATCS,   /* ESC ( or ) with a national set, like the UK one */
+	R_G23,     /* ESC * + . / and SS2, SS3, LS2, LS3 */
 	R_8BIT,    /* bytes that are not valid UTF-8 */
 	R_C1,      /* C1 controls in UTF-8 (U+0080..U+009F) */
 	R_COUNT
@@ -505,7 +503,7 @@ static const char *rname[R_COUNT] = {
 };
 static int rtotal[R_COUNT], rfiles[R_COUNT];
 
-/* bytes that start no valid UTF-8 sequence, or end one too early */
+/* Counts the bytes that begin no valid UTF-8 sequence, or end one too early. */
 static int invalid_utf8(const unsigned char *s, size_t len)
 {
 	int bad = 0;
@@ -535,7 +533,7 @@ static void report(const char *name, const char *buf, size_t len)
 		if (s[i] == 0xc2 && i + 1 < len && s[i + 1] >= 0x80 && s[i + 1] < 0xa0)
 			cnt[R_C1]++;
 		if (s[i] == 0x0e || s[i] == 0x0f)
-			continue; /* SO/SI are supported */
+			continue; /* mwt has SO and SI */
 		if (s[i] != 0x1b || i + 1 >= len)
 			continue;
 		unsigned char f = s[i + 1];
@@ -550,12 +548,13 @@ static void report(const char *name, const char *buf, size_t len)
 		else if (f == '*' || f == '+' || f == 'N' || f == 'O' || f == 'n' || f == 'o')
 			cnt[R_G23]++;
 		else if (f == '[') {
-			/* parse CSI: private marker, params, final */
+			/* CSI has a private marker, parameters and a final byte. */
 			size_t j = i + 2;
 			char priv = 0;
 			if (j < len && s[j] >= 0x3c && s[j] <= 0x3f)
 				priv = s[j++];
-			/* sub[k]: params[k] came after a colon, a part of the one before */
+			/* sub[k] says that params[k] came after a colon, so it is
+			 * part of the one before. */
 			int params[16], np = 0, v = -1;
 			bool sub[17] = { false }, colon = false;
 			while (j < len && ((s[j] >= '0' && s[j] <= '9') || s[j] == ';' || s[j] == ':')) {
@@ -566,7 +565,7 @@ static void report(const char *name, const char *buf, size_t len)
 					}
 					colon = s[j] == ':';
 					v = -1;
-				} else if (v < 100000) /* capped as in vt.c; only small values matter */
+				} else if (v < 100000) /* limited as in vt.c */
 					v = (v < 0 ? 0 : v * 10) + (s[j] - '0');
 				j++;
 			}
@@ -575,7 +574,7 @@ static void report(const char *name, const char *buf, size_t len)
 				params[np++] = v < 0 ? 0 : v;
 			}
 			if (j >= len || (s[j] >= 0x20 && s[j] < 0x30))
-				continue; /* intermediates: nothing reported */
+				continue; /* nothing is reported if there are intermediates */
 			unsigned char fin = s[j];
 			for (int k = 0; k < np; k++) {
 				if (priv == '?' && (fin == 'h' || fin == 'l')) {
@@ -583,8 +582,9 @@ static void report(const char *name, const char *buf, size_t len)
 					if (params[k] == 5 && fin == 'h') cnt[R_DECSCNM]++;
 					if (params[k] == 2 && fin == 'l') cnt[R_VT52]++;
 				} else if (!priv && fin == 'm') {
-					/* the 5 of 38;5;n and the values of 38;2;r;g;b,
-					 * 48 and 58 likewise, are colors, not blink */
+					/* In 38;5;n and 38;2;r;g;b, and the same
+					 * with 48 and 58, the 5 and the values are
+					 * colors and not blink. */
 					int p = params[k];
 					if (sub[k])
 						continue;

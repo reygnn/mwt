@@ -2,12 +2,12 @@
  *
  *   stallreader N SECONDS [primary]
  *
- * Requests the current selection N times through wlr-data-control, keeps the
- * read ends of the pipes open without reading, and exits after SECONDS; "hup I"
- * on stdout when the source closed the pipe of request I, counted from 0. A
- * source that writes blocking hangs as soon as a pipe is full (64 KiB).
- * wl-paste cannot show that: it reads everything into a file of its own first.
- * Exits 2 when there is no selection, 1 on other errors. */
+ * Requests the selection N times through wlr-data-control, keeps the read ends of the
+ * pipes open without reading, and exits after SECONDS. It prints "hup I" when the
+ * source closes the pipe of request I, counted from 0. A source that blocks while it
+ * writes hangs once a pipe is full (64 KiB). wl-paste cannot show that, as it reads
+ * everything into a file of its own first. Exits 2 if there is no selection, 1 on other
+ * errors. */
 #define _POSIX_C_SOURCE 200809L
 #include <poll.h>
 #include <stdio.h>
@@ -103,8 +103,8 @@ int main(int argc, char **argv)
 		if (pipe(fds) < 0)
 			return 1;
 		zwlr_data_control_offer_v1_receive(o, "text/plain;charset=utf-8", fds[1]);
-		close(fds[1]); /* fds[0] stays open and is never read */
-		p[i].fd = fds[0]; /* no events: only a hangup wakes the poll */
+		close(fds[1]); /* fds[0] stays open, and is never read */
+		p[i].fd = fds[0]; /* no events, so that only a hangup wakes the poll */
 	}
 	wl_display_flush(dpy);
 	printf("stalled %d\n", n);

@@ -1,33 +1,26 @@
 /* tests/drawsim.h - a window without a compositor, for test_draw.c and
- * tests/fuzz_draw.c: frame.c and draw.c over the VT core and the selection, the
- * output through term.c, with the font of tests/simfont.h. What show.c does with
- * the compositor is done here to memory: a picture made, committed, and let go of.
- * What a compositor shows is kept beside the pictures: at a commit the rectangles
- * told as damage are copied from the picture, read where the scroll callback last
- * put its start in the pool.
+ * tests/fuzz_draw.c. frame.c and draw.c draw the VT core and the selection with the
+ * font of tests/simfont.h, and output comes through term.c. What show.c does with the
+ * compositor is done here in memory: pictures are made, committed and let go of.
  *
- * After each frame the picture and that screen are compared with a full
- * redraw (draw_check()), and so they are where there is nothing
- * new to draw. The comparison of the picture sees only the memory:
- * a right picture with too little damage, or one the compositor reads at the
- * wrong place of its pool, shows in the screen alone. Before the first frame
- * and after each new size the screen holds a color no picture has, or
- * damage that lacks would not show where the old pixels happen to fit.
+ * The screen has what a compositor would show. At a commit, the rectangles told as
+ * damage are copied to it from the picture, which is read from where the scroll
+ * callback last put its start in the pool. After each frame, also one with nothing new,
+ * the picture and the screen are compared with a full redraw (draw_check()). Too little
+ * damage, or a picture read from the wrong place, shows only on the screen. At first
+ * and after each new size the screen has a color that no picture has. Otherwise,
+ * missing damage could go unnoticed because the old pixels happen to be right.
  *
- * What the compositor has of the window is kept here on its own, the pictures it
- * holds, the configure it waits for, the frame callback to come and the timer, and
- * what frame.c does is held against that: nothing is drawn in a picture that is
- * held, no picture goes out before the last one's callback (MWT4) or while 2026 is
- * set (FRAME7), a configure is committed with a picture of its size (FRAME6), a
- * hold has a timer that ends it, and what came is due until it is drawn (FRAME5).
+ * The window also keeps what a compositor knows: the pictures it holds, the configure
+ * that waits for a commit, the frame callback to come and the timer. What frame.c does
+ * is checked against that (MWT4, FRAME5 to FRAME7), and nothing may be drawn in a
+ * picture that is held.
  *
- * Only what a compositor can do: a picture is held from its commit until it is let
- * go of (sim_release()), and a new size comes with a configure. The grid changes as
- * in mwt.c's update_grid(), and the cells through draw_cells_new(). That mwt.c
- * tells of each thing that is new (frame_changed()) is not seen here: sim_frame()
- * says so before each frame.
+ * A scene can do only what a compositor can. A picture is held from its commit until
+ * sim_release(), and a new size comes with a configure. Whether mwt.c calls
+ * frame_changed() for everything new is not tested here, as sim_frame() always does.
  *
- * Built with -DMWT_CHECK_REDRAW, for draw_check() and the ways. */
+ * Needs -DMWT_CHECK_REDRAW, for draw_check() and the ways. */
 #ifndef DRAWSIM_H
 #define DRAWSIM_H
 
@@ -44,7 +37,7 @@
 #include "term.h"
 #include "util.h"
 
-/* no picture has it: each pixel drawn has its top byte set */
+/* No picture has this color: each pixel drawn has its top byte set. */
 #define SIM_POISON 0x00c0ffeeu
 #define SIM_DAMAGE_MAX (VT_MAX_ROWS + 2)
 
@@ -58,27 +51,27 @@ struct sim {
 	struct look_colors col;
 	struct frame *f;
 	struct term term;
-	int w, h;          /* the window's size, as the last configure gave it */
-	bool acked;        /* a configure not yet committed */
-	int last;          /* the picture shown, -1 before any: as draw_shown() has it */
+	int w, h;          /* from the last configure */
+	bool acked;        /* a configure waits for its commit */
+	int last;          /* the picture shown, as draw_shown() says; -1 before the first */
 	int last_cw, last_ch; /* its cells */
-	uint32_t *pool[2]; /* the pictures' memory */
+	uint32_t *pool[2];
 	bool busy[2];      /* held by the compositor */
-	bool out;          /* the last commit's frame callback is to come */
-	bool timer;        /* set: 2026 ends when it runs out */
-	bool output;       /* some came that no frame was drawn for */
-	bool no_callback, no_memory, no_timer; /* what show.c's callbacks cannot do */
-	bool no_sync;      /* a timer could not be set: there is no 2026 any more */
-	int start[2];      /* the pixel row of its pool the compositor reads each from */
-	int pictures;      /* the pictures a pool has room for */
-	bool no_scroll;    /* the scroll callback says no */
+	bool out;          /* the frame callback of the last commit is still to come */
+	bool timer;        /* runs, and ends 2026 */
+	bool output;       /* output came after the last frame */
+	bool no_callback, no_memory, no_timer; /* callbacks of show.c that fail */
+	bool no_sync;      /* a timer could not be set, so 2026 is off for good */
+	int start[2];      /* where in its pool the compositor reads each, in rows */
+	int pictures;      /* how many pictures a pool has room for */
+	bool no_scroll;    /* the scroll callback fails */
 	uint32_t *screen;  /* what the compositor shows, sw x sh */
 	int sw, sh;
 	struct { int x, y, w, h; } damage[SIM_DAMAGE_MAX];
 	int ndamage;
 	unsigned ways[WAY_COUNT];
 	unsigned frames;   /* committed */
-	char failed[160];  /* the first check that failed, "" for none */
+	char failed[160];  /* the first check that failed, or "" */
 };
 
 static void sim_fail(struct sim *s, const char *what, int x, int y)
@@ -120,8 +113,8 @@ static void sim_reply(void *ud, const char *b, size_t n)
 	(void)ud, (void)b, (void)n;
 }
 
-/* While frame.c and draw.c run and the grid is made anew: test_draw.c fails
- * allocations only then, not the window's own or the check's. */
+/* Set while frame.c and draw.c run and while the grid changes. test_draw.c lets
+ * allocations fail only then, and not those of the window or of the check. */
 static bool sim_drawing;
 
 static bool sim_picture(void *ud, int i, int w, int h);
@@ -132,14 +125,13 @@ static bool sim_timer(void *ud, int ms);
 static void sim_term_picture(void *ud);
 static void sim_configure(struct sim *s, int w, int h);
 
-/* the grid that fits the window, as mwt.c's update_grid() takes it */
 static void sim_fit(const struct sim *s, int *cols, int *rows)
 {
 	grid_size(s->w, s->h, s->in.pad, s->in.cw, s->in.ch, VT_MAX_COLS, VT_MAX_ROWS, cols, rows);
 }
 
-/* A window of w x h pixels with cells of cw x ch and pad around them, its grid
- * what fits, and a history of hist lines: configured, nothing drawn yet. */
+/* Makes a window of w x h pixels, with cells of cw x ch, pad around them, the grid
+ * that fits and hist lines of history. It is configured, and nothing is drawn yet. */
 static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int pad, int hist)
 {
 	static const uint32_t sixteen[16] = {
@@ -169,7 +161,7 @@ static bool sim_new(struct sim *s, int w, int h, int cw, int ch, int ascent, int
 	s->in.vt = s->vt = vt_new(cols, rows, hist, &cb);
 	if (!s->vt)
 		return false;
-	vt_set_sync_stop(s->vt, true); /* as mwt.c's start_terminal() */
+	vt_set_sync_stop(s->vt, true); /* as start_terminal() does */
 	vt_set_work_stop(s->vt, true);
 	s->f = frame_new(&(struct frame_callbacks){ .picture = sim_picture, .gone = sim_gone, .commit = sim_commit,
 			 .commit_shown = sim_commit_shown, .timer = sim_timer, .ud = s }, s->d, s->vt);
@@ -192,9 +184,9 @@ static void sim_free(struct sim *s)
 	vt_free(s->vt);
 }
 
-/* The grid takes the window's size, as mwt.c's update_grid(): at once after a
- * configure, or later, as while the pointer resizes the window and after a
- * zoom key held. False where the VT core had no memory for it. */
+/* Fits the grid to the window, as update_grid() in mwt.c does: at once after a
+ * configure, or later, as while the pointer resizes the window or a zoom key is
+ * held. Returns false if the VT core had no memory for it. */
 static bool sim_grid(struct sim *s)
 {
 	int cols, rows;
@@ -208,7 +200,6 @@ static bool sim_grid(struct sim *s)
 	return ok;
 }
 
-/* a configure: the window is w x h from now on */
 static void sim_configure(struct sim *s, int w, int h)
 {
 	s->w = w;
@@ -217,7 +208,7 @@ static void sim_configure(struct sim *s, int w, int h)
 	frame_configure(s->f);
 }
 
-/* a zoom: other cells, as mwt.c's zoom() */
+/* Gives the window other cells, as zoom() in mwt.c does. */
 static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 {
 	s->font = (struct font){ .cw = cw, .ch = ch, .ascent = ascent };
@@ -229,14 +220,13 @@ static void sim_cells(struct sim *s, int cw, int ch, int ascent)
 	sim_drawing = false;
 }
 
-/* the keyboard's focus came or went, as kb_enter() and kb_leave() */
 static void sim_focus(struct sim *s, bool focused)
 {
 	s->in.focused = focused;
 }
 
-/* the left button pressed on a cell of the rows shown, the pointer moved
- * there with it held, and let go: as ptr_button() and ptr_motion() */
+/* The left button is pressed on a cell of the rows shown, the pointer is moved with
+ * it held, and it is let go, as in ptr_button() and ptr_motion(). */
 static void sim_press(struct sim *s, int row, int col, uint32_t time)
 {
 	int64_t abs = vt_view_abs(s->vt, row);
@@ -256,7 +246,7 @@ static void sim_let_go(struct sim *s)
 	sel_let_go(s->sel);
 }
 
-/* Shift and the left button, and select all: as ptr_button() and select_all() */
+/* Shift with the left button, and select all, as in ptr_button() and select_all(). */
 static void sim_extend(struct sim *s, int row, int col)
 {
 	if (!sel_active(s->sel))
@@ -271,7 +261,6 @@ static void sim_all(struct sim *s)
 	sel_all(s->vt, s->sel);
 }
 
-/* the compositor lets go of a picture it held */
 static void sim_release(struct sim *s, int i)
 {
 	if (!s->busy[i])
@@ -280,7 +269,6 @@ static void sim_release(struct sim *s, int i)
 	frame_released(s->f, i);
 }
 
-/* the last commit's frame callback comes */
 static void sim_done(struct sim *s)
 {
 	if (s->out)
@@ -288,7 +276,7 @@ static void sim_done(struct sim *s)
 	s->out = false;
 }
 
-/* frame_callbacks.picture. No memory for the first: mwt ends there. */
+/* frame_callbacks.picture. mwt ends if there is no memory for the first one. */
 static bool sim_picture(void *ud, int i, int w, int h)
 {
 	struct sim *s = ud;
@@ -312,12 +300,13 @@ static bool sim_picture(void *ud, int i, int w, int h)
 	s->pool[i] = p;
 	draw_picture_new(s->d, i, p, pool_h, w, h);
 	s->start[i] = 0;
-	s->busy[i] = false; /* the compositor keeps the memory it held, not this */
+	s->busy[i] = false; /* the compositor keeps the old memory and does not hold the new */
 	sim_drawing = drawing;
 	return true;
 }
 
-/* what the compositor takes of picture i, and whether it is the window then */
+/* Copies what the compositor takes of picture i to the screen, and compares both
+ * with a full redraw. */
 static void sim_show(struct sim *s, int i)
 {
 	const struct draw_buf *b = &s->d->bufs[i];
@@ -360,7 +349,7 @@ static bool sim_held(const struct sim *s)
 	return vt_mode(s->vt) & MODE_SYNC;
 }
 
-/* frame_callbacks.gone: FRAME8 */
+/* frame_callbacks.gone (FRAME8) */
 static void sim_gone(void *ud, int i)
 {
 	struct sim *s = ud;
@@ -425,12 +414,11 @@ static bool sim_timer(void *ud, int ms)
 	return true;
 }
 
-/* A frame that is due, as mwt.c's draw(), and what frame_draw() says of it held
- * against the window; s->failed says what a check found. */
+/* Draws a frame that is due, as draw() in mwt.c does, and checks what frame_draw()
+ * returns against the window. s->failed has the first check that failed. */
 static enum frame_result sim_draw(struct sim *s)
 {
 	int last = s->last;
-	/* the picture shown fits the window still */
 	bool fits = last >= 0 && draw_picture_is(s->d, last, s->w, s->h) && s->last_cw == s->in.cw &&
 		    s->last_ch == s->in.ch;
 	bool hold = sim_held(s) && fits;
@@ -441,7 +429,8 @@ static enum frame_result sim_draw(struct sim *s)
 	if ((r == FRAME_HELD) != hold)
 		sim_fail(s, hold ? "2026 is set, and the picture shown not kept" :
 			 "a picture kept that 2026 does not hold, or that does not fit", r, last);
-	/* FRAME5: what is left, once nothing is waited for */
+	/* FRAME5. A frame that was not drawn is still due once nothing is waited
+	 * for. */
 	bool left = r == FRAME_HELD || r == FRAME_NO_BUFFER;
 	if (frame_due(s->f) != (left && (!s->out || s->acked)))
 		sim_fail(s, left ? "a frame not drawn is not due still" : "a frame done is due still", r, s->out);
@@ -455,7 +444,7 @@ static enum frame_result sim_draw(struct sim *s)
 		sim_fail(s, "a frame not drawn changed the picture shown", draw_shown(s->d), last);
 	int x = 0, y = 0;
 	if (r == FRAME_NOTHING) {
-		/* the picture shown and the screen are right as they are */
+		/* The picture shown and the screen must already be right. */
 		struct draw_buf scr = { .data = s->screen, .w = s->sw, .h = s->sh,
 					.size = last >= 0 ? s->d->bufs[last].size : 0 };
 		if (last < 0)
@@ -479,9 +468,9 @@ static enum frame_result sim_draw(struct sim *s)
 	return r;
 }
 
-/* A turn of mwt.c's loop: a frame where one is due; where only one whose callback
- * came is asked for, before the pty is read (FRAME4), read is false. What came
- * is due where nothing is waited for, and nothing else where something is. */
+/* A turn of the loop in mwt.c draws a frame if one is due. Before the pty is read,
+ * only a frame whose callback came may be drawn (FRAME4), and read is false. What
+ * came must be due if nothing is waited for, and nothing may be due if something is. */
 static int sim_turn(struct sim *s, bool read)
 {
 	bool due = frame_due(s->f), waits = s->out && !s->acked;
@@ -494,8 +483,8 @@ static int sim_turn(struct sim *s, bool read)
 	return (read ? due : frame_due_done(s->f)) ? (int)sim_draw(s) : -1;
 }
 
-/* A frame with something new, whatever it is, once the last one's callback
- * came: the window is compared also where frame.c finds nothing new. */
+/* Draws a frame after the callback of the last one, whatever is new. So the window
+ * is compared even if frame.c finds nothing new. */
 static enum frame_result sim_frame(struct sim *s)
 {
 	sim_done(s);
@@ -505,7 +494,7 @@ static enum frame_result sim_frame(struct sim *s)
 	return sim_draw(s);
 }
 
-/* term_written() was called: some output came, and 2026 has a timer where it is set */
+/* After term_written(): some output came, and if 2026 is set it must have a timer. */
 static void sim_written(struct sim *s)
 {
 	s->output = true;
@@ -525,10 +514,10 @@ static void sim_term_picture(void *ud)
 	sim_turn(s, true);
 }
 
-/* a read of output, as mwt.c's read_pty() */
+/* Reads output, as read_pty() in mwt.c does. */
 static void sim_write(struct sim *s, const char *buf, size_t n)
 {
-	for (size_t k; n; buf += k, n -= k) /* on from each stop (SHELL24) */
+	for (size_t k; n; buf += k, n -= k) /* go on from each stop (SHELL24) */
 		k = term_write(&s->term, buf, n);
 	term_written(&s->term);
 	sim_written(s);
@@ -539,7 +528,7 @@ static void sim_puts(struct sim *s, const char *text)
 	sim_write(s, text, strlen(text));
 }
 
-/* the timer runs out, where it is set */
+/* The timer runs out, if it runs. */
 static void sim_time_up(struct sim *s)
 {
 	if (!s->timer)
@@ -550,9 +539,8 @@ static void sim_time_up(struct sim *s)
 		sim_fail(s, "2026 is set after its time", 0, 0);
 }
 
-/* What a program writes, for SIM_SAYS: scrolls of the screen and of regions,
- * lines put in and taken out, the screens, the cursor's looks, what a cell
- * looks like, wide characters */
+/* What a program writes, for SIM_SAYS: scrolls of the screen and of regions, IL and
+ * DL, both screens, cursor styles, and how cells look. */
 static const char *const sim_says[] = {
 	"\n", "\r\n", "\r", "\033M", "\033[H", "\033[2;4r", "\033[1;3r", "\033[2;99r", "\033[3;7r",
 	"\033[r", "\033[L", "\033[M", "\033[2L", "\033[3M", "\033[S", "\033[T", "\033[2S", "\033[9S",
@@ -565,13 +553,12 @@ static const char *const sim_says[] = {
 };
 #define SIM_SAYS_N (sizeof sim_says / sizeof sim_says[0])
 
-/* The commands of a scene, a byte each with its arguments after it; the high
+/* The commands of a scene. Each is one byte, followed by its arguments. The high
  * four bits are an argument too. */
 enum {
 	SIM_TEXT,      /* a length and that many bytes of output */
 	SIM_SAYS,      /* an index into sim_says */
-	SIM_FRAME,     /* bit 4: the compositor then lets go of the other picture,
-	                * bit 5: of this one */
+	SIM_FRAME,     /* bit 4: lets go of the other picture, bit 5: of this one */
 	SIM_RELEASE,   /* bit 4: which picture */
 	SIM_CONFIGURE, /* a width and a height; bit 4: the grid follows at once */
 	SIM_GRID,      /* the grid takes the window's size */
@@ -582,34 +569,34 @@ enum {
 	SIM_EXTEND,    /* a row and a column */
 	SIM_ALL,
 	SIM_VIEW,      /* how far, signed */
-	SIM_FOCUS,     /* bit 4: with it */
-	SIM_NO_SCROLL, /* bit 4: the scroll callback says no */
+	SIM_FOCUS,     /* bit 4: whether the window has it */
+	SIM_NO_SCROLL, /* bit 4: whether the scroll callback fails */
 	SIM_EVENT,     /* the high four bits: one of those below */
 	SIM_OPS
 };
-/* What else comes to a window. A turn draws where a frame is due, where
- * SIM_FRAME has the last callback come first. 15 is free. */
+/* What else comes to a window. A turn draws only if a frame is due. SIM_FRAME first
+ * lets the last callback come. 15 is free. */
 enum {
 	SIM_TURN,        /* of the loop */
-	SIM_TURN_DONE,   /* the same before the pty is read */
-	SIM_DONE,        /* the last commit's frame callback */
-	SIM_TIME_UP,     /* of 2026, where it is set */
-	SIM_SYNC_SET,    /* a program's: 2026 set */
+	SIM_TURN_DONE,   /* the same, before the pty is read */
+	SIM_DONE,        /* the frame callback of the last commit */
+	SIM_TIME_UP,     /* of 2026, if it is set */
+	SIM_SYNC_SET,    /* a program sets 2026 */
 	SIM_SYNC_RESET,
 	SIM_SYNC_ANEW,   /* reset and set in one write */
-	SIM_SYNC_PICTURE, /* a picture and the next one's set in one write */
+	SIM_SYNC_PICTURE, /* a picture, and the set of the next one, in one write */
 	SIM_CALLBACK,    /* there is memory for a frame callback */
-	SIM_NO_CALLBACK, /* and none */
+	SIM_NO_CALLBACK, /* there is none */
 	SIM_MEMORY,      /* the same for a picture */
 	SIM_NO_MEMORY,
 	SIM_TIMER,       /* a timer can be set */
 	SIM_NO_TIMER,
-	SIM_SAME,        /* a configure of the size the window has, as with the focus */
+	SIM_SAME,        /* a configure with the same size, as for the focus */
 };
-#define SIM_HEAD 7 /* the bytes a scene begins with, see sim_scene() */
+#define SIM_HEAD 7 /* the bytes before the commands, see sim_scene() */
 
-/* Where sim_scene() says each command as it plays it, to read a finding by;
- * NULL for nowhere. */
+/* sim_scene() writes each command here as it plays it, to read a finding by. NULL is
+ * for nowhere. */
 static FILE *sim_told;
 
 static void sim_tell(const struct sim *s, size_t at, int op, int bits, const uint8_t *a, size_t n,
@@ -650,7 +637,8 @@ static void sim_tell(const struct sim *s, size_t at, int op, int bits, const uin
 	fputc('\n', sim_told);
 }
 
-/* One of SIM_EVENT's: what frame_draw() said where a frame was due, or -1 */
+/* Plays one of SIM_EVENT's. Returns what frame_draw() returned if a frame was drawn,
+ * or -1. */
 static int sim_event(struct sim *s, int event)
 {
 	switch (event) {
@@ -673,9 +661,9 @@ static int sim_event(struct sim *s, int event)
 	return -1;
 }
 
-/* A scene from bytes: the cells, the padding, the history, the window and the
- * pool's room first, then commands until the bytes end or a check fails.
- * False where the bytes are too few or there is no memory for the VT core. */
+/* Plays a scene. Its first bytes are the cells, the padding, the history, the window
+ * and the room of a pool. Then come commands, until the bytes end or a check fails.
+ * Returns false if there are too few bytes, or no memory for the VT core. */
 static bool sim_scene(struct sim *s, const uint8_t *p, size_t n)
 {
 	if (n < SIM_HEAD)

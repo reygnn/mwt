@@ -1,8 +1,8 @@
-/* tests/lateframe.c - LD_PRELOAD for wayland.py test_old_callback: while the
- * file MWT_LATE_FRAME names exists, a frame callback comes to mwt only once mwt
- * has asked for a newer one, as from a compositor whose done crosses the commit
- * of the next frame on its way; the newest is kept. With the file gone what is
- * kept comes. Each before mwt's next wait, and none that mwt destroyed. */
+/* tests/lateframe.c - LD_PRELOAD for wayland.py test_old_callback: while the file
+ * that MWT_LATE_FRAME names exists, a frame callback reaches mwt only after mwt
+ * asked for a newer one, as if the callback and the next commit had crossed on their
+ * way. The newest one is kept. Once the file is gone, that comes too. They come
+ * before mwt's next wait, except those that mwt destroyed. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>

@@ -1,19 +1,19 @@
-/* tests/font_ttc.c - two faces of one font collection: a character only the
- * other face has comes from it, whichever index the font is at, also when a
- * style face is regular's again because its own did not load. font.c is built
- * in. Needs mwt-test.ttc from tests/mkttc.py, which tests/Containerfile.fonts
- * installs; make fonts runs it. Built with -Wl,--wrap=FT_New_Face: a face that
- * fails to load cannot be made real. */
+/* tests/font_ttc.c - two faces of one font collection. A character that only the
+ * other face has comes from it, whichever index the font has, and also if a style
+ * face is made from the regular file because its own did not load. font.c is
+ * included. FT_New_Face is taken with --wrap, as a face that fails to load cannot be
+ * had otherwise. Needs mwt-test.ttc from tests/mkttc.py, which
+ * tests/Containerfile.fonts installs. make fonts runs it. */
 #include "../font.c"
 
-/* what face_for says of memory; these tests do not fail it */
+/* Set by face_for() without memory, which is not tested here. */
 static bool face_oom;
 
 #include <stdio.h>
 
 FT_Error __real_FT_New_Face(FT_Library, const char *, FT_Long, FT_Face *);
 
-/* the call to FT_New_Face that fails, counted from 1; 0 for none */
+/* The call of FT_New_Face that fails, counted from 1. 0 is for none. */
 static int calls, fail_call;
 
 FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face)
@@ -27,7 +27,7 @@ static int fails;
 
 #define FAIL(...) do { fails++; printf("FAIL: " __VA_ARGS__); } while (0)
 
-/* own: the character of the other face, at index other of the same file */
+/* own is a character of the other face, which is at index other of the same file. */
 static void check(const char *family, uint32_t own, int other, int fail)
 {
 	char spec[128];
@@ -66,7 +66,8 @@ int main(void)
 {
 	check("Mwt TTC A", 0x10FFF1, 1, 0);
 	check("Mwt TTC B", 0x10FFF0, 0, 0);
-	/* the second FT_New_Face is bold's: it is made from regular's file */
+	/* The second FT_New_Face is for bold, which is then made from the regular
+	 * file. */
 	check("Mwt TTC B", 0x10FFF0, 0, 2);
 	if (fails) {
 		printf("FAIL: %d failures\n", fails);

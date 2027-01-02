@@ -1,11 +1,10 @@
-/* tests/font_cache.c - the glyph cache keeps to its limits, and output cannot
- * choose glyphs that pile up in its hash table. font.c is built in here with
- * small ones, so that a few hundred glyphs empty the cache many times; this
- * file can then look at the cache itself. Latin glyphs reach the limit in
- * bytes, empty ones, the spaces from U+2000 on in each style and width, the
- * limit in glyphs. A glyph drawn again after that must come back as it was, and
- * under sanitizers (make font_cache) nothing may leak. Needs a font with Latin
- * glyphs, as the image of make evil has. */
+/* tests/font_cache.c - the glyph cache keeps to its limits, and output cannot choose
+ * glyphs that pile up in its hash table. font.c is included with small limits, so
+ * that a few hundred glyphs empty the cache many times and this file can look into
+ * it. Latin glyphs reach the limit in bytes. Empty ones, the spaces from U+2000 on
+ * in each style and width, reach the limit in glyphs. A glyph that is drawn again
+ * must be as it was, and nothing may leak (sanitizers, make font_cache). Needs a
+ * font with Latin glyphs, as the image of make evil has. */
 #define GLYPH_CACHE_MAX 64
 #define GLYPH_CACHE_BYTES (4u << 10)
 static unsigned long probes;
@@ -37,8 +36,8 @@ static bool same(const struct copy *c, const struct glyph *g)
 	       !memcmp(c->alpha, g->alpha, (size_t)g->w * g->h);
 }
 
-/* Where a fixed multiplier, 2654435761, put a key in a table of 2^BITS: by the
- * low bits as it was, or by the top bits alone. */
+/* Returns where a fixed multiplier, 2654435761, puts a key in a table of 2^BITS: by
+ * the low bits, as font.c once did, or by the top bits. */
 enum { BITS = 17 };
 static uint32_t fixed_slot(uint32_t key, bool top)
 {
@@ -46,10 +45,10 @@ static uint32_t fixed_slot(uint32_t key, bool top)
 	return top ? p >> (32 - BITS) : p & ((1u << BITS) - 1);
 }
 
-/* 60000 keys (code point and style, below 2^23) that the fixed multiplier
- * starts in the first 60000 slots of a table of 2^17, the size 64k glyphs grow
- * it to, and 1000 more it starts there too. Each of those walked the run to its
- * end, 30000 steps on average. With the font's seed: a step or two. */
+/* Takes 60000 keys (code point and style, below 2^23) that the fixed multiplier puts
+ * into the first 60000 slots of 2^17, the size that the table has for 64k glyphs,
+ * and looks up 1000 more that it puts there. Each of those once walked to the end of
+ * the run, 30000 steps on average. With the font's seed it is a step or two. */
 static int hash_flood(struct font *f, bool top)
 {
 	enum { N = 60000, ASK = 1000 };
@@ -84,9 +83,9 @@ static int hash_flood(struct font *f, bool top)
 	return 0;
 }
 
-/* Code points in a row: 16384 from U+4E00 in all four styles fill a table of
- * 2^17 with keys in a row. A random multiplier ran them into long runs for one
- * in 15 or so, up to 83 steps a lookup on average. */
+/* 16384 code points from U+4E00 on, in all four styles, are keys in a row in a table
+ * of 2^17. With a random multiplier, they made long runs for about one seed in 15,
+ * with up to 83 steps for a lookup on average. */
 static int hash_dense(struct font *f)
 {
 	enum { N = 65536 };
@@ -127,8 +126,8 @@ int main(int argc, char **argv)
 	}
 	size_t most = 0, most_bytes = 0, biggest = 0;
 	int emptied[2] = { 0, 0 }, fails = 0;
-	/* 0: Latin, all four styles, four times over; 1: empty glyphs, in all four
-	 * styles, narrow and wide */
+	/* Phase 0 draws Latin glyphs in all four styles, four times over. Phase 1
+	 * draws empty ones in all four styles, narrow and wide. */
 	for (int phase = 0; phase < 2; phase++)
 		for (int round = 0; round < (phase ? 1 : 4); round++)
 			for (uint32_t cp = phase ? 0x2000 : 0x21; cp < (phase ? 0x200b : 0x250); cp++) {
@@ -152,7 +151,8 @@ int main(int argc, char **argv)
 		printf("FAIL: %zu glyphs in the cache, the limit is %d\n", most, GLYPH_CACHE_MAX);
 		fails++;
 	}
-	/* the bytes are looked at before a glyph goes in, so one may go over */
+	/* The bytes are checked before a glyph goes in, so the last one may go
+	 * beyond the limit. */
 	if (most_bytes > GLYPH_CACHE_BYTES + biggest) {
 		printf("FAIL: %zu bytes in the cache, the limit is %u\n", most_bytes, GLYPH_CACHE_BYTES);
 		fails++;

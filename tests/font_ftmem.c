@@ -1,18 +1,20 @@
-/* tests/font_ftmem.c - a glyph whose memory failed is drawn the next time: each
- * allocation font_glyph makes for it fails once in turn, FreeType's own (through an
- * FT_Memory, FT_Init_FreeType taken by --wrap) and font.c's (malloc through
- * --wrap). The glyph then is the one made with memory or empty and lost, never
- * empty and kept; asked again it is the one made with memory, and so is another
- * glyph of its face. FreeType out of memory in FT_Load_Glyph or FT_Render_Glyph
- * once cached the glyph empty for good. The face and what the autohinter measures
- * of it once are loaded first, with the glyph at the other width: FreeType does not
- * say when memory failed there, and the face's glyphs may then look otherwise until
- * the font is opened anew. Then the same for the fallback face that has the glyph,
- * each allocation of its FT_New_Face and its FcFontRenderPrepare failed once (both
- * taken by --wrap): that once gave the glyph of the next font that has it, and kept
- * it. Asked again, a second later by font.c's clock, set here: a face is not loaded
- * within one of a failure. Needs fallback faces, one too large for its cells among
- * them; make fonts runs it. */
+/* tests/font_ftmem.c - a glyph that had no memory is drawn the next time. Each
+ * allocation that font_glyph() makes for it fails once: FreeType's, through an
+ * FT_Memory (FT_Init_FreeType is taken with --wrap), and font.c's, through malloc. The
+ * glyph must then be as with memory, or be empty and lost. Asked for again it must be
+ * as with memory, and so must another glyph of its face. An empty glyph was once kept
+ * for good if FT_Load_Glyph or FT_Render_Glyph had no memory.
+ *
+ * The face, and what the autohinter measures of it once, are loaded before, with the
+ * glyph at the other width. FreeType does not say if memory failed there, and the
+ * glyphs may then look different until the font is opened anew.
+ *
+ * Then the same for the fallback face that has the glyph: each allocation in its
+ * FT_New_Face fails, and its FcFontRenderPrepare. Once, the glyph then came from the
+ * next font that has it, and was kept. It is asked for again a second later by font.c's
+ * clock, as no face is loaded within a second of a failure.
+ *
+ * Needs fallback faces, one of them too large for its cells. make fonts runs it. */
 static long long clock_ms;
 #define NOW_MS() clock_ms
 #include "../font.c"
@@ -24,8 +26,8 @@ void *__real_malloc(size_t n);
 FT_Error __real_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_Face *face);
 FcPattern *__real_FcFontRenderPrepare(FcConfig *c, FcPattern *pat, FcPattern *font);
 
-/* allocations counted while armed, with faces only those that load a face;
- * the one numbered fail_at fails */
+/* Allocations are counted while armed is set, and with faces only those that load a
+ * face. Number fail_at fails. */
 static bool armed, faces, in_face;
 static int calls, fail_at = -1;
 
@@ -57,8 +59,8 @@ static void ft_free(FT_Memory m, void *p)
 	free(p);
 }
 
-/* FT_Init_FreeType's library with our FT_Memory; FT_Done_FreeType frees the
- * record with free(), so it comes from malloc */
+/* Gives FreeType our FT_Memory. FT_Done_FreeType() frees the record with free(), so
+ * it comes from malloc. */
 FT_Error __wrap_FT_Init_FreeType(FT_Library *lib)
 {
 	FT_Memory m = __real_malloc(sizeof *m);
@@ -83,7 +85,7 @@ FT_Error __wrap_FT_New_Face(FT_Library lib, const char *path, FT_Long index, FT_
 	return e;
 }
 
-/* fontconfig's own allocations are not ours to fail: the call as one */
+/* fontconfig's own allocations cannot be failed here, so the whole call fails. */
 FcPattern *__wrap_FcFontRenderPrepare(FcConfig *c, FcPattern *pat, FcPattern *font)
 {
 	in_face = true;
@@ -113,7 +115,7 @@ static bool same(const struct glyph *g, const struct copy *c)
 	       !memcmp(g->alpha, c->alpha, (size_t)c->w * c->h) && !g->lost;
 }
 
-/* a glyph and another of its face, asked for after it */
+/* A glyph, and another of its face that is asked for after it. */
 static const struct {
 	uint32_t cp, next;
 	int style;
@@ -129,8 +131,9 @@ static const struct {
 	{ 0x2460, 0x2461, STYLE_REGULAR, false, true, "circled digits, made smaller" },
 };
 
-/* the glyphs a window draws first: the regular face's, and with with_face the
- * face of the case and the autohinter's measures of it */
+/* Draws what a window draws first: a blank in the style of the case, and with
+ * with_face also a glyph that loads the face of the case and what the autohinter
+ * measures of it. */
 static void before(struct font *f, size_t i, bool with_face)
 {
 	font_glyph(f, ' ', cases[i].style, false);
@@ -138,7 +141,7 @@ static void before(struct font *f, size_t i, bool with_face)
 		font_glyph(f, cases[i].cp, cases[i].style, !cases[i].wide);
 }
 
-/* the failures that went wrong; *total and *lost counted */
+/* Returns how many failures went wrong. Adds to *total and *lost. */
 static int check(const char *spec, size_t i, bool face_too, int *total, int *lost)
 {
 	struct font *f = font_open(spec);
@@ -173,7 +176,7 @@ static int check(const char *spec, size_t i, bool face_too, int *total, int *los
 		const struct glyph *g = font_glyph(f, cases[i].cp, cases[i].style, cases[i].wide);
 		armed = false;
 		n = calls;
-		if (k >= n) { /* nothing failed: all of them were tried */
+		if (k >= n) { /* nothing failed, so all of them were tried */
 			font_close(f);
 			break;
 		}

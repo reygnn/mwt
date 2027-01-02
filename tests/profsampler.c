@@ -1,13 +1,13 @@
-/* profsampler.c - a CPU sampler for mwt, loaded with LD_PRELOAD by `make profile`.
+/* profsampler.c - a CPU sampler for mwt, loaded with LD_PRELOAD by make profile.
  *
- * perf needs perf_event_paranoid lowered, which is a setting of the host. This takes
- * ITIMER_PROF signals instead: at each one it walks the frame pointers and keeps the
- * stack, and at exit it writes them for tests/profreport.py. It costs little enough
- * to leave the timing alone, and sees kernel time only as the syscall that spent it.
+ * perf needs perf_event_paranoid lowered, which is a setting of the host. This uses
+ * ITIMER_PROF instead. At each signal it walks the frame pointers and keeps the stack,
+ * and at exit it writes them for tests/profreport.py. It costs so little that the
+ * timing stays right. Kernel time shows only as the syscall that took it.
  *
- * It also counts the callbacks mwt itself asks for, which are only the frame
- * callbacks: the frames it drew. Those libwayland asks for, in a roundtrip, do not count.
- * Only arms in a binary called mwt, and takes itself out of the child's environment. */
+ * It also counts the frames that mwt drew, which are the callbacks that mwt itself
+ * asks for. Those that libwayland asks for in a roundtrip do not count. It works
+ * only in a binary called mwt, and mwt's shell runs without it. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -45,8 +45,9 @@ static void on_prof(int sig, siginfo_t *si, void *uc_)
 	if (len + DEPTH + 2 < cap && sp < stack_top) {
 		size_t head = len++, n = 0;
 		buf[len + n++] = pc;
-		/* An assembler leaf in libc, like memcpy, sets up no frame: the walk would
-		 * miss its caller, but the return address is still near the stack's top. */
+		/* A leaf in assembler in libc, like memcpy, sets up no frame, and
+		 * the walk would miss its caller. But the return address is still
+		 * near the top of the stack. */
 		if (pc < text_lo || pc >= text_hi)
 			for (int i = 0; i < 8 && sp + i * 8 < stack_top; i++) {
 				uintptr_t v = ((uintptr_t *)sp)[i];

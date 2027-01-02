@@ -1,13 +1,14 @@
-/* stallsource - a clipboard source that does not behave.
+/* stallsource - a clipboard source that misbehaves, as wl-copy cannot.
  *
  *   stallsource silent|flood|plain SECONDS
  *
- * Takes the selection through wlr-data-control and exits after SECONDS. silent:
- * a reader gets a pipe that stays open and on which nothing ever comes; "reader
- * gone" on stdout once the reader closed its end. flood:
- * the pipe never stops giving text. plain: 16 blocks of 65520 bytes in lines of
- * 80, from a loop that takes a failed write for the end, as a simple program
- * does. wl-copy can do none of these. */
+ * Takes the selection through wlr-data-control and exits after SECONDS.
+ *
+ *   silent   a reader gets a pipe on which nothing comes; prints "reader gone" when the
+ *            reader closes its end
+ *   flood    the pipe never stops giving text
+ *   plain    16 blocks of 65520 bytes in lines of 80, from a loop that takes a failed
+ *            write for the end, as a simple program does */
 #define _POSIX_C_SOURCE 200809L
 #include <poll.h>
 #include <signal.h>
@@ -42,7 +43,7 @@ static void src_send(void *d, struct zwlr_data_control_source_v1 *s, const char 
 	printf("send %s\n", mime);
 	fflush(stdout);
 	if (!flood && !plain) {
-		/* the fd stays open, and nothing comes; a child watches the reader */
+		/* The fd stays open, and nothing comes. A child watches the reader. */
 		if (fork() == 0) {
 			prctl(PR_SET_PDEATHSIG, SIGKILL);
 			alarm(secs);

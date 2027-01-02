@@ -1,6 +1,6 @@
 /* tests/failmemfd.c - LD_PRELOAD for evil.sh buffer_fail and display.py
- * first_buffer: memfd_create fails while the file MWT_FAIL_MEMFD names exists, as on
- * a system out of memory or descriptors, so that mwt cannot make a new buffer. */
+ * first_buffer: memfd_create fails while the file that MWT_FAIL_MEMFD names exists,
+ * as without memory or descriptors. mwt then cannot make a new buffer. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>

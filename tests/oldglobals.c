@@ -1,7 +1,6 @@
-/* tests/oldglobals.c - LD_PRELOAD for tests/wayland.py: the compositor seems
- * to offer older versions. OLD_GLOBALS="wl_seat=4,wl_compositor=3" lowers what
- * mwt's registry listener is told of those globals; mwt then binds them at
- * most at that version, which the compositor takes. */
+/* tests/oldglobals.c - LD_PRELOAD for wayland.py: the compositor seems to offer
+ * older versions. OLD_GLOBALS="wl_seat=4,wl_compositor=3" lowers the versions that
+ * mwt's registry listener is told, so mwt binds none higher. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -16,7 +15,7 @@ struct registry_listener {
 };
 static const struct registry_listener *real_listener;
 
-/* the version OLD_GLOBALS gives iface, or ver */
+/* Returns the version that OLD_GLOBALS gives iface, or ver. */
 static uint32_t lowered(const char *iface, uint32_t ver)
 {
 	const char *s = getenv("OLD_GLOBALS");
@@ -58,5 +57,5 @@ int wl_proxy_add_listener(struct wl_proxy *p, void (**impl)(void), void *data)
 
 __attribute__((constructor)) static void install(void)
 {
-	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+	unsetenv("LD_PRELOAD"); /* not for mwt's shell */
 }

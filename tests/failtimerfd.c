@@ -1,7 +1,6 @@
 /* tests/failtimerfd.c - LD_PRELOAD for wayland.py test_sync_no_timer and seat.py
- * no_timer: timerfd_create fails, as without descriptors or under a seccomp
- * filter, so that mwt goes without its timers; with FAILTIMERFD=settime it works
- * and timerfd_settime fails instead, a timer that cannot be set. */
+ * no_timer: timerfd_create fails, as without descriptors or under a seccomp filter.
+ * With FAILTIMERFD=settime, timerfd_settime fails instead. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>

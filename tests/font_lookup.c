@@ -1,12 +1,11 @@
-/* tests/font_lookup.c - glyphs no open face has cost one FcFontSort in all, not
- * an FcFontMatch each: a screen of new ones held up the event loop for seconds
- * with many fonts installed. font.c is built in, with FcFontMatch and FcFontSort
- * counted through --wrap. What the system covers must still be drawn. And out of
- * memory once, a failed FcFontSort leaves the glyph blank for a second by
- * font.c's clock, set here, and a glyph's bitmap (malloc through --wrap) only
- * that time. A character no font has is a box in its cells, a blank one is
- * blank. Needs a font with Latin glyphs and others for the rest; make fonts
- * runs it. */
+/* tests/font_lookup.c - glyphs that no open face has cost one FcFontSort in all, and
+ * not an FcFontMatch each. With many fonts installed, a screen of new ones once held
+ * up the event loop for seconds. font.c is included, and FcFontMatch and FcFontSort
+ * are counted with --wrap. What the system's fonts have must still be drawn. If
+ * FcFontSort fails once, the glyph is blank for a second by font.c's clock. If a
+ * glyph's bitmap has no memory (malloc), it is blank only that time. A character
+ * that no font has is a box in its cells, and a blank one is blank. Needs a font
+ * with Latin glyphs, and others for the rest. make fonts runs it. */
 static long long clock_ms;
 #define NOW_MS() clock_ms
 #include "../font.c"
@@ -15,7 +14,7 @@ static long long clock_ms;
 #include <time.h>
 
 static int matches, sorts;
-static bool fail_sort, fail_malloc; /* the next one fails */
+static bool fail_sort, fail_malloc; /* the next call fails */
 
 void *__real_malloc(size_t n);
 void *__wrap_malloc(size_t n)
@@ -53,19 +52,20 @@ static double now(void)
 	return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
-#define NO_FONT 0x10fffd /* the last of the private use planes */
+#define NO_FONT 0x10fffd /* the last character of the private use planes */
 
-/* The box of a character no font has: in its cells at every size, its edge
- * drawn and its middle not where there is room for one, the same in each style.
- * Out of memory once it is lost, and there the next time. With no font but the
- * style faces, a character that is blank by itself stays so, another is a box. */
+/* Checks the box of a character that no font has. It is inside its cells at every
+ * size and the same in each style. Its edge is drawn, and its middle is not if there
+ * is room for one. Without memory it is lost, and it is there the next time. With
+ * only the style faces, a character that is blank by itself stays blank, and any
+ * other is a box. */
 static int boxes(const char *spec)
 {
 	int fails = 0;
 	for (double pt = 1; pt <= 40; pt += pt < 8 ? 0.5 : 4) {
 		struct font *f = font_open_at(spec, pt);
 		if (!f)
-			continue; /* FreeType refuses the smallest */
+			continue; /* FreeType refuses the smallest sizes */
 		for (int wide = 0; wide < 2; wide++) {
 			struct glyph g = *font_glyph(f, NO_FONT, STYLE_REGULAR, wide);
 			int cells = (wide + 1) * f->cw;
@@ -95,7 +95,7 @@ static int boxes(const char *spec)
 	struct font *f = font_open(spec);
 	if (!f)
 		return fails + 1;
-	font_glyph(f, NO_FONT - 1, STYLE_REGULAR, false); /* the fonts sorted */
+	font_glyph(f, NO_FONT - 1, STYLE_REGULAR, false); /* sorts the fonts */
 	fail_malloc = true;
 	const struct glyph *g = font_glyph(f, NO_FONT, STYLE_REGULAR, false);
 	bool lost = g->lost && !g->w;
@@ -131,7 +131,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "font_lookup: no font for '%s'\n", spec);
 		return 1;
 	}
-	/* what the system covers, asked here so as not to use font.c's own */
+	/* What the system has, asked for here so as not to use font.c's own answer. */
 	FcPattern *p = FcNameParse((const FcChar8 *)spec);
 	FcConfigSubstitute(NULL, p, FcMatchPattern);
 	FcDefaultSubstitute(p);
@@ -141,7 +141,8 @@ int main(int argc, char **argv)
 	matches = sorts = 0;
 	int fails = 0, covered = 0, drawn = 0;
 	double t0 = now();
-	/* a private use plane no font has, then scripts some font may have */
+	/* A private use plane that no font has, and then scripts that some font may
+	 * have. */
 	static const uint32_t ranges[][2] = {
 		{ 0xf0000, 0xf0800 }, { 0x370, 0x400 }, { 0x4e00, 0x4f00 },
 		{ 0x1f600, 0x1f650 }, { 0x0e00, 0x0e60 }, { 0x2800, 0x2900 },
@@ -164,7 +165,7 @@ int main(int argc, char **argv)
 		       "expected none and one\n", matches, sorts);
 		fails++;
 	}
-	/* a font may claim a character and draw nothing for it, a space say */
+	/* A font may claim a character and draw nothing for it, like a space. */
 	if (drawn < covered * 9 / 10) {
 		printf("FAIL: of %d characters the system covers %d are drawn\n", covered, drawn);
 		fails++;
@@ -177,7 +178,7 @@ int main(int argc, char **argv)
 	}
 	fails += boxes(spec);
 
-	/* a covered character no style face has, from a fallback face */
+	/* A character that no style face has, and a fallback face does. */
 	uint32_t other = 0;
 	f = font_open(spec);
 	for (size_t k = 1; f && !other && k < sizeof ranges / sizeof ranges[0]; k++)

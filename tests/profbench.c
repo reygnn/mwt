@@ -1,7 +1,11 @@
-/* profbench.c - the layers below the window, for `make profile`: what the pty passes
- * on its own, the same with the VT core reading it, and the VT core fed from memory.
- * mem+drag is mem with a selection being dragged in the last row, held (RULES.md
- * SEL26): what each scroll that reaches it costs, for `make irefs`.
+/* profbench.c - the layers below the window, for make profile:
+ *
+ *   mem        the VT core, fed from memory
+ *   mem+drag   the same with a selection being dragged in the last row, which is held
+ *              (RULES.md SEL26): what a scroll that reaches it costs, for make irefs
+ *   pty        what the pty passes on its own
+ *   pty+vt     the pty with the VT core reading it
+ *
  * usage: profbench mem|mem+drag|pty|pty+vt file [COLSxROWS], 200x55 if not given */
 #define _GNU_SOURCE
 #include "sel_priv.h"
@@ -24,8 +28,8 @@ static void no_reply(void *ud, const char *buf, size_t len)
 	(void)len;
 }
 
-/* what term_renumber() and term_moved() do, as far as it is in sel.c: one
- * being dragged never ends there (SEL19) */
+/* These call sel.c as term_renumber() and term_moved() do. They need not end the
+ * selection, as one being dragged does not end there (SEL19). */
 static struct sel sel;
 
 static void renumber(void *vt, int64_t from, int64_t n)
@@ -39,7 +43,8 @@ static void moved(void *vt, int64_t lo, int64_t hi, int64_t n)
 	sel_rows_moved(*(struct vt **)vt, &sel, lo, hi, n, &went);
 }
 
-/* as at the start of a read: dragged in the last row, wherever output took it */
+/* Sets the selection as at the start of a read: dragged in the last row, wherever
+ * output took it. */
 static void drag(struct vt *vt, int rows)
 {
 	int64_t last = vt_screen_abs(vt) + rows - 1;
@@ -80,14 +85,15 @@ int main(int argc, char **argv)
 		char *raw = malloc(size), *data = malloc(2 * size);
 		if (fd < 0 || !raw || !data || pread(fd, raw, size, 0) != size)
 			return 1;
-		for (off_t i = 0; i < size; i++) { /* as the tty's ONLCR would */
+		for (off_t i = 0; i < size; i++) { /* \n becomes \r\n, as with ONLCR on the tty */
 			if (raw[i] == '\n')
 				data[total++] = '\r';
 			data[total++] = raw[i];
 		}
 		t0 = now();
-		/* held, two screens of lines at a time: for the first the selection
-		 * goes with them, for the second it is at the edge and stays */
+		/* With a selection held, two screens of lines at a time. During the
+		 * first the selection goes with them, and during the second it stays
+		 * at the edge. */
 		size_t step = held ? 8192 : 65536;
 		for (size_t off = 0; off < total; off += step) {
 			if (held)

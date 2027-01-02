@@ -1,7 +1,7 @@
-/* tests/firstresizing.c - LD_PRELOAD for wayland.py test_first_resizing: the
- * first configure of the xdg_toplevel says that the pointer resizes the window,
- * as from a compositor that starts one into a tile being resized. sway says so
- * only of a window it shows. */
+/* tests/firstresizing.c - LD_PRELOAD for wayland.py test_first_resizing: the first
+ * configure of the xdg_toplevel says that the pointer resizes the window. A
+ * compositor may send that if it starts a window in a tile that is being resized.
+ * sway sends it only for a window that it shows. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -15,7 +15,7 @@ struct wl_array {
 };
 
 #define RESIZING 3 /* XDG_TOPLEVEL_STATE_RESIZING */
-#define EVENTS 4   /* of xdg_toplevel at version 5, which mwt binds at most */
+#define EVENTS 4   /* of xdg_toplevel at version 5, the highest that mwt binds */
 
 typedef void (*configure_fn)(void *, struct wl_proxy *, int32_t, int32_t, struct wl_array *);
 static configure_fn real_configure;

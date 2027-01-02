@@ -1,6 +1,6 @@
 /* tests/failfork.c - LD_PRELOAD for display.py: fork fails, as at a limit of
- * processes. mwt forks for the command alone, and ends with 125 and a message
- * where it cannot: so a command started is seen, one hung up at once too. */
+ * processes. mwt forks only for the command, and ends with 125 and a message if it
+ * cannot. So a command that is started shows, even one that is hung up at once. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <sys/types.h>

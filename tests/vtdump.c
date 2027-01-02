@@ -11,7 +11,7 @@ static char reply[4096];
 static size_t nreply;
 static int bells;
 static char title[1024];
-static int titles; /* how often a title was set */
+static int titles; /* how often the title was set */
 
 static void on_write(void *ud, const char *b, size_t n)
 {
@@ -68,7 +68,7 @@ int main(int argc, char **argv)
 			printf("%s\"%s\"", sep, modes[i].name);
 			sep = ",";
 		}
-	/* origin mode is the cursor's, not a mode bit */
+	/* Origin mode belongs to the cursor and is no mode bit. */
 	if (vt->c.origin)
 		printf("%s\"origin\"", sep);
 	printf("],\"titles\":%d,\"title\":\"", titles);
@@ -82,7 +82,8 @@ int main(int argc, char **argv)
 	       ATTR_BOLD, ATTR_DIM, ATTR_ITALIC, ATTR_UNDERLINE,
 	       ATTR_REVERSE, ATTR_INVISIBLE, ATTR_STRIKE, ATTR_WIDE, ATTR_WDUMMY);
 	printf("\"defaultfg\":%u,\"defaultbg\":%u,\"rgbflag\":%u,", COL_DEFAULT_FG, COL_DEFAULT_BG, COL_RGB);
-	/* where the underline's form is in attr; its color as vt_underline() gives it */
+	/* Where the form of the underline is in attr. Its color is what
+	 * vt_underline() returns. */
 	printf("\"ulshift\":%d,\"cells\":[", ATTR_UL_SHIFT);
 	for (int r = 0; r < vt->rows; r++) {
 		printf("%s[", r ? "," : "");
@@ -96,7 +97,8 @@ int main(int argc, char **argv)
 	printf("],\"wrap\":[");
 	for (int r = 0; r < vt->rows; r++)
 		printf("%s%d", r ? "," : "", vt->line[r]->wrap);
-	/* G0 and G1, 1 for the graphics, and which is in use; the tab stops */
+	/* G0 and G1, with 1 for the graphics, which of them is in use, and the tab
+	 * stops. */
 	printf("],\"charsets\":[%d,%d],\"gl\":%d,\"tabs\":[", vt->c.charset[0], vt->c.charset[1],
 	       vt->c.gl);
 	sep = "";

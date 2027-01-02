@@ -1,9 +1,8 @@
 /* tests/lateconfigure.c - LD_PRELOAD for wayland.py test_sync_first and
- * test_sync_stop_first: the first configure of the xdg_surface comes to mwt
- * 300 ms late, as from a compositor that sends it after mwt's first roundtrip,
- * which sway does not: mwt has read its program's output by then. It is
- * handed over at mwt's next wl_display_prepare_read() after that time, where
- * the program's output wakes mwt. */
+ * test_sync_stop_first: the first configure of the xdg_surface reaches mwt 300 ms
+ * late, after it has read output. A compositor may send it after mwt's first
+ * roundtrip, but sway does not. mwt gets it at its next wl_display_prepare_read()
+ * after that time, when the program's output wakes it. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -19,13 +18,13 @@ static configure_fn real_configure;
 static void *real_data;
 static struct wl_proxy *surface;
 static uint32_t serial;
-static int state; /* 0 none yet, 1 held, 2 handed over */
+static int state; /* 0: none yet, 1: held, 2: handed over */
 static struct timespec held_at;
 
 static void late(void *d, struct wl_proxy *xs, uint32_t s)
 {
 	(void)d;
-	if (state < 2) { /* a newer one while held: only it is acked */
+	if (state < 2) { /* only the newest is acked */
 		if (state == 0)
 			clock_gettime(CLOCK_MONOTONIC, &held_at);
 		state = 1;

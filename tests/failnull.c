@@ -1,5 +1,5 @@
-/* tests/failnull.c - LD_PRELOAD for tests/args.sh: /dev/null cannot be opened,
- * as in a chroot without one. */
+/* tests/failnull.c - LD_PRELOAD for args.sh: /dev/null cannot be opened, as in a
+ * chroot without one. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>

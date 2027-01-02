@@ -1,8 +1,7 @@
 /* tests/selsame.h - whether two selections are the same, for test_sel.c and
- * tests/fuzz_sel.c. Field by field: struct sel and struct clicks have padding,
- * which memcmp() would compare too, and nothing sets it. A field new in
- * sel_priv.h goes in here as well: the lists of values below are then one short,
- * and this does not build. */
+ * tests/fuzz_sel.c. They are compared field by field, as memcmp() would also compare
+ * the padding, which nothing sets. A new field in sel_priv.h must go in here too.
+ * Until then the lists of values below are one short, and this does not build. */
 #ifndef SELSAME_H
 #define SELSAME_H
 
@@ -10,8 +9,8 @@
 
 #include "sel_priv.h"
 
-/* a value for each field, in their order and without names, which is what the
- * compiler counts */
+/* A value for each field, in order and without names, so that the compiler counts
+ * them. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic error "-Wmissing-field-initializers"
 static inline void selsame_fields(void)

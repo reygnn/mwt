@@ -1,9 +1,8 @@
-/* tests/holdrelease.c - LD_PRELOAD for tests/wayland.py: a compositor that
- * holds on to mwt's buffers. While the file HOLD_RELEASE names is there, a
- * wl_buffer's release is kept from mwt's listener; with the file gone mwt is
- * told of those kept, before its next wait. For a window that keeps its size
- * and scrolls nothing meanwhile: a buffer mwt made anew while its release was
- * kept would be told of it all the same. */
+/* tests/holdrelease.c - LD_PRELOAD for wayland.py: a compositor that does not let go
+ * of mwt's buffers. While the file that HOLD_RELEASE names exists, each release of a
+ * wl_buffer is kept from mwt. Once the file is gone, mwt gets them before its next
+ * wait. The window must keep its size and not scroll meanwhile: if mwt makes a
+ * buffer anew while its release is kept, it still gets that release. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -67,5 +66,5 @@ int wl_display_prepare_read(struct wl_display *display)
 
 __attribute__((constructor)) static void install(void)
 {
-	unsetenv("LD_PRELOAD"); /* mwt's shell does without */
+	unsetenv("LD_PRELOAD"); /* not for mwt's shell */
 }

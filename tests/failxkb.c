@@ -1,5 +1,5 @@
-/* tests/failxkb.c - LD_PRELOAD for tests/args.sh: xkb_context_new() fails,
- * as it does short of memory, and mwt has no context to hand on. */
+/* tests/failxkb.c - LD_PRELOAD for args.sh: xkb_context_new() fails, as without
+ * memory. */
 #include <stddef.h>
 
 struct xkb_context;

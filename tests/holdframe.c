@@ -1,8 +1,8 @@
 /* tests/holdframe.c - LD_PRELOAD for wayland.py test_sync_new_size and
- * test_sync_stop_new_size: while the file MWT_HOLD_FRAME names exists, a frame
- * callback asked for never comes to mwt, as with a compositor that sends a
- * configure before it. sway sends one with each configure, and mwt draws before
- * it reads the pty then. */
+ * test_sync_stop_new_size: while the file that MWT_HOLD_FRAME names exists, a frame
+ * callback that mwt asks for never comes. So a configure can come before it. With
+ * sway alone it cannot: sway sends the callback with each configure, and then mwt
+ * draws before it reads the pty. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>

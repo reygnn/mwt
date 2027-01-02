@@ -1,11 +1,10 @@
-/* tests/font_oom.c - font.c when a strdup or an FcPatternDuplicate fails: each
- * one in turn, once, in font_open and in the fallback faces font_glyph loads.
- * Linked with --wrap=strdup, --wrap=FcPatternDuplicate and sanitizers (make
- * font_oom). A face without its path once got into find_fallback, whose strcmp
- * then read NULL, and a NULL pattern went to FcPatternDel; the first takes a
- * fallback face that has the character, so this runs in the image of `make
- * fonts`. A glyph font.c could not make says it is lost, and is empty; one it
- * made never says so (font.h, RULES.md DRAW3). */
+/* tests/font_oom.c - font.c when strdup or FcPatternDuplicate fails. Each call fails
+ * once, in font_open() and for the fallback faces that font_glyph() loads. Linked
+ * with --wrap for both and with sanitizers (make font_oom). Once, a face without its
+ * path got into find_fallback(), where strcmp read NULL, and a NULL pattern went to
+ * FcPatternDel. The first of these needs a fallback face that has the character, so
+ * this runs in the image of make fonts. A glyph that font.c could not make says that
+ * it is lost, and is empty. One that it made never says so (font.h, RULES.md DRAW3). */
 #include "font.h"
 
 #include <fontconfig/fontconfig.h>
@@ -17,9 +16,9 @@
 char *__real_strdup(const char *s);
 FcPattern *__real_FcPatternDuplicate(const FcPattern *p);
 
-/* one count over both, so that each call of either fails once in turn */
+/* One count for both, so that each call of either fails once. */
 static int calls, fail_at = -1, strdups, duplicates;
-/* glyphs that said they were lost; those that were not empty */
+/* Glyphs that said they were lost, and those among them that were not empty. */
 static int lost, lost_drawn;
 
 char *__wrap_strdup(const char *s)
@@ -38,11 +37,11 @@ FcPattern *__wrap_FcPatternDuplicate(const FcPattern *p)
 	return __real_FcPatternDuplicate(p);
 }
 
-/* Latin, CJK, Hangul, an emoji, Devanagari, Thai: fallback faces where the
- * system has fonts for them, in all four styles */
+/* Latin, CJK, Hangul, an emoji, Devanagari and Thai, in all four styles. Most come
+ * from fallback faces, if the system has fonts for them. */
 static const uint32_t cps[] = { 'A', 0x6f22, 0xd55c, 0x1f642, 0x0905, 0x0e01 };
 
-/* false when font_open gave up, which is the answer to a failure in it */
+/* Returns false if font_open() gave up, which is right if something failed in it. */
 static bool run(const char *spec)
 {
 	struct font *f = font_open(spec);
@@ -72,7 +71,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	int total = calls, refused = 0, nstrdup = strdups, ndup = duplicates;
-	/* four faces, then at least one fallback face */
+	/* Four faces, and then at least one fallback face. */
 	if (strdups < 5) {
 		fprintf(stderr, "font_oom: only %d strdups, no fallback face was loaded\n", strdups);
 		return 1;
@@ -82,7 +81,8 @@ int main(int argc, char **argv)
 		fail_at = k;
 		refused += !run(spec);
 	}
-	/* the fallback fonts not sorted, for an FcPatternDuplicate failed */
+	/* If FcPatternDuplicate fails, the fallback fonts are not sorted, and glyphs
+	 * are lost. */
 	if (!lost || lost_drawn) {
 		fprintf(stderr, "font_oom: %d glyphs said they were lost, %d of them not empty\n", lost,
 			lost_drawn);

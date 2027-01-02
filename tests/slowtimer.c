@@ -1,7 +1,7 @@
-/* tests/slowtimer.c - LD_PRELOAD for pixel.py's tests of synchronized output:
- * a timerfd set to MWT_SLOW_TIMER's first number of milliseconds runs for its
- * second instead ("1000:10000"), so that what must wait within the hold of
- * frame.h FRAME6 is checked with room to spare, not against its second. */
+/* tests/slowtimer.c - LD_PRELOAD for the tests of synchronized output in pixel.py
+ * and wayland.py: with MWT_SLOW_TIMER="1000:10000", a timerfd that is set to 1000 ms
+ * runs for 10000 instead. So what must wait while 2026 is set has more time than the
+ * second of FRAME6 in frame.h. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>

@@ -1,20 +1,21 @@
-/* vtpty.c - runs a program on a pty behind the VT core, for tests/programs.py:
- * what shells and pagers draw after a resize, with no window and no compositor.
+/* vtpty.c - runs a program on a pty behind the VT core, for tests/programs.py: what
+ * shells and pagers draw after a resize, without a window or a compositor.
  * Usage: vtpty cols rows histsize program [arg...]
  *
- * Commands on stdin, one a line; each answer ends with a line "ok", or is one
- * line "no ...":
- *   send HEX     the bytes to the program
- *   resize C R   the grid, then the pty's size, in the order of mwt's
- *                update_grid(): the program gets its SIGWINCH from the kernel
- *   settle MS    reads what the program writes until it wrote nothing for MS
- *                milliseconds, ten seconds at most ("no rest"); "ok gone" when
- *                the program has ended
- *   dump         the rows of the history, oldest first, and of the screen shown,
- *                a line each: "h", "s" or "p" for a row of the screen a prompt
- *                begins in (RESIZE.md S9), the row's join (vt_abs_wraps), and its
- *                cells as text without the default blanks at its end; then
- *                "cursor X Y ALT", ALT 1 on the alternate screen
+ * It reads commands from stdin, one per line. An answer ends with the line "ok", or is
+ * the single line "no ...":
+ *
+ *   send HEX     writes the bytes to the program
+ *   resize C R   resizes the grid and then the pty, as update_grid() in mwt.c does; the
+ *                kernel sends the program SIGWINCH
+ *   settle MS    reads until the program wrote nothing for MS milliseconds, for ten
+ *                seconds at most ("no rest"); "ok gone" if the program has ended
+ *   dump         prints the history, oldest row first, and the screen shown, a line for
+ *                each row: "h", "s", or "p" for a row of the screen where a prompt
+ *                begins (RESIZE.md S9), the row's join (vt_abs_wraps), and its text
+ *                without the default blanks at its end; then "cursor X Y ALT", with ALT
+ *                1 on the alternate screen
+ *
  * What the VT core answers (DSR, DA) goes to the program, as in mwt. */
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE
@@ -57,8 +58,8 @@ static double now_ms(void)
 	return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
 }
 
-/* What the program wrote within ms, into the VT core; false when there was
- * nothing. A pty whose program has ended reads EIO. */
+/* Writes what the program sent within ms into the VT core. Returns false if there
+ * was nothing. If the program has ended, reading the pty gives EIO. */
 static bool pump(struct vt *vt, int ms)
 {
 	static char buf[65536];

@@ -1,7 +1,7 @@
-/* tests/failalloc.c - linked into mwt-oom with --wrap, for args.sh: of the allocations
- * mwt itself makes the one MWT_FAIL_ALLOC counts to fails, the first being 1; those of
- * the libraries do not, nor strdup, whose failures mwt does without (font_oom.c). Where
- * it ends before it made as many, it says so. */
+/* tests/failalloc.c - linked into mwt-oom with --wrap, for args.sh. One of mwt's own
+ * allocations fails, the one that MWT_FAIL_ALLOC counts to from 1. Those of the
+ * libraries do not, and strdup does not either, as mwt goes on without it
+ * (font_oom.c). If mwt ends before it made that many, this says so. */
 #include <stdio.h>
 #include <stdlib.h>
 
