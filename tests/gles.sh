@@ -1,9 +1,9 @@
 #!/bin/bash
-# make gles: pixel.py and redraw.py with a build that checks each frame against a full redraw
-# (-DMWT_CHECK_REDRAW), under a headless sway that draws with gles2 on the GPU.
-# sway's GL renderer lets go of a buffer at once, so mwt draws into the one it
-# showed last again: the path pixman, which make evil runs under, never takes.
-# Needs /dev/dri/renderD128; mwc's sources as make evil (tests/mwc-src.sh).
+# make gles: pixel.py and redraw.py under a headless sway that draws with gles2 on the
+# GPU, with a build that compares each frame with a full redraw (-DMWT_CHECK_REDRAW).
+# sway's GL renderer lets go of a buffer at once, so mwt draws again into the one that
+# it showed last. With pixman, as in make evil, that never happens. Needs
+# /dev/dri/renderD128. mwc's sources are as in make evil (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 [ -e /dev/dri/renderD128 ] || { echo "gles: no /dev/dri/renderD128"; exit 1; }

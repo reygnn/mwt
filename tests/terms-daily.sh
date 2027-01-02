@@ -1,26 +1,29 @@
 #!/bin/bash
-# Container side of `make terms`, daily use. For each terminal, with the paced
-# loads of make profile at 60 Hz (tests/profpaced.py: cell, scroll, full):
-#   the CPU of its process, all its threads, of sway and of Xwayland, % of a
-#   core: an X11 terminal leaves part of its drawing to Xwayland;
-#   whether it has the GPU's render node open;
-#   how many of the 480 updates the program wrote in time, and how many frames
-#   the terminal committed (a second run with WAYLAND_DEBUG, Wayland clients
-#   only: the logging costs CPU of its own);
-#   its PSS after the scroll load.
-# emacs -nw on EMACS_FILE, keys from mwc's vinput: 390 characters typed, 400 C-n with
-# scroll-conservatively 101 once the cursor is at the bottom, 60 C-v; CPU ms a
-# key, of the terminal and of it, sway and Xwayland together. And how long
-# Ctrl+C takes to stop yes, the median of 5, in ms. Not wtype: each call is a
-# keyboard with a keymap of its own, which a Wayland terminal compiles again,
-# and X11 terminals got other keys than those sent.
+# Container side of make terms: daily use. For each terminal it prints:
+#
+# - with the paced loads of make profile at 60 Hz (tests/profpaced.py: cell, scroll,
+#   full), the CPU of its process, of sway and of Xwayland, in % of a core. An X11
+#   terminal leaves part of its drawing to Xwayland
+# - whether it has the GPU's render node open
+# - how many of the 480 updates the program wrote in time, and how many frames the
+#   terminal committed. That takes a second run with WAYLAND_DEBUG, as logging costs
+#   CPU, and works only for Wayland clients
+# - its PSS after the scroll load
+# - with emacs -nw on EMACS_FILE, the CPU in ms for each key, of the terminal, and of
+#   it, sway and Xwayland together: 390 characters typed, 400 C-n with
+#   scroll-conservatively 101 once the cursor is at the bottom, and 60 C-v
+# - how long Ctrl+C takes to stop yes, in ms, as the median of 5
+#
+# The keys come from mwc's vinput and not from wtype. Each call of wtype is a keyboard
+# with its own keymap. A Wayland terminal compiles that again, and X11 terminals got
+# wrong keys.
 set -u
-# What emacs opens: the same for each run, and long enough for 60 pages of 63
-# rows (3780 lines); the tree's vt.c grew, and with it what C-v moved.
+# What emacs opens. It is the same file in each run, and long enough for 60 pages of 63
+# rows (3780 lines). The vt.c of the tree grew, and C-v then moved more.
 EMACS_REV=5c38df6
 . /src/mwt/tests/terms-lib.sh
 cp -r /src/mwc "$W/mwc"
-rm -rf "$W/mwc/build" "$W/mwc/mwc" "$W/mwc/.git" # not the host's, as container-run.sh
+rm -rf "$W/mwc/build" "$W/mwc/mwc" "$W/mwc/.git" # they are the host's
 make -C "$W/mwc" -j"$(nproc)" build/vinput >/dev/null 2>&1 || { echo "terms: vinput did not build"; exit 1; }
 EMACS_FILE=$W/emacs.c
 { git -C "$W/mwt-tree" show "$EMACS_REV:vt.c" && git -C "$W/mwt-tree" show "$EMACS_REV:mwt.c"; } >"$EMACS_FILE" 2>/dev/null ||
@@ -29,10 +32,10 @@ coproc VIN { "$W/mwc/build/vinput" 1920 1080; }
 HOLD=$VIN_PID
 trap 'kill $SWAY $HOLD 2>/dev/null' EXIT
 sleep 0.3
-# a key, once sway has it; a key not sent would count its CPU for nothing
+# A key that was not sent must not count.
 v() {
 	local r=gone
-	# not on a vinput gone: the write would end the script without a word
+	# If vinput is gone, the write would end the script without a message.
 	kill -0 "$HOLD" 2>/dev/null && echo "$*" >&"${VIN[1]}" && read -r -t 3 r <&"${VIN[0]}"
 	[ "$r" = ok ] || { echo "terms: vinput $*: $r"; exit 1; }
 }
@@ -43,7 +46,7 @@ cpu() { cat /proc/"$1"/task/*/schedstat 2>/dev/null | awk '{ t += $1 } END { pri
 xw() { pgrep -x Xwayland | head -1; } # asked once the terminal runs
 now() { date +%s%N; }
 pct() { awk -v a="$1" -v b="$2" -v s="$3" -v e="$4" 'BEGIN { printf "%.1f", 100 * (b - a) / (e - s) }'; }
-# "int x = foo(bar, baz); /* a comment */ " as vinput's keys, 39 of them
+# "int x = foo(bar, baz); /* a comment */ " as 39 keys for vinput.
 TYPED="i n t space x space equal space f o o shift+9 b a r comma space b a z shift+0
 	semicolon space slash shift+8 space a space c o m m e n t space shift+8 slash space"
 type_keys() { local k i; for i in $(seq 10); do for k in $TYPED; do v key $k; sleep 0.025; done; done; }
@@ -92,7 +95,7 @@ for t in $TERMS; do
 		(launch "$t" emacs -nw -Q --eval "$ev" "$EMACS_FILE") >/dev/null 2>&1 &
 		P=$!
 		sleep 3
-		[ "$name" = line ] && ctrl_n 70 && sleep 0.5 # the cursor to the bottom first
+		[ "$name" = line ] && ctrl_n 70 && sleep 0.5 # first the cursor goes to the bottom
 		X=$(xw)
 		c0=$(cpu $P); a0=$((c0 + $(cpu $SWAY) + $(cpu "$X")))
 		case $name in type) type_keys ;; line) ctrl_n 400 ;; page) ctrl_v ;; esac

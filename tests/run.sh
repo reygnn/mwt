@@ -1,11 +1,10 @@
 #!/bin/bash
-# Black-box test of mwt under a headless sway: keys from wtype, the mouse from
-# mwc's tests/vinput, and what mwt shows read back the way a user gets at it:
-# a drag over the window, then the primary selection through wl-paste. That only
-# sees the screen, not the scrollback.
-#
-# Needs sway, wtype, wl-clipboard (wl-copy, wl-paste), grim, tic and vinput. Its
-# own runtime directory and socket, so a running session is not touched. Goes on after a failed check and fails at the end.
+# Black-box test of mwt under a headless sway. Keys come from wtype, and the mouse from
+# mwc's vinput. What mwt shows is read back as a user can: with a drag over the window,
+# and the primary selection through wl-paste. So only the screen is seen, and not the
+# scrollback. Needs sway, wtype, wl-clipboard (wl-copy, wl-paste), grim, tic and vinput.
+# It has a runtime directory and socket of its own, so a running session is not touched.
+# It goes on after a failed check, and fails at the end.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
@@ -22,11 +21,9 @@ done
 . tests/lib.sh
 harness_dir test
 LOG=$DIR/log
-# Programs that take the terminal raw and put it back: bash keeps what they leave.
-# Each prompt counts in PROMPTS (lib.sh): a line typed waits for the next one.
-# The count comes after mwt answered DSR, which it does once it has read all
-# output before it: then keys that mean something else to it, Shift+Home on
-# the alternate screen, Ctrl+Shift+A, a click in a mouse mode, find it there.
+# Some programs make the terminal raw and put it back, and bash keeps what they leave.
+# Each prompt counts in PROMPTS (lib.sh), after mwt answered DSR. Then mwt has read all
+# output before, and is in the right mode for the keys that come next.
 cat >"$HOME/.bashrc" <<RC
 PS1="\\w\\$ "
 PROMPT_COMMAND='synced; $COUNT_PROMPT'
@@ -60,8 +57,7 @@ fail() {
 
 sway_start || die "sway did not start"
 
-# expect <description> <grep -x pattern>: a line like that shows up, within
-# TIMEOUT seconds
+# expect <description> <grep -x pattern>: such a line must show within TIMEOUT seconds
 expect() {
 	local end=$((SECONDS + TIMEOUT))
 	while [ "$SECONDS" -le "$end" ]; do
@@ -71,7 +67,7 @@ expect() {
 	fail "$1: no line \"$2\""
 }
 
-# expect_n <description> <grep -x pattern> <n>: n lines like that
+# expect_n <description> <grep -x pattern> <n>: n such lines must show
 expect_n() {
 	local end=$((SECONDS + TIMEOUT))
 	while [ "$SECONDS" -le "$end" ]; do
@@ -82,7 +78,7 @@ expect_n() {
 	fail "$1: not $3 lines \"$2\""
 }
 
-# until_shown <grep -x pattern>: wait for a line like that, without a verdict
+# until_shown <grep -x pattern>: waits for such a line, and is no check
 until_shown() {
 	local end=$((SECONDS + TIMEOUT))
 	while [ "$SECONDS" -le "$end" ]; do
@@ -92,7 +88,7 @@ until_shown() {
 	return 1
 }
 
-# Each step waits for the shell's prompt (TP) or a state (poll, lib.sh).
+# Each step waits for the shell's prompt (TP) or for a state (poll in lib.sh).
 wait_prompt() { poll prompted "$1" || fail "no prompt came back"; }
 TP() {
 	local n
@@ -101,18 +97,16 @@ TP() {
 	wait_prompt "$n"
 }
 tty_is() { poll has_modes "$@" || fail "the pty never got $*"; }
-# programs of the same names may run beside it: only those in this
-# mwt's shell's session count, and mwt by its path
+# Programs of the same names may run elsewhere.
 running() { pgrep -s "$SHELL_PID" -f "$1" >/dev/null; }
 gone() { ! running "$1"; }
 mwt_gone() { ! pgrep -f "^$MWT" >/dev/null; }
-# the bytes mwt has written with write(): to the pty, to a clipboard reader,
-# to stderr; Wayland goes by sendmsg. The shell's rchar would count what its
-# children read, once reaped.
+# The bytes that mwt has written with write(): to the pty, to a clipboard reader and to
+# stderr. Wayland goes through sendmsg. The shell's rchar would not do, as it also has
+# what its children read.
 mwt_wchar() { awk '/^wchar/ { print $2 }' "/proc/$(own_mwt)/io" 2>/dev/null || echo 0; }
 
-# Started the way an autostart script does it: `mwt &` from sh, which makes
-# mwt ignore SIGINT and SIGQUIT. The shell in it must not.
+# As in an autostart script, mwt ignores SIGINT and SIGQUIT here. Its shell must not.
 start_mwt() {
 	rm -f "$PROMPTS"
 	(cd "$HOME" && sh -c '"$0" >>"$1" 2>&1 &' "$MWT" "$LOG")
@@ -122,7 +116,6 @@ start_mwt() {
 }
 start_mwt
 
-# The grid in pixels, from the window; px (lib.sh) gives the middle of a cell.
 read -r W H < <(window_rect mwt)
 cells 80 24 || die "no mwt window in the compositor's tree"
 at() { px "$1" "$2"; v move "$X" "$Y"; }
@@ -149,7 +142,6 @@ expect "the pty knows the size" '24 80'
 TP 'printf "%0200d\n" 0 | tr 0 x'
 expect "a wrapped line copies as one" "$(printf '%0200d' 0 | tr 0 x)"
 
-# the second line waits in readline for the Return
 printf 'echo eins\necho zwei' | wl-copy
 K v
 until_shown '.*echo zwei'
@@ -160,7 +152,7 @@ TP
 expect "paste, first line sent" 'eins'
 expect "paste, second line sent on Return" 'zwei'
 
-# what the tty would echo of the password ends up behind its prompt
+# If the tty echoes the password, it shows behind its prompt.
 T 'read -s -p "pw: " x; echo; echo "got:$x"' -k Return
 tty_is icanon -echo
 T 'geheim'
@@ -171,7 +163,8 @@ if ! grep -qx 'got:geheim' "$DIR/shown" || grep -q 'pw: *geheim' "$DIR/shown"; t
 	fail "the password shows while typed: $(grep 'pw:' "$DIR/shown")"
 else echo "ok: a password does not show"; fi
 
-# the pty has IUTF8: Backspace in a canonical read takes all of ä, not a byte
+# The pty has IUTF8, so Backspace in a canonical read deletes all of ä, and not one
+# byte.
 T 'read l; echo "[$l]"' -k Return
 tty_is icanon echo
 TP 'aä' -k BackSpace
@@ -230,7 +223,8 @@ expect "huge CSI parameters are clamped" 'y \{78\}x'
 TP 'grep SigIgn /proc/self/status'
 expect "children do not inherit ignored signals" 'SigIgn: *0\{16\}'
 
-# the read comes after a job: canonical with echo while it runs, then not
+# The read comes after a job. While that runs, the pty is canonical with echo, and then
+# it is not.
 n=$(prompts)
 T 'sleep 1; read -n 1 -p "key: " k; echo " k=$k"' -k Return
 tty_is -icanon echo
@@ -254,17 +248,15 @@ T 'echo sichtbar'
 expect "the line shows after a row of marks" '.*~\$ echo sichtbar'
 TP
 
-# Back at 80 columns the row of zeros is cut (RESIZE.md R4) and the cursor
-# behind them goes to the last column (C1): ESC[1K clears the whole row, and the
-# bar goes into its last cell. mwt sets the pty's size after the resize: the
-# shell waits for it.
+# RESIZE.md R4, C1. The row of zeros is cut at 80 columns, and the cursor behind them
+# goes to the last column. So ESC[1K clears the whole row, and the bar goes into its
+# last cell. mwt sets the pty's size after the resize, and the shell waits for that.
 size="$W $H"
 window_size 1000 460
 poll size_other "24 80" || fail "the pty stayed at 24 80 in a window of 1000x460"
 C l
 n=$(prompts)
 T 'printf "%0100d" 0; until [ "$(stty size)" = "24 80" ]; do sleep 0.05; done; printf "\033[1K|\n"' -k Return
-# the zeros out, the cursor in the last column: then back to 80 columns
 zeros() { shown | grep -q '^0\{100\}'; }
 poll zeros || fail "the 100 zeros did not show"
 window_size $size
@@ -275,7 +267,8 @@ C l
 TP 'stty size'
 expect "back to 80 columns" '24 80'
 
-# The drag's press is on another cell than shown's last: no double click.
+# The press of the drag is on another cell than the last one of shown, so it is no
+# double click.
 C l
 TP 'echo äöü-string'
 expect "copied" 'äöü-string'
@@ -307,8 +300,8 @@ else
 	fail "the title is not cleaned up"
 fi
 
-# ---- unterminated strings: a real terminal waits for the terminator, and the
-# escape sequence bash sends with its next prompt is what ends them.
+# ---- unterminated strings: a real terminal waits for the terminator. What ends them is
+# the escape sequence that bash sends with its next prompt.
 
 TP 'printf "\033Pverloren\n"'
 TP 'echo nach-dcs'
@@ -318,8 +311,8 @@ TP 'cat ~/stray'
 TP 'echo nach-osc'
 expect "a stray OSC in a file does not swallow the rest" 'nach-osc'
 
-# With INLCR the kernel turns \n into \r, which ends no canonical line: a
-# Return that sent \n would leave head waiting. readline takes either.
+# With INLCR the kernel turns \n into \r, which ends no canonical line. If Return sent
+# \n, head would wait forever. readline takes either.
 n=$(prompts)
 T 'stty inlcr; head -n1 | sed "s/^/got-/"; stty -inlcr' -k Return
 tty_is icanon inlcr
@@ -351,7 +344,7 @@ TP 'cd'
 
 # ---- mouse ----------------------------------------------------------------
 
-# Each click on a cell of its own: no press counts on another's.
+# Each case clicks on another cell, so that its first click counts one.
 C l
 TP 'echo alpha beta gamma'
 at 7 1
@@ -371,8 +364,7 @@ v click left
 v click left
 poll primary_is '~$ echo alpha beta gamma' && echo "ok: triple click selects a line" ||
 	fail "triple click selects a line: '$(timeout 2 wl-paste -p -n)'"
-# A paste of the primary selection goes to a program that writes it to a file:
-# reading the screen would take the primary selection over.
+# Reading the screen would replace the primary selection, so cat writes to a file.
 n=$(prompts)
 T "stty -icanon; cat >'$DIR/pasted'; stty icanon" -k Return
 tty_is -icanon echo
@@ -392,7 +384,8 @@ poll file_has "$DIR/pasted" '~$ echo alpha beta gamma' && echo "ok: Shift+Insert
 C c
 wait_prompt "$n"
 
-# Shift+Home and Shift+End jump through the scrollback, Shift+wheel goes by pages.
+# Shift+Home and Shift+End go to the ends of the scrollback, and Shift+wheel goes by
+# pages.
 SH() { T -M shift -k "$1" -m shift; }
 TP 'clear'
 TP 'seq -f "zeile-%g" 1 300'
@@ -404,16 +397,15 @@ at 5 5
 v hold shift
 v wheel -1
 v release shift
-# until_shown's read is the one: a read's drag past the bottom scrolls the
-# view a row each 25 ms until its release (INPUT33), and the anchor stays on top
+# Another read would scroll the view further (INPUT33).
 until_shown 'zeile-2[0-9][0-9]'
 grep -qx 'zeile-255' "$DIR/shown" && echo "ok: Shift+wheel goes up a page" ||
 	fail "Shift+wheel goes up a page: the top is '$(head -1 "$DIR/shown")'"
 grep -qx 'zeile-254' "$DIR/shown" && fail "Shift+wheel goes further than a page" ||
 	echo "ok: and not further"
 SH End
-# Programs that take the screen or the mouse keep the keys. cat writes them
-# to a file: with the mouse the program's a drag reads nothing back.
+# Programs that take the screen or the mouse get the keys. cat writes them to a file, as
+# a drag reads nothing while the program has the mouse.
 for m in 1049 1000; do
 	n=$(prompts)
 	: >"$DIR/sh"
@@ -460,7 +452,7 @@ timeout 5 wl-paste -n >"$DIR/all"
 n=$(wc -l <"$DIR/all")
 if [ "$n" -ge "$HIST" ] && grep -q "0$FULL\$" "$DIR/all"; then echo "ok: Ctrl+Shift+A with a full scrollback: $n lines"; else fail "Ctrl+Shift+A with a full scrollback: $n lines"; fi
 
-# With the mouse taken a drag reads nothing back, so cat writes to a file.
+# A drag reads nothing while the program has the mouse, so cat writes to a file.
 n=$(prompts)
 T "printf '\\033[?1000;1006h\\033[5n'; read -rs -t 5 -d n; cat -v >'$DIR/mm'" -k Return
 poll running '^cat -v$' || fail "cat -v did not start"
@@ -474,10 +466,9 @@ C c
 wait_prompt "$n"
 TP "printf '\\033[?1000;1006l'"
 
-# Dragging below the window selects what shows, and a row more for each 25 ms
-# it is held there (INPUT33, tests/mouse.py), none when let go at once: the
-# shell's line, 1 to 200 and its prompt, the view a page (23 rows) up from 178
-# at the top, so 155 to 178 show.
+# INPUT33. Dragging below the window selects what shows, and one more row for each 25 ms
+# that the button is held there. The view is a page (23 rows) above 178, so 155 to 178
+# show.
 C l
 TP 'seq 1 200'
 T -M shift -k Prior -m shift
@@ -502,8 +493,7 @@ TP 'echo nach-l'
 expect "after Ctrl+L" 'nach-l'
 grep -q 'strg-l-weg' "$DIR/shown" && fail "Ctrl+L leaves the screen" || echo "ok: Ctrl+L clears the screen"
 TP 'clear'
-# Whatever TERM mwt picks, programs must find its entry. It once set TERM=mwt for
-# an entry in /usr/local, which ncurses does not search.
+# mwt once set TERM=mwt for an entry in /usr/local, which ncurses does not search.
 mkdir -p "$DIR/noinfo"
 HOME=$DIR/noinfo "$MWT" -e sh -c "tput clear >/dev/null && echo \"\$TERM\" >'$DIR/term'" 2>>"$LOG"
 if [ -s "$DIR/term" ]; then echo "ok: without ~/.terminfo tput knows TERM=$(cat "$DIR/term")"; else fail "without ~/.terminfo tput does not know the TERM mwt set"; fi
@@ -517,10 +507,8 @@ else
 fi
 make -s uninstall DESTDIR="$DIR/dest" >>"$LOG" 2>&1
 if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: make uninstall leaves no files"; else fail "make uninstall leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
-# TERMINFODIR: the entry goes where it says and nowhere else, as for an install
-# without root (PREFIX=~/.local TERMINFODIR=~/.terminfo), and ncurses finds it there;
-# looked for there too, as ncurses also searches its own directories, where a host
-# may have one
+# TERMINFODIR is for an install without root. The file is looked for as well, as ncurses
+# also searches its own directories.
 if make -s -o mwt install DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/t >>"$LOG" 2>&1 &&
 	[ -x "$DIR/dest/p/bin/mwt" ] && [ -z "$(find "$DIR/dest/usr" -type f 2>/dev/null)" ] &&
 	ls "$DIR"/dest/t/*/mwt >/dev/null 2>&1 &&
@@ -531,8 +519,7 @@ else
 fi
 make -s uninstall DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/t >>"$LOG" 2>&1
 if [ -z "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then echo "ok: and make uninstall takes it from there"; else fail "make uninstall TERMINFODIR=/t leaves: $(find "$DIR/dest" -type f | head -3 | tr '\n' ' ')"; fi
-# the entry first: where its directory cannot be made, here under a file, mwt
-# is not installed alone
+# If the directory of the entry cannot be made, mwt must not be installed alone.
 mkdir -p "$DIR/dest" && : >"$DIR/dest/nodir"
 if make -s -o mwt install DESTDIR="$DIR/dest" PREFIX=/p TERMINFODIR=/nodir/t >>"$LOG" 2>&1 ||
 	[ -n "$(find "$DIR/dest" -type f ! -name nodir 2>/dev/null)" ]; then
@@ -541,10 +528,9 @@ else
 	echo "ok: make install with a TERMINFODIR it cannot write installs nothing"
 fi
 rm -f "$DIR/dest/nodir"
-# and where it is there but not writable: /usr/share/terminfo itself, for a user
-# but root (install -d would make a directory of the user's own writable again).
-# DESTDIR and TERMINFODIR named here, not taken from the caller's environment
-# or make's command line, and HOME the test's: nothing goes outside $DIR.
+# The same if the directory is not writable. This uses /usr/share/terminfo itself, as
+# install -d would make one of the user's own writable again. DESTDIR, TERMINFODIR and
+# HOME are set here, so that nothing is written outside $DIR.
 if [ -d /usr/share/terminfo ] && [ ! -w /usr/share/terminfo ]; then
 	if HOME=$DIR/noinfo make -s -o mwt install DESTDIR= TERMINFODIR=/usr/share/terminfo PREFIX="$DIR/dest/p" >>"$LOG" 2>&1 ||
 		[ -n "$(find "$DIR/dest" -type f 2>/dev/null)" ]; then
@@ -556,7 +542,7 @@ else
 	echo "info: /usr/share/terminfo is not there or is writable: make install where it is not writable is not tried"
 fi
 
-# SHELL20: the child's code; SHELL15: 127 for a program that is not there, and why
+# SHELL20, SHELL15
 "$MWT" -e sh -c 'exit 7' 2>>"$LOG"
 rc=$?
 [ "$rc" = 7 ] && echo "ok: mwt ends with the child's code" || fail "mwt -e of 'exit 7' ends with $rc"
@@ -568,7 +554,7 @@ cat "$DIR/err" >>"$LOG"
 
 # ---- last: this one may leave a stuck program behind ----------------------
 
-# The paste fills the pty's queue, which sleep never reads; Ctrl+C after it.
+# The paste fills the queue of the pty, as sleep never reads. Then comes Ctrl+C.
 python3 -c "print(': %060d\n' * 5000 % tuple(range(5000)), end='')" >"$DIR/lines"
 T 'sleep 3017' -k Return
 poll running '^sleep 3017$' || fail "sleep 3017 did not start"
@@ -584,9 +570,9 @@ if ! poll gone '^sleep 3017$'; then
 	start_mwt
 else
 	echo "ok: Ctrl+C gets through a paste the program does not read"
-	# The rest would go to the shell, before the line typed: a read of the
-	# shell's (synced) could take it unseen, mwt's writes count it. No read of
-	# the screen in between, which writes to wl-paste.
+	# The rest of the paste would reach the shell before the line that is typed. The
+	# read of synced could take it unseen, so this counts what mwt writes. The screen
+	# is not read in between, as that writes to wl-paste.
 	r0=$(mwt_wchar)
 	TP 'echo paste-weg'
 	r=$(($(mwt_wchar) - r0))

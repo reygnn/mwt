@@ -1,10 +1,14 @@
 #!/bin/bash
-# Adversarial black-box cases for mwt under a headless sway: hostile output,
-# pastes and terminal settings, broken arguments, abuse of mouse and window.
-# What mwt shows is read through a mouse drag and the primary selection.
-# Prints OK, GAP, INFO or CRASH per case and fails on a GAP or a CRASH.
-# Run with `make evil`; it needs a container. ONLY="case case" picks cases,
-# EVIL_SHARD=I/N every Nth from the Ith (0 to N-1), VIN_LAYOUTS=1 says that $VINPUT takes XKB layouts as a third argument.
+# Adversarial black-box cases for mwt under a headless sway: hostile output, pastes and
+# terminal settings, broken arguments, abuse of the mouse and the window. What mwt shows
+# is read through a mouse drag and the primary selection. Prints OK, GAP, INFO or CRASH
+# for each case and fails on a GAP or a CRASH. Run with make evil, as it needs a
+# container.
+#
+#   ONLY="case case"  only these cases
+#   EVIL_SHARD=I/N    every Nth case from the Ith (0 to N-1)
+#   VIN_LAYOUTS=1     $VINPUT takes XKB layouts as a third argument
+#   SOAK_SECONDS=N    how long soak runs (150)
 set -u
 [ -e /run/.containerenv ] || {
 	echo "evil: only in a container, it kills every mwt, sleep and yes it finds: make evil"
@@ -26,15 +30,14 @@ CRASHES=0
 . tests/lib.sh
 harness_dir evil
 export ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1
-# The prompts are counted without a byte to the terminal: a DSR there would end
-# the strings some cases leave open. synced is for a case that needs mwt to
-# have read what came before, as a paste after the end of bracketed paste.
+# The prompts are counted without writing to the terminal: a DSR would end the strings
+# that some cases leave open. synced is for cases in which mwt must have read the output
+# before.
 printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
 KEY_PAUSE=0 # each step waits for what it needs
-# The helpers below build where the tests run (tests/Containerfile): one that
-# does not is a broken harness, and the cases that need it would prove nothing.
+# If a helper does not build, the cases that need it would prove nothing.
 built() { [ "$1" = 0 ] || { echo "evil: a helper did not build:"; cat "$DIR/stall.build"; exit 1; }; }
-# A clipboard reader that asks and never reads, for stalled_pipes.
+# A clipboard reader that asks and never reads, for stalled_pipes and stalled_slots.
 STALL=$DIR/stallreader
 SCAN=$(pkg-config --variable=wayland_scanner wayland-scanner)
 XML=tests/wlr-data-control-unstable-v1.xml
@@ -43,21 +46,20 @@ XML=tests/wlr-data-control-unstable-v1.xml
 	cc -std=c11 -O1 -I"$DIR" -o "$STALL" tests/stallreader.c "$DIR/data-control.c" \
 		$(pkg-config --cflags --libs wayland-client); } >"$DIR/stall.build" 2>&1
 built $?
-# And a clipboard source that does not behave, for silent_source and flood_source.
+# A clipboard source that misbehaves, for silent_source, plain_source and flood_source.
 SRC=$DIR/stallsource
 cc -std=c11 -O1 -I"$DIR" -o "$SRC" tests/stallsource.c "$DIR/data-control.c" \
 	$(pkg-config --cflags --libs wayland-client) >>"$DIR/stall.build" 2>&1
 built $?
-# memfd_create that fails on demand, for buffer_fail.
+# memfd_create fails on demand, for buffer_fail.
 FAILMEMFD=$DIR/failmemfd.so
 cc -std=c11 -O1 -shared -fPIC -o "$FAILMEMFD" tests/failmemfd.c -ldl >>"$DIR/stall.build" 2>&1
 built $?
-# And pidfd_open that fails, for no_pidfd.
+# pidfd_open fails, for no_pidfd.
 FAILPIDFD=$DIR/failpidfd.so
 cc -std=c11 -O1 -shared -fPIC -o "$FAILPIDFD" tests/failpidfd.c -ldl >>"$DIR/stall.build" 2>&1
 built $?
-# no limit, as in compositors that have none: tiny needs a window as small as
-# mwt's minimum size, one cell
+# No limits: tiny needs a window of one cell.
 sway_conf "floating_maximum_size -1 x -1" "floating_minimum_size -1 x -1"
 
 cleanup() {
@@ -71,12 +73,10 @@ CASE=none
 start_sway() { sway_start || { echo "evil: sway did not start"; exit 1; }; }
 start_sway
 
-# sel_screen and shown (lib.sh) select the screen; sel_history everything from
-# the top of the scrollback.
-# wtype's keys reach mwt before vinput's next event: pages waits for nothing.
+# sel_history selects everything from the top of the scrollback. wtype's keys reach mwt
+# before vinput's next event, so pages need not wait.
 pages() { local a=() i; for ((i = 0; i < $2; i++)); do a+=(-k "$1"); done; wtype -k Shift_L -M shift "${a[@]}" -m shift; }
-# A click in the middle first, as sel_screen does: the press on the first cell
-# then counts one, however soon after the last one.
+# As in sel_screen, a click elsewhere comes first, so that the press counts one.
 sel_history() {
 	pages Prior "$HIST_PAGES"
 	click_middle
@@ -85,8 +85,7 @@ sel_history() {
 	v move 500 "$R_LAST"
 	shift_click
 }
-# copy_selection: Ctrl+Shift+C, waited for until the clipboard holds no longer
-# the mark put there before
+# Presses Ctrl+Shift+C and waits until the mark is gone from the clipboard.
 clip_new() { ! clip_is "$SEL_MARK"; }
 primary_new() { ! primary_is "$SEL_MARK"; }
 copy_selection() {
@@ -98,8 +97,8 @@ copy_selection() {
 try() { local n=$1 p=$2 i; for ((i = 0; i < n; i++)); do shown | grep -qx -- "$p" && return 0; sleep 0.2; done; return 1; }
 alive() { pgrep -x "$NAME" >/dev/null; }
 mwtpid() { pgrep -xn "$NAME"; }
-# TP <wtype args>: a line typed, then the shell's next prompt or the end of
-# mwt; TS <command>: the same once mwt has read all of its output too
+# TP <wtype args>: types a line and waits for the shell's next prompt, or the end of
+# mwt. TS <command>: also waits until mwt has read all of its output
 dead() { ! alive; }
 back() { prompted "$1" || dead; }
 TP() {
@@ -109,15 +108,13 @@ TP() {
 	poll back "$n" || { [ -n "${TRY:-}" ] || gap "no prompt after '$*'"; return 1; }
 }
 TS() { TP "$1; synced"; }
-# the shell is at its first prompt, or mwt ended
 started() { prompted 0 || dead; }
-# seen <pattern>, seen_f <text>: a line of the screen has it
+# seen <pattern>, seen_f <text>: whether a line of the screen has it
 seen() { shown >/dev/null; grep -q -- "$1" "$DIR/shown"; }
 seen_f() { shown >/dev/null; grep -qF -- "$1" "$DIR/shown"; }
-# The bytes the shell has read. readline reads all that comes at once, so a
-# paste into it is there once the count went up by its length, brackets
-# included: keys typed before would go out first (SHELL1 orders only what
-# waits).
+# The bytes that the shell has read. readline reads at once all that comes, so a paste
+# has reached it once this went up by its length. Keys that are typed earlier would go
+# out first, as SHELL1 orders only what waits.
 rchar() { awk '/^rchar/ { print $2 }' "/proc/$SHELL_PID/io" 2>/dev/null || echo 0; }
 read_since() { [ $(($(rchar) - $1)) -ge "$2" ] || dead; }
 kv() {
@@ -126,21 +123,18 @@ kv() {
 	K v
 	poll read_since "$r" "$1" || { [ -n "${TRY:-}" ] || gap "the paste did not reach the shell: $(($(rchar) - r)) of $1 bytes"; return 1; }
 }
-# paste_file <file>: it into the clipboard, then pasted into readline
 paste_file() {
 	copy "$1"
 	kv $(($(stat -c %s "$1") + 12))
 }
-# copy_text <text>: it into the clipboard, waited for
 copy_text() {
 	printf '%s' "$1" >"$DIR/clip"
 	copy "$DIR/clip"
 }
-# cat is running, with the end of bracketed paste in effect: T 'synced; cat ...'
+# whether cat runs, and bracketed paste has ended, after T 'synced; cat ...'
 cat_runs() { running '^cat$'; }
 
-# The middle of rows 1 and 2 and of the last row, in pixels, for the 80x24 window.
-# Without a window to measure the cases would click wrong rows: none are set.
+# The middle of rows 1 and 2 and of the last row, in pixels, for a window of 80x24.
 measure() {
 	cells 80 24 || { echo "evil: no mwt window to measure the rows in"; exit 1; }
 	px 0 1; R1=$Y
@@ -148,17 +142,17 @@ measure() {
 	px 0 23; R_LAST=$Y
 }
 CH=
-# Until the window shows, or mwt is gone: some cases start one that ends at once,
-# or that never gets a window. At most 10 s.
-# gone after a moment, or it said why it ended
+# Waits until the window shows, or mwt is gone: some cases start one that ends at once
+# or never gets a window. It is gone if it does not run after a moment, or if $DIR/rc is
+# there.
 mwt_gave_up() { { [ "$((SECONDS - WAIT_START))" -ge 1 ] && ! alive; } || [ -s "$DIR/rc" ]; }
 wait_mwt() {
 	WAIT_START=$SECONDS
 	wait_window mwt "" mwt_gave_up || return 1
 	[ -n "${CH:-}" ] || measure
 }
-# With a window, until the shell's first prompt and its pty: keys typed before
-# would be echoed by the kernel and then again by readline.
+# Waits for the shell's first prompt. Keys that are typed earlier would be echoed by the
+# kernel, and again by readline.
 start_mwt() {
 	LOG=$DIR/log.$CASE
 	rm -f "$PROMPTS"
@@ -168,10 +162,9 @@ start_mwt() {
 	shell_tty
 	return 0
 }
-# SIGTERM, waited for: a mwt that hangs on it is a gap, not killed unseen. It
-# waits 2 s for a shell that ignores SIGHUP, so 3 s. rcwrap.py writes how mwt
-# ended after it is gone: the next start_rc would find that in $DIR/rc.
+# rcwrap.py must be gone too, or the next start_rc would find its $DIR/rc.
 cleared() { ! { pgrep -x "$NAME" || pgrep -x sleep || pgrep -x yes || pgrep -f "$RCWRAP"; } >/dev/null; }
+# Gives mwt 3 s to end, as mwt gives a shell that ignores SIGHUP 2 s.
 stop_mwt() {
 	local i
 	pkill -x "$NAME" 2>/dev/null
@@ -191,7 +184,7 @@ check_log() {
 		echo "CRASH [$CASE] sanitizer:"
 		grep -m1 -A14 'AddressSanitizer\|runtime error' "$LOG"
 	fi
-	# a protocol error is mwt's fault, whatever the case provoked
+	# A protocol error is always mwt's fault.
 	if grep -qi 'protocol error' "$LOG" 2>/dev/null; then
 		gap "Wayland protocol error: $(grep -i -m1 'protocol error' "$LOG" | cut -c1-160)"
 	fi
@@ -208,7 +201,7 @@ run() {
 		return
 	fi
 	local t0=$SECONDS
-	rm -f "$DIR/rc" # wait_mwt takes one as the end of mwt
+	rm -f "$DIR/rc" # wait_mwt takes it as the end of mwt
 	"$1"
 	check_log
 	stop_mwt
@@ -244,12 +237,11 @@ cat >"$HOME/flip.sh" <<'EOF'
 a=$(printf 'a%.0s' {1..70}); b=$(printf 'ä%.0s' {1..70})
 while :; do printf '%s\r' "$a"; sleep 0.013; printf '%s\r' "$b"; sleep 0.017; done
 EOF
-# For paste_bracket_on_signal: a program in cbreak mode with ISIG, as readline
-# leaves the terminal, and NOFLSH, so the kernel keeps on a Ctrl+C what came
-# before it, and what mwt sent can be seen. "seen" reads the start of a
-# bracketed paste and then stops reading; "unsent" reads nothing and turns
-# bracketed paste on only once ~/go exists. After SIGINT it reads what comes
-# within a second and writes how many opening and closing brackets it got.
+# For paste_bracket_on_signal. A program in cbreak mode with ISIG, like readline, and
+# with NOFLSH, so that on Ctrl+C the kernel keeps what mwt sent before, and the program
+# can count it. "seen" reads the start of a bracketed paste and then stops reading.
+# "unsent" reads nothing, and turns on bracketed paste only once ~/go exists. After
+# SIGINT it reads for a second and writes how many opening and closing brackets it got.
 cat >"$HOME/brackets.py" <<'EOF'
 import os, select, signal, sys, termios, time
 mode, out = sys.argv[1], sys.argv[2]
@@ -314,7 +306,7 @@ with open(d + "/slow.txt", "w") as f:
         f.write("sleep 0.01; echo t >>~/ticks\n")
 EOF
 
-# Comments, a long line and a pipeline over lines with backslashes.
+# For the snippet cases: comments, a long line, and a pipeline over several lines.
 cat >"$DIR/snippet.sh" <<'SNIPPET'
 # 1) cat: Inhalt einer Datei ausgeben, hier die Infos zu deiner Linux-Distribution
 cat /etc/os-release
@@ -348,8 +340,6 @@ osc_swallow_cat() {
 fuzz() {
 	start_mwt
 	local s
-	# resizes and copies spread over the output, then the next round once
-	# the shell is back
 	local n i
 	for s in 1 2 3 4; do
 		n=$(prompts)
@@ -364,7 +354,7 @@ fuzz() {
 		alive || break
 	done
 	if alive; then
-		# the terminal's answers to queries in the noise wait in the input line
+		# The answers to queries in the noise are in the input line.
 		C u
 		T 'echo fuzz-alive' -k Return
 		if try 12 'fuzz-alive'; then ok "4 x 1.5 MB fuzz with resizes"; else gap "alive after fuzz, but output does not come back: $(tail -3 "$DIR/shown" | cut -c1-70 | tr '\n' '|')"; fi
@@ -377,8 +367,8 @@ noncharacters() {
 	start_mwt
 	TS 'python3 -c "import sys;sys.stdout.buffer.write(b\"[\\xef\\xbf\\xbf|\\xef\\xbf\\xbe|\\xf4\\x8f\\xbf\\xbf|\\xf3\\xa0\\x80\\x81]\\n\")"'
 	shown >/dev/null
-	# VT10: noncharacters, which wcwidth() cannot print, take a cell each and
-	# are copied; the tag U+E0001 has width 0 and is dropped
+	# VT10. Noncharacters, which wcwidth() cannot print, take one cell each and are
+	# copied. The tag U+E0001 has width 0 and is dropped.
 	if grep -qxF "$(printf '[\xef\xbf\xbf|\xef\xbf\xbe|\xf4\x8f\xbf\xbf|]')" "$DIR/shown"; then ok "noncharacters survive drawing and copying"
 	else gap "noncharacters: the copy has '$(grep -a '^\[' "$DIR/shown" | od -An -c | tr -s ' \n' ' ' | cut -c1-120)'"; fi
 }
@@ -389,8 +379,7 @@ mid_char_selection() {
 	C l
 	T 'bash ~/flip.sh' -k Return
 	poll running 'flip.sh'
-	# the random pauses meet the row at random points of its flips; each
-	# selection is read once it replaced the mark
+	# The selections meet the row at random points of its flips.
 	local bad=0 n
 	for ((n = 1; n <= 80; n++)); do
 		wl-copy -p -- "$SEL_MARK"
@@ -411,13 +400,10 @@ mid_char_selection() {
 }
 drag_during_flood() {
 	start_mwt
-	# a flood that does not end by itself: Ctrl+C has to end it, and its end
-	# says that the Ctrl+C came through. One that ended before took the Ctrl+C
-	# at the prompt, where the kernel drops what is typed with it.
+	# This flood does not end by itself, so its end shows that Ctrl+C came through.
 	T 'seq 1 2000000000' -k Return
 	v move 100 100; v down left
 	local i
-	# the drag goes on through the flood, then rests past the bottom edge
 	for i in 1 2 3 4 5 6 7 8; do v move $((100 + i * 20)) $((100 + i * 60)); sleep 0.2; done
 	v move 100 690; sleep 1.5
 	C l 2>/dev/null
@@ -435,7 +421,7 @@ select_history() {
 	shown >/dev/null
 	local top
 	top=$(grep -xE '[0-9]+' "$DIR/shown" | head -1)
-	# 24 rows: 23 numbers, 29978 to 30000, and the prompt; config.h's lines above them
+	# On the screen are 29978 to 30000 and the prompt.
 	local first=$((29978 - HIST))
 	if [ "$top" = "$first" ]; then ok "scrollback keeps its $HIST lines, the top shows $top"; else gap "top of the scrollback after 30000 lines: '$top', expected $first"; fi
 	pages Next "$HIST_PAGES"
@@ -444,7 +430,6 @@ select_history() {
 	local n last
 	n=$(timeout 8 wl-paste -n | wc -l)
 	last=$(timeout 8 wl-paste -n | grep -xE '[0-9]+' | tail -1)
-	# from the first one kept to 30000 and the prompt, which ends without a newline
 	if [ "$last" = 30000 ] && [ "$n" = $((HIST + 23)) ]; then ok "a selection over the whole scrollback, $n lines"; else gap "selection over the scrollback: $n lines, expected $((HIST + 23)), last '$last'"; fi
 }
 click_clusters() {
@@ -453,8 +438,8 @@ click_clusters() {
 	TS 'python3 -c "print(\"漢字 👩‍👩‍👧‍👦 éé נסיון abc مرحبا ﻿   x\"*3)"'
 	local x
 	for x in 40 90 140 200 260 320 380 440 500 560 620; do
-		# a triple click, its third a moment later; the drag's press is on
-		# another cell, and so is the next click: each counts one (SEL11)
+		# The third click comes a moment later. The press of the drag and the
+		# next click are each on another cell, so they count one (SEL11).
 		v move "$x" $R1; v click left; v click left; sleep 0.05
 		v click left
 		v move "$x" $R2; v down left; v move $((x + 77)) $R1; v up left
@@ -484,7 +469,7 @@ paste_over_16mb() {
 	copy "$DIR/big.txt"
 	local t0=$SECONDS
 	K v
-	# under PASTE_MAX_MIB: all of it; a drop ends the wait at once
+	# If mwt drops the paste, the wait ends at once.
 	TIMEOUT=200 poll over_done
 	C d
 	poll gone '^cat$'
@@ -495,9 +480,9 @@ paste_over_16mb() {
 	else gap "17 MB paste: ${got:-no} of $all lines arrived ($((SECONDS - t0))s), log: $(grep 'paste' "$LOG" | head -1)"; fi
 	alive || gap "mwt died"
 }
-# What a large paste needed is given back once the program has read it: the
-# raw paste was kept until the next one, and the buffer to the pty never shrank,
-# some 34 MB after a 17 MB paste. SMALL_QUARANTINE, so that ASan lets go too.
+# mwt must give back the memory of a large paste once the program has read it. It once
+# kept some 34 MB after a paste of 17 MB. SMALL_QUARANTINE makes ASan give memory back
+# too.
 paste_memory() {
 	start_mwt "$SMALL_QUARANTINE"
 	local pid r0 r1
@@ -515,9 +500,8 @@ paste_memory() {
 	info "RSS around a 17 MB paste: $r0 kB before, $r1 kB once it was read"
 	if [ "$r1" -gt $((r0 + 8192)) ]; then gap "a 17 MB paste, read, leaves mwt $((r1 - r0)) kB larger"; else ok "a large paste, once read, leaves mwt no larger"; fi
 }
-# A reply behind a large paste the program has not read yet: the limit on
-# replies waiting counted the paste too, and past 1 MiB of it mwt dropped
-# every reply, so a program asking for the cursor waited in vain.
+# A program asks for the cursor while a large paste waits. The limit on replies once
+# counted the paste too, and mwt dropped every reply.
 reply_behind_paste() {
 	cat >"$DIR/rbp.py" <<'PY'
 import fcntl, os, re, select, struct, termios, time, tty
@@ -558,21 +542,20 @@ paste_bidi() {
 	poll file_size "$HOME/bidi.txt" "$(stat -c %s "$DIR/clip")"
 	C d
 	poll gone '^cat$'
-	# PASTE9: what is not a control stays, U+202E too
+	# PASTE9
 	if cmp -s "$DIR/clip" "$HOME/bidi.txt"; then ok "U+202E from a paste reaches the program"
 	else gap "U+202E from a paste: the program got '$(od -An -c "$HOME/bidi.txt" | tr -s ' \n' ' ')'"; fi
 }
 PASTED_ESCAPE='echo a[201~b]52cd'
 paste_escape() {
 	start_mwt
-	# what reaches the shell, the controls gone, in brackets
 	printf 'echo a\033[201~b\033]52\007c\x9bd' >"$DIR/clip"
 	copy "$DIR/clip"
 	kv $((${#PASTED_ESCAPE} + 12))
 	T -k Return
 	if try 6 'a\[201~b\]52cd'; then ok "control bytes stripped from a paste"; else gap "paste result: $(tail -3 "$DIR/shown" | cut -c1-100)"; fi
-	# C1 in UTF-8 (U+009B is CSI, U+0085 NEL) goes too. The screen drops C1
-	# anyway, so what the program got is looked at in a file.
+	# C1 controls in UTF-8 (CSI and NEL) must go too. The screen drops them anyway,
+	# so this looks at what the program got.
 	T 'synced; stty -echo; cat >~/c1.txt; stty echo' -k Return
 	poll cat_runs
 	printf 'a\xc2\x9bb\xc2\x85c\xc3\xa4d\n' >"$DIR/clip"
@@ -588,9 +571,9 @@ paste_escape() {
 		pkill -x cat
 	fi
 }
-# A program that does not read, pasted into again and again: what waits for it
-# is limited as one paste is. sleep 1.5 between pastes: a new one replaces one
-# still being read, and mwt shows nothing of where reading is.
+# A program that does not read is pasted into again and again. What waits has the same
+# limit as one paste. A new paste replaces one that is still being read, so there are
+# 1.5 s between them.
 paste_queue_limit() {
 	start_mwt
 	T 'sleep 300' -k Return
@@ -606,8 +589,8 @@ paste_queue_limit() {
 	T 'echo nach dem paste' -k Return
 	if try 25 'nach dem paste'; then ok "and mwt goes on after it"; else gap "after the dropped paste mwt does not go on"; fi
 }
-# A byte that is not UTF-8 is taken as Latin-1 and doubles: 40 MB of them is
-# 80 MB to send, over the limit.
+# A byte that is not UTF-8 is taken as Latin-1 and becomes two. 40 MB of them are 80 MB
+# to send, which is over the limit.
 paste_latin1_limit() {
 	start_mwt
 	T 'synced; stty -echo; cat >~/l1.txt; stty echo' -k Return
@@ -625,8 +608,8 @@ paste_latin1_limit() {
 	else gap "40 MB of Latin-1: $got bytes reached the program, log: $(grep 'paste' "$LOG" | head -1)"; fi
 	alive || gap "mwt died"
 }
-# ^C, ^Z, ^D, ^U and DEL in pasted text act in the kernel's line discipline,
-# bracketed paste or not; only tab, CR and LF may stay of the controls.
+# ^C, ^Z, ^D, ^U and DEL in pasted text act in the kernel's line discipline, even in
+# bracketed paste. Of the controls only tab, CR and LF may stay.
 PASTED_CONTROLS='echo abcde'
 paste_controls() {
 	start_mwt
@@ -656,7 +639,6 @@ ctrl_c_behind_paste() {
 	poll running '^sleep 300$'
 	copy "$DIR/colon.txt"
 	K v
-	# the paste fills what the kernel holds for sleep, the rest waits in mwt
 	poll queued_over 4000 || gap "the paste did not fill the pty: $(queued) bytes"
 	C c
 	if ! TIMEOUT=3 poll gone '^sleep 300$'; then
@@ -668,15 +650,15 @@ ctrl_c_behind_paste() {
 }
 paste_holds_until_return() {
 	start_mwt
-	# all of the paste is in readline once the shell read it; a line run
-	# before would have written a tick by then
 	paste_file "$DIR/slow.txt"
+	# The shell has read the whole paste now. A line that had run would have written
+	# a tick by then.
 	local a
 	a=0
 	[ -e "$HOME/ticks" ] && a=$(wc -l <"$HOME/ticks")
 	if [ "$a" = 0 ]; then ok "a bracketed paste runs nothing before Return"; else gap "a bracketed paste ran $a lines before Return"; fi
-	# read is not yet inserted, and bash loses a SIGINT that comes meanwhile, on a
-	# bare pty too: it shows a key typed after the paste once it is done with it
+	# bash loses a SIGINT that comes while it inserts the paste, also on a bare pty.
+	# Once it shows a key that is typed after the paste, it is done.
 	T 'zz'
 	poll seen 'zz' || gap "no key after a held paste"
 	local n
@@ -689,7 +671,7 @@ paste_holds_until_return() {
 }
 line_limits() {
 	start_mwt
-	# each paste waited for: keys after it would go out first
+	# Keys that are typed before the paste has arrived would go out first.
 	python3 -c "print('€'*1334, end='')" >"$DIR/clip"
 	paste_file "$DIR/clip"
 	T -k Left -k Left -k Delete -k BackSpace
@@ -713,9 +695,8 @@ line_limits() {
 	if alive && try 8 '3970'; then ok "edits at INPUT_MAX, multibyte at the boundary; a long line runs"; else gap "line limits: $(tail -2 "$DIR/shown" | cut -c1-120)"; fi
 }
 
-# What a paste must do, whatever it looks like: the kernel echoes the lines as
-# they arrive while bash already answers, so prompts and echo mix. Each line of
-# output appears, which takes the 3 backslashes, and the shell has no complaint.
+# What a paste must do, however it looks: each line of output is there, which needs the
+# 3 backslashes, and the shell does not complain. Prompts and echo may mix.
 snippet_results() {
 	local missing=0 l
 	while IFS= read -r l; do
@@ -725,19 +706,19 @@ snippet_results() {
 	if grep -q 'command not found\|syntax error' "$DIR/shown"; then gap "$1: shell errors: $(grep -m1 'command not found\|syntax error' "$DIR/shown" | cut -c1-70)"; fi
 	local a b c
 	a=$(grep -n -m1 -F 'LOGO=' "$DIR/shown" | cut -d: -f1)
-	b=$(grep -n -m1 ':\(/usr\)\?/bin/bash' "$DIR/shown" | cut -d: -f1) # Arch has it in /usr
+	b=$(grep -n -m1 ':\(/usr\)\?/bin/bash' "$DIR/shown" | cut -d: -f1) # in /usr on Arch
 	c=$(grep -n -m1 -F "$(tail -5 "$DIR/snippet.out" | head -1)" "$DIR/shown" | cut -d: -f1)
 	[ "${a:-0}" -lt "${b:-0}" ] && [ "${b:-0}" -lt "${c:-0}" ] || gap "$1: the output is out of order: $a $b $c"
 }
-# The rows of the tall window hold the whole session, the screen is what shows.
+# Makes the window so tall that its rows hold the whole session.
 tall() {
 	swaymsg -q '[app_id="mwt"] resize set 970 670, move position 20 20'
 	poll size_other "24 80"
 	C l
 }
 shows_file() { shown >/dev/null; cmp -s "$1" "$DIR/shown"; }
-# Typed, it reads as a session should. A line that ends a command waits for the
-# prompt: typed while the command runs, the kernel would echo it, then readline.
+# After a line that ends a command this waits for the prompt. What is typed while a
+# command runs would be echoed by the kernel, and again by readline.
 snippet_typed() {
 	start_mwt
 	tall
@@ -759,7 +740,7 @@ snippet_typed() {
 		tail -5 "$DIR/snippet.out"
 		printf '~$'
 	} >"$DIR/snippet.want"
-	# the last prompt is drawn after it is counted
+	# The last prompt is drawn after it was counted.
 	if poll shows_file "$DIR/snippet.want"; then ok "typed: the whole session in order"; else gap "typed: not the session it should be: $(diff "$DIR/snippet.want" "$DIR/shown" | head -3 | cut -c1-90 | tr '\n' '|')"; fi
 }
 snippet_paste() {
@@ -795,24 +776,21 @@ stty_raw_read_in_shell() {
 		try 5 'k=\[.*\]' && info "after Return: $(grep -x 'k=\[.*\]' "$DIR/shown" | tail -1)"
 	fi
 }
-# Output stopped in the kernel (TCOOFF) goes on with the START character where
-# the pty has IXON: Ctrl+Q sends it (INPUT10). Return under INLCR: run.sh.
+# A program stops its output with TCOOFF. Once it goes on, mwt must read it.
 tcoff() {
 	start_mwt
 	T 'python3 -c "import termios;termios.tcflow(0,termios.TCOOFF)"; /bin/echo tcoff-weiter' -k Return
-	# the echo waits in its write while the output is stopped
 	poll running '^/bin/echo tcoff-weiter$' && ! try 1 'tcoff-weiter' ||
 		{ gap "TCOOFF did not stop the output"; return; }
-	# A stop by tcflow() is the kernel's, which Ctrl+Q does not end: TCOON
-	# from outside, and mwt reads on
+	# Ctrl+Q does not end such a stop, unlike one by Ctrl+S. TCOON from outside does.
 	python3 -c "import os,termios;termios.tcflow(os.open('$TTY',os.O_RDWR|os.O_NOCTTY),termios.TCOON)"
 	if try 10 'tcoff-weiter'; then ok "output stopped with TCOOFF goes on after TCOON"; else gap "output stopped with TCOOFF stays stopped after TCOON"; fi
 }
-# vkey <layouts> <combo...>: keys from a vinput with those layouts, Escape first
-# for the key sway hands over on its new keyboard. vinput takes each line with
-# a roundtrip: sway has sent its keys on when it ends.
+# vkey <layouts> <combo...>: keys from a vinput with those layouts. Escape is for the
+# key that sway hands over with a new keyboard. vinput does a roundtrip for each line,
+# so sway has passed on its keys when it ends.
 vkey() { local l=$1; shift; { echo "key Escape"; printf 'key %s\n' "$@"; } | "$VINPUT" 1000 700 "$l" >/dev/null 2>&1; }
-# a program put the pty into cbreak: bash had it canonical again before it ran
+# bash made the pty canonical before the program ran, so -icanon is the program's.
 cbreak_runs() { running "$1" && has_modes -icanon -echo; }
 layouts() { [ "${VIN_LAYOUTS:-}" = 1 ] || { info "skipped: vinput has no layouts"; return 1; }; }
 cyrillic_ctrl_c() {
@@ -854,8 +832,8 @@ raw_paste_ctrl_c() {
 	C c
 	if ! TIMEOUT=2 poll gone time.sleep; then gap "cbreak program: Ctrl+C stuck behind a paste"; pkill -f time.sleep; else ok "cbreak program: Ctrl+C gets through a blocked paste"; fi
 }
-# Ctrl+C drops the rest of a paste. A program that got the opening bracket must
-# get the closing one, or it pastes what is typed next; one that never got the
+# Ctrl+C drops the rest of a paste. A program that got the opening bracket must also get
+# the closing one, or it takes what is typed next as pasted. One that did not get the
 # opening one must not get a closing one. brackets.py says what arrived.
 brackets_result() {
 	TIMEOUT=15 poll test -s "$HOME/brackets.out"
@@ -864,14 +842,13 @@ brackets_result() {
 paste_bracket_on_signal() {
 	start_mwt
 	rm -f "$HOME/brackets.out" "$HOME/go"
-	# "ready" on the screen: mwt has read the start of bracketed paste before
 	local n r
 	n=$(prompts)
 	T 'python3 ~/brackets.py seen ~/brackets.out' -k Return
+	# Once ready shows, mwt has read the start of bracketed paste.
 	poll seen '^ready$'
 	copy "$DIR/colon.txt"
 	K v
-	# it stopped reading, the rest waits
 	poll queued_over 4000 || gap "seen: the paste did not fill the pty: $(queued) bytes"
 	C c
 	r=$(brackets_result)
@@ -881,9 +858,9 @@ paste_bracket_on_signal() {
 	*) gap "Ctrl+C in a paste the program began to read: opening and closing brackets it got: '$r'" ;;
 	esac
 	poll back "$n"
-	# The first paste goes while bracketed paste is off, and what the kernel does not
-	# take waits in mwt; the second, bracketed, waits behind it whole. Ctrl+C
-	# comes after it: in the buffer or still being read, none of it went out.
+	# The first paste comes while bracketed paste is off, and its rest waits in mwt.
+	# The second is bracketed and waits behind it. On Ctrl+C none of the second has
+	# gone out.
 	rm -f "$HOME/brackets.out"
 	T 'python3 ~/brackets.py unsent ~/brackets.out' -k Return
 	poll seen '^ready-unsent$'
@@ -902,7 +879,6 @@ paste_bracket_on_signal() {
 	esac
 	rm -f "$HOME/go"
 }
-# the REPL reads its line itself, as readline does
 repl_runs() { running '^python3$' && has_modes -icanon -echo; }
 python_repl() {
 	start_mwt
@@ -923,7 +899,7 @@ flood_ctrl_c() {
 	n=$(prompts)
 	T 'yes' -k Return
 	poll running '^yes$'
-	sleep 2 # the flood
+	sleep 2 # the time of the flood
 	t0=$(date +%s%N)
 	C c
 	local i
@@ -933,10 +909,8 @@ flood_ctrl_c() {
 	T 'echo flood-ende' -k Return
 	try 10 'flood-ende' || gap "no prompt after the flood"
 }
-# REP of a screenful in insert mode, of a narrow and of a wide character, half a
-# megabyte of it on a large grid. Cell by cell it moved each row once per cell:
-# 0.7 s for each 4 KB at 480x135, a minute and a half in all. Without insert
-# mode it saves less; the oracle in test_vt checks both ways are right.
+# REP fills a screen in insert mode, half a megabyte of it on a large grid. mwt once
+# moved each row for every cell, which took a minute and a half in all.
 rep_flood() {
 	if ldd "$MWT" | grep -q asan; then
 		info "skipped: a measure of time, run without sanitizers"
@@ -963,8 +937,8 @@ sys.stdout.buffer.write(u * (524288 // len(u)) + b"\033[4l\033[2J\033[H")' >"$DI
 	else gap "half a megabyte of REP in insert mode not read in 40 s"; fi
 	C c
 }
-# Queries answered faster than the program reads: the answers wait in mwt. These
-# two measure memory, which ASan's quarantine of freed blocks would otherwise fill.
+# A program sends queries faster than it reads the answers, which wait in mwt. This case
+# and the next measure memory, which ASan's quarantine of freed blocks would fill.
 SMALL_QUARANTINE=ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=1
 reply_flood() {
 	start_mwt "$SMALL_QUARANTINE"
@@ -973,7 +947,7 @@ reply_flood() {
 	local n
 	n=$(prompts)
 	T 'stty -echo; yes $'"'"'\033[c'"'"'' -k Return
-	sleep 8 # the flood, measured at 8 and 28 s
+	sleep 8 # the flood is measured at 8 and 28 s
 	r0=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
 	sleep 20
 	r1=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
@@ -987,13 +961,13 @@ reply_flood() {
 	T 'stty echo; echo flood-weg' -k Return
 	try 10 'flood-weg' && ok "a prompt after the query flood" || gap "no prompt after the query flood: $(tail -2 "$DIR/shown" | cut -c1-70 | tr '\n' '|')"
 }
-# The same without signals: Ctrl+C is a plain byte that waits with the rest.
+# The same without signals: Ctrl+C is a plain byte and waits with the rest.
 reply_flood_raw() {
 	start_mwt "$SMALL_QUARANTINE"
 	local pid r0 r1
 	pid=$(mwtpid)
 	T 'python3 -c "import os,tty;tty.setraw(0);b=b\"\\033[c\"*4096;exec(\"while 1: os.write(1,b)\")"' -k Return
-	sleep 8 # the flood, measured at 8 and 28 s
+	sleep 8 # the flood is measured at 8 and 28 s
 	r0=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
 	sleep 20
 	r1=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
@@ -1004,10 +978,9 @@ reply_flood_raw() {
 	pkill -f 'os.write' 2>/dev/null
 	return 0
 }
-# A program that sets the title over and over: each was a request right away,
-# 100,000 in a few reads, and libwayland before 1.23 ends the connection when
-# its buffer is full. Now the last one goes once a turn, once the compositor has
-# read the rest, and must be the one shown.
+# A program sets the title 100,000 times. mwt once sent a request for each, and
+# libwayland before 1.23 ends the connection when its buffer is full. Now it sends the
+# last one once a turn, when the compositor has read the rest.
 title_is() { [ "$(window_title)" = "$1" ]; }
 title_flood() {
 	start_mwt
@@ -1021,14 +994,12 @@ title_flood() {
 	title=$(window_title)
 	if [ "$title" = "Titel 100000" ]; then ok "the last title is the one shown"; else gap "after 100,000 titles the window shows '$title'"; fi
 }
-# The same with the compositor stopped for 3 s in the middle: it reads nothing,
-# and a title each turn would fill libwayland's buffer. mwt waits until it has
-# read the rest; make oldwayland runs this against libwayland 1.22.
+# The same with the compositor stopped for 3 s, in which a title each turn would fill
+# the buffer. make oldwayland runs this with libwayland 1.22.
 title_flows() { [[ $(window_title) == "Titel "* ]]; }
 title_flood_stalled() {
 	start_mwt
 	T 'for i in $(seq 1000000); do printf "\033]2;Titel %d\007" $i; done; echo titel-ende' -k Return
-	# stopped once the titles come, for 3 s
 	poll title_flows
 	kill -STOP "$SWAY"
 	sleep 3
@@ -1042,8 +1013,8 @@ title_flood_stalled() {
 	title=$(window_title)
 	if [ "$title" = "Titel 1000000" ]; then ok "after the stop the last title is the one shown"; else gap "after the stop the window shows '$title'"; fi
 }
-# All that a day does, over and over, without sanitizers: what mwt holds must not
-# grow once history and caches are full. SOAK_SECONDS sets the length.
+# What a day of use does, over and over. Once the history and the caches are full, mwt
+# must not grow.
 soak() {
 	if ldd "$MWT" | grep -q asan; then
 		info "skipped: ASan's own memory would hide it"
@@ -1056,10 +1027,9 @@ soak() {
 	end=$((SECONDS + ${SOAK_SECONDS:-150}))
 	while [ "$SECONDS" -lt "$end" ]; do
 		i=$((i + 1))
-		# the round's paste goes to the shell, once it is back
 		TP 'seq -f "%078g" 1 7000; printf "\033[?1049h\033[31m漢字 äöü\033[?1049l\033]0;t'"$i"'\007\033[0m\n"'
-		# at 20,20 again: sway shrinks a window about its middle, and a press
-		# outside it, as sel_screen's, takes the keyboard from it
+		# sway shrinks a window around its middle. A press outside it would take
+		# the keyboard away.
 		swaymsg -q "[app_id=\"mwt\"] resize set $((300 + i % 7 * 90)) $((200 + i % 5 * 80)), move position 20 20"
 		sel_screen; K c
 		timeout 3 wl-paste -n >/dev/null
@@ -1067,7 +1037,7 @@ soak() {
 		kv $((${#i} + 6 + 12))
 		C u
 		alive || break
-		# The first rounds fill history, glyph cache and allocator.
+		# The first rounds fill the history, the glyph cache and the allocator.
 		if [ "$first" = 1 ] && [ "$SECONDS" -gt $((end - ${SOAK_SECONDS:-150} / 2)) ]; then
 			first=0
 			r0=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
@@ -1086,7 +1056,7 @@ flood_rss() {
 	local pid r0 r1
 	pid=$(mwtpid)
 	T 'yes "äöü 漢字 $(printf x%.0s {1..60})"' -k Return
-	sleep 10 # the flood, measured at 10 and 35 s
+	sleep 10 # the flood is measured at 10 and 35 s
 	r0=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
 	sleep 25
 	r1=$(awk '/VmRSS/{print $2}' /proc/$pid/status)
@@ -1124,14 +1094,15 @@ args() {
 shells() {
 	LOG=$DIR/log.shells
 	local s rc pw
-	# SHELL12: the passwd entry's next, and SHELL says which runs; /bin/sh
-	# would run the line too
+	# SHELL12. If SHELL is empty, the shell of the passwd entry runs. The line asks
+	# for SHELL, as /bin/sh would run it too.
 	pw=$(getent passwd "$(id -un)" | cut -d: -f7)
 	start_mwt SHELL=
 	T 'echo "sh=$SHELL"' -k Return
 	if try 5 "sh=$pw"; then ok "an empty SHELL falls back to the passwd entry"; else gap "SHELL='': not the passwd entry's $pw: $(grep '^sh=' "$DIR/shown")"; fi
 	stop_mwt
-	# one that cannot be run gives way to the passwd entry's, and says why
+	# A shell that cannot be run is replaced by that of the passwd entry, and mwt
+	# says why.
 	local i
 	for s in /nichtda bash; do
 		start_mwt SHELL="$s"
@@ -1140,7 +1111,7 @@ shells() {
 		if grep -q "^mwt: $s: " "$LOG"; then ok "SHELL='$s': said on stderr"; else gap "SHELL='$s': nothing on stderr"; fi
 		stop_mwt
 	done
-	# -e: the command's code, 127 for one not there, 128 and the signal
+	# The exit code of -e.
 	"$MWT" -e /nichtda/prog >"$LOG" 2>&1
 	rc=$?
 	if [ "$rc" = 127 ]; then ok "mwt -e of a missing program exits 127"; else gap "mwt -e of a missing program: code $rc, not 127"; fi
@@ -1148,8 +1119,8 @@ shells() {
 	"$MWT" -e sh -c 'kill -TERM $$' >"$LOG" 2>&1
 	rc=$?
 	if [ "$rc" = 143 ]; then ok "mwt -e of one killed by SIGTERM exits 143"; else gap "mwt -e killed by SIGTERM: code $rc, not 143"; fi
-	# The pty's end may come before the pidfd's: each time the code, not the
-	# 0 of a shell mwt hung up on.
+	# The end of the pty may come before that of the pidfd, and mwt must not take
+	# the shell for one that it hung up on.
 	local bad=0
 	for ((i = 0; i < 20; i++)); do
 		"$MWT" -e sh -c 'exit 7' >"$LOG" 2>&1
@@ -1157,12 +1128,12 @@ shells() {
 		[ "$rc" = 7 ] || bad=$((bad + 1))
 	done
 	if [ "$bad" = 0 ]; then ok "mwt -e of 'exit 7' exits 7, 20 of 20"; else gap "mwt -e of 'exit 7': $bad of 20 not 7 (last $rc)"; fi
-	# the window closed: 0, though the shell ends with a code of its own
+	# The window is closed: 0, whatever code the shell ends with.
 	"$MWT" -e sh -c 'trap "exit 3" HUP; while :; do sleep 0.1; done' >"$LOG" 2>&1 &
 	local pid=$!
 	if wait_mwt; then
 		swaymsg -q '[app_id="mwt"] kill'
-		# at most 5 s, the 2 s mwt gives the shell and more: then a gap, not a hang
+		# 5 s at most, as mwt gives the shell 2 s.
 		for ((i = 0; i < 25; i++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
 		if kill -0 "$pid" 2>/dev/null; then
 			gap "mwt with its window closed did not end within 5 s"
@@ -1180,10 +1151,8 @@ shells() {
 	check_log
 	: >"$LOG"
 }
-# With no terminfo mwt warns on stderr. Closed at the start, fd 2 may by then be
-# the Wayland socket, and the message must not end up in it.
-# Started by a program that blocks signals, mwt must not hand the mask on: the
-# shell and what it runs would never see SIGINT or SIGTERM.
+# mwt must not pass on a mask of blocked signals, or the shell would never see SIGINT or
+# SIGTERM.
 blocked_signals() {
 	LOG=$DIR/log.$CASE
 	(cd "$HOME" && python3 -c 'import os, signal, sys
@@ -1193,13 +1162,15 @@ os.execv(sys.argv[1], sys.argv[1:])' "$MWT" >"$LOG" 2>&1 &)
 	T 'grep SigBlk /proc/self/status | tr -d "\t "' -k Return
 	if try 10 'SigBlk:0000000000000000'; then ok "a program in mwt starts with no signals blocked"
 	else gap "a program in mwt inherits a signal mask: $(shown | grep '^SigBlk' | head -1)"; fi
-	# mwt itself too: SIGTERM, blocked when it started, ends it
+	# SIGTERM must also end mwt itself, though it was blocked at the start.
 	pkill -TERM -x "$NAME"
 	local i
 	for ((i = 0; i < 30; i++)); do alive || break; sleep 0.1; done
 	if alive; then gap "mwt started with SIGTERM blocked does not end on it"
 	else ok "mwt started with SIGTERM blocked ends on it"; fi
 }
+# Without a terminfo entry mwt warns on stderr. If fd 2 was closed at the start, it may
+# by then be the Wayland socket.
 closed_stdio() {
 	LOG=$DIR/log.closed
 	: >"$LOG"
@@ -1210,8 +1181,7 @@ closed_stdio() {
 	T 'echo stdio-ok' -k Return
 	if alive && try 5 'stdio-ok'; then ok "closed stdio with a message for stderr"; else gap "started with stderr closed, its own stderr message goes into the Wayland socket (fd 2): alive=$(alive && echo y || echo n)"; fi
 }
-# TERMINFO_DIRS with the entry in its twelfth directory: mwt looked through
-# eight and fell back to xterm-256color.
+# The entry is in the twelfth directory. mwt once looked through only eight.
 terminfo_dirs() {
 	mkdir -p "$DIR/noterm"
 	cp "$HOME/.bashrc" "$DIR/noterm/"
@@ -1222,7 +1192,7 @@ terminfo_dirs() {
 	if try 10 'term=mwt'; then ok "the entry in the twelfth of TERMINFO_DIRS is found"
 	else gap "TERMINFO_DIRS with twelve entries: $(shown | grep '^term=' | head -1)"; fi
 	stop_mwt
-	# TERMINFO alone, as ncurses looks there first
+	# TERMINFO alone, which ncurses looks at first.
 	start_mwt HOME="$DIR/noterm" TERMINFO="$HOME/.terminfo"
 	T 'echo "term=$TERM"' -k Return
 	if try 10 'term=mwt'; then ok "the entry in TERMINFO is found"
@@ -1246,15 +1216,13 @@ exit_with_jobs() {
 	pkill -f 'while :' 2>/dev/null
 }
 has_pidfd() { ls -l "/proc/$(mwtpid)/fd" 2>/dev/null | grep -q 'anon_inode:\[pidfd\]'; }
-# Without a pidfd, as before Linux 5.3 or under seccomp: the shell's end is seen
-# all the same, also with jobs that keep the pty open. mwt stayed for good.
+# Without a pidfd, as before Linux 5.3 or under seccomp, mwt once stayed for good if
+# jobs kept the pty open.
 no_pidfd() {
 	start_mwt LD_PRELOAD="$FAILPIDFD" ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0
 	has_pidfd && { gap "the preload took no effect: mwt holds a pidfd"; return 0; }
-	# while the shell runs, with a job, mwt runs: asked four times a second, the
-	# child is there
 	TP 'sleep 1000 &'
-	sleep 2 # the time is the check: eight questions, each must find the child
+	sleep 2 # mwt asks four times a second, and must find the child each time
 	if alive; then ok "without a pidfd mwt stays while the shell runs"
 	else gap "without a pidfd mwt ended while the shell ran"; return 0; fi
 	T '(while :; do echo x; sleep 0.01; done) & exit' -k Return
@@ -1265,9 +1233,8 @@ no_pidfd() {
 	pkill -f 'while :' 2>/dev/null
 	return 0
 }
-# The same, started with SIGCHLD ignored: the kernel reaped the shell, waitpid
-# got ECHILD, and jobs on the pty kept mwt for good. Python execs straight into
-# mwt, as in blocked_signals: a shell between could reset the signal.
+# The same with SIGCHLD ignored: the kernel reaped the shell, and waitpid got ECHILD.
+# Python execs mwt directly, as a shell in between could reset the signal.
 no_pidfd_sigchld() {
 	LOG=$DIR/log.$CASE
 	(cd "$HOME" && LD_PRELOAD="$FAILPIDFD" ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 \
@@ -1298,7 +1265,7 @@ close_ignores_hup() {
 	pid=$(mwtpid)
 	swaymsg -q '[app_id="mwt"] kill'
 	TIMEOUT=1 poll no_window || gap "the window stays up while mwt waits for the shell"
-	# mwt gives the shell 2 s
+	# mwt gives the shell 2 s.
 	if ! TIMEOUT=4 poll gone_pid "$pid"; then gap "mwt runs on without a window: its shell ignores SIGHUP"; else ok "a shell that ignores SIGHUP does not keep mwt after the window is closed"; fi
 	if pgrep -f "trap '' HUP" >/dev/null; then ok "the shell that ignores SIGHUP is not killed"; else gap "mwt killed a shell that ignores SIGHUP"; fi
 	pkill -9 -f "trap '' HUP" 2>/dev/null
@@ -1312,18 +1279,18 @@ tiny() {
 	poll size_other "24 80"
 	local small x y w h
 	small=$(stty -F "$TTY" size)
-	# mwt's minimum size: a grid of one cell, where a wide character never fits
+	# In a grid of one cell a wide character never fits.
 	[ "$small" = "1 1" ] || gap "the smallest window is $small, not 1 1"
 	read -r w h < <(window_rect)
 	TP 'python3 -c "print(\"漢字🙂é\"*200)"'
 	python3 -c "print('漢'*1300, end='')" >"$DIR/clip"
 	paste_file "$DIR/clip"
-	# no keys for readline that move back here: bash 5.3 dies of them on one
-	# row of one or two columns (BUGS.md)
+	# No keys that move back in readline may be used here. bash 5.3 dies of them on
+	# one row of one or two columns (BUGS.md).
 	sel_screen; K c
-	# in the window: a press beside it would take the keyboard away
+	# Inside the window, as a press beside it would take the keyboard away.
 	v move $((20 + w / 2)) $((20 + h / 2)); v click left; v click left; v click left
-	# sway keeps the middle of a window it resizes, here far past the left edge
+	# sway keeps the middle of the window, which is here far beyond the left edge.
 	swaymsg -q '[app_id="mwt"] resize set 800 500, move position 20 20'
 	poll size_other "$small"
 	C u
@@ -1358,13 +1325,13 @@ fd_leak() {
 		v move 100 100; v click middle
 		C u
 	done
-	# the last pastes may still be read: what counts is where it settles
+	# The last pastes may still be read.
 	FD_PID=$pid FD_MAX=$((a + 3)) poll fds_settled
 	b=$(ls /proc/"$pid"/fd | wc -l)
 	if [ "$b" -gt $((a + 3)) ]; then gap "file descriptors: $a -> $b after 25 paste/copy rounds"; else ok "file descriptors stay at $a -> $b"; fi
 }
-# An fd left open by whoever starts mwt is not for the shell: mwt's own are
-# CLOEXEC, this one is not.
+# An fd that whoever starts mwt left open must not reach the shell. mwt's own are
+# CLOEXEC, and this one is not.
 fd_to_child() {
 	exec 5>"$DIR/inherited"
 	start_mwt
@@ -1377,8 +1344,8 @@ fd_to_child() {
 	elif grep -q inherited "$HOME/fds.txt"; then gap "the shell has an fd mwt was started with: $(grep inherited "$HOME/fds.txt" | cut -c1-90)"
 	else ok "an fd mwt was started with does not reach the shell"; fi
 }
-# Readers that ask and never read: wl-paste reads everything into a file of its
-# own first and never stalls, stallreader does.
+# Readers that ask and never read. wl-paste would not do, as it reads everything into a
+# file first.
 stalled_pipes() {
 	start_mwt
 	TIMEOUT=30 TS "seq -f '%078g' 1 6000"
@@ -1394,13 +1361,12 @@ stalled_pipes() {
 	if try 3 'responsive'; then ok "3 readers that ask for $want bytes and never read"; else gap "a clipboard reader that does not read blocks mwt"; fi
 	got=$(timeout 5 wl-paste -n | wc -c)
 	if [ "$got" = "$want" ]; then ok "the clipboard is served whole next to them ($got bytes)"; else gap "clipboard next to stalled readers: $got of $want bytes"; fi
-	# still within the readers' 60 s, so nothing above got through by their exit
 	kill -0 "$sp" 2>/dev/null || gap "stallreader ended early, the checks above prove nothing"
 	kill "$sp" 2>/dev/null
 	wait "$sp" 2>/dev/null
 }
-# All 16 of mwt's transfers (CLIP_SENDS_MAX) held by readers that do not read: the
-# 17th cuts the oldest off, and only that one.
+# Readers that do not read hold all 16 of mwt's transfers (CLIP_SENDS_MAX). The 17th
+# must cut off the oldest one, and no other.
 stalled_slots() {
 	start_mwt
 	TIMEOUT=30 TS "seq -f '%078g' 1 6000"
@@ -1412,15 +1378,14 @@ stalled_slots() {
 	poll grep -q stalled "$DIR/stall.out" || { gap "stallreader did not stall: $(head -1 "$DIR/stall.out")"; kill "$sp"; return 0; }
 	if poll grep -qx 'hup 0' "$DIR/stall.out"; then ok "the 17th reader that does not read cuts the oldest off"
 	else gap "17 readers that do not read: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"; fi
-	# by the prompt: a read of the screen takes a transfer too, through the
-	# primary selection
+	# A read of the screen would take a transfer too.
 	TP 'echo responsive' && ok "and mwt goes on"
 	[ "$(grep -c '^hup' "$DIR/stall.out")" = 1 ] || gap "17 readers, cut off: $(grep '^hup' "$DIR/stall.out" | tr '\n' ' ')"
 	kill -0 "$sp" 2>/dev/null || gap "stallreader ended early, the checks above prove nothing"
 	kill "$sp" 2>/dev/null
 	wait "$sp" 2>/dev/null
 }
-# A source that takes a paste and sends nothing: mwt must not wait for it.
+# A source that takes a paste and sends nothing. mwt must not wait for it.
 silent_source() {
 	start_mwt
 	local sp pid a b i
@@ -1432,8 +1397,7 @@ silent_source() {
 	poll grep -q '^send' "$DIR/src.out" || gap "the source was never asked: $(head -c 200 "$DIR/src.out")"
 	T 'echo trotz-paste' -k Return
 	if try 5 'trotz-paste'; then ok "typing goes on while a paste source sends nothing"; else gap "a paste source that sends nothing blocks mwt"; fi
-	# Ctrl+C drops a paste still being read (SHELL8): mwt closes its end of
-	# the source's pipe
+	# SHELL8
 	grep -q '^reader gone' "$DIR/src.out" && gap "mwt let go of the paste before Ctrl+C"
 	C c
 	if poll grep -q '^reader gone' "$DIR/src.out"; then ok "Ctrl+C drops a paste the source has not sent yet"
@@ -1448,8 +1412,8 @@ silent_source() {
 	T 'echo nach-quelle' -k Return
 	try 5 'nach-quelle' && ok "and it ends with the source" || gap "no prompt after the silent source ended"
 }
-# A source that writes in a plain loop and takes a failed write for the end. mwt
-# once gave it the non-blocking end of the pipe, which cut a paste off at 64 KiB.
+# A source that writes in a plain loop and takes a failed write for the end. mwt once
+# gave it the non-blocking end of the pipe, which cut off a paste at 64 KiB.
 plain_source() {
 	start_mwt
 	local sp got
@@ -1467,7 +1431,7 @@ plain_source() {
 	kill "$sp" 2>/dev/null
 	wait "$sp" 2>/dev/null
 }
-# A source that never stops writing: mwt must stay usable and must not fill memory.
+# A source that never stops writing. mwt must stay usable and must not fill memory.
 flood_source() {
 	start_mwt "$SMALL_QUARANTINE"
 	local sp pid r0 r1
@@ -1491,9 +1455,9 @@ flood_source() {
 	TP ':'
 	alive || gap "mwt died with a paste that does not end"
 }
-# Runs mwt with how it ended in $DIR/rc: its exit code, or "sig N" for a signal
-# that killed it. A code of 128 and more is no crash: mwt passes on the one its
-# shell died of, and the shell gets the limits a case sets for mwt.
+# Runs mwt and writes its exit code to $DIR/rc, or "sig N" for a signal. A code of 128
+# or more is no crash, as mwt passes on that of its shell, which has the limits of the
+# case too.
 start_rc() {
 	LOG=$DIR/log.$CASE
 	rm -f "$DIR/rc" "$PROMPTS"
@@ -1503,7 +1467,7 @@ start_rc() {
 	shell_tty
 	return 0
 }
-# A crash is a gap, ending with a message is fine.
+# A crash is a gap. Ending with a message is fine.
 rc_ok() {
 	local rc
 	alive && return 0
@@ -1524,7 +1488,8 @@ fd_limit() {
 		check_log
 		stop_mwt
 	done
-	# Taken away while it runs: a new pipe or an fd in a message can fail.
+	# Now they are taken away while mwt runs. A new pipe, or an fd in a message, can
+	# then fail.
 	start_rc "$MWT"
 	local pid used
 	pid=$(mwtpid)
@@ -1547,35 +1512,32 @@ fd_limit() {
 		ok "no file descriptors left: mwt ends cleanly"
 	fi
 }
-# ASan reserves terabytes, so only without sanitizers.
+# ASan reserves terabytes, so this runs only without sanitizers.
 resized_or_dead() { size_other "24 80" || dead; }
 low_memory() {
 	if ldd "$MWT" | grep -q asan; then
 		info "skipped: built with ASan, which cannot run under a limit"
 		return 0
 	fi
-	# root's fontconfig writes the system's cache, whatever XDG_CACHE_HOME says
+	# As root, fontconfig writes the system's cache, whatever XDG_CACHE_HOME says.
 	if [ "$(id -u)" = 0 ]; then
 		info "skipped as root: fontconfig short of memory could empty the system's font cache (BUGS.md)"
 		return 0
 	fi
 	local mb pid vm room now
-	# fontconfig short of memory can cache a font directory as empty, and
-	# every start after it finds no font (BUGS.md): a cache for each limit,
-	# and one for the start that runs into a limit later. From 16 MB: below,
-	# fontconfig, libxkbcommon and FreeType crash at some limits (BUGS.md)
+	# Without memory, fontconfig may cache a font directory as empty, and no later
+	# start finds a font. So each limit has its own cache. Below 16 MB, fontconfig,
+	# libxkbcommon and FreeType crash at some limits (BUGS.md).
 	for mb in 16 24 32 48 64 96 128; do
 		start_rc env XDG_CACHE_HOME="$DIR/cache.$mb" prlimit --as=$((mb * 1048576)) "$MWT"
-		# short of memory mwt may drop what it cannot hold: rc_ok judges, the
-		# steps wait without a gap (TRY)
+		# With TRY a step that waits in vain is no gap. rc_ok decides.
 		TRY=1 TP 'seq 1 300'
 		rc_ok "started with $mb MB"
 		info "$mb MB: $(alive && echo runs || echo "ends with code $(cat "$DIR/rc" 2>/dev/null)")"
 		stop_mwt
 	done
-	# Used up while it runs: history, a large window, a large selection.
-	# A line of the scrollback takes about 1 kB: half as many kB as config.h
-	# has lines are room to start in, and not enough for all of them.
+	# Now memory runs out while mwt runs. A line of the scrollback takes about 1 kB,
+	# so half as many kB as config.h has lines are not enough for all of them.
 	start_rc env XDG_CACHE_HOME="$DIR/cache.run" "$MWT"
 	pid=$(mwtpid)
 	if [ -z "$pid" ]; then
@@ -1587,8 +1549,8 @@ low_memory() {
 	prlimit --pid "$pid" --as=$(((vm + room) * 1024))
 	TRY=1 TIMEOUT=30 TS "seq -f \"%078g\" 1 $((HIST + 1000))"
 	rc_ok "out of memory in the scrollback"
-	# Still there, it has to have come near the limit: else nothing was tested.
-	# Without a size it is gone, which it is soon after the limit.
+	# If mwt is still there, it must have come near the limit, or nothing was
+	# tested.
 	now=$(awk '/VmSize/{print $2}' "/proc/$pid/status" 2>/dev/null)
 	[ -z "$now" ] || [ $((now - vm)) -ge $((room / 2)) ] || gap "the scrollback did not get to the limit: $((now - vm)) of $room kB taken"
 	swaymsg -q '[app_id="mwt"] resize set 970 670' 2>/dev/null
@@ -1602,12 +1564,10 @@ low_memory() {
 	rc_ok "out of memory on a large copy and paste"
 	info "$(alive && echo "mwt lives on a tight memory limit" || echo "mwt ended when memory ran out")"
 }
-# the screen is no longer the one in before.ppm
 shot_differs() { grim -t ppm "$DIR/after.ppm" 2>/dev/null; ! cmp -s "$DIR/before.ppm" "$DIR/after.ppm"; }
-# A buffer that cannot be made leaves the old one as it was. It used to be freed
-# first and keep its size: a window back at that size drew into freed memory.
-# Both buffers are in use at 80x24; with memfd_create failing, a new size cannot
-# get a new one, and the window back at 80x24 finds the old size again.
+# mwt once freed the old buffer before it made the new one, and did not forget the old
+# one's size. If the new one failed and the window went back to the old size, mwt drew
+# into freed memory. At 80x24 both buffers are in use, so a new size needs a new buffer.
 buffer_fail() {
 	local fail=$DIR/fail-memfd
 	rm -f "$fail"
@@ -1617,8 +1577,7 @@ buffer_fail() {
 	local w0 h0
 	read -r w0 h0 < <(window_rect)
 	touch "$fail"
-	# The new size meets the failure before the old one comes back: both at
-	# once may leave the size as it was before a buffer is made.
+	# If both sizes came at once, no buffer might be asked for.
 	swaymsg -q "[app_id=\"mwt\"] resize set $((w0 + 150)) $((h0 + 100))"
 	poll grep -q 'no [0-9]*x[0-9]* buffer: memfd_create' "$LOG" || gap "the new size never met the failure: $(tail -1 "$LOG")"
 	swaymsg -q "[app_id=\"mwt\"] resize set $w0 $h0"
@@ -1628,11 +1587,10 @@ buffer_fail() {
 		rm -f "$fail"
 		return
 	fi
-	# sway may wait for a commit at the size that had no buffer before it sends the
-	# old one again
+	# sway may wait for a commit before it sends the old size again.
 	poll size_is "24 80" || gap "after a failed buffer the grid is $(stty -F "$TTY" size)"
-	# by the picture, which a frame into a freed buffer would not change; then
-	# the text, by the selection, whose drag changes the picture
+	# A frame into a freed buffer would not change the picture. The drag of try
+	# does, so the picture comes first.
 	grim -t ppm "$DIR/before.ppm" 2>/dev/null
 	T 'echo zurueck' -k Return
 	if poll shot_differs && try 10 'zurueck'; then ok "a failed buffer leaves the old one, mwt goes on at the old size"; else gap "after a failed buffer mwt does not go on"; fi
@@ -1643,8 +1601,8 @@ buffer_fail() {
 	TP ':'
 	alive || gap "with memfd_create back, a new size killed mwt"
 }
-# memfd_create failing from the start: no buffer, so the window never shows.
-# mwt went on invisible, with the shell running; it has to say so and end.
+# Without any buffer the window never shows. mwt once went on invisibly. It must say so
+# and end.
 first_buffer_fail() {
 	local fail=$DIR/fail-memfd i
 	touch "$fail"
@@ -1664,7 +1622,6 @@ compositor_dies() {
 	local i
 	for ((i = 0; i < 25; i++)); do [ -s "$DIR/rc" ] && break; sleep 0.2; done
 	if alive; then gap "mwt survives its compositor"; else ok "mwt ends with the compositor: $(tail -1 "$LOG" | cut -c1-90)"; fi
-	# mwt's failure, not a window closed
 	local rc
 	rc=$(cat "$DIR/rc" 2>/dev/null)
 	if [ "$rc" = 125 ]; then ok "mwt exits 125 without its compositor"; else gap "mwt without its compositor: code ${rc:-none}, not 125"; fi

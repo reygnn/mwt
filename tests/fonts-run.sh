@@ -1,9 +1,10 @@
 #!/bin/bash
-# Container side of `make fonts`: tests/fallback.py with a plain build, for the
-# timings, and with sanitizers, for what the fallback faces allocate and free;
-# font.c out of memory, its cache, lookup, styles and a .ttc (font_*.c); and a
-# font's size in a locale with a decimal comma (tests/comma.py, util.h UTIL16), here
-# as this image's fontconfig (2.17) reads such a size wrong where 2.18 does not.
+# Container side of make fonts. Runs tests/fallback.py with a plain build for the
+# timings, and with sanitizers for what the fallback faces allocate and free. Then
+# font.c without memory, its cache, lookup, styles and a .ttc (font_*.c), and a font's
+# size in a locale with a decimal comma (tests/comma.py, UTIL16 in util.h). That one is
+# here because this image has fontconfig 2.17, which reads such a size wrong. 2.18 does
+# not.
 set -u
 fail=0
 mkdir -p ~/w
@@ -23,7 +24,7 @@ case $mono in
 *) echo "FAIL: monospace should stay DejaVu Sans Mono"; fail=1 ;;
 esac
 fc-match -f 'emoji goes to %{family} (%{file})\n' 'monospace:charset=1f642'
-# fontconfig keeps what it read on its first use for good, as in leaks.py.
+# fontconfig keeps for good what it read on its first use, as in leaks.py.
 printf 'leak:libfontconfig\nleak:libexpat\n' >"$HOME/lsan.supp"
 echo "=== font.c out of memory ==="
 make -s font_oom 2>&1 | grep -E 'warning|error'
@@ -51,8 +52,8 @@ ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS=suppressions=$HOME/lsan.supp:print_supp
 	./font_ttc || fail=1
 echo "=== fallback glyphs: fitted, monospaced first ==="
 make -s font_fallback 2>&1 | grep -E 'warning|error'
-# D2Coding Bold cut to the hanja Droid Sans Fallback has: a monospaced font that
-# adds nothing to the proportional one before it
+# D2Coding Bold, cut to the hanja of Droid Sans Fallback: a monospaced font that adds
+# nothing to the proportional one before it.
 python3 -I -c '
 import logging, sys
 logging.disable(logging.WARNING)  # FFTM, which it drops

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Host side of `make profile`: tests/profile-run.sh in the image `make evil` uses,
-# with the sources read-only and no network, so a running session is not touched.
-# PROFILE_WORK picks loads, PROFILE_GRID and PROFILE_RES the window and the output.
+# Host side of make profile. Runs tests/profile-run.sh in the image of make evil, with
+# the sources read-only and no network, so a running session is not touched.
+# PROFILE_WORK picks loads. PROFILE_GRID and PROFILE_RES set the window and the output.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 podman build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1

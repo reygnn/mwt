@@ -1,7 +1,7 @@
 #!/bin/bash
-# Container side of `make oldwayland`: evil.sh's cases that flood the compositor
-# with requests, against libwayland 1.22. A plain build: what fails here is the
-# connection, not memory, and make evil has the sanitizers.
+# Container side of make oldwayland. Runs the cases of evil.sh that flood the compositor
+# with requests, with libwayland 1.22. It is a plain build, as this is about the
+# connection. Memory errors are found by make evil, which has the sanitizers.
 set -u
 mkdir -p ~/w
 cp -r /src/mwt ~/w/mwt

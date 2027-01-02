@@ -1,7 +1,7 @@
 #!/bin/bash
-# Runs a Python test under a headless sway of its own, so a running session is not
-# touched: tests/headless.sh tests/pixel.py. tests/mwtlib.py is its side of this.
-# Needs sway, wtype, grim, tic, python3 and vinput from mwc.
+# Runs a Python test under a headless sway of its own, so that a running session is not
+# touched: tests/headless.sh tests/pixel.py. tests/mwtlib.py is the other side of this.
+# Needs sway, wtype, grim, tic, python3 and mwc's vinput.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/lib.sh
@@ -15,11 +15,11 @@ done
 [ -x "$VINPUT" ] || { echo "FAIL: $VINPUT not built (make build/vinput in mwc)"; exit 1; }
 
 HARNESS_SHELL=/bin/sh harness_dir headless
-# the pointer hidden, so that no screenshot has it over the cells under test
+# The pointer is hidden, so that it is in no screenshot.
 sway_conf "seat * hide_cursor 100"
 SWAY=
 trap harness_cleanup EXIT
-# SWAY_WAYLAND_DEBUG: sway logs the protocol too, as tests/wayland.py reads it
+# With SWAY_WAYLAND_DEBUG sway also logs the protocol, for tests/wayland.py.
 env ${SWAY_WAYLAND_DEBUG:+WAYLAND_DEBUG=server} sway -c "$DIR/sway.conf" >"$DIR/sway.log" 2>&1 &
 SWAY=$!
 sway_wait || { echo "FAIL: sway did not start"; exit 1; }

@@ -1,13 +1,13 @@
 #!/bin/bash
-# Host side of `make evil`: builds the image and runs tests/container-run.sh in
-# it, with the sources read-only and no network. mwc's sources are those of
-# tests/mwc.commit (tests/mwc-src.sh).
-# PODMAN is what builds and runs the containers, podman; the CI has docker.
+# Host side of make evil. Builds the image and runs tests/container-run.sh in it, with
+# the sources read-only and no network. mwc's sources are those of tests/mwc.commit
+# (tests/mwc-src.sh). PODMAN names what builds and runs the containers. It is podman by
+# default, and docker in the CI.
 #
-# With sections given (tests/container.sh headless redraw) one
-# container runs them. Without, the timing cases run first and alone, as other load would change
-# what they measure; then the rest in four containers at once, each with pids
-# of its own. EVIL_JOBS=1 runs everything in one container, in order.
+# With sections (tests/container.sh headless redraw), one container runs them. Without,
+# the timing cases run first and alone, as other load would change what they measure.
+# Then four containers run the rest at once, each with its own pids. EVIL_JOBS=1 runs
+# everything in one container, in order.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh
@@ -16,13 +16,12 @@ PODMAN=${PODMAN:-podman}
 box() {
 	"$PODMAN" run --rm --network=none --tmpfs /tmp/.X11-unix:mode=1777 "$@"
 }
-# bash reads container-run.sh as it goes: from a copy, so that an edit to the
-# sources meanwhile does not change what a running container does
+# bash reads container-run.sh while it runs it. So it runs a copy, and the sources can
+# be edited meanwhile.
 LOGS=$(mktemp -d /tmp/mwt-evil.XXXXXX) || exit 1
-trap 'rm -rf "$LOGS" "$MWC_TMP"' EXIT # mwc-src.sh's too
+trap 'rm -rf "$LOGS" "$MWC_TMP"' EXIT # that of mwc-src.sh too
 cp tests/container-run.sh "$LOGS/run.sh"
-# What container-run.sh reads goes in where it is set here:
-# REDRAW_SECONDS, REDRAW_SEED, XTERM_CASES, XTERM_MOST, XTERM_SEED.
+# The variables that container-run.sh reads, if they are set.
 PASS=()
 for v in REDRAW_SECONDS REDRAW_SEED XTERM_CASES XTERM_MOST XTERM_SEED; do
 	[ -n "${!v:-}" ] && PASS+=(-e "$v=${!v}")

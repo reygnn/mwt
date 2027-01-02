@@ -1,8 +1,8 @@
 #!/bin/bash
-# Container side of `make profile`, under a headless sway with Pixman. CPU time is
-# mwt's alone, the compositor's does not count. The build keeps frame pointers and
-# what is called once, as loop(), apart from its caller, so its times are a little
-# above a plain -O2.
+# Container side of make profile, under a headless sway with Pixman. Only the CPU time
+# of mwt counts, and not the compositor's. The build keeps frame pointers, and functions
+# that are called once, like loop(), stay apart from their caller. So the times are a
+# little above a plain -O2.
 set -u
 WORK=${PROFILE_WORK:-yes seq text sgr rgb cjk screen cup videos cell scroll full same region latency}
 SRC=$HOME/w/mwt
@@ -41,7 +41,7 @@ sway_wait || { echo "sway did not start"; exit 1; }
 MWT="$SRC/mwt -g $PROFILE_GRID -e"
 echo "grid $PROFILE_GRID, output $PROFILE_RES, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)"
 
-# A run under the sampler: seconds, CPU, frames and where the time went.
+# A run under the sampler. Prints seconds, CPU, frames, and where the time went.
 profiled() {
 	local name=$1
 	shift
@@ -71,10 +71,10 @@ paced() {
 	echo "  $(cat "$report") of 480 updates written in time"
 }
 
-# From Ctrl+C until the flood has stopped, sent by a real key press. The shell runs
-# on after it, which is what shows the flood ended: yes dies, and the file appears.
-# The wtype that only sleeps keeps a keyboard on the seat: without one no window
-# has focus, and the key goes nowhere.
+# How long it takes from Ctrl+C until a flood has stopped. The key is a real press. yes
+# ends, and the shell goes on and makes a file, which shows that the flood ended. One
+# wtype only sleeps and keeps a keyboard on the seat. Without a keyboard no window has
+# the focus, and the key would be lost.
 latency() {
 	echo "=== Ctrl+C during yes, 5 times, ms:"
 	local i j t0 t1 pid hold line=

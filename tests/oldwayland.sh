@@ -1,7 +1,7 @@
 #!/bin/bash
-# Host side of `make oldwayland`: builds the image (tests/Containerfile.2404) and
-# runs tests/oldwayland-run.sh in it, with the sources read-only and no network.
-# mwc's sources, for vinput, are those of tests/mwc.commit (tests/mwc-src.sh).
+# Host side of make oldwayland. Builds the image (tests/Containerfile.2404) and runs
+# tests/oldwayland-run.sh in it, with the sources read-only and no network. mwc's
+# sources, for vinput, are those of tests/mwc.commit (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh

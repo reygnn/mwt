@@ -1,6 +1,6 @@
-# libFuzzer dictionary for the drawing (tests/fuzz_draw.c): the commands of a scene
-# as sim_scene() of tests/drawsim.h reads them, a byte with the arguments after it.
-# The pieces of output kept there, by their number (sim_says):
+# libFuzzer dictionary for tests/fuzz_draw.c: the commands of a scene as sim_scene() in
+# tests/drawsim.h reads them, each one byte with its arguments. First its pieces of
+# output, by their number in sim_says.
 says_lf="\x01\x00"
 says_crlf="\x01\x01"
 says_cr="\x01\x02"
@@ -57,17 +57,16 @@ says_cup_5_1="\x01\x34"
 says_cup_99_99="\x01\x35"
 says_cup_2_3="\x01\x36"
 says_letters="\x01\x37"
-# a frame, and which pictures are let go of after it: none, the other, this one, both
+# A frame, and which pictures are let go of after it: none, the other, this one, both.
 frame_held="\x02"
 frame="\x12"
 frame_gl="\x22"
 frame_both="\x32"
-# a line and a frame: what scrolls
+# A line and a frame, which scrolls.
 line_frame="\x01\x01\x12"
 lf_frame="\x01\x00\x12"
 lf_frame_gl="\x01\x00\x22"
-# the rest: a picture let go of, a configure without and with its grid, the grid,
-# other cells, the selection, the view, the focus, the scroll callback
+# The other commands.
 release_0="\x03"
 release_1="\x13"
 configure="\x04\x35\x27"
@@ -89,7 +88,7 @@ focus_off="\x0d"
 focus_on="\x1d"
 scroll_yes="\x0e"
 scroll_no="\x1e"
-# what else comes to the window (SIM_EVENT)
+# What else comes to the window (SIM_EVENT).
 turn="\x0f"
 turn_done="\x1f"
 done="\x2f"
@@ -105,7 +104,7 @@ no_memory="\xbf"
 timer="\xcf"
 no_timer="\xdf"
 same="\xef"
-# output as bytes: a length, then that many
+# Output as bytes: a length, and then that many.
 text_cup="\x00\x06\x1b\x5b\x34\x3b\x31\x48"
 text_region="\x00\x06\x1b\x5b\x32\x3b\x35\x72"
 text_region_top="\x00\x06\x1b\x5b\x31\x3b\x35\x72"

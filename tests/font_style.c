@@ -253,8 +253,8 @@ static void spec_style(const char *spec, struct font *plain)
 }
 
 /* The other faces keep the weight of the regular one, and bold is at least bold. So
- * italic is not lighter than a bold regular face. A face made from the regular file
- * is not checked, as it keeps that weight and is made bold when it is drawn. */
+ * italic is not lighter than a bold regular face. A face that is made bold when it is
+ * drawn is not checked, as its file is lighter. */
 static void follow_weight(const char *spec, struct font *f)
 {
 	double r = f->style[STYLE_REGULAR].weight;

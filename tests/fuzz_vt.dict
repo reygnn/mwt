@@ -1,4 +1,4 @@
-# libFuzzer/AFL dictionary for the VT core: introducers and common pieces
+# libFuzzer and AFL dictionary for the VT core: introducers and common pieces.
 csi="\x1b["
 osc="\x1b]"
 dcs="\x1bP"
@@ -67,5 +67,5 @@ sync_off="\x1b[?2026l"
 prompt="\x1b]133;A\x07"
 mark="u\xcc\x88"
 mark2="\xcc\x81"
-# fuzz_sel: the next round, a resize and a selection anew
+# For fuzz_sel: the next round, with a resize and a new selection.
 sel_round="\xff\xfe"

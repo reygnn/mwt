@@ -1,10 +1,9 @@
 #!/bin/bash
-# Container side of `make evil`: builds from copies of the sources, then runs the
-# sections named, all of them in order without one, and fails if anything did.
-# tests/container.sh runs them in several containers at once: each has its own
-# pids, as evil.sh kills every mwt, sleep and yes it finds. evil_san=I/N runs
-# every Nth case of evil.sh from the Ith. The layout tests need a vinput that
-# takes XKB layouts as a third argument, as mwc's does.
+# Container side of make evil. Builds from copies of the sources, runs the sections that
+# are named, or all of them in order, and fails if one did. tests/container.sh runs
+# several containers at once. Each has its own pids, as evil.sh kills every mwt, sleep
+# and yes that it finds. evil_san=I/N runs every Nth case of evil.sh from the Ith. The
+# layout tests need a vinput that takes XKB layouts as a third argument, like mwc's.
 set -u
 fail=0
 mkdir -p ~/w/mwc
@@ -17,7 +16,7 @@ cd ~/w/mwt || exit 1
 
 SAN="-O1 -g -fsanitize=address,undefined"
 built=none
-# want <flags>: mwt built so, once for as long as the next section wants the same
+# want <flags>: builds mwt with these flags, unless the last build had them
 want() {
 	[ "$built" = "$1" ] && return
 	local ld=
@@ -28,7 +27,7 @@ want() {
 	built=$1
 	if [ "$1" = "$SAN" ]; then export ASAN_OPTIONS=detect_leaks=0; else unset ASAN_OPTIONS; fi
 }
-# the status of what a pipe filtered
+# Takes the status of a command whose output goes through a filter.
 st() { [ "$1" = 0 ] || fail=1; }
 headless() {
 	local t
@@ -50,10 +49,10 @@ section() {
 		st "${PIPESTATUS[0]}"
 		built=check ;;
 	msan)
-		# The unit tests and the kept fuzz findings under clang's
-		# MemorySanitizer: a value read that was never set. Not test_input nor
-		# test_keyboard: xkbcommon is not built with it, and what it sets counts as unset.
-		# Its objects are cleaned away after, so no other section links them.
+		# The unit tests and the kept fuzz findings with clang's
+		# MemorySanitizer. xkbcommon is not built with it, so test_input and
+		# test_keyboard are left out. The objects are deleted afterwards, so
+		# that no other section links them.
 		echo "=== unit tests, MemorySanitizer ==="
 		make clean >/dev/null
 		local t=(test_vt test_look test_pointer test_paste test_clip test_sel test_shell test_util test_cells test_box test_frame test_term test_draw test_resize)
@@ -73,8 +72,8 @@ section() {
 		make clean >/dev/null
 		built=none ;;
 	replay)
-		# No network in here: the files come with the sources if
-		# `tests/replay.sh --fetch` ran on the host, otherwise this is skipped.
+		# There is no network here. The files come with the sources if
+		# tests/replay.sh --fetch ran on the host. Otherwise this is skipped.
 		echo "=== replay ==="
 		if [ -d tests/vt100/videos ]; then
 			make test_replay >/dev/null && tests/replay.sh 2>&1 | grep -E '^(FAIL|replay:)|ERROR'
@@ -83,8 +82,8 @@ section() {
 			echo "skipped: no tests/vt100 (tests/replay.sh --fetch on the host)"
 		fi ;;
 	xterm)
-		# The image's xterm is newer than the 390 KNOWN was made with: not
-		# among the sections of make evil.
+		# Not among the sections of make evil, as the image's xterm is newer
+		# than 390, which KNOWN was made with.
 		echo "=== make xterm ==="
 		make xterm 2>&1 | grep -vE '^cc '
 		st "${PIPESTATUS[0]}" ;;
@@ -123,17 +122,16 @@ section() {
 		st "${PIPESTATUS[0]}"
 		headless ;;
 	width)
-		# Known gaps in character widths are only reported. A crash or a
-		# width.sh that could not run (its messages start with "width:")
-		# fails the run.
+		# Known gaps in widths are only reported. The run fails if mwt crashes
+		# or width.sh could not run. Its own messages begin with "width:".
 		want "$SAN"
 		echo "=== width, sanitizers (GAPs report only) ==="
 		tests/width.sh >"$HOME/width.log" 2>&1
 		grep -E '^(GAP|CRASH|width:|===)' "$HOME/width.log"
 		grep -qE '^(CRASH|width:)' "$HOME/width.log" && fail=1 ;;
 	redraw)
-		# A build that checks each frame against a full redraw, see
-		# draw_check in draw.c.
+		# This build compares each frame with a full redraw, see draw_check() in
+		# draw.c.
 		want "-O2 -g -DMWT_CHECK_REDRAW"
 		echo "=== pixel, each frame against a full redraw ==="
 		tests/headless.sh tests/pixel.py 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
@@ -143,19 +141,20 @@ section() {
 			grep -E '^(FAIL|PASS|info|=== |Traceback|  )'
 		st "${PIPESTATUS[0]}" ;;
 	py=*)
-		# one of the Python tests alone: tests/container.sh py=mouse
+		# One of the Python tests alone: tests/container.sh py=mouse
 		want "$SAN"
 		echo "=== ${1#py=}, sanitizers ==="
 		tests/headless.sh "tests/${1#py=}.py" 2>&1 | grep -E '^(FAIL|PASS|info|=== |Traceback)'
 		st "${PIPESTATUS[0]}" ;;
 	esctest)
-		# A report: much of what esctest covers mwt leaves out. Fails only if
-		# it did not run. Like the replay, it needs `tests/esctest.sh --fetch`
-		# on the host first.
+		# Only a report, as mwt leaves out much of what esctest tests. It fails
+		# if esctest did not run. tests/esctest.sh --fetch must have run on the
+		# host.
 		echo "=== esctest (report only) ==="
 		if [ -d tests/esctest ]; then
-			# mwt-esctest takes the objects there are, all but mwt.o: not
-			# those of the section before, built with -DMWT_CHECK_REDRAW
+			# mwt-esctest links the objects that are there, except mwt.o.
+			# Those of the section before have -DMWT_CHECK_REDRAW, so they
+			# are built anew.
 			want "-O2 -g"
 			make mwt-esctest >/dev/null && tests/esctest.sh
 			st $?
@@ -168,12 +167,13 @@ section() {
 	esac
 }
 
-# width before redraw: it takes the sanitizer build the sections before have
+# width comes before redraw, as it can use the sanitizer build of the sections before
+# it.
 [ $# = 0 ] && set -- check replay test timing test_san evil_san evil_mwc msan headless width redraw esctest
 for s in "$@"; do
 	t=$SECONDS
 	section "$s"
-	echo "--- $s: $((SECONDS - t)) s" # where the time of make evil goes
+	echo "--- $s: $((SECONDS - t)) s" # shows where the time of make evil goes
 done
 [ "$fail" = 0 ] && echo "ALL PASS" || echo "SOMETHING FAILED"
 exit "$fail"

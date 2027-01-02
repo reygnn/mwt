@@ -1,7 +1,7 @@
-# What `make terms` runs in: the image of `make evil` and other terminals to
-# compare mwt with, emacs for the daily loads, Xwayland for the X11 ones, Mesa
-# for those that draw with OpenGL, and a CJK face: DejaVu has none. st is in no
-# repository of Arch, so it is built from its tag.
+# The image of make terms: that of make evil, and other terminals to compare mwt with.
+# emacs is for the daily loads, Xwayland for X11 terminals, and Mesa for those that draw
+# with OpenGL. DejaVu has no CJK, so there is a font for that. Arch has no package of
+# st, so it is built from its tag.
 FROM localhost/mwt-test:latest
 USER root
 RUN pacman -Sy --noconfirm --needed foot alacritty kitty xterm rxvt-unicode \

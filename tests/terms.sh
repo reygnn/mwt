@@ -1,11 +1,11 @@
 #!/bin/bash
-# Host side of `make terms`: mwt of the working tree, mwt of TERMS_REF (main) and
-# other terminals, throughput (tests/terms-run.sh) and CPU in daily use
-# (tests/terms-daily.sh), in Podman under a headless sway, with the GPU where
-# /dev/dri/renderD128 is there. TERMS, LOADS and ROUNDS pick what is measured.
-# docs/PERFORMANCE.md has what came out. Measures only. The keys for emacs come
-# from mwc's vinput: MWC_DIR is mwc's repository, its sources
-# those of tests/mwc.commit (tests/mwc-src.sh).
+# Host side of make terms. Compares the mwt of the working tree, that of TERMS_REF
+# (main) and other terminals: throughput (tests/terms-run.sh) and CPU in daily use
+# (tests/terms-daily.sh). Runs in Podman under a headless sway, with the GPU if
+# /dev/dri/renderD128 is there. TERMS, LOADS and ROUNDS pick what is measured. It only
+# measures, and docs/PERFORMANCE.md has the results. The keys for emacs come from mwc's
+# vinput. MWC_DIR is mwc's repository, and its sources are those of tests/mwc.commit
+# (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh

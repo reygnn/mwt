@@ -1,14 +1,20 @@
 #!/bin/bash
-# make fuzz: tests/fuzz_vt.c under libFuzzer for FUZZ_TIME seconds (600) on all
-# cores; with FUZZ=sel tests/fuzz_sel.c, its corpus in tests/fuzz/sel; with
-# FUZZ=draw tests/fuzz_draw.c, its corpus in tests/fuzz/draw, starting from the
-# scenes in tests/fuzz-draw-regress. An input that takes over five seconds is a
-# finding (timeout-*): libFuzzer's own limit is 20 minutes. With clang and its
-# fuzzer runtime on the host it runs there, otherwise in the container of make
-# evil, which has both. Either way the corpus grows in tests/fuzz/corpus
-# (FUZZ_DIR) and a finding is written to tests/fuzz/crash-* (or timeout-, oom-,
-# leak-); ./fuzz_vt FILE replays one. Starts from tests/vt100 if make replay
-# fetched it, and always from the inputs kept in tests/fuzz-regress.
+# make fuzz: runs a fuzzer with libFuzzer for FUZZ_TIME seconds (600). vt and draw
+# use all cores, and sel one process.
+#
+#               fuzzer             corpus               begins with
+#               tests/fuzz_vt.c    tests/fuzz/corpus    tests/fuzz-regress, tests/vt100
+#   FUZZ=sel    tests/fuzz_sel.c   tests/fuzz/sel       tests/fuzz-sel-regress
+#   FUZZ=draw   tests/fuzz_draw.c  tests/fuzz/draw      tests/fuzz-draw-regress
+#
+# tests/vt100 is there if make replay fetched it. FUZZ_DIR is used in place of
+# tests/fuzz. Findings are named crash-*, timeout-*, oom-* or leak-*, and are in the
+# corpus directory for sel and draw, and in tests/fuzz otherwise. ./fuzz_vt FILE replays
+# one, and so do ./fuzz_sel and ./fuzz_draw for theirs. An input that takes more than
+# five seconds is a finding too, as libFuzzer's own limit is 20 minutes.
+#
+# It runs on the host if that has clang with the fuzzer runtime, and otherwise in the
+# container of make evil.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 FUZZ_DIR=${FUZZ_DIR:-tests/fuzz}
@@ -23,15 +29,15 @@ has_fuzzer() {
 if ! has_fuzzer; then
 	echo "fuzz: no clang with libFuzzer here, running in the container"
 	podman build -q -t mwt-test -f tests/Containerfile tests >/dev/null || exit 1
-	# The sources read-only, only the fuzz directory writable, so the corpus and
-	# the findings stay on the host.
+	# The sources are read-only. Only the fuzz directory is writable, so the corpus
+	# and the findings stay on the host.
 	exec podman run --rm --network=none --userns=keep-id \
 		-e FUZZ_TIME="${FUZZ_TIME:-600}" -e FUZZ_DIR=/fuzz -e FUZZ="$FUZZ" \
 		-v "$PWD:/src/mwt:ro" -v "$(realpath "$FUZZ_DIR"):/fuzz:rw" mwt-test \
 		bash -c 'cp -r /src/mwt "$HOME/w" && exec "$HOME/w/tests/fuzz.sh"'
 fi
-# One process: libFuzzer's -fork crashed in its own parent with this harness
-# (GlobalEnv::secondsSinceProcessStartUp, clang 23) once a job found an abort.
+# One process, as the parent of libFuzzer's -fork crashed with fuzz_sel once a job found
+# an abort (GlobalEnv::secondsSinceProcessStartUp, clang 23).
 if [ "$FUZZ" = sel ]; then
 	make -s fuzz_sel || exit 1
 	exec ./fuzz_sel -max_total_time="${FUZZ_TIME:-600}" -max_len=4096 -timeout=5 \
@@ -40,9 +46,10 @@ if [ "$FUZZ" = sel ]; then
 fi
 if [ "$FUZZ" = draw ]; then
 	make -s fuzz_draw || exit 1
-	# A process a core, each for itself over the one corpus and its log in
-	# FUZZ_DIR (fuzz-N.log), said when it ends: -fork's parent crashed here
-	# too, eight minutes into a run without a finding, and the run was over.
+	# One process for each core, all with the same corpus. Each has its log in
+	# FUZZ_DIR (fuzz-N.log), which is printed when it ends. The parent of -fork
+	# crashed here too, eight minutes into a run without a finding, and ended the
+	# run.
 	here=$PWD
 	dir=$(realpath "$FUZZ_DIR")
 	cd "$dir" || exit 1

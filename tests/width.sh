@@ -1,10 +1,10 @@
 #!/bin/bash
-# Where the cursor runs away: characters whose width mwt and a program count
-# differently. Measures the widths (mwt by CPR, vim, tmux) and then looks for
-# the damage in bash, vim and tmux under a headless sway, the screen read back
-# through a mouse drag and the primary selection as in run.sh.
-# Prints OK, GAP or INFO per check and fails on a GAP. The samples are in
-# tests/widths.py. Needs sway, wtype, wl-clipboard, vinput, python3, vim, tmux.
+# Finds characters whose width mwt and a program count differently, so that the cursor
+# ends up in the wrong place. Measures the widths in mwt (CPR), vim and tmux, and then
+# looks for the damage in bash, vim and tmux under a headless sway. The screen is read
+# as in run.sh. Prints OK, GAP or INFO for each check and fails on a GAP. The samples
+# are in tests/widths.py. Needs sway, wtype, wl-clipboard, vinput, python3, vim and
+# tmux.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 MWT=${MWT:-$PWD/mwt}
@@ -33,7 +33,6 @@ cleanup() {
 trap cleanup EXIT
 sway_start || { echo "width: sway did not start"; exit 1; }
 
-# The whole screen through the primary selection into DIR/name, one line per row.
 screen() { shown "$1" >/dev/null; }
 start_mwt() {
 	"$MWT" "$@" >>"$DIR/log" 2>&1 &
@@ -68,7 +67,6 @@ start_mwt
 poll prompted 0
 T 'echo hallo' -k Left -k Left -k Left
 T 'X'
-# readline has drawn the X, in its place or not, once the line's row has one
 x_drawn() { screen bash; grep -F 'echo' "$DIR/bash" | grep -q X; }
 poll x_drawn
 want="$($W prompt-visible) \$ echo haXllo"
@@ -83,8 +81,8 @@ stop_mwt
 echo "=== vim: replace the last character of each sample row"
 $W list "$DIR/samples.txt"
 start_mwt -e vim -u NONE -N -i NONE -c 'set nowrap' "$DIR/samples.txt"
-# vim has drawn the file once its message is there, last; after the change
-# it redraws first and then says it is done
+# vim shows its message last, so then it has drawn the file. After the change it first
+# redraws and then says that it is done.
 vim_drawn() { screen vim-before; grep -qF samples.txt "$DIR/vim-before"; }
 vim_done() { screen vim-after; grep -qF vim-fertig "$DIR/vim-after"; }
 poll vim_drawn
@@ -94,18 +92,16 @@ report < <($W vim-check "$DIR/vim-before" "$DIR/vim-after")
 stop_mwt
 
 echo "=== tmux: each sample filled with dots to the edge of the left pane"
-# The left pane waits for its text, which needs the pane width first. The mouse
-# stays mwt's, for the screen read back: tmux 3.8 has it on by itself, so it is
-# off before the client attaches and asks mwt for it.
+# The left pane waits for its text, which depends on the width of the pane. The mouse
+# must stay with mwt, which the screen is read with. In tmux 3.8 it is on by default, so
+# it is turned off before the client attaches and asks mwt for it.
 start_mwt -e tmux -L width -f /dev/null start-server \; set -g mouse off \; new-session \
 	"while [ ! -s '$DIR/padded.txt' ]; do sleep 0.1; done; cat '$DIR/padded.txt'; exec sleep 600" \; \
 	split-window -h "exec sleep 600" \; select-pane -L
 pane_width() { pw=$(tmux -L width display -p -t '{left}' '#{pane_width}' 2>/dev/null); [ -n "$pw" ]; }
-# tmux has written the rows once each has the mark. A character mwt draws wider
-# than tmux counts pushes the dots over the border, which tmux draws again at a
-# time of its own: a redraw asked for, panes then borders, is the state read,
-# there once each row has a border after the mark. One mwt pushed out of the
-# row waits out the time.
+# tmux has written the rows once each has the mark. If mwt draws a character wider than
+# tmux counts, the dots go over the border, and tmux draws that again at some later
+# time. So this asks for a redraw and waits for a border after each mark.
 rows_with() { screen tmux; [ "$(grep -c -- "$1" "$DIR/tmux")" -ge "$($W names | wc -l)" ]; }
 poll pane_width
 if [ -n "$pw" ]; then

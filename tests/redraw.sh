@@ -1,7 +1,8 @@
 #!/bin/bash
-# make redraw: tests/redraw.py, random scenes with a build that checks each frame
-# against a full redraw (-DMWT_CHECK_REDRAW), under a headless sway in Podman, as
-# make evil. REDRAW_SECONDS (120), REDRAW_SEED (random) and REDRAW_ONLY go through. mwc's sources as make evil.
+# make redraw: runs tests/redraw.py, random scenes with a build that compares each frame
+# with a full redraw (-DMWT_CHECK_REDRAW), under a headless sway in Podman.
+# REDRAW_SECONDS (120), REDRAW_SEED (random) and REDRAW_ONLY are passed on. mwc's
+# sources are as in make evil.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh

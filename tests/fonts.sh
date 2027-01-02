@@ -1,8 +1,8 @@
 #!/bin/bash
-# Host side of `make fonts`: builds the image with fallback fonts
-# (tests/Containerfile.fonts), then runs tests/fonts-run.sh
-# in it, with the sources read-only and no network. mwc's sources are those of
-# tests/mwc.commit (tests/mwc-src.sh).
+# Host side of make fonts. Builds the image with fallback fonts
+# (tests/Containerfile.fonts) and runs tests/fonts-run.sh in it, with the sources
+# read-only and no network. mwc's sources are those of tests/mwc.commit
+# (tests/mwc-src.sh).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . tests/mwc-src.sh

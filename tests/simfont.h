@@ -10,7 +10,7 @@
 
 #define SIM_CELL_MAX 24 /* a cell's largest width and height */
 
-/* font.h leaves struct font open, and font.c has one of its own. This one has the
+/* font.h only declares struct font, and font.c has one of its own. This one has the
  * size of the cells, and a character whose glyph is lost, as if font.c had no memory
  * for it. 0 is for none. Only test_draw.c sets lost, and the scenes do not: a row
  * with a lost glyph may differ from a full redraw until it is drawn again (DRAW3). */

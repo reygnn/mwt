@@ -1,17 +1,16 @@
 #!/bin/bash
-# esctest, George Nachman's and Thomas Dickey's suite of escape sequence tests, run
-# inside mwt under a headless sway. It reads the screen back with DECRQCRA, which
-# mwt answers only when allowed, so it runs mwt-esctest (make mwt-esctest). esctest
-# is not in this repository, it is GPL; the first run clones it, pinned to one
-# commit, into tests/esctest (ESC_DIR). Without network, run
-# `tests/esctest.sh --fetch` once beforehand.
+# esctest, a suite of escape sequence tests by George Nachman and Thomas Dickey, run
+# inside mwt under a headless sway. It reads the screen back with DECRQCRA. mwt answers
+# that only if it is allowed, so this runs mwt-esctest (make mwt-esctest). esctest is
+# GPL and not in this repository. The first run clones one commit of it into
+# tests/esctest (ESC_DIR). Without network, run tests/esctest.sh --fetch once before.
 #
-# A report, it fails only when esctest could not run: mwt leaves out much of what
-# esctest covers (window operations, left and right margins, rectangle and selective
-# erase operations, setting colors), and those tests fail by design.
+# This is a report and fails only if esctest could not run. mwt leaves out much of what
+# it tests (window operations, left and right margins, rectangle and selective erase
+# operations, setting colors), and those tests fail by design.
 #
 #   tests/esctest.sh                  run all tests, print the summary and failures
-#   tests/esctest.sh --include=REGEX  only some, other options go to esctest too
+#   tests/esctest.sh --include=REGEX  only some; other options go to esctest too
 #   tests/esctest.sh --fetch          only fetch esctest
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -65,14 +64,14 @@ sway -c "$DIR/sway.conf" >"$DIR/sway.log" 2>&1 &
 SWAY=$!
 sway_wait || { echo "esctest: sway did not start"; exit 1; }
 
-# As xterm at VT420: esctest reads the screen back only from VT level 4 on. mwt
-# answers DA and DA2 as a VT220, so those tests fail. A report that does not
-# come fails a test after 0.3 s instead of the default second.
+# esctest reads the screen back only from VT level 4 on, so it is told that mwt is an
+# xterm at VT420. mwt answers DA and DA2 as a VT220, and those tests fail. If a report
+# does not come, a test fails after 0.3 s instead of a second.
 #
-# The tests that set colors run in a mwt of their own. mwt answers color queries
-# but keeps its colors, so they fail, and a test that asked for two colors leaves
-# the second answer unread: esctest does not empty its input between tests, and
-# every test after it would read the wrong reply. Options of your own: one run.
+# The tests that set colors run in a mwt of their own. They fail, as mwt answers color
+# queries but keeps its colors. A test that asked for two colors leaves the second
+# answer unread, and esctest does not empty its input between tests. So every test after
+# it would read the wrong answer. With your own options there is one run.
 run() { # log, esctest options...
 	local log=$1
 	shift

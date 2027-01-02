@@ -1,7 +1,7 @@
 #!/bin/bash
-# Container side of `make terms`, throughput: each terminal cats the loads of
-# make profile (tests/profgen.py), ROUNDS times (3); MB/s as cat sees it, the
-# median. LOADS picks them.
+# Container side of make terms: throughput. Each terminal runs cat on the loads of make
+# profile (tests/profgen.py), ROUNDS times (3). Prints the median in MB/s, as cat sees
+# it. LOADS picks the loads.
 set -u
 ROUNDS=${ROUNDS:-3}
 LOADS=${LOADS:-text sgr cjk yes seq screen}

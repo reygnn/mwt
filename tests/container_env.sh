@@ -1,11 +1,10 @@
 #!/bin/sh
-# What tests/container.sh hands to the container: each variable
-# container-run.sh reads, where it is set, and nothing where it is not; and
-# that PODMAN names what runs the containers. And which sources of mwc each
-# script that runs a container hands to it (tests/mwc-src.sh): those of the
-# commit asked for, not what is checked out. A podman of its own on PATH
-# writes down its arguments, and so does a docker, with its name; no container
-# runs. For make check.
+# What the scripts that run containers hand to them. tests/container.sh must pass on
+# each variable that container-run.sh reads if it is set, and nothing if it is not.
+# PODMAN must name what runs the containers. Each script must hand over mwc's sources of
+# the commit that was asked for, and not what is checked out (tests/mwc-src.sh). No
+# container runs: a podman and a docker on PATH only write down their arguments. Run by
+# make check.
 cd "$(dirname "$0")/.." || exit 1
 DIR=$(mktemp -d /tmp/mwt-cenv.XXXXXX) || exit 2
 trap 'rm -rf "$DIR"' EXIT
@@ -15,7 +14,7 @@ cat >"$DIR/bin/podman" <<'POD'
 #!/bin/sh
 [ "$1" = run ] || exit 0
 printf '%s\n' "$@" >>"$PODMAN_LOG"
-# what is mounted as mwc's sources: where, and its tests/vinput.c
+# Writes down what is mounted as mwc's sources: the place, and its tests/vinput.c.
 for a in "$@"; do
 	case $a in
 	*:/src/mwc:ro) echo "MWC_AT=${a%:/src/mwc:ro}"
@@ -32,7 +31,7 @@ exit 0
 POD
 chmod +x "$DIR/bin/podman" "$DIR/bin/docker"
 fails=0
-# runs <want> <args of container.sh>: whether each line of want is among the
+# runs <want> <args of container.sh>: checks that each line of want is among the
 # arguments of a podman run
 runs() {
 	want=$1
@@ -54,14 +53,14 @@ if grep -q -- '^REDRAW_SECONDS=\|^REDRAW_SEED=\|^XTERM_' "$DIR/log"; then
 	echo "container_env: FAIL a variable not set went in"
 	fails=$((fails + 1))
 fi
-# PODMAN=docker: docker runs them, and podman without it
+# With PODMAN=docker, docker runs the containers, and without it podman does.
 if grep -q '^ENGINE=docker$' "$DIR/log"; then
 	echo "container_env: FAIL docker ran the container without PODMAN"
 	fails=$((fails + 1))
 fi
 runs "ENGINE=docker REDRAW_SEED=7" PODMAN=docker REDRAW_SEED=7
 
-# mwc's sources: a repository with two commits and a change that is in neither
+# mwc's sources: a repository with two commits, and a change that is in neither.
 REPO=$DIR/repo
 mkdir -p "$REPO/tests"
 : >"$REPO/Makefile"
@@ -78,7 +77,7 @@ echo three >"$REPO/tests/vinput.c"
 mkdir -p "$DIR/badtar"
 printf '#!/bin/sh\n%s "$@"\nexit 1\n' "$(command -v tar)" >"$DIR/badtar/tar"
 chmod +x "$DIR/badtar/tar"
-# src <script> <want> <MWC_COMMIT=...>: the vinput.c of what the script mounts
+# src <script> <want> <MWC_COMMIT=...>: checks the vinput.c in what the script mounts
 src() {
 	: >"$DIR/log"
 	env PATH="$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" "$3" "tests/$1" >"$DIR/out" 2>&1
@@ -96,27 +95,27 @@ for s in $SCRIPTS; do
 		echo "container_env: FAIL $s: the commit's sources stay behind in ${at:-no directory}"
 		fails=$((fails + 1))
 	fi
-	# the container's user is not the one who made the directory
 	grep -q '^MWC_MODE=d......r.x' "$DIR/log" || {
 		echo "container_env: FAIL $s: the commit's sources are not for others to read: $(grep '^MWC_MODE=' "$DIR/log")"
 		fails=$((fails + 1))
 	}
 	src "$s" three MWC_COMMIT=worktree
-	# what is taken as it is stays: no script takes the user's checkout away after it
+	# The user's own checkout must still be there after the script.
 	grep -qx three "$REPO/tests/vinput.c" 2>/dev/null || {
 		echo "container_env: FAIL $s with MWC_COMMIT=worktree: MWC_DIR is not left as it was"
 		fails=$((fails + 1))
 		echo three >"$REPO/tests/vinput.c"
 	}
-	# a tree cut short is none: tar ends with an error after what it took out
+	# A tree that was cut short must not be used. This tar ends with an error after
+	# it took some of it out.
 	: >"$DIR/log"
 	if env PATH="$DIR/badtar:$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" MWC_COMMIT="$ONE" \
 		"tests/$s" >"$DIR/out" 2>&1 || [ -s "$DIR/log" ] || ! grep -q "could not be taken out" "$DIR/out"; then
 		echo "container_env: FAIL $s: mwc's sources cut short go in: $(head -1 "$DIR/out")"
 		fails=$((fails + 1))
 	fi
-	# without MWC_COMMIT the commit is the one of tests/mwc.commit, which this
-	# repository has not; one the caller has set is not this case's
+	# Without MWC_COMMIT, the commit is that of tests/mwc.commit, which this
+	# repository does not have. The caller may have set MWC_COMMIT, so it is unset.
 	: >"$DIR/log"
 	if env -u MWC_COMMIT PATH="$DIR/bin:$PATH" PODMAN_LOG="$DIR/log" MWC_DIR="$REPO" "tests/$s" >"$DIR/out" 2>&1 ||
 		[ -s "$DIR/log" ] || ! grep -q "$(cat tests/mwc.commit) is not in the repository" "$DIR/out"; then

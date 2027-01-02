@@ -1,7 +1,7 @@
 #!/bin/bash
-# Cases that depend on the compositor, under a headless mwc. Results are read
-# from files the shell writes, since mwc has no data-control for wl-paste.
-# Fails on a GAP or a CRASH. Run with `make evil`; it needs a container.
+# Cases that depend on the compositor, under a headless mwc. Results are read from files
+# that the shell writes, as mwc has no data-control for wl-paste. Fails on a GAP or a
+# CRASH. Run with make evil, as it needs a container.
 set -u
 [ -e /run/.containerenv ] || [ -e /.dockerenv ] || {
 	echo "evil: only in a container, with the mwc and vinput it builds: make evil"
@@ -17,11 +17,9 @@ CRASHES=0
 for b in "$MWT" "$MWC" "$VINPUT"; do
 	[ -x "$b" ] || { echo "evil: $b not built"; exit 1; }
 done
-# lib.sh for the directory, the keys and the waits; mwc in place of sway
 . tests/lib.sh
 harness_dir evil-mwc
 export ASAN_OPTIONS=detect_leaks=0 MWC_TEST_STATE=$DIR/state MWC_TERMINAL=$MWT
-# the prompts counted, as in evil.sh; synced for mwt to have read the output
 printf 'PS1="\\w\\$ "\nPROMPT_COMMAND=%q\n%s\n' "$COUNT_PROMPT" "$SYNCED" >"$HOME/.bashrc"
 KEY_PAUSE=0 # each step waits for what it needs
 CASE=none; LOG=$DIR/log.none; PID=; SIDS=
@@ -32,16 +30,16 @@ start_mwc() {
 	PID=$!
 	for ((i = 0; i < 50; i++)); do [ -S "$DIR/wayland-0" ] && break; sleep 0.1; done
 	export WAYLAND_DISPLAY=wayland-0
-	# mwc answers SIGUSR1 once its loop runs; vinput answers each line
+	# mwc answers SIGUSR1 once its loop runs. vinput answers each line.
 	refresh
 	coproc VIN { "$VINPUT" 1280 720; }
 }
 v() { echo "$*" >&"${VIN[1]}"; read -r -t 3 _ <&"${VIN[0]}"; }
-# Selects by dragging from inside the view to its corner, which mwt takes as cell
-# 0,0: x and y may be the frame's, and a drag that starts there moves the window.
+# Selects with a drag from inside the view to its corner. A drag that begins at x and y
+# could be on the frame, and would move the window.
 sel_view() { local x y; x=$(get x); y=$(get y); v move $((x + 400)) $((y + 200)); v down left; v move "$x" "$y"; v up left; }
-# The mwt processes of this MWT, and the sessions of their shells: another
-# mwt running beside it, its yes and seq, are left alone.
+# Finds the mwt processes of this MWT, and the sessions of their shells. Another mwt,
+# with its yes and seq, is left alone.
 mine() {
 	local p e
 	e=$(readlink -f "$MWT")
@@ -54,7 +52,8 @@ count() { mine | wc -l; }
 count_is() { [ "$(count)" = "$1" ]; }
 refresh() { rm -f "$DIR/state"; kill -USR1 "$PID"; for ((i = 0; i < 100; i++)); do [ -e "$DIR/state" ] && return; sleep 0.02; done; }
 get() { refresh; awk -v k="$1=" '$1 == "view" && $2 == "app=mwt" { for (i = 3; i <= NF; i++) if (index($i, k) == 1) { print substr($i, length(k) + 1); exit } }' "$DIR/state"; }
-# mwt's windows in mwc's state: their ids; one not in IDS has the keyboard
+# ids prints the ids of mwt's windows in mwc's state. new_focused: one that is not in
+# IDS has the keyboard.
 ids() { refresh; awk '$1 == "view" && $2 == "app=mwt" { for (i = 3; i <= NF; i++) if ($i ~ /^id=/) print substr($i, 4) }' "$DIR/state"; }
 new_focused() {
 	refresh
@@ -69,11 +68,11 @@ new_focused() {
 }
 minimized() { refresh; grep -q '^view app=mwt .* min=1 ' "$DIR/state"; }
 view_size() { [ "$(get w)x$(get h)" = "$1" ]; }
-# view_is APP FIELD=VALUE: mwc's state says so of the window with that app_id
+# view_is APP FIELD=VALUE: whether mwc's state has this for the window with that app_id
 view_is() { refresh; grep -q "^view app=$1 .* $2 " "$DIR/state"; }
-# The window moved up with the keys (Alt+F7, 10 pixels an arrow) to near the top,
-# wherever mwc's cascade put it: a drag down and right from its corner stays on the
-# output.
+# Moves the window to near the top with the keys (Alt+F7, 10 pixels for each arrow),
+# wherever mwc's cascade put it. Then a drag from its corner to the lower right stays on
+# the output.
 to_top() {
 	local y n i
 	y=$(get y); n=$(((y - 40) / 10))
@@ -83,11 +82,9 @@ to_top() {
 	v key Return
 	poll view_is mwt "y=$((y - 10 * n))" || gap "Alt+F7 and $n times Up left the window at y=$(get y), not $((y - 10 * n))"
 }
-# the newest mwt window has the keyboard and is not minimized
 focused() { refresh; grep '^view app=mwt ' "$DIR/state" | tail -1 | grep -q ' kbfocus=1 .*min=0 '; }
-# A new window, with mwt's options given, until it has the keyboard and its shell
-# its first prompt. The others' shells wait at theirs and count no more.
-# MWT_ENV, words of NAME=VALUE, goes to mwt alone.
+# Opens a window with these options for mwt, and waits for the keyboard and the shell's
+# first prompt. MWT_ENV has NAME=VALUE words for mwt alone.
 start_mwt() {
 	LOG=$DIR/log.$CASE
 	IDS=$(ids)
@@ -106,9 +103,8 @@ TP() {
 	T "$@" -k Return
 	poll prompted "$n"
 }
-# The case's shells' sessions, each led by its shell (login_tty() in shell.c), kept
-# as the windows start: a shell whose mwt is gone already is still swept. gone and
-# running look only there, not at another tree's cat, yes or sleep.
+# The sessions of this case's shells, so that a shell whose mwt is already gone is still
+# cleaned up. gone and running look only there.
 in_sessions() { local s; for s in $SIDS; do pgrep -s "$s" ${1:+-f "$1"} >/dev/null && return 0; done; return 1; }
 gone() { ! in_sessions "$1"; }
 running() { in_sessions "$1"; }
@@ -134,7 +130,7 @@ run() {
 	if [ -n "${ONLY:-}" ] && ! [[ " $ONLY " == *" $1 "* ]]; then return; fi
 	LOG=$DIR/log.$CASE; SIDS=
 	local t0=$SECONDS m0
-	# a window mwc starts writes to mwc's log
+	# A window that mwc starts writes to mwc's log.
 	m0=$(stat -c %s "$DIR/mwc.log" 2>/dev/null || echo 0)
 	"$1"
 	if tail -c +$((m0 + 1)) "$DIR/mwc.log" 2>/dev/null | grep -q 'AddressSanitizer\|runtime error\|protocol error'; then
@@ -155,15 +151,14 @@ basic() {
 }
 states() {
 	start_mwt
-	# each change of state waited for at the pty's size
 	local i out
 	TP 'stty size >~/res0'
 	for i in 1 2 3 4; do
 		v key "alt+$(echo F10 F5 F11 F11 | cut -d' ' -f$i)"
 		poll size_other "$(cat "$HOME/res$((i - 1))")" || gap "alt+$(echo F10 F5 F11 F11 | cut -d' ' -f$i) did not change the pty's size"
 		TP "stty size >~/res$i"
-		# fullscreen, mwt takes the size it is given, not one of whole cells
-		# (xdg-shell)
+		# In fullscreen, mwt takes the size that it is given, even if that is
+		# not whole cells (xdg-shell).
 		if [ "$i" = 3 ]; then
 			out=$(awk '$1 ~ /^output_/ { for (i = 2; i <= NF; i++) if ($i ~ /^[wh]=/) s = s substr($i, 3) "x"; print substr(s, 1, length(s) - 1); exit }' "$DIR/state")
 			if poll view_size "$out"; then ok "fullscreen, the window is the output's $out"; else gap "fullscreen, the window is $(get w)x$(get h), the output $out"; fi
@@ -186,12 +181,11 @@ flood_states() {
 	start_mwt
 	T 'yes "äöü 漢字 $(printf x%.0s {1..150})"' -k Return
 	local i
-	# a change of state every 0.15 s, through the flood
 	for i in 1 2 3 4 5 6 7 8; do v key alt+F10; sleep 0.15; v key alt+F5; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F11; sleep 0.15; v key alt+F9; sleep 0.15; v key alt+Tab; sleep 0.15; done
 	alive || { gap "mwt died during window state changes in a flood"; return; }
-	# Alt+F9 minimized it last, Alt+Tab has no other window to go to: a double
-	# click on its icon brings it back, and the keys go to mwt once mwc says it
-	# has them
+	# Alt+F9 minimized it last, and Alt+Tab has no other window to go to. A double
+	# click on its icon brings it back. Keys go to mwt once mwc says that it has
+	# them.
 	poll minimized || gap "the last Alt+F9 left mwt shown"
 	v move $(($(get icon_x) + 10)) $(($(get icon_y) + 10))
 	v click left
@@ -248,7 +242,6 @@ mwc_spawns() {
 	T 'exit' -k Return
 	poll count_is 1 && ok "that window closes on exit" || gap "window did not close on exit: $(count)"
 }
-# mwc has to hand on the notches: six of them, six reports.
 wheel_notches() {
 	start_mwt
 	T "printf '\\033[?1000;1006h'; synced; cat -v >~/res" -k Return
@@ -256,7 +249,6 @@ wheel_notches() {
 	local x y i n
 	x=$(get x); y=$(get y)
 	v move $((x + 200)) $((y + 100))
-	# a notch every 0.1 s, as a hand turns the wheel; the reports go before Return
 	for i in 1 2 3 4 5 6; do v wheel 1; sleep 0.1; done
 	T -k Return
 	poll test -s "$HOME/res"
@@ -265,7 +257,6 @@ wheel_notches() {
 	n=$(grep -o '\[<65;' "$HOME/res" 2>/dev/null | wc -l)
 	if [ "$n" = 6 ]; then ok "six wheel notches under mwc are six reports"; else gap "six wheel notches under mwc gave $n reports"; fi
 }
-# mwt's copy of mwc's protocol is the one this mwc was built with.
 grid_protocol() {
 	local f=protocols/mwc-size-grid-v1.xml
 	local m; m=$(dirname "$MWC")/$f
@@ -273,8 +264,9 @@ grid_protocol() {
 	elif cmp -s "$f" "$m"; then ok "$f is mwc's"
 	else gap "$f differs from mwc's, copy it from $m"; fi
 }
-# mwt tells mwc its cells (mwc_size_grid_v1), and mwc picks the sizes of a resize: the
-# frame's bottom right corner dragged by 3 cells and 5 pixels, 2 rows and 7.
+# mwt tells mwc its cells (mwc_size_grid_v1), and mwc picks the sizes of a resize. The
+# bottom right corner of the frame is dragged by 3 cells and 5 pixels, and by 2 rows and
+# 7 pixels.
 resize_cells() {
 	start_mwt
 	to_top
@@ -290,8 +282,8 @@ resize_cells() {
 	else gap "a resize by 3 cells and 5 pixels, 2 rows and 7 ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 83"; then ok "and the pty has them: 26 83"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 83 expected"; fi
 }
-# The same with the keyboard: Alt+F8 puts the pointer on the frame's corner, an arrow
-# moves it a cell on the grid, with Shift too, Return ends the resize.
+# The same with the keyboard. Alt+F8 puts the pointer on the corner of the frame, an
+# arrow moves it by a cell of the grid, also with Shift, and Return ends the resize.
 resize_keys() {
 	start_mwt
 	to_top
@@ -306,11 +298,11 @@ resize_keys() {
 	else gap "a resize by 4 and 2 arrows ended at $(get w)x$(get h) from ${w}x$h, cells of ${cw}x$ch"; fi
 	if poll size_is "26 84"; then ok "and the pty has them: 26 84"; else gap "the pty has $(stty -F "$TTY" size) after it, 26 84 expected"; fi
 }
-# A zoom (Ctrl+Shift+PgUp) leaves the window's size to mwc and tells it the new
-# cells: the window stays as it is, off their grid, and the next size mwc picks
-# is one of whole new cells. The cells from the pty's pixels, the grid's.
+# prints the pty's rows and columns, and its size in pixels
 winsize() { python3 -c 'import fcntl, struct, sys, termios
 print(*struct.unpack("HHHH", fcntl.ioctl(open(sys.argv[1]), termios.TIOCGWINSZ, bytes(8))))' "$TTY"; }
+# After a zoom, mwc is told the new cells, but the window keeps its size. The next size
+# that mwc picks is whole new cells.
 zoom_cells() {
 	start_mwt
 	to_top
@@ -324,7 +316,7 @@ zoom_cells() {
 	if view_size "${w}x$h"; then ok "and the window keeps its size: ${w}x$h, cells of ${cw}x$ch now"
 	else gap "the window went from ${w}x$h to $(get w)x$(get h) with the zoom"; fi
 	v key alt+F8
-	# a configure mwc sent for set_grid has come by now
+	# By now, a configure that mwc may have sent for set_grid has come.
 	if ! view_size "${w}x$h"; then gap "the window went from ${w}x$h to $(get w)x$(get h) after the zoom"; return; fi
 	v key Right; v key Down
 	v key Return
@@ -336,10 +328,9 @@ zoom_cells() {
 	if poll size_is "$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"; then ok "and the pty has them: $(stty -F "$TTY" size)"
 	else gap "the pty has $(stty -F "$TTY" size) in ${w2}x$h2 with cells of ${cw}x$ch"; fi
 }
-# mwt -m comes up maximized, so mwc has no size saved to go back to: its restore
-# (Alt+F5) gives mwt a configure of 0, and mwt takes the cells its maximized size
-# holds, as mwc_size_grid_v1 asks of a size the client picks. The cell is measured
-# on a window of -g's 80x24 first.
+# mwt -m comes up maximized, so mwc has no size to restore, and Alt+F5 gives a configure
+# of 0. mwt then takes the whole cells that fit its maximized size. The cell is measured
+# before, on a window of 80x24.
 maximized_restore() {
 	start_mwt
 	local w h cw ch w2 h2
@@ -357,15 +348,14 @@ maximized_restore() {
 	local want="$(((h2 - 2 * PAD) / ch)) $(((w2 - 2 * PAD) / cw))"
 	if poll size_is "$want"; then ok "and the pty has them: $want"; else gap "the pty has $(stty -F "$TTY" size) after it, $want expected"; fi
 }
-# libwayland without memory for mwc's size grid (tests/failproxy.c): mwt says so
-# once and runs. Without the grid it is told no cells, and the size it takes for
-# a configure of 0 is its own, not one of whole cells: mwc picks none for it. As
-# in maximized_restore, the restore of mwt -m gives it one.
+# libwayland has no memory for mwc's size grid (tests/failproxy.c). mwt says so once and
+# goes on. After a configure of 0, as in maximized_restore, it takes a size that need
+# not be whole cells.
 grid_no_memory() {
 	local so=$DIR/failproxy.so said='mwt: no size grid: out of memory' iface n wm hm cw ch r c x y
 	if ! cc -std=c11 -shared -fPIC -o "$so" tests/failproxy.c; then gap "tests/failproxy.c does not build"; return; fi
 	for iface in mwc_size_grid_manager_v1 mwc_size_grid_v1; do
-		# the case's log holds the window before too
+		# The case's log also has the window before.
 		n=$(cat "$DIR/log.$CASE" 2>/dev/null | grep -c "$said")
 		MWT_ENV="LD_PRELOAD=$so FAIL_PROXY=$iface ASAN_OPTIONS=$ASAN_OPTIONS:verify_asan_link_order=0" start_mwt -m
 		n=$(($(grep -c "$said" "$LOG") - n))
@@ -380,7 +370,8 @@ grid_no_memory() {
 		else
 			v key alt+F5
 			poll view_is mwt max=0 || { gap "Alt+F5 did not restore mwt"; stop_mwt; continue; }
-			# a size of mwt's own comes at once (maximized_restore): none in 2 s is none
+			# mwt's own size comes at once (see maximized_restore), so if
+			# there is none after 2 s, none comes.
 			on_cells() { [ $((($(get w) - 2 * PAD) % cw)) = 0 ] && [ $((($(get h) - 2 * PAD) % ch)) = 0 ]; }
 			if TIMEOUT=2 poll on_cells; then gap "restored without a grid, mwt took whole cells: $(get w)x$(get h), cells of ${cw}x$ch"
 			else ok "restored without a grid, mwt keeps its own size: $(get w)x$(get h) from ${wm}x$hm"; fi

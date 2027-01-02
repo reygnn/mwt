@@ -1,7 +1,7 @@
-# terms-lib.sh: what tests/terms-run.sh and tests/terms-daily.sh share, sourced
-# in the container of `make terms`. Builds mwt of the working tree (mwt) and of
-# TERMS_REF (mwt-ref), starts a headless sway at 1920x1080 with Xwayland, with
-# gles2 on the GPU where GPU is set, pixman otherwise, and gives launch().
+# tests/terms-lib.sh - what terms-run.sh and terms-daily.sh share, sourced in the
+# container of make terms. Builds the mwt of the working tree (mwt) and that of
+# TERMS_REF (mwt-ref), starts a headless sway at 1920x1080 with Xwayland, and has
+# launch(). sway draws with gles2 on the GPU if GPU is set, and otherwise with pixman.
 TERMS=${TERMS:-mwt mwt-ref foot alacritty kitty xterm urxvt st}
 REF=${TERMS_REF:-main}
 W=$HOME/w
@@ -36,8 +36,8 @@ export DISPLAY=${DISPLAY:-:0}
 FONT="DejaVu Sans Mono"
 echo "${GPU:+GPU, }1920x1080, $FONT 10,$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2), mwt-ref is $REF"
 
-# launch TERM COMMAND...: the terminal in place of the shell that calls it, so
-# that $! is its process
+# launch TERM COMMAND...: replaces the shell that calls it with the terminal, so that $!
+# is the terminal's process
 launch() {
 	local t=$1
 	shift
