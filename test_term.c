@@ -1,6 +1,6 @@
 /* test_term.c - term.c, what output does to the terminal, the selection and the
- * frames, over the four modules it brings together, with a compositor that takes a
- * frame when a test says: make check */
+ * frames. The four modules it brings together are real; the compositor takes a frame
+ * when a test says so: make check */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,8 +13,8 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* What it had drawn since the last seen() is told, in order: the first row of each
- * picture, with a * where something is selected */
+/* Checks what was drawn since the last SEEN(), in order: the first row of each
+ * picture, with a * if something is selected. */
 #define SEEN(want) do { checks++; if (strcmp(w.seen, want)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: drawn '%s', not '%s'\n", __FILE__, __LINE__, w.seen, want); } \
 	w.seen[0] = '\0'; } while (0)
@@ -22,7 +22,6 @@ static int failures, checks;
 enum { CW = 7, CH = 11, ASCENT = 8, PAD = 2, COLS = 10, ROWS = 6 };
 enum { W = COLS * CW + 2 * PAD, H = ROWS * CH + 2 * PAD };
 
-/* a window */
 static struct {
 	struct vt *vt;
 	struct sel *sel;
@@ -34,10 +33,10 @@ static struct {
 	uint32_t palette[256];
 	struct look_colors col;
 	uint32_t *mem[2];
-	bool out;        /* the compositor is not done with the last frame */
+	bool out;        /* the compositor still has the last frame */
 	unsigned ended;  /* how often WAY_SEL_ENDS was told */
 	char seen[200];
-	char amid[80];   /* what was selected in the last of them */
+	char amid[80];   /* what was selected in the last of these pictures */
 } w;
 
 static bool picture(void *ud, int i, int pw, int ph)
@@ -80,7 +79,6 @@ static void took(void *ud, enum way way)
 }
 static void reply(void *ud, const char *b, size_t n) { (void)ud, (void)b, (void)n; }
 
-/* the text of a row of the screen, without the blanks behind it */
 static const char *row(int r)
 {
 	static char s[COLS + 1];
@@ -96,7 +94,7 @@ static const char *row(int r)
 	return s;
 }
 
-/* The compositor is done with the frame it has, and with the picture before it */
+/* The compositor is done with its frame, and lets go of the picture before it. */
 static void take(void)
 {
 	if (!w.out)
@@ -106,7 +104,8 @@ static void take(void)
 	frame_released(w.f, 1 - draw_shown(w.d));
 }
 
-/* term.picture: draws, and where quick the compositor is done with it at once */
+/* term.picture: draws a picture. If quick is set, the compositor is done with it at
+ * once. */
 static bool quick;
 static void amid(void *ud)
 {
@@ -121,14 +120,14 @@ static void amid(void *ud)
 		take();
 }
 
-/* a read of output in one piece, and what comes at its end */
+/* One read of output, and what the loop does after it. */
 static void say(const char *s)
 {
 	term_write(&w.term, s, strlen(s));
 	term_written(&w.term);
 }
 
-/* the frame a turn of the loop ends with, and the compositor takes it */
+/* Draws the frame at the end of a turn of the loop, and the compositor takes it. */
 static void show(void)
 {
 	take();
@@ -171,7 +170,7 @@ static void end(void)
 	free(w.mem[1]);
 }
 
-/* a window that shows six rows "r0 ab" to "r5 ab", nothing new */
+/* A window that shows six rows, "r0 ab" to "r5 ab", with nothing new. */
 static void begin_shown(void)
 {
 	begin();
@@ -182,7 +181,8 @@ static void begin_shown(void)
 	SEEN("");
 }
 
-/* From column ca of row ra to cb of rb, by clicks of the button; drag: held still */
+/* Selects from column ca of row ra to cb of rb, with so many clicks. With drag, the
+ * button stays held. */
 static void pick(int clicks, int ra, int ca, int rb, int cb, bool drag)
 {
 	int64_t top = vt_screen_abs(w.vt);
@@ -209,12 +209,12 @@ static bool selected(const char *want)
 #define SET "\033[?2026h"
 #define RESET "\033[?2026l"
 
-/* MWT2, VT49: which pictures are drawn amid output */
+/* MWT2, VT49. Which pictures are drawn in the middle of the output. */
 static void test_pictures(void)
 {
 	begin_shown();
 	say("\033[Hplain");
-	SEEN(""); /* no picture ended: the loop draws */
+	SEEN(""); /* no picture ended here, so the loop draws */
 	CHECK(frame_due(w.f));
 	show();
 
@@ -222,18 +222,16 @@ static void test_pictures(void)
 	SEEN("one ");
 	CHECK(!strcmp(row(0), "two"));
 
-	/* the last of those that came at once, and all behind it is written */
 	say("\033[Hthree" RESET "\033[Hfour " SET "\033[Hfive " RESET "\033[Hsix  ");
 	SEEN("five ");
 	CHECK(!strcmp(row(0), "six"));
-	/* each of those that did not */
 	say(SET "\033[Hone  " RESET);
 	say(SET "\033[Htwo  " RESET);
 	SEEN("one two ");
 	end();
 
-	/* none where the last frame is not done, and the output is written all the
-	 * same: it is drawn once that is (FRAME3) */
+	/* FRAME3. None is drawn while the compositor still has the last frame. The
+	 * output is written all the same, and is drawn once the frame is done. */
 	begin_shown();
 	quick = false;
 	say("\033[2J" SET "\033[H1" RESET SET "\033[H2");
@@ -245,7 +243,8 @@ static void test_pictures(void)
 	CHECK(frame_due(w.f));
 	end();
 
-	/* but for a configure acked, which waits only for a buffer (FRAME3) */
+	/* FRAME3. After a configure, a picture does not wait until the last frame is
+	 * done, but only for a free buffer. */
 	begin_shown();
 	quick = false;
 	say("\033[2J" SET "\033[H1" RESET SET "\033[H2");
@@ -256,14 +255,14 @@ static void test_pictures(void)
 	SEEN("3 ");
 	end();
 
-	/* nor before the first configure, where there is no window to draw in */
+	/* Before the first configure there is no window to draw in. */
 	begin();
 	say(SET "1" RESET SET);
 	SEEN("");
 	end();
 }
 
-/* SEL18: what is selected ends where the program writes, amid output as at its end */
+/* SEL18 */
 static void test_overwritten(void)
 {
 	begin_shown();
@@ -277,19 +276,18 @@ static void test_overwritten(void)
 	begin_shown();
 	pick(1, 1, 0, 2, 4, false);
 	say(SET "\033[2;1Hx" RESET SET);
-	SEEN("r0 ab "); /* no * */
+	SEEN("r0 ab ");
 	end();
 
 	begin_shown();
-	pick(1, 1, 0, 2, 4, true); /* one being dragged stays, but on the other screen */
+	pick(1, 1, 0, 2, 4, true); /* one being dragged stays, until the screen switches */
 	say("\033[2;1Hx");
 	CHECK(selected("x1 ab\nr2 ab"));
 	say("\033[?1049h");
 	CHECK(selected(NULL));
 	end();
 
-	/* what was written before the selection does not count, nor what was amid the
-	 * output before */
+	/* What was written before the selection was made does not end it. */
 	begin_shown();
 	say("\033[2;1Hy" SET "\033[3;1Hy" RESET);
 	pick(1, 1, 0, 2, 4, false);
@@ -298,7 +296,7 @@ static void test_overwritten(void)
 	end();
 }
 
-/* SEL22: a word being dragged grows with the output */
+/* SEL22 */
 static void test_refit(void)
 {
 	begin_shown();
@@ -308,7 +306,7 @@ static void test_refit(void)
 	CHECK(selected("abcd"));
 	end();
 
-	/* and so shows it the picture amid the output */
+	/* The picture in the middle of the output already shows it grown. */
 	begin_shown();
 	pick(2, 2, 3, 2, 3, true);
 	say(SET "\033[3;6Hcd" RESET SET);
@@ -319,42 +317,42 @@ static void test_refit(void)
 	end();
 }
 
-/* SEL16, SEL19, SEL21, SEL26: it goes with its lines, or ends */
+/* SEL16, SEL19, SEL21, SEL26 */
 static void test_moved(void)
 {
-	/* the screen scrolls into the history */
+	/* The screen scrolls into the history. */
 	begin_shown();
 	pick(1, 3, 0, 4, 4, false);
 	say("\033[6;1H\r\n\n\n\n");
 	CHECK(selected("r3 ab\nr4 ab") && w.ended == 0);
 	end();
 
-	/* rows scrolled in place */
+	/* Rows scroll within the screen. */
 	begin_shown();
 	pick(1, 3, 0, 3, 4, false);
 	say("\033[2;5r\033[5;1H\n");
 	CHECK(selected("r3 ab") && !strcmp(row(2), "r3 ab"));
 	CHECK(w.ended == 0);
-	/* and again in the same read, after a picture */
+	/* And again in the same read, after a picture. */
 	say("\033[1;1H" SET RESET "\033[5;1H\n");
 	CHECK(!strcmp(row(1), "r3 ab") && selected("r3 ab"));
 	end();
 
-	/* from the last row of the region too */
 	begin_shown();
 	pick(1, 4, 0, 4, 4, false);
 	say("\033[2;5r\033[5;1H\n");
 	CHECK(selected("r4 ab"));
 	end();
 
-	/* its first row goes: the others stay selected */
+	/* The first row of the selection scrolls away, and the others stay selected. */
 	begin_shown();
 	pick(1, 1, 0, 3, 4, false);
 	say("\033[2;6r\033[6;1H\n");
 	CHECK(selected("r2 ab\nr3 ab") && w.ended == 0);
 	end();
 
-	/* across the first of them: it ends, and its rows are told */
+	/* The selection reaches across the region's top, so it ends and its rows are
+	 * drawn anew. */
 	begin_shown();
 	pick(1, 0, 0, 3, 4, false);
 	say("\033[2;5r\033[5;1H\n");
@@ -364,14 +362,15 @@ static void test_moved(void)
 	CHECK(draw_check(w.d, &w.in, &x, &y));
 	end();
 
-	/* all of it went: it ends, and no rows of it are left to tell of */
+	/* All of the selection scrolled away, so there are no rows left to draw
+	 * anew. */
 	begin_shown();
 	pick(1, 1, 0, 1, 4, false);
 	say("\033[2;5r\033[5;1H\n");
 	CHECK(selected(NULL) && w.ended == 0);
 	end();
 
-	/* a region from the first row into the history: what is below keeps its place */
+	/* The region scrolls into the history. What is below it keeps its place. */
 	begin_shown();
 	pick(1, 4, 0, 5, 4, false);
 	say("\033[1;3r\033[3;1H\n\n");
@@ -384,8 +383,9 @@ static void test_moved(void)
 	end();
 }
 
-/* SEL26, after a picture too: a line being dragged that grew by the row above, which
- * scrolls in the same read. Told of the old range alone, that row kept its colors. */
+/* SEL26. A line being dragged grew by the row above, which scrolls in the same read,
+ * here after a picture. When the VT core knew only the old range, that row kept its
+ * colors. */
 static void test_hold_anew(void)
 {
 	begin_shown();
@@ -398,11 +398,12 @@ static void test_hold_anew(void)
 	end();
 }
 
-/* Where the VT core stops in much of REP (VT50) the caller has the rest, and a
- * picture that ends before is drawn as ever */
+/* VT50. The VT core stops in the middle of much REP and leaves the rest to the
+ * caller. A picture that ends before that is drawn as always. */
 static void test_rep(void)
 {
-	/* 10x6: a REP writes 130 cells and the rest of a row, so 600 of them stop */
+	/* The window is 10x6, and a REP writes 130 cells and the rest of a row. So
+	 * 600 of them are enough to stop it. */
 	static const char rep[] = "x\033[65535b";
 	enum { REPS = 600, LEN = sizeof rep - 1, HEAD = sizeof SET - 1 + sizeof RESET - 1 + 10 };
 	static char out[HEAD + REPS * LEN + 2];
@@ -421,7 +422,7 @@ static void test_rep(void)
 	end();
 }
 
-/* CHECK7: a read split anywhere does the same */
+/* CHECK7. It makes no difference where a read is split. */
 static void test_split(void)
 {
 	static const char out[] = "\033[3;6Hcd" SET "\033[2;5r\033[5;1H\n" RESET "\033[1;3r\033[3;1H\nx" SET

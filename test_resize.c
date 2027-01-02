@@ -1,19 +1,19 @@
 /* test_resize.c - vt_resize() against a model of docs/RESIZE.md (A11).
  *
- * The model is written from the rules, not from vt.c: slow and plain, a row at a
- * time. A random state is made by random output; then up to four resizes, with
- * output between them now and then, and after each the model's main screen,
- * history, row numbers, alternate screen, cursors and saved cursors are compared
- * with what vt_resize() gave, and the marks of the prompts. Rules: 1.1, R1 to R5,
- * P2 to P4, C1, C2, V1 to V5, I3, H1, H3, H5, X1, X2, A4; and A1 for each state,
- * through other widths and back. After each resize every cell keeps what RULES.md
- * VT1 and VT2 promise the modules, and a run over the controls and the code points
- * without width checks them where they can break. The model reads the state through
- * the rows, the history's row interface, the cursors and the row behind the
- * alternate screen (S6).
+ * The model is written from the rules and not from vt.c. It is slow and plain and goes
+ * a row at a time. Random output makes a random state. Then come up to four resizes,
+ * sometimes with output in between. After each one, the screens, the history with its
+ * row numbers, the cursors, the saved cursors and the prompt marks must be the same in
+ * both. Rules: 1.1, R1 to R5, P2 to P4, C1, C2, V1 to V5, I3, H1, H3, H5, X1, X2, A4.
+ * A1 is checked for each state, through other widths and back.
  *
- * What it reports is fixed in vt.c or in the rules; it is not changed here to
- * fit the code. MODEL_SEEDS sets the rounds (default 20000). */
+ * After each resize every cell must keep what RULES.md VT1 and VT2 promise.
+ * cells_kinds() checks them with the control characters and the code points without
+ * width, where they could break. The model reads the state through the rows, the
+ * history's row interface, the cursors and the row behind the alternate screen (S6).
+ *
+ * If it reports a difference, fix vt.c or the rules, never the model to fit the
+ * code. MODEL_SEEDS sets the number of rounds (default 20000). */
 #define _GNU_SOURCE
 #include <locale.h>
 #include <stdbool.h>
@@ -59,8 +59,8 @@ static bool is_default_blank(struct cell c)
 	return c.cp == ' ' && c.fg == COL_DEFAULT_FG && c.bg == COL_DEFAULT_BG && !c.attr;
 }
 
-/* A row as the model holds it: n cells, its join, and on the main screen
- * whether a prompt begins in it (S9) */
+/* A row in the model: n cells, its join, and on the main screen whether a prompt
+ * begins in it (S9). */
 struct mrow {
 	struct cell *c;
 	int n, join;
@@ -69,7 +69,7 @@ struct mrow {
 
 struct model {
 	int cols, rows, cap;
-	struct mrow *hist, *pri, *alt; /* hist: nh rows, the oldest first */
+	struct mrow *hist, *pri, *alt; /* hist has nh rows, the oldest first */
 	int nh;
 	int64_t first;                 /* the number of the oldest row (H5) */
 	struct vt_cursor c, saved_pri, saved_alt;
@@ -85,8 +85,8 @@ static struct mrow row_copy(const struct cell *c, int n, int join)
 	return r;
 }
 
-/* The content of a row (1.1): up to the last cell that is written or no
- * default blank, the join at least */
+/* Returns the length of a row's content (1.1): up to the last cell that is written
+ * or not a default blank, but at least up to the join. */
 static int content(const struct mrow *r)
 {
 	int n = r->n;
@@ -137,9 +137,10 @@ static void model_free(struct model *m)
 	free(m->alt);
 }
 
-/* R3: cut at W or padded with default blanks; a wide glyph cut in half
- * erased to a default blank; a join behind the cut cleared. pad: to W cells,
- * as a screen row; otherwise as a history row, its content (H1). */
+/* R3. Cuts the row at W, or pads it with default blanks. A wide glyph that is cut in
+ * half becomes a default blank, and a join behind the cut is cleared. With pad, the
+ * row gets W cells, as on a screen; without, only its content, as in the history
+ * (H1). */
 static void cut(struct mrow *r, int W, bool pad)
 {
 	struct cell *c = xmalloc((size_t)W * sizeof *c);
@@ -156,8 +157,8 @@ static void cut(struct mrow *r, int W, bool pad)
 		r->n = content(r);
 }
 
-/* C1: the column clamped; the wrap only at the same width and in a row that
- * was not clamped */
+/* C1. Clamps the cursor. A pending wrap stays only at the same width, and if the row
+ * was not clamped. */
 static void cursor_to(struct vt_cursor *c, int y, int W, int R, bool same)
 {
 	int cy = y < 0 ? 0 : y >= R ? R - 1 : y;
@@ -169,7 +170,8 @@ static void cursor_to(struct vt_cursor *c, int y, int W, int R, bool same)
 
 /* ---- another width: R1, R2 and R5 over the rows laid out --------------- */
 
-/* An old row's cells of its line (1.1): before the join, or its content */
+/* Returns how many cells an old row gives to its line (1.1): those before the join,
+ * or its content. */
 static int row_cells(const struct mrow *r)
 {
 	return r->join ? r->join : content(r);
@@ -187,12 +189,12 @@ static void put_row(struct mrow **out, int64_t *nout, int64_t *cap, struct mrow 
 	(*out)[(*nout)++] = r;
 }
 
-/* For A1: what a resize lost */
+/* For A1: whether the resize lost anything. */
 static bool model_lost;
 
-/* Lays the first total old rows (the history's, then the screen's) out at W
- * as lines (R1, R2); the rows of a line that goes on past them are cut as R5
- * has it. Returns the rows, *nrows of them. */
+/* R1, R2. Lays out the first total old rows at width W, line by line. They are the
+ * history's rows and then the screen's. If a line goes on behind them, its rows are
+ * only cut (R5). Returns the new rows, and their number in *nrows. */
 static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nrows)
 {
 	const struct mrow **old = xmalloc((size_t)(total ? total : 1) * sizeof *old);
@@ -201,12 +203,12 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 	struct mrow *out = xmalloc(sizeof *out);
 	int64_t nout = 0, cap = 1;
 	for (int g0 = 0; g0 < total;) {
-		/* the line: its rows g0 .. g1, its cells */
+		/* A line has the rows g0 to g1. */
 		int g1 = g0;
 		while (old[g1]->join && g1 + 1 < total)
 			g1++;
-		bool goes_on = old[g1]->join > 0; /* into the rows kept (R5) */
-		if (goes_on) { /* R5: each row cut as R3 has it */
+		bool goes_on = old[g1]->join > 0;
+		if (goes_on) {
 			for (int g = g0; g <= g1; g++) {
 				struct mrow r = row_copy(old[g]->c, old[g]->n, old[g]->join);
 				model_lost |= content(&r) > W; /* for A1 */
@@ -227,12 +229,11 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 			at += rn;
 		}
 		bool empty_end = g1 > g0 && row_cells(old[g1]) == 0;
-		/* R1, R2: the cells fill rows of W from the left */
 		struct cell *buf = xmalloc((size_t)W * sizeof *buf);
 		int x = 0;
 		for (int k = 0; k < n;) {
 			int wd = wide_at(c, k, n) ? 2 : 1;
-			if (wd > W) { /* R2: dropped */
+			if (wd > W) { /* R2: a wide glyph in one column is dropped */
 				k += wd;
 				continue;
 			}
@@ -245,7 +246,7 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 			x += wd;
 			k += wd;
 		}
-		if (empty_end && x) /* R1: it ends in an empty row still */
+		if (empty_end && x) /* R1: it still ends in an empty row */
 			put_row(&out, &nout, &cap, row_copy(buf, x, x)), x = 0;
 		put_row(&out, &nout, &cap, row_copy(buf, x, 0));
 		free(buf);
@@ -259,14 +260,15 @@ static struct mrow *lay_out(const struct model *m, int W, int total, int64_t *nr
 
 static void model_reflow(struct model *m, int W, int R)
 {
-	/* 2.6 as at the same width: e, c, V1 to V4 */
+	/* As in 2.6 at the same width: c is the cursor's row, and e the last row
+	 * with content, but at least c. */
 	int c = m->alt_shown ? m->pri_y : m->c.y, e = c;
 	for (int y = m->rows - 1; y > c; y--)
 		if (content(&m->pri[y])) {
 			e = y;
 			break;
 		}
-	/* P3: p, the lowest marked row at or above the cursor's; 0 without one */
+	/* P3. p is the lowest marked row at or above the cursor's, or 0. */
 	int p = 0;
 	for (int y = c; y > 0 && !p; y--)
 		if (m->pri[y].mark)
@@ -277,18 +279,18 @@ static void model_reflow(struct model *m, int W, int R)
 		t = e - (R - 1);
 	if (t > c)                                     /* V4 */
 		t = c;
-	/* the rows before k are laid out: those above the prompt (P3), and those
-	 * V3 moves into the history (R1); h counts the rows that gives */
+	/* Lays out the rows before k: those above the prompt (P3), and those that V3
+	 * moves into the history (R1). h is how many rows that gives. */
 	int k = t > p ? (int)t : p;
 	int64_t h;
 	struct mrow *rows = lay_out(m, W, m->nh + k, &h);
-	if (t < k - h)                                 /* V3's p - h; t <= p there */
+	if (t < k - h)                                 /* V3's p - h: here t <= p */
 		t = k - h;
-	int pull = (int)(k - t);                       /* P4: of them above row k */
+	int pull = (int)(k - t);                       /* P4: so many of them stay above row k */
 	int64_t top = h - pull, nh = top < m->cap ? top : m->cap;
 
-	/* the history: the rows before the screen, the oldest beyond the limit
-	 * gone (H3); the oldest kept its number, and they count on (H5) */
+	/* The history gets the rows before the screen, and the oldest beyond the
+	 * limit go (H3). The oldest one left keeps its number (H5). */
 	for (int i = 0; i < m->nh; i++)
 		free(m->hist[i].c);
 	free(m->hist);
@@ -301,9 +303,9 @@ static void model_reflow(struct model *m, int W, int R)
 	if (m->cap)
 		m->first += top - nh;
 	m->nh = (int)nh;
-	/* the screen: the last rows laid out (V2, P4), without a mark (P2); then
-	 * its own rows from k on cut (R4), each with its mark; new ones blank
-	 * (V5); I3 */
+	/* The screen gets the last of the rows laid out, without a mark (P2, P4,
+	 * V2). Then come its own rows from k on (R4), and new ones (V5). I3 clears
+	 * the last join. */
 	struct mrow *np = xmalloc((size_t)R * sizeof *np);
 	for (int y = 0; y < R; y++) {
 		int g = y - pull + k;
@@ -328,7 +330,7 @@ static void model_reflow(struct model *m, int W, int R)
 	free(m->pri);
 	m->pri = np;
 
-	/* the alternate screen: R3, X1 */
+	/* R3, X1 */
 	struct vt_cursor *ac = m->alt_shown ? &m->c : &m->saved_alt;
 	int ashift = ac->y > R - 1 ? ac->y - (R - 1) : 0;
 	struct mrow *na = xmalloc((size_t)R * sizeof *na);
@@ -345,7 +347,7 @@ static void model_reflow(struct model *m, int W, int R)
 	free(m->alt);
 	m->alt = na;
 
-	/* the cursors with their rows: C1, C2, X1, X2 */
+	/* C1, C2, X1, X2 */
 	if (m->alt_shown) {
 		cursor_to(&m->c, m->c.y - ashift, W, R, false);
 		m->pri_y = (int)(m->pri_y - t);
@@ -366,14 +368,13 @@ static void model_resize(struct model *m, int W, int R)
 		return;
 	}
 	bool same = true;
-	/* 2.6: e, the last row with content or the cursor's, before the resize */
 	int c = m->alt_shown ? m->pri_y : m->c.y, e = c;
 	for (int y = m->rows - 1; y > c; y--)
 		if (content(&m->pri[y])) {
 			e = y;
 			break;
 		}
-	/* H2: at the same width the rows stay as they are */
+	/* H2 */
 	for (int i = 0; i < m->nh; i++)
 		cut(&m->hist[i], W, false);
 	for (int y = 0; y < m->rows; y++) {
@@ -389,8 +390,8 @@ static void model_resize(struct model *m, int W, int R)
 	if (t > c)                                     /* V4 */
 		t = c;
 
-	/* the rows from t on: those of the history from its end, the screen's,
-	 * new ones (V5) */
+	/* The screen now starts at row t. Rows before 0 come from the end of the
+	 * history, and rows after the last are new (V5). */
 	struct mrow *np = xmalloc((size_t)R * sizeof *np);
 	for (int y = 0; y < R; y++) {
 		int64_t g = t + y;
@@ -400,15 +401,15 @@ static void model_resize(struct model *m, int W, int R)
 			cut(&np[y], W, true);
 		} else if (g < m->rows) {
 			np[y] = row_copy(m->pri[g].c, W, m->pri[g].join);
-			np[y].mark = m->pri[g].mark; /* P2: its row's */
+			np[y].mark = m->pri[g].mark; /* P2 */
 		} else {
 			np[y] = row_copy(NULL, 0, 0);
 			cut(&np[y], W, true);
 		}
 	}
 	np[R - 1].join = 0; /* I3 */
-	/* the history: what the screen took back goes, what it left comes in
-	 * (H1), the oldest beyond the limit go (H3) */
+	/* The rows that the screen took back leave the history, and those that it
+	 * dropped come in (H1). The oldest beyond the limit go (H3). */
 	int keep = t < 0 ? m->nh + (int)t : m->nh, push = t > 0 ? (int)t : 0;
 	if (m->cap == 0)
 		push = 0;
@@ -428,7 +429,7 @@ static void model_resize(struct model *m, int W, int R)
 	memmove(nh, nh + drop, (size_t)(nn - drop) * sizeof *nh);
 	free(m->hist);
 	m->hist = nh;
-	/* H5: the rows count on as they move, the oldest kept its number */
+	/* H5 */
 	if (m->cap)
 		m->first += t < 0 ? 0 : drop;
 	m->nh = nn - drop;
@@ -437,7 +438,7 @@ static void model_resize(struct model *m, int W, int R)
 	free(m->pri);
 	m->pri = np;
 
-	/* X1: the alternate screen keeps its top rows, but for its cursor's */
+	/* X1 */
 	struct vt_cursor *ac = m->alt_shown ? &m->c : &m->saved_alt;
 	int ashift = ac->y > R - 1 ? ac->y - (R - 1) : 0;
 	struct mrow *na = xmalloc((size_t)R * sizeof *na);
@@ -455,7 +456,7 @@ static void model_resize(struct model *m, int W, int R)
 	free(m->alt);
 	m->alt = na;
 
-	/* the cursors: C1, C2, X1, X2 */
+	/* C1, C2, X1, X2 */
 	if (m->alt_shown) {
 		cursor_to(&m->c, m->c.y - ashift, W, R, same);
 		cursor_to(&m->saved_alt, m->saved_alt.y - ashift, W, R, same);
@@ -486,7 +487,6 @@ static bool same_cursor(const struct vt_cursor *a, const struct vt_cursor *b)
 	return a->x == b->x && a->y == b->y && a->wrapnext == b->wrapnext;
 }
 
-/* NULL, or what differs between the model and the VT core */
 static const char *differs(const struct model *m, const struct vt *vt)
 {
 	static char why[128];
@@ -534,10 +534,10 @@ static const char *differs(const struct model *m, const struct vt *vt)
 	return NULL;
 }
 
-/* What the modules take from the VT core (RULES.md VT1, VT2), over every cell
- * of the history and both screens: code point 0 in a right half and nowhere
- * else, no control, DEL or C1 control, and in a UTF-8 locale no character
- * without width. NULL, or where it breaks. */
+/* Checks what the VT core promises the other modules (RULES.md VT1, VT2), for every
+ * cell of the history and both screens. Code point 0 is in right halves and nowhere
+ * else. There is no control character, DEL or C1 control, and in a UTF-8 locale no
+ * character without width. Returns where this breaks, or NULL. */
 static const char *cells_promise(const struct vt *vt, char *why, size_t cap)
 {
 	int64_t first = vt_abs_first(vt);
@@ -588,7 +588,7 @@ static const char *const frags[] = {
 	"\033[?1049h", "\033[?1049l", "\033[?47h", "\033[?47l", "\033[?1047h", "\033[?1047l",
 	X20 "\033[2K\033[A", X20 "\033[A\033[2K\033[H", X20 "\r\n", "xxxxxxxxx\r\n",
 	"\r\033[2K\033[99G\xe6\xbc\xa2\033[2K\033[A", /* a row that goes on over blanks (J2) */
-	/* a prompt marked (P1): alone, in a new row, behind text, with options */
+	/* P1 */
 	"\033]133;A\007", "\033]133;A\033\\", "\r\n\033]133;A\007> ", "\r\n\033]133;A\007> ",
 	X20 "\r\n\033]133;A;click_events=1\033\\> abc", "\033]133;A;k=s\007",
 };
@@ -613,17 +613,17 @@ static struct vt *random_state(void)
 	if (!vt)
 		exit(2);
 	output(vt, (int)(rnd() % 90));
-	/* now and then lines that wrap, more of them than the screen has rows:
-	 * a full screen */
+	/* Sometimes fills the screen: lines that wrap, more of them than it has
+	 * rows. */
 	if (rnd() % 4 == 0)
 		for (int i = 0; i < rows + 2; i++)
 			w(vt, "\r\n" X20);
 	return vt;
 }
 
-/* VT1, VT2 where they can break: every control and C1 control, and code points
- * without width (combining, format, variation selectors, tags), alone and
- * after text, with resizes and the alternate screen between. */
+/* VT1, VT2. Tries every control and C1 control, and code points without width
+ * (combining, format, variation selectors, tags). They come alone and after text,
+ * with resizes and the alternate screen in between. */
 static void cells_kinds(void)
 {
 	static const struct vt_callbacks cb = { .write = nop_write };
@@ -640,7 +640,8 @@ static void cells_kinds(void)
 	for (int pass = 0; pass < 4 && !bad; pass++)
 		for (size_t i = 0; i < sizeof ranges / sizeof *ranges && !bad; i++)
 			for (uint32_t c = ranges[i][0]; c <= ranges[i][1] && !bad; c++) {
-				/* those that begin a sequence would swallow what follows */
+				/* These begin a sequence, which would swallow the
+				 * text after it. */
 				if (c == 0x18 || c == 0x1a || c == 0x1b || c == 0x90 || c == 0x98 ||
 				    (c >= 0x9b && c <= 0x9f))
 					continue;
@@ -678,8 +679,8 @@ static void cells_kinds(void)
 	vt_free(vt);
 }
 
-/* The lines of the history and the main screen with their cells (1.1), up to
- * the last that has any: n of them, each its cells in a row of its own */
+/* Returns the lines of the history and the main screen up to the last one with
+ * content, and their number in *n. Each line has all its cells (1.1) in one row. */
 static struct mrow *lines_of(const struct vt *vt, int *n)
 {
 	int64_t first = vt_abs_first(vt), end = first + vt->hist_count + vt->rows;
@@ -689,7 +690,8 @@ static struct mrow *lines_of(const struct vt *vt, int *n)
 		struct cell *c = xmalloc((size_t)(end - a) * (size_t)vt->cols * sizeof *c);
 		int k = 0;
 		for (bool more = true; more && a < end; a++) {
-			/* the main screen's rows, also behind the alternate one */
+			/* the main screen's rows, also while the alternate one is
+			 * shown */
 			int len, y = (int)(a - first - vt->hist_count);
 			const struct cell *l = y >= 0 ? vt->pri[y]->c : vt_abs_line(vt, a, &len);
 			if (y >= 0)
@@ -711,11 +713,11 @@ static struct mrow *lines_of(const struct vt *vt, int *n)
 	return ls;
 }
 
-/* A1: through other widths of two columns at least, at the same height and
- * nothing written, back at the start: the same lines with the same cells,
- * where the model says no row went off the history or below the screen on
- * the way, and no row of the main screen lost cells to a cut (R4). NULL, or what
- * differs; *tried whether it was checked. */
+/* A1. Resizes through other widths of at least two columns and back, at the same
+ * height and without output. The lines and their cells must be the same again. This
+ * counts only if the model lost nothing on the way: no row fell out of the history
+ * (H3), and no content was cut (R4, R5). Returns what differs, or NULL; *tried tells
+ * whether it counted. */
 static const char *width_and_back(struct vt *vt, bool *tried)
 {
 	int n0, n1;
@@ -753,7 +755,7 @@ int main(void)
 {
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
 		setlocale(LC_CTYPE, "");
-	{ /* without UTF-8 every rule for wide glyphs passed untested */
+	{ /* Without UTF-8, no rule for wide glyphs would be tested. */
 		static const struct vt_callbacks cb = { .write = nop_write };
 		struct vt *vt = vt_new(4, 1, 0, &cb);
 		w(vt, "\xe6\xbc\xa2");
@@ -770,12 +772,12 @@ int main(void)
 			if (step && rnd() % 2)
 				output(vt, (int)(rnd() % 20));
 			int W = vt->cols, R = vt->rows;
-			/* the same width or height now and then, and the same size (A4) */
+			/* Sometimes the width or the height stays, or both (A4). */
 			if (rnd() % 3)
 				W = 1 + (int)(rnd() % 16);
 			if (rnd() % 3)
 				R = 1 + (int)(rnd() % 8);
-			if (rnd() % 4 == 0) /* scrolled back: a resize resets the view */
+			if (rnd() % 4 == 0)
 				vt_scroll_view(vt, 1 + (int)(rnd() % 4));
 			struct model m;
 			model_read(&m, vt);
@@ -802,7 +804,7 @@ int main(void)
 	}
 	CHECK(bad == 0);
 	CHECK(bad_a1 == 0);
-	CHECK(a1_tried > rounds / 4); /* A1 held for more than a few */
+	CHECK(a1_tried > rounds / 4); /* A1 must have counted often enough */
 	cells_kinds();
 	printf("test_resize: %ld rounds, A1 on %ld; %d/%d checks passed\n", rounds, a1_tried,
 	       checks - failures, checks);

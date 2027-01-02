@@ -1,8 +1,7 @@
-/* test_box.c - box drawing and block elements at many cell sizes: lines that
- * reach the edges in the middle, at their weight, so that neighbors join;
- * double lines that meet as they should; blocks that tile; the box for a
- * character no font has, and where a glyph of another font goes. No font: make
- * check */
+/* test_box.c - box drawing and block elements at many cell sizes. Lines reach the
+ * edges in the middle, at their weight, so that neighbors join; double lines meet as
+ * they should; blocks tile. Also the box for a character that no font has, and where
+ * a glyph of another font goes. Needs no font: make check */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,9 +54,9 @@ static const struct { unsigned cp; const char *arms; } lines[] = {
 	{ 0x257f, "2010" },
 };
 
-/* Which band the ink across an edge of n pixels is: 0 none, 1 light (t),
- * 2 heavy (2t), 3 double (two of t, t apart), each in the middle; -1 for
- * anything else. */
+/* Returns which band the ink across an edge of n pixels is: 0 none, 1 light (t
+ * wide), 2 heavy (2t), 3 double (two of t, t apart). Returns -1 for anything else,
+ * also for a band that is not in the middle. */
 static int band(const uint8_t *px, int n, int stride, int t)
 {
 	bool ink[MAXH], any = false;
@@ -82,8 +81,8 @@ static int band(const uint8_t *px, int n, int stride, int t)
 	return -1;
 }
 
-/* The ink of a line without double arms is one piece: arms that meet leave no
- * gap at the crossing, however their weights differ. */
+/* Returns whether the ink of a line without double arms is one piece. Arms that meet
+ * must leave no gap at the crossing, however their weights differ. */
 static bool connected(int w, int h)
 {
 	static int stack[MAXW * MAXH];
@@ -115,9 +114,8 @@ static bool connected(int w, int h)
 	return reached == total;
 }
 
-/* Every line character at every size, light strokes of 1 to 3 pixels: its
- * four edges carry the bands its name says, so that any two that meet join
- * (BOX5, bold of BOX4) */
+/* BOX4, BOX5. Every line character has the bands at its edges that its name says, so
+ * any two that meet join. */
 static void test_edges(void)
 {
 	int bad = 0;
@@ -125,16 +123,16 @@ static void test_edges(void)
 		for (int t = 1; t <= 3; t++)
 			for (int bold = 0; bold < 2; bold++) {
 				int w = sizes[s][0], h = sizes[s][1];
-				/* room for a double band with an empty edge beside it */
+				/* a double band needs an empty edge beside it */
 				if (3 * t + 2 > w)
 					continue;
 				for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
 					box_draw(lines[i].cp, w, h, t, bold, a);
 					int e[4];
-					e[0] = band(a, w, 1, t);                   /* top row */
-					e[1] = band(a + w - 1, h, w, t);           /* right column */
-					e[2] = band(a + (h - 1) * w, w, 1, t);     /* bottom row */
-					e[3] = band(a, h, w, t);                   /* left column */
+					e[0] = band(a, w, 1, t);
+					e[1] = band(a + w - 1, h, w, t);
+					e[2] = band(a + (h - 1) * w, w, 1, t);
+					e[3] = band(a, h, w, t);
 					if (!strchr(lines[i].arms, '3') && !connected(w, h)) {
 						if (bad++ < 10)
 							fprintf(stderr, "  U+%04X %dx%d t %d bold %d: "
@@ -156,9 +154,7 @@ static void test_edges(void)
 	CHECK(bad == 0);
 }
 
-/* Where double lines meet, at 9x11 with strokes of 1: the outer and inner lines
- * of corners, a tee's stroke broken where the arm comes in, a single line
- * through a double one or ending at its near stroke (BOX6). */
+/* BOX6, at 9x11 with strokes of 1 */
 static const struct { unsigned cp; const char *rows[11]; } pictures[] = {
 	{ 0x2554, {
 		"_________",
@@ -303,8 +299,7 @@ static const struct { unsigned cp; const char *rows[11]; } pictures[] = {
 		"___#_#___",
 		"___#_#___",
 	} },
-	/* a row of BOX6's table each: both go through, a double line that starts at a
-	 * single one, a single one across the end of a double arm */
+	/* one of each row of BOX6's table */
 	{ 0x256a, {
 		"____#____",
 		"____#____",
@@ -373,7 +368,7 @@ static void test_pictures(void)
 	}
 }
 
-/* the line with the arms given, 0 for none */
+/* Returns the line with these arms, or 0 if there is none. */
 static unsigned line_of(const char *arms)
 {
 	for (size_t i = 0; i < sizeof lines / sizeof *lines; i++)
@@ -382,16 +377,16 @@ static unsigned line_of(const char *arms)
 	return 0;
 }
 
-/* What the pictures show of one character holds for those it turns into: a line
- * whose arms are swapped left and right, or up and down, is its mirror image,
- * where every stroke sits in the very middle; with columns and rows swapped it is
- * the same drawing at any size (BOX5, BOX6). */
+/* BOX5, BOX6. What the pictures show for one character holds for those it turns
+ * into. A line with its arms swapped left and right, or up and down, is its mirror
+ * image, if every stroke can sit exactly in the middle. With columns and rows
+ * swapped it is the same drawing, at any size. */
 static void test_symmetry(void)
 {
 	static uint8_t b[MAXW * MAXW];
 	int bad = 0;
 	for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
-		const char *m = lines[i].arms; /* up, right, down, left */
+		const char *m = lines[i].arms;
 		const char lr[5] = { m[0], m[3], m[2], m[1], 0 }, ud[5] = { m[2], m[1], m[0], m[3], 0 };
 		const char turned[5] = { m[3], m[2], m[1], m[0], 0 };
 		unsigned cp = lines[i].cp;
@@ -417,7 +412,8 @@ static void test_symmetry(void)
 	}
 	CHECK(bad == 0);
 
-	/* and the rounded corners, so also in cells wider than high (BOX8) */
+	/* BOX8. The same for the rounded corners, also in cells that are wider than
+	 * high. */
 	static const unsigned arcs[][2] = { { 0x256d, 0x256d }, { 0x256e, 0x2570 }, { 0x256f, 0x256f } };
 	bad = 0;
 	for (size_t i = 0; i < sizeof arcs / sizeof *arcs; i++)
@@ -433,8 +429,8 @@ static void test_symmetry(void)
 	CHECK(bad == 0);
 }
 
-/* The first and last row (rows) or column with ink, -1 for none; with edges
- * only the ink in the two outer columns (or rows) counts. */
+/* Finds the first and the last row (rows) or column with ink, or -1 if there is
+ * none. With edges, only the ink in the two outer columns (or rows) counts. */
 static void extent(int w, int h, bool rows, bool edges, int *first, int *last)
 {
 	int n = rows ? h : w, m = rows ? w : h;
@@ -447,12 +443,12 @@ static void extent(int w, int h, bool rows, bool edges, int *first, int *last)
 			}
 }
 
-/* A half line is the full one from its middle stroke on, so that ╶ and ─ end
- * alike; a missing arm leaves no ink beyond the band of those that cross: ┴
- * has none below its horizontal one (BOX5, BOX3). */
+/* BOX3, BOX5. A half line is the full one from its middle stroke on, so that ╶ and ─
+ * end alike. A missing arm leaves no ink beyond the lines that cross: ┴ has none
+ * below its horizontal one. */
 static void test_halves(void)
 {
-	/* the half, its full line, its side: 0 up, 1 right, 2 down, 3 left */
+	/* the half, its full line, and its side: 0 up, 1 right, 2 down, 3 left */
 	static const unsigned half[][3] = {
 		{ 0x2574, 0x2500, 3 }, { 0x2576, 0x2500, 1 }, { 0x2578, 0x2501, 3 },
 		{ 0x257a, 0x2501, 1 }, { 0x2575, 0x2502, 0 }, { 0x2577, 0x2502, 2 },
@@ -501,8 +497,8 @@ static void test_halves(void)
 	CHECK(bad == 0);
 }
 
-/* BOX4's table: how thick a stroke is, by the light one and the cell's smaller
- * side, around each of its limits; each: one stroke of a double line */
+/* BOX4's table, on both sides of each limit. each is the width of one stroke of a
+ * double line. */
 static void test_limits(void)
 {
 	static const struct { int side, thin, light, heavy, each; } t[] = {
@@ -512,15 +508,14 @@ static void test_limits(void)
 		{ 3, 1, 1, 2, 1 }, { 3, 2, 1, 2, 1 }, { 2, 1, 1, 2, 1 }, { 2, 2, 1, 2, 1 },
 		{ 1, 1, 1, 1, 1 }, { 1, 2, 1, 1, 1 },
 	};
-	/* the ink of the left column of ─ ━ ═, and of the top row of │ ┃ ║ */
 	static const unsigned across[] = { 0x2500, 0x2501, 0x2550 }, down[] = { 0x2502, 0x2503, 0x2551 };
 	for (size_t i = 0; i < sizeof t / sizeof *t; i++)
 		for (int bold = 0; bold < 2; bold++)
 			for (int k = 0; k < 3; k++) {
 				int want = k == 2 ? 2 * t[i].each : k || bold ? t[i].heavy : t[i].light;
 				int side = t[i].side, ink = 0, ink2 = 0;
-				if (k == 2 && side < 3)
-					continue; /* no room for two strokes a stroke apart */
+				if (k == 2 && side < 3) /* no room for two strokes */
+					continue;
 				box_draw(across[k], side + 5, side, t[i].thin, bold, a);
 				for (int y = 0; y < side; y++)
 					ink += a[y * (side + 5)] == 255;
@@ -542,8 +537,7 @@ static int ink_rows(int w, int h, int col)
 	return n;
 }
 
-/* heavy is twice light, bold makes light heavy and leaves double as it is
- * (BOX4, BOX6) */
+/* BOX4, BOX6 */
 static void test_weights(void)
 {
 	static uint8_t b[MAXW * MAXH];
@@ -553,12 +547,11 @@ static void test_weights(void)
 	CHECK(ink_rows(9, 17, 0) == 2);
 	memcpy(a, b, sizeof a);
 	CHECK(ink_rows(9, 17, 0) == 4);
-	box_draw(0x2500, 9, 17, 2, true, a); /* bold ─ is ━ */
+	box_draw(0x2500, 9, 17, 2, true, a);
 	CHECK(!memcmp(a, b, 9 * 17));
 	box_draw(0x2550, 9, 17, 2, false, b);
-	box_draw(0x2550, 9, 17, 2, true, a); /* bold ═ is ═ */
+	box_draw(0x2550, 9, 17, 2, true, a);
 	CHECK(!memcmp(a, b, 9 * 17) && ink_rows(9, 17, 0) == 4);
-	/* a stroke never wider than the cell, nor its double band */
 	box_draw(0x2551, 5, 9, 4, true, a);
 	CHECK(a[0] == 0 && a[1] == 255 && a[2] == 0 && a[3] == 255 && a[4] == 0);
 	box_draw(0x2502, 3, 9, 8, false, a);
@@ -573,7 +566,7 @@ static bool all(int w, int h, uint8_t v)
 	return true;
 }
 
-/* each pixel 255 in exactly one of the given, none left over */
+/* Returns whether each pixel is set in exactly one of the characters. */
 static bool tiles(int w, int h, const unsigned *cps, int n)
 {
 	static uint8_t sum[MAXW * MAXH];
@@ -589,8 +582,7 @@ static bool tiles(int w, int h, const unsigned *cps, int n)
 	return true;
 }
 
-/* halves, eighths and quadrants tile with their complements, even shades
- * (BOX9) */
+/* BOX9 */
 static void test_blocks(void)
 {
 	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
@@ -607,7 +599,6 @@ static void test_blocks(void)
 		static const unsigned q31[] = { 0x259b, 0x2597 }, q32[] = { 0x259c, 0x2596 };
 		static const unsigned q33[] = { 0x259f, 0x2598 };
 		CHECK(tiles(w, h, q31, 2) && tiles(w, h, q32, 2) && tiles(w, h, q33, 2));
-		/* the eighths grow by rows from the bottom, by columns from the left */
 		int last = 0;
 		bool grows = true;
 		for (unsigned cp = 0x2581; cp <= 0x2588; cp++) {
@@ -617,9 +608,8 @@ static void test_blocks(void)
 			last = n;
 		}
 		CHECK(grows && last == h);
-		box_draw(0x2584, w, h, 1, false, a); /* ▄ is four eighths */
+		box_draw(0x2584, w, h, 1, false, a);
 		CHECK(ink_rows(w, h, 0) == h - (h * 4 + 4) / 8);
-		/* the shades even, at a quarter, a half and three quarters */
 		box_draw(0x2591, w, h, 1, false, a);
 		CHECK(all(w, h, 64));
 		box_draw(0x2592, w, h, 1, false, a);
@@ -629,17 +619,17 @@ static void test_blocks(void)
 	}
 }
 
-/* where an eighth k of n ends, rounded (BOX9) */
+/* BOX9. Returns where eighth k of n pixels ends, rounded. */
 static int part(int n, int k)
 {
 	return (int)floor(n * k / 8.0 + 0.5);
 }
 
-/* BOX9's table: what each block covers, in eighths from the left and the top, up
- * to two rectangles */
+/* BOX9's table: what each block covers, as up to two rectangles from x0, y0 to x1,
+ * y1, in eighths from the left and the top. */
 static void test_block_table(void)
 {
-	static const struct { unsigned cp; int r[2][4]; } t[] = { /* x0, y0, x1, y1 */
+	static const struct { unsigned cp; int r[2][4]; } t[] = {
 		{ 0x2580, { { 0, 0, 8, 4 } } },
 		{ 0x2581, { { 0, 7, 8, 8 } } }, { 0x2582, { { 0, 6, 8, 8 } } },
 		{ 0x2583, { { 0, 5, 8, 8 } } }, { 0x2584, { { 0, 4, 8, 8 } } },
@@ -661,7 +651,7 @@ static void test_block_table(void)
 	};
 	for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
 		int bad = 0;
-		for (int w = 4; w <= 20; w++) /* every rest by 8 */
+		for (int w = 4; w <= 20; w++) /* all remainders by 8 */
 			for (int h = 8; h <= 24; h++) {
 				box_draw(t[i].cp, w, h, 1, false, a);
 				for (int y = 0; y < h; y++)
@@ -681,16 +671,15 @@ static void test_block_table(void)
 	}
 }
 
-/* BOX7: the dashes along the cell. A quarter of a share is their gap, rounded
- * down but a pixel at least; the odd pixel is behind the dash. */
+/* BOX7: the dashes along the cell */
 static void test_dash_gaps(void)
 {
 	static const struct { unsigned cp; const char *px; } t[] = {
 		{ 0x254c, "######_######_" }, /* 14 across: a gap of 1 */
 		{ 0x254c, "#######_######_" },
-		{ 0x254c, "_######__######_" }, /* 16: of 2 */
+		{ 0x254c, "_######__######_" }, /* 16 across: a gap of 2 */
 		{ 0x254c, "_#######__######_" },
-		{ 0x254c, "_#########___#########__" }, /* 24: of 3 */
+		{ 0x254c, "_#########___#########__" }, /* 24 across: a gap of 3 */
 		{ 0x2504, "###_###_###_" }, { 0x2504, "_######__######__######_" },
 		{ 0x2508, "###_###_###_###_" },
 	};
@@ -708,7 +697,8 @@ static void test_dash_gaps(void)
 	}
 }
 
-/* runs of ink along the middle row (or column), and how thick the first is */
+/* Returns the number of runs of ink along the middle row (or column). Sets *thick to
+ * the thickness of the first. */
 static int runs(int w, int h, bool down, int t, int *thick)
 {
 	int n = 0, len = down ? h : w, first = -1;
@@ -726,8 +716,7 @@ static int runs(int w, int h, bool down, int t, int *thick)
 	return n;
 }
 
-/* two, three or four dashes in their weight, the gaps split over both ends
- * (BOX7) */
+/* BOX7 */
 static void test_dashes(void)
 {
 	static const struct { unsigned cp; int n; bool down, heavy; } d[] = {
@@ -744,7 +733,8 @@ static void test_dashes(void)
 		int w = sizes[s][0], h = sizes[s][1];
 		for (size_t i = 0; i < sizeof d / sizeof *d; i++) {
 			if (!d[i].down && w < 2 * d[i].n) {
-				/* no room for a gap after each: still no dash lost */
+				/* Where the cell has no room for a gap after each
+				 * dash, no dash gets lost. */
 				box_draw(d[i].cp, w, h, 1, false, a);
 				int ink = 0, t = d[i].heavy ? 2 : 1;
 				for (int x = 0; x < w; x++)
@@ -755,8 +745,8 @@ static void test_dashes(void)
 			int t = d[i].heavy ? 2 : 1, thick;
 			box_draw(d[i].cp, w, h, 1, false, a);
 			int n = runs(w, h, d[i].down, t, &thick);
-			/* each gap split over both ends of its dash: the cell's first
-			 * and last gaps alike, so the rhythm sits centered in the cell */
+			/* Each gap is split over both ends of its dash, so the
+			 * cell's first and last gaps are alike. */
 			int len = d[i].down ? h : w, lead = -1, trail = 0;
 			for (int k = 0; k < len; k++) {
 				bool ink = a[d[i].down ? k * w + (w - t) / 2 : ((h - t) / 2) * w + k] == 255;
@@ -764,7 +754,6 @@ static void test_dashes(void)
 				trail = ink ? 0 : trail + 1;
 			}
 			CHECK(n == d[i].n && thick == t && abs(lead - trail) <= 1);
-			/* an odd gap's odd pixel behind the dash: the last gap the larger */
 			behind &= trail >= lead;
 			odd += trail == lead + 1;
 			if (n != d[i].n || thick != t || abs(lead - trail) > 1)
@@ -772,11 +761,10 @@ static void test_dashes(void)
 					d[i].cp, w, h, n, thick, lead, trail);
 		}
 	}
-	CHECK(behind && odd > 0); /* BOX7, and some sizes have an odd gap */
+	CHECK(behind && odd > 0); /* some sizes have an odd gap */
 }
 
-/* An arc leaves the cell where the straight lines do, at the middle of two
- * edges, and touches no other; a diagonal runs corner to corner (BOX8). */
+/* BOX8 */
 static void test_arcs(void)
 {
 	static const struct { unsigned cp; int right, down; } arc[] = {
@@ -793,9 +781,9 @@ static void test_arcs(void)
 				ok &= a[orow * w + x] == 0;
 			for (int y = 0; y < h; y++)
 				ok &= a[y * w + ocol] == 0;
-			/* as round as the cell allows: the quarter circle as large as
-			 * fits between the middle lines and every edge, the same for
-			 * all four, ink where it crosses the diagonal */
+			/* The largest quarter circle that fits between the middle
+			 * lines and every edge has ink where it crosses the
+			 * diagonal. */
 			double cx = (w - 1) / 2 + 0.5, cy = (h - 1) / 2 + 0.5;
 			double r = w - cx < cx ? w - cx : cx, ry = h - cy < cy ? h - cy : cy;
 			r = r < ry ? r : ry;
@@ -815,10 +803,9 @@ static void test_arcs(void)
 	}
 }
 
-/* Arcs and diagonals are as thick as the light stroke, which bold makes heavy
- * (BOX8, BOX4), wherever the stroke leaves room beside it: the ink an arm's
- * edge crosses, and the cover across a diagonal's middle row, which a stroke
- * t thick at the slope h / w spans t * hypot(w, h) / h of. */
+/* BOX4, BOX8. Of an arc, this measures the ink where an arm crosses the edge; of a
+ * diagonal, the cover across its middle row. A stroke t thick with the slope h / w
+ * covers t * hypot(w, h) / h of that row. */
 static void test_arc_weight(void)
 {
 	int bad = 0;
@@ -857,8 +844,8 @@ static void test_arc_weight(void)
 	CHECK(bad == 0);
 }
 
-/* the range, and every character at cells down to one pixel and strokes wider
- * than the cell, under the sanitizers (BOX2, BOX3, BOX4) */
+/* BOX2, BOX3, BOX4. Draws every character under the sanitizers, in cells down to one
+ * pixel and with strokes wider than the cell. */
 static void test_range(void)
 {
 	CHECK(!box_covers(0x24ff) && box_covers(0x2500) && box_covers(0x259f) && !box_covers(0x25a0));
@@ -868,7 +855,8 @@ static void test_range(void)
 	int empty = 0;
 	for (int w = 1; w <= 12; w++)
 		for (int h = 1; h <= 24; h++) {
-			/* no byte more than BOX3 says, as font.c has it */
+			/* BOX3. font.c allocates exactly this size too, and ASan
+			 * finds any byte past it. */
 			uint8_t *fit = malloc((size_t)w * h);
 			if (!fit)
 				abort();
@@ -884,14 +872,12 @@ static void test_range(void)
 			free(fit);
 		}
 	CHECK(empty == 0);
-	box_draw(0x2500, 0, 5, 1, false, a); /* nothing to draw into */
+	box_draw(0x2500, 0, 5, 1, false, a);
 	box_draw(0x2500, MAXW, MAXH, 1, false, a);
 	CHECK(a[((MAXH - 1) / 2) * MAXW] == 255 && a[((MAXH - 1) / 2) * MAXW + MAXW - 1] == 255);
 }
 
-/* The DEC scan lines 1, 3, 7 and 9 of nine, one light stroke across the cell
- * each, top to bottom; 5 would be ─ (BOX10). The blocks are what keeps its
- * colors (BOX2). */
+/* BOX10. Scan line 5 would be ─. They are strokes and no blocks (BOX2). */
 static void test_scan(void)
 {
 	for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
@@ -924,14 +910,12 @@ static void test_scan(void)
 	CHECK(!box_block(0x257f) && !box_block(0x25a0) && !box_block(0x23ba));
 }
 
-/* the light stroke: the underline's, rounded, a tenth of the cell without one,
- * never thinner than a pixel (BOX1) */
+/* BOX1 */
 static void test_thin(void)
 {
 	CHECK(box_thin(0.31, 9) == 1 && box_thin(1.6, 9) == 2 && box_thin(2.4, 9) == 2);
 	CHECK(box_thin(0, 20) == 2 && box_thin(-1, 30) == 3 && box_thin(0, 4) == 1);
 	CHECK(box_thin(5, 9) == 5 && box_thin(0.2, 9) == 1 && box_thin(0, 15) == 2);
-	/* a font's thin line stays thin in a wide cell */
 	CHECK(box_thin(0.4, 20) == 1 && box_thin(1, 30) == 1);
 }
 
@@ -942,7 +926,7 @@ static void test_missing(void)
 		{ 9, 15, false, 7, 11, 1 }, { 9, 15, true, 16, 11, 1 },
 		{ 11, 16, false, 9, 12, 1 }, { 12, 16, false, 8, 12, 2 }, /* 1.5 is 2 */
 		{ 3, 5, false, 3, 3, 0 }, { 4, 5, false, 2, 3, 1 },       /* 0.5 is 1 */
-		{ 1, 1, false, 1, 1, 0 },  /* a pixel high at least */
+		{ 1, 1, false, 1, 1, 0 },
 		{ 5, 2, false, 3, 1, 1 }, { 5, 3, false, 3, 2, 1 },
 	};
 	for (size_t i = 0; i < sizeof boxes / sizeof *boxes; i++) {
@@ -956,7 +940,6 @@ static void test_missing(void)
 				w, h, off);
 		}
 	}
-	/* in the middle of its cells at any size */
 	int bad = 0;
 	for (int cw = 1; cw <= 64; cw++)
 		for (int cells = 1; cells <= 2; cells++) {
@@ -982,7 +965,7 @@ static void test_missing(void)
 	};
 	for (size_t i = 0; i < sizeof drawn / sizeof *drawn; i++) {
 		size_t n = strlen(drawn[i].px);
-		uint8_t *fit = malloc(n); /* no byte more */
+		uint8_t *fit = malloc(n); /* no byte more, for ASan */
 		if (!fit)
 			abort();
 		memset(fit, 7, n);
@@ -995,9 +978,9 @@ static void test_missing(void)
 	}
 }
 
-/* BOX13: each character there is; these by the categories of Unicode 15.0 and the
- * names BRAILLE PATTERN BLANK and HANGUL ... FILLER, but HANGUL JUNGSEONG FILLER
- * (U+1160), which has no width */
+/* BOX13 names every blank character. These are the blanks by the categories of
+ * Unicode 15.0 and by the names BRAILLE PATTERN BLANK and HANGUL ... FILLER. HANGUL
+ * JUNGSEONG FILLER (U+1160) is missing, as it has no width. */
 static void test_blank(void)
 {
 	static const uint32_t blank[] = {
@@ -1015,7 +998,7 @@ static void test_blank(void)
 	CHECK(bad == 0 && n == sizeof blank / sizeof *blank);
 }
 
-/* BOX12: in a cell 9 wide and 18 high, the baseline 15 below its top */
+/* BOX12, in a cell 9 wide and 18 high, with the baseline 15 below its top. */
 static void test_place(void)
 {
 	CHECK(box_fit(8, 17, 9, 18) == BOX_FITS);
@@ -1039,7 +1022,6 @@ static void test_place(void)
 		{ "at the bottom", { 5, 10, 2, 7, 9 }, BOX_FITS, 2, 7 },
 		{ "below it", { 5, 10, 2, 6, 9 }, BOX_FITS, 2, 7 },
 		{ "the cell full", { 9, 18, 3, 3, 12 }, BOX_FITS, 0, 15 },
-		/* by its ink, whatever the advance; on its baseline */
 		{ "was too wide", { 7, 10, 5, 9, 20 }, BOX_TOO_WIDE, 1, 9 },
 		{ "was too wide, below the row", { 7, 10, 5, 2, 20 }, BOX_TOO_WIDE, 1, 7 },
 		{ "was too tall", { 6, 16, 0, 3, 9 }, BOX_TOO_TALL, 1, 14 },
@@ -1056,7 +1038,6 @@ static void test_place(void)
 				cases[i].what, g.left, g.top);
 		}
 	}
-	/* in its cells, however small they are and wherever the font has it */
 	long outside = 0, tried = 0;
 	for (int cw = 1; cw <= 7; cw++)
 		for (int ch = 1; ch <= 7; ch++)

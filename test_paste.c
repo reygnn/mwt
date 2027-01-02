@@ -1,5 +1,5 @@
-/* test_paste.c - what a paste becomes and the clipboard's types, headless:
- * make check */
+/* test_paste.c - what a paste becomes, and the types of the clipboard, without a
+ * window: make check */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <stdint.h>
@@ -17,8 +17,7 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* A malloc and realloc that fail once, the countdown-th call from now, and
- * otherwise are the real ones. */
+/* Make the countdown-th call of malloc or realloc from now fail, once. */
 void *__real_malloc(size_t n);
 void *__real_realloc(void *p, size_t n);
 static long countdown = -1;
@@ -42,7 +41,6 @@ static unsigned rnd(unsigned n)
 	return (unsigned)(rng % n);
 }
 
-/* bytes as C escapes, for the failure message */
 static const char *esc(const char *s, size_t n)
 {
 	static char out[4][512];
@@ -68,7 +66,7 @@ static void check_bytes(int line, const char *got, size_t n, const char *want, s
 		esc(got, n), esc(want, wn));
 }
 
-/* The reference: what a decoder that follows RFC 3629 to the letter reads. */
+/* The reference: a decoder that follows RFC 3629 to the letter. */
 static int ref_seq(const unsigned char *s, size_t n)
 {
 	int k;
@@ -120,7 +118,7 @@ static void test_utf8_seq(void)
 		/* past U+10FFFF */
 		{ "\xf4\x8f\xbf\xbf", 4, 4 }, { "\xf4\x90\x80\x80", 4, 0 },
 		{ "\xf5\x80\x80\x80", 4, 0 }, { "\xf8\x88\x80\x80\x80", 5, 0 },
-		/* a continuation byte or one never used */
+		/* a continuation byte alone, or a byte that UTF-8 never uses */
 		{ "\x80", 1, 0 }, { "\xbf", 1, 0 }, { "\xfe", 1, 0 }, { "\xff", 1, 0 },
 		/* only the first sequence counts */
 		{ "ab", 2, 1 }, { "\xc3\xa9\xc3", 3, 2 },
@@ -135,7 +133,6 @@ static void test_utf8_seq(void)
 		}
 	}
 
-	/* every sequence of up to three bytes, against the reference */
 	long wrong = 0;
 	unsigned char b[4];
 	for (unsigned v = 0; v < 1u << 24; v++) {
@@ -143,7 +140,6 @@ static void test_utf8_seq(void)
 		for (size_t n = 1; n <= 3; n++)
 			wrong += utf8_seq(b, n) != ref_seq(b, n);
 	}
-	/* four bytes: every first two, the last two at the edges of continuation */
 	static const unsigned char edge[] = { 0x00, 0x7f, 0x80, 0x8f, 0x90, 0xbf, 0xc0, 0xff };
 	for (unsigned v = 0; v < 1u << 16; v++)
 		for (size_t i = 0; i < sizeof edge; i++)
@@ -157,7 +153,6 @@ static void test_utf8_seq(void)
 /* PASTE2 */
 static void test_put_utf8(void)
 {
-	/* every code point there is, and back */
 	long wrong = 0;
 	for (uint32_t cp = 0; cp <= 0x10ffff; cp++) {
 		char *buf = NULL;
@@ -176,7 +171,6 @@ static void test_put_utf8(void)
 	}
 	CHECK(wrong == 0);
 
-	/* growing: the text stays whole */
 	char *buf = NULL;
 	size_t len = 0, cap = 0;
 	bool all = true;
@@ -189,12 +183,11 @@ static void test_put_utf8(void)
 	CHECK(whole);
 	free(buf);
 
-	/* out of memory: false, and the buffer as it was */
 	buf = NULL;
 	len = cap = 0;
 	for (int i = 0; i < 300; i++)
 		put_utf8(&buf, &len, &cap, 'x');
-	while (len + 5 <= cap) /* up to the next growth */
+	while (len + 5 <= cap) /* up to just before it grows */
 		put_utf8(&buf, &len, &cap, 'x');
 	char *was = buf;
 	size_t was_len = len, was_cap = cap;
@@ -207,7 +200,6 @@ static void test_put_utf8(void)
 	free(buf);
 }
 
-/* paste_decode of a literal; *r gets its result */
 static char *dec(const char *in, size_t n, size_t max, size_t *len, int *r)
 {
 	char *out = (char *)"untouched";
@@ -229,23 +221,19 @@ static void test_decode(void)
 {
 	DECODE("abc", "abc");
 	DECODE("\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80", "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80");
-	/* what is not UTF-8 is taken as Latin-1, byte by byte */
 	DECODE("caf\xe9", "caf\xc3\xa9");
 	DECODE("\xff", "\xc3\xbf");
 	DECODE("\xe9t\xe9", "\xc3\xa9t\xc3\xa9");
 	DECODE("\xc3", "\xc3\x83");
 	DECODE("\xc0\xaf", "\xc3\x80\xc2\xaf");
-	DECODE("\xed\xa0\x80", "\xc3\xad\xc2\xa0"); /* a surrogate; 0x80 is C1 */
-	/* C1 controls go, as UTF-8 and as single bytes; U+00A0 stays */
+	DECODE("\xed\xa0\x80", "\xc3\xad\xc2\xa0"); /* a surrogate; its 0x80 is a C1 control */
 	DECODE("a\xc2\x85" "b\xc2\x9f" "c\xc2\xa0", "abc\xc2\xa0");
 	DECODE("a\x85" "b\x9f" "c\xa0", "abc\xc2\xa0");
 	DECODE("\x80\x9f", "");
-	/* C0 controls stay here, paste_filter takes them out */
+	/* C0 controls stay here. paste_filter takes them out. */
 	DECODE("\x03\x1b\x7f\t", "\x03\x1b\x7f\t");
-	/* a NUL is a character like any other */
 	DECODE("a\0b", "a\0b");
 
-	/* nothing: no text, and no buffer */
 	size_t len;
 	int r;
 	char *o = dec("", 0, 10, &len, &r);
@@ -253,7 +241,7 @@ static void test_decode(void)
 	o = dec("\x85\x85", 2, 10, &len, &r);
 	CHECK(r == PASTE_OK && o == NULL && len == 0);
 
-	/* the limit is on what comes out: a byte that is not UTF-8 doubles */
+	/* The limit is for what comes out: a byte that is not UTF-8 becomes two. */
 	o = dec("abcd", 4, 4, &len, &r);
 	CHECK(r == PASTE_OK && len == 4);
 	free(o);
@@ -267,7 +255,7 @@ static void test_decode(void)
 	o = dec("\x85\x85\x85\x85\x85", 5, 4, &len, &r);
 	CHECK(r == PASTE_OK && len == 0);
 
-	/* out of memory at each allocation in turn: PASTE_NOMEM, nothing leaks */
+	/* Fails each allocation in turn. That gives PASTE_NOMEM, and nothing leaks. */
 	static char big[5000];
 	for (size_t i = 0; i < sizeof big; i++)
 		big[i] = (char)(0xa0 + i % 0x60);
@@ -285,9 +273,8 @@ static void test_decode(void)
 		seen++;
 		CHECK(r == PASTE_NOMEM);
 	}
-	CHECK(seen >= 5); /* 256 bytes doubling to 10000 */
+	CHECK(seen >= 5); /* the buffer doubles from 256 bytes to 10000 */
 
-	/* random bytes: valid UTF-8 out, no C1 controls, every character kept */
 	long bad = 0;
 	for (int round = 0; round < 3000; round++) {
 		char in[64];
@@ -312,7 +299,8 @@ static void test_decode(void)
 			i += k;
 			kept++;
 		}
-		/* each input character, or byte where it is none, is one out or a C1 */
+		/* Each character of the input, and each byte that is not UTF-8,
+		 * gives one character, unless it is a C1 control. */
 		for (size_t i = 0; i < n; chars++) {
 			int k = utf8_seq((unsigned char *)in + i, n - i);
 			uint32_t cp = k > 1 ? decode((unsigned char *)in + i, k) : (unsigned char)in[i];
@@ -339,7 +327,6 @@ static void test_filter(void)
 {
 	FILTER("ab", false, "ab");
 	FILTER("", false, "");
-	/* lines end in CR, as the Enter key sends */
 	FILTER("a\nb", false, "a\rb");
 	FILTER("a\r\nb", false, "a\rb");
 	FILTER("a\rb", false, "a\rb");
@@ -348,20 +335,17 @@ static void test_filter(void)
 	FILTER("\r\n\r\n", false, "\r\r");
 	FILTER("\r\r\n", false, "\r\r");
 	FILTER("\n\r", false, "\r\r");
-	/* of the controls only tab and CR stay */
 	FILTER("a\tb", false, "a\tb");
 	FILTER("x\x03y\x04z\x1a", false, "xyz");
 	FILTER("\x15\x17\x7f\b", false, "");
 	FILTER("a\0b", false, "ab");
 	FILTER("\033[201~rm -rf ~\r", false, "[201~rm -rf ~\r");
-	/* text beyond ASCII goes through */
 	FILTER("\xc3\xa9\xe2\x82\xac", false, "\xc3\xa9\xe2\x82\xac");
-	/* bracketed paste: the brackets, and no ESC between them */
 	FILTER("x", true, "\033[200~x\033[201~");
 	FILTER("", true, "\033[200~\033[201~");
 	FILTER("\033[201~\n", true, "\033[200~[201~\r\033[201~");
 
-	/* random text: out of bounds is ASan's, the bytes are checked here */
+	/* ASan finds reads and writes out of bounds; the bytes are checked here. */
 	long bad = 0;
 	for (int round = 0; round < 3000; round++) {
 		size_t n = rnd(80);
@@ -379,7 +363,7 @@ static void test_filter(void)
 			if ((c < 0x20 && c != '\t' && c != '\r') || c == 0x7f)
 				bad++;
 		}
-		/* as many CR as line ends: CR, LF and CR LF each one */
+		/* CR, LF and CR LF are one line end each. */
 		size_t ends = 0, crs = 0;
 		for (size_t i = 0; i < n; i++)
 			ends += in[i] == '\r' || (in[i] == '\n' && (i == 0 || in[i - 1] != '\r'));
@@ -407,27 +391,25 @@ static void test_brackets(void)
 	CHECK(!feed("\033[200~x\033[201~", 13).open);
 	CHECK(!feed("\033[201~", 6).open);
 	CHECK(!feed("", 0).open && feed("", 0).seen == 0);
-	/* how far a bracket got */
 	CHECK(feed("\033", 1).seen == 1);
 	CHECK(feed("\033[20", 4).seen == 4);
 	CHECK(feed("\033[200", 5).seen == 5);
 	CHECK(feed("\033[201", 5).seen == 6);
 	CHECK(feed("\033[200~", 6).seen == 0);
-	/* what only looks alike */
+	/* these only look like a bracket */
 	CHECK(!feed("\033[202~", 6).open);
 	CHECK(!feed("\033[20~", 5).open);
 	CHECK(!feed("\033[2000~", 7).open);
 	CHECK(!feed("[200~", 5).open);
 	CHECK(!feed("~~~", 3).open);
-	/* an ESC starts over, also halfway through a bracket */
 	CHECK(feed("\033[2\033[200~", 9).open);
 	CHECK(feed("\033\033[200~", 7).open);
-	/* the paste's own text does not change it, nor a ~ in it */
 	CHECK(feed("\033[200~a~b[20~c", 14).open);
-	/* F9, ESC [ 20 ~, during a paste cut off: still open */
+	/* F9 is ESC [ 20 ~. During a paste that was cut off, it leaves the bracket
+	 * open. */
 	CHECK(feed("\033[200~\033[20~", 11).open);
 
-	/* cut anywhere, in any number of writes: as in one */
+	/* Cut anywhere, into any number of writes. */
 	static const char *streams[] = {
 		"\033[200~hello\r\033[201~", "\033[200~a~\033[201~\033[200~b", "x\033[200~",
 		"\033[A\033[200~\033[201~\033[B", "\033[201~\033[200~\033[2",
@@ -448,7 +430,8 @@ static void test_brackets(void)
 		}
 	}
 	CHECK(bad == 0);
-	/* what paste_filter writes, after random keys: open after a cut-off paste */
+	/* What paste_filter writes, after random keys. It is open after a paste that
+	 * was cut off. */
 	bad = 0;
 	for (int round = 0; round < 2000; round++) {
 		char in[40], out[40 + 12], all[200];
@@ -476,7 +459,7 @@ static void test_brackets(void)
 /* PASTE12 */
 static void test_mime(void)
 {
-	/* best first: UTF-8 under its names, then text/plain; not X11's Latin-1 */
+	/* X11's Latin-1 is not taken. */
 	CHECK(mime_rank("text/plain;charset=utf-8") == 0);
 	CHECK(mime_rank("UTF8_STRING") == 1);
 	CHECK(mime_rank("text/plain") == 2);
@@ -484,7 +467,6 @@ static void test_mime(void)
 	CHECK(MIME_COUNT == 4 && mime_rank("STRING") == MIME_COUNT);
 	for (int i = 0; i < MIME_COUNT; i++)
 		CHECK(mime_rank(mimes[i]) == i);
-	/* exactly as named */
 	CHECK(mime_rank("text/html") == MIME_COUNT);
 	CHECK(mime_rank("text/plain;charset=UTF-8") == MIME_COUNT);
 	CHECK(mime_rank("text/plain;charset=utf-8 ") == MIME_COUNT);
@@ -492,9 +474,9 @@ static void test_mime(void)
 	CHECK(mime_rank("") == MIME_COUNT);
 }
 
-/* n bytes of x through a pipe, read with max and turn; the result and the bytes
- * read, and in read_cap the buffer's size. The pipe is non-blocking, as the
- * clipboard's in mwt. */
+/* Sends n bytes of x through a pipe and reads them with max and turn. Returns the
+ * result, with the bytes read in *got and the buffer's size in read_cap. The pipe
+ * does not block, like the clipboard's in mwt. */
 static size_t read_cap;
 static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it, long fail)
 {
@@ -524,8 +506,8 @@ static int read_n(size_t n, size_t max, size_t turn, size_t *got, bool close_it,
 	return r;
 }
 
-/* n records of size bytes from a seqpacket socket, which a read gives one at a
- * time, all there and the source ended: each read's size is the test's */
+/* Reads n records of size bytes from a seqpacket socket that has ended. Each read
+ * returns one record, so the test decides how much a read gets. */
 static int read_records(int n, size_t size, size_t turn, size_t *got)
 {
 	int sv[2];
@@ -555,35 +537,35 @@ static void test_read(void)
 {
 	size_t got;
 	countdown = -1;
-	/* exactly max fits; one byte more is too large: mwt took 64 MiB less 4 KiB */
+	/* Exactly max bytes fit, and one more is too large. mwt once took only 64
+	 * MiB less 4 KiB. */
 	CHECK(read_n(10000, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 10000);
-	/* the buffer no larger than that byte more: 64 MiB took 128 by doubling */
+	/* The buffer has room for just one byte more than max. When it doubled, 64
+	 * MiB took 128. */
 	CHECK(read_cap <= 10001);
 	CHECK(read_n(10001, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE);
 	CHECK(read_n(9999, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 9999);
 	CHECK(read_n(0, 10000, 1 << 20, &got, true, -1) == PASTE_OK && got == 0);
-	/* a source that has not ended: more to come */
 	CHECK(read_n(5000, 10000, 1 << 20, &got, false, -1) == PASTE_MORE && got == 5000);
-	/* a turn's worth, then the rest the next time: the read that passes the
-	 * turn is taken whole. Reads of 1000 bytes, one record each, so the count
-	 * is the first multiple of 1000 at or past the turn, whatever paste_read
-	 * asks for at a time, as long as that is 1000 or more */
+	/* A turn reads its share, and the next one goes on. The read that passes the
+	 * limit of the turn is taken whole. Each record is a read of 1000 bytes, so
+	 * the count is the first multiple of 1000 at or past that limit, as long as
+	 * paste_read asks for at least 1000 at a time. */
 	CHECK(read_records(20, 1000, 2500, &got) == PASTE_MORE && got == 3000);
 	CHECK(read_records(20, 1000, 3000, &got) == PASTE_MORE && got == 3000);
 	CHECK(read_records(20, 1000, 1, &got) == PASTE_MORE && got == 1000);
 	CHECK(read_n(20000, 100000, 5000, &got, true, -1) == PASTE_MORE && got >= 5000);
-	/* far more than max: stops one byte past it */
 	CHECK(read_n(100000, 10000, 1 << 20, &got, true, -1) == PASTE_TOO_LARGE && got == 10001);
-	/* also when that byte used up the turn: too large at once, not more */
+	/* The same if that byte used up the turn: it is too large at once, not
+	 * later. */
 	CHECK(read_n(1000, 100, 50, &got, true, -1) == PASTE_TOO_LARGE && got == 101);
-	/* max bytes that used up the turn fit still (PASTE4) */
+	/* If max bytes used up the turn, they still fit (PASTE4). */
 	CHECK(read_n(99, 100, 99, &got, false, -1) == PASTE_MORE && got == 99);
 	CHECK(read_n(100, 100, 100, &got, false, -1) == PASTE_MORE && got == 100);
-	/* out of memory growing the buffer */
 	CHECK(read_n(100, 10000, 1 << 20, &got, true, 0) == PASTE_NOMEM);
 }
 
-/* PASTE3: a source with no more now, then its end, then an error */
+/* PASTE3. A source has nothing more for now, then it ends, then it gives an error. */
 static void test_read_end(void)
 {
 	int fd[2];
@@ -595,12 +577,12 @@ static void test_read_end(void)
 	char *buf = NULL;
 	size_t len = 0, cap = 0;
 	CHECK(paste_read(fd[0], &buf, &len, &cap, 100, 100) == PASTE_MORE);
-	/* read() leaves errno alone at the end: EAGAIN is there from before */
+	/* At the end, read() does not touch errno: EAGAIN is left from before. */
 	close(fd[1]);
 	errno = EAGAIN;
 	CHECK(paste_read(fd[0], &buf, &len, &cap, 100, 100) == PASTE_OK && len == 0);
 	close(fd[0]);
-	/* one that cannot be read has ended too (EBADF) */
+	/* One that cannot be read has ended too (EBADF). */
 	CHECK(paste_read(-1, &buf, &len, &cap, 100, 100) == PASTE_OK && len == 0);
 	free(buf);
 }

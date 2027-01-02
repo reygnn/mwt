@@ -10,18 +10,18 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-#define SPEC "some font" /* 11 points */
+#define SPEC "some font"
 
-/* font.h's: a cell is as wide as the points, twice as high */
+/* Stands in for font.h's font: a cell is as wide as the points, and twice as high. */
 struct font {
 	double pt;
 };
-static int fonts;    /* open */
-static bool no_font; /* none is to be had */
+static int fonts;    /* how many are open */
+static bool no_font; /* when set, no font opens */
 
 struct font *font_open_at(const char *spec, double pt)
 {
-	CHECK(!strcmp(spec, SPEC)); /* a zoom asks for the same */
+	CHECK(!strcmp(spec, SPEC));
 	if (no_font)
 		return NULL;
 	struct font *f = malloc(sizeof *f);
@@ -50,7 +50,7 @@ void font_metrics(const struct font *f, int *cw, int *ch, int *ascent)
 
 static const struct zoom_steps steps = { 2, 6, 15 };
 
-/* c has the cells of pt points, and no other font is open */
+/* Returns whether c has the cells of pt points, and only its own font is open. */
 static bool has(const struct cells *c, int pt)
 {
 	return c->font->pt == pt && c->w == pt && c->h == 2 * pt && c->ascent == 2 * pt - 3 &&
@@ -66,16 +66,16 @@ static void test_zoom(void)
 	no_font = false;
 	CHECK(cells_open(&c, SPEC, 4) && has(&c, 11));
 
-	CHECK(!cells_zoom(&c, 0, &steps) && has(&c, 11)); /* it is there already */
+	CHECK(!cells_zoom(&c, 0, &steps) && has(&c, 11));
 	CHECK(cells_zoom(&c, 1, &steps) && has(&c, 13));
 	CHECK(cells_zoom(&c, 1, &steps) && has(&c, 15));
-	CHECK(!cells_zoom(&c, 1, &steps) && has(&c, 15)); /* the limit */
-	CHECK(cells_zoom(&c, -1, &steps) && has(&c, 13)); /* from what it is, not from the start */
+	CHECK(!cells_zoom(&c, 1, &steps) && has(&c, 15));
+	CHECK(cells_zoom(&c, -1, &steps) && has(&c, 13)); /* from the size it has, not the first */
 	CHECK(cells_zoom(&c, 0, &steps) && has(&c, 11));
 	CHECK(cells_zoom(&c, -2, &steps) && has(&c, 7));
 	CHECK(!cells_zoom(&c, -1, &steps) && has(&c, 7));
 
-	/* without the memory all stays, and the next one steps from there */
+	/* Without memory everything stays, and the next step starts from there. */
 	no_font = true;
 	CHECK(!cells_zoom(&c, 1, &steps) && has(&c, 7));
 	CHECK(!cells_zoom(&c, 0, &steps) && has(&c, 7));
@@ -85,8 +85,8 @@ static void test_zoom(void)
 	font_close(c.font);
 }
 
-/* The sizes are of the cells there are, with the padding: what they are test_util
- * checks (UTIL3, UTIL22) */
+/* The sizes are those of the current cells, with the padding. What is computed from
+ * them, test_util checks (UTIL3, UTIL22). */
 static void test_sizes(void)
 {
 	struct cells c;
@@ -121,7 +121,7 @@ static void test_winsize(void)
 	c = (struct cells){ .w = 65, .h = 257 };
 	CHECK(told(&c, 1000, 254, 65000, 65278));
 	CHECK(told(&c, 1008, 255, 65520, 65535));
-	CHECK(told(&c, 1009, 256, 65535, 65535)); /* each by itself, and not from 0 again */
+	CHECK(told(&c, 1009, 256, 65535, 65535)); /* each is capped by itself and does not wrap */
 	CHECK(told(&c, 1, 500, 65, 65535));
 }
 

@@ -1,5 +1,5 @@
-/* test_pointer.c - pointer.c, what the pointer over the window does, over the VT
- * core and the selection, with callbacks that note what they are asked: make check */
+/* test_pointer.c - pointer.c, what the pointer over the window does, with the real
+ * VT core and selection. The callbacks note what they are asked: make check */
 #include <linux/input-event-codes.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -13,7 +13,7 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* What pointer.c called since the last asked() is told, in order; ^ is ESC */
+/* Checks what pointer.c has called since the last ASKED(), in order. ^ is ESC. */
 #define ASKED(want) do { checks++; if (strcmp(w.log, want)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: asked for '%s', not '%s'\n", __FILE__, __LINE__, w.log, want); } \
 	w.log[0] = '\0'; } while (0)
@@ -29,7 +29,6 @@ static struct {
 	char log[1000];
 } w;
 
-/* calloc that fails, when asked */
 void *__real_calloc(size_t n, size_t sz);
 static bool no_calloc;
 void *__wrap_calloc(size_t n, size_t sz) { return no_calloc ? NULL : __real_calloc(n, sz); }
@@ -72,7 +71,8 @@ static void say(const char *s)
 	vt_write(w.vt, s, strlen(s));
 }
 
-/* ten numbered rows, the last five on the screen, and the pointer on its first cell */
+/* Ten numbered rows, of which the screen shows the last five. The pointer is on its
+ * first cell. */
 static void begin(void)
 {
 	memset(&w, 0, sizeof w);
@@ -105,14 +105,13 @@ static void move(int col, int row)
 	pointer_motion(w.p, &w.in, PAD + CW * col + CW / 2, PAD + CH * row + CH / 2);
 }
 
-/* ms after the event before */
 static void button(uint32_t b, bool press, uint32_t ms)
 {
 	w.time += ms;
 	pointer_button(w.p, &w.in, w.time, b, press);
 }
 
-/* a notch, as wlroots sends it */
+/* One notch of the wheel, as wlroots sends it. */
 static void wheel(unsigned axis, int n)
 {
 	pointer_axis_discrete(w.p, axis, n);
@@ -124,37 +123,34 @@ static void test_select(void) /* POINTER3, POINTER4 */
 {
 	begin();
 	move(1, 1);
-	ASKED(""); /* no button: nothing */
+	ASKED(""); /* no button is held */
 	button(BTN_LEFT, true, 0);
 	ASKED("new ");
 	move(3, 1);
 	ASKED("new ");
 	move(3, 1);
-	ASKED(""); /* the end stays (SEL14) */
+	ASKED(""); /* SEL14 */
 	button(BTN_LEFT, false, 10);
 	ASKED("copy(6 g) ");
 	move(0, 0);
-	ASKED(""); /* let go: no drag */
+	ASKED("");
 
-	/* a click alone selects nothing, and nothing is copied */
 	button(BTN_LEFT, true, 1000);
 	button(BTN_LEFT, false, 10);
 	ASKED("new ");
-	/* a second, and a third: the word, the line */
 	button(BTN_LEFT, true, 10);
 	button(BTN_LEFT, false, 10);
 	ASKED("new copy(r5) ");
 	button(BTN_LEFT, true, 10);
 	button(BTN_LEFT, false, 10);
 	ASKED("new copy(r5 f) ");
-	/* as late as double_ms is a click of its own */
+	/* A click exactly double_ms after the last one counts as a new one. */
 	button(BTN_LEFT, true, 2 * DOUBLE_MS);
 	button(BTN_LEFT, false, 0);
 	button(BTN_LEFT, true, DOUBLE_MS);
 	button(BTN_LEFT, false, 0);
 	ASKED("new new ");
 
-	/* Shift: with nothing selected it begins one, then it extends it */
 	w.in.mods = VT_MOD_SHIFT;
 	move(1, 2);
 	button(BTN_LEFT, true, 1000);
@@ -165,7 +161,7 @@ static void test_select(void) /* POINTER3, POINTER4 */
 	button(BTN_LEFT, true, 1000);
 	button(BTN_LEFT, false, 10);
 	ASKED("new copy(7 h\nr8 i) ");
-	w.in.mods = VT_MOD_CTRL; /* another modifier is none */
+	w.in.mods = VT_MOD_CTRL;
 	button(BTN_LEFT, true, 1000);
 	button(BTN_LEFT, false, 10);
 	ASKED("new ");
@@ -200,9 +196,10 @@ static void test_program(void) /* POINTER3, INPUT21 to INPUT25 */
 	ASKED("r^[<144;3;2M r^[<128;3;2m ");
 	button(BTN_MIDDLE, true, 10);
 	button(BTN_MIDDLE, false, 10);
-	ASKED("r^[<1;3;2M r^[<1;3;2m "); /* and no paste */
+	ASKED("r^[<1;3;2M r^[<1;3;2m "); /* a middle click of the program's does not paste */
 
-	/* Shift takes the mouse back, for a press and all that follows it */
+	/* Shift takes the mouse back, for a press and for all that follows until the
+	 * button is let go, even if Shift is released before. */
 	w.in.mods = VT_MOD_SHIFT;
 	move(0, 0);
 	button(BTN_LEFT, true, 1000);
@@ -211,7 +208,7 @@ static void test_program(void) /* POINTER3, INPUT21 to INPUT25 */
 	button(BTN_LEFT, false, 10);
 	ASKED("new new copy(r5) ");
 
-	/* the mode gone while it is held: no report, no selection */
+	/* The program ends the mode while it holds a button. */
 	button(BTN_LEFT, true, 1000);
 	ASKED("r^[<0;2;1M ");
 	say("\033[?1002l");
@@ -221,8 +218,8 @@ static void test_program(void) /* POINTER3, INPUT21 to INPUT25 */
 	end();
 }
 
-/* A button the program holds beside one it does not: the moves are its own, with
- * the code of its button, and the drag stands still (INPUT23, INPUT25) */
+/* INPUT23, INPUT25. The program holds one button and mwt another. The moves go to
+ * the program with the code of its button, and the drag stands still. */
 static void test_both(void)
 {
 	begin();
@@ -242,7 +239,7 @@ static void test_both(void)
 	end();
 }
 
-/* The rows marked since the last call, one bit a row */
+/* Returns the rows marked since the last call, one bit for each row. */
 static unsigned marked(void)
 {
 	unsigned rows = 0;
@@ -253,7 +250,7 @@ static unsigned marked(void)
 	return rows;
 }
 
-/* The rows a selection had and those it has are drawn anew (SEL10) */
+/* SEL10 */
 static void test_marks(void)
 {
 	begin();
@@ -263,15 +260,15 @@ static void test_marks(void)
 	marked();
 	move(1, 1);
 	w.in.mods = VT_MOD_SHIFT;
-	button(BTN_LEFT, true, 1000); /* shorter: those it had */
+	button(BTN_LEFT, true, 1000);
 	CHECK(marked() == 0x0f);
 	button(BTN_LEFT, false, 10);
 	move(1, 2);
-	button(BTN_LEFT, true, 1000); /* longer: those it has */
+	button(BTN_LEFT, true, 1000);
 	CHECK(marked() == 0x07);
 	button(BTN_LEFT, false, 10);
 	w.in.mods = 0;
-	button(BTN_LEFT, true, 1000); /* another in its place */
+	button(BTN_LEFT, true, 1000);
 	CHECK(marked() == 0x07);
 	button(BTN_LEFT, false, 10);
 	w.log[0] = '\0';
@@ -290,12 +287,11 @@ static void test_leave(void) /* POINTER1 */
 	pointer_leave(w.p, &w.in);
 	ASKED("r^[<0;5;2m r^[<2;5;2m r^[<131;5;2m ");
 	pointer_leave(w.p, &w.in);
-	ASKED(""); /* nothing is held any more */
+	ASKED("");
 	pointer_enter(w.p, &w.in, PAD, PAD);
 	button(BTN_LEFT, false, 10);
 	ASKED("");
 
-	/* a drag ends, and is copied */
 	say("\033[?1000l");
 	button(BTN_LEFT, true, 1000);
 	move(1, 0);
@@ -307,7 +303,7 @@ static void test_leave(void) /* POINTER1 */
 	ASKED("");
 	end();
 
-	/* one past the text: the next tick scrolls no more */
+	/* If the drag was past the text, the next tick does not scroll any more. */
 	begin();
 	button(BTN_LEFT, true, 0);
 	pointer_motion(w.p, &w.in, PAD, -5);
@@ -332,12 +328,12 @@ static void test_resized(void) /* POINTER2 */
 	button(BTN_LEFT, true, 0);
 	button(BTN_LEFT, false, 0);
 	ASKED("r^[<0;4;2M r^[<0;4;2m ");
-	w.in.cw = 2 * CW; /* larger cells under it */
+	w.in.cw = 2 * CW; /* the cells under the pointer grow */
 	move(1, 0);
 	w.in.cw = CW;
 	pointer_resized(w.p, &w.in);
 	CHECK(w.p->col == 1);
-	/* one that is not over the window has no cell */
+	/* A pointer that is not over the window has no cell. */
 	pointer_leave(w.p, &w.in);
 	w.in.cw = 1;
 	pointer_resized(w.p, &w.in);
@@ -354,19 +350,19 @@ static void test_drag_scroll(void) /* POINTER5 */
 	ASKED("new timer new ");
 	pointer_motion(w.p, &w.in, PAD + CW, -6);
 	pointer_motion(w.p, &w.in, PAD + CW, -7);
-	CHECK(vt_view(w.vt) == 0); /* moves do not scroll, and the timer is not set anew */
+	CHECK(vt_view(w.vt) == 0); /* moves do not scroll, nor do they set the timer again */
 	ASKED("");
 	pointer_tick(w.p, &w.in);
 	pointer_tick(w.p, &w.in);
 	CHECK(vt_view(w.vt) == 2);
 	ASKED("new new ");
-	/* back over the text: the next tick is the last */
+	/* Back over the text, the next tick is the last. */
 	move(1, 1);
 	ASKED("new ");
 	pointer_tick(w.p, &w.in);
 	CHECK(vt_view(w.vt) == 2);
 	ASKED("stop ");
-	/* and it begins again, to the end of the history */
+	/* Above the text again, it scrolls again, to the end of the history. */
 	pointer_motion(w.p, &w.in, PAD + CW, -5);
 	ASKED("timer new ");
 	for (int i = 0; i < 3; i++)
@@ -375,12 +371,11 @@ static void test_drag_scroll(void) /* POINTER5 */
 	ASKED("new new new ");
 	pointer_tick(w.p, &w.in);
 	ASKED("stop ");
-	/* below it, forward */
 	pointer_motion(w.p, &w.in, PAD + CW, w.in.height + 5);
 	pointer_tick(w.p, &w.in);
 	CHECK(vt_view(w.vt) == 4);
 	ASKED("timer new new ");
-	/* the grid is another: the selection ends, and the drag with it (SEL20) */
+	/* SEL20. A new grid ends the selection, and with it the drag. */
 	if (!vt_resize(w.vt, COLS - 1, ROWS))
 		abort();
 	sel_resized(w.vt, w.sel);
@@ -407,7 +402,8 @@ static void test_wheel(void) /* POINTER6, POINTER7 */
 	wheel(1, 1);
 	ASKED("");
 
-	/* pixels, a step in two frames; the finger off ends what is left (INPUT31) */
+	/* INPUT31. Pixels add up to a step over two frames. When the finger lifts,
+	 * the rest is dropped. */
 	pointer_axis(w.p, 0, -6);
 	pointer_frame(w.p, &w.in);
 	ASKED("");
@@ -446,7 +442,7 @@ static void test_no_memory(void)
 	struct pointer *p = pointer_new(&(struct pointer_callbacks){ 0 }, &(struct pointer_config){ 0 });
 	no_calloc = false;
 	CHECK(!p);
-	pointer_free(p); /* as free() */
+	pointer_free(p);
 }
 
 int main(void)

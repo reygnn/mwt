@@ -1,4 +1,4 @@
-/* test_util.c - util.c, the small pieces without Wayland: make check */
+/* test_util.c - util.c, the small parts without Wayland: make check */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -20,7 +20,8 @@
 
 static int failures, checks;
 
-/* setlocale that cannot set C.UTF-8, when asked: glibc has it built in */
+/* Makes setlocale fail for C.UTF-8 while no_c_utf8 is set. glibc has that locale
+ * built in. */
 char *__real_setlocale(int cat, const char *name);
 static bool no_c_utf8;
 char *__wrap_setlocale(int cat, const char *name)
@@ -44,11 +45,10 @@ static void test_geometry(void)
 	CHECK(geom("80x24", &c, &r) == GEOM_OK && c == 80 && r == 24);
 	CHECK(geom("1x1", &c, &r) == GEOM_OK && c == 1 && r == 1);
 	CHECK(geom("1000x500", &c, &r) == GEOM_OK && c == 1000 && r == 500);
-	/* as strtol reads it */
+	/* Read as by strtol. */
 	CHECK(geom("+80x+24", &c, &r) == GEOM_OK && c == 80 && r == 24);
 	CHECK(geom(" 80x 24", &c, &r) == GEOM_OK && c == 80 && r == 24);
 	CHECK(geom("080x024", &c, &r) == GEOM_OK && c == 80 && r == 24);
-	/* out of range: nothing set */
 	CHECK(geom("0x24", &c, &r) == GEOM_RANGE && c == -7 && r == -7);
 	CHECK(geom("80x0", &c, &r) == GEOM_RANGE && c == -7);
 	CHECK(geom("-80x24", &c, &r) == GEOM_RANGE);
@@ -57,7 +57,7 @@ static void test_geometry(void)
 	CHECK(geom("99999999999999999999x1", &c, &r) == GEOM_SYNTAX); /* ERANGE */
 	CHECK(geom("99999999999x1", &c, &r) == GEOM_RANGE);
 	CHECK(geom("4294967377x24", &c, &r) == GEOM_RANGE); /* not 81 as an int */
-	/* not COLSxROWS */
+	/* None of these is COLSxROWS. */
 	static const char *bad[] = {
 		"", "x", "80", "80x", "x24", "80X24", "80*24", "80x24 ", "80x24x1", "80 x24",
 		"0x80x24", "abc", "80xabc", "80.5x24", "8e1x24", "80x24\n",
@@ -71,7 +71,6 @@ static void test_geometry(void)
 	}
 }
 
-/* whether fd is open on /dev/null */
 static bool devnull(int fd)
 {
 	struct stat a, b;
@@ -86,19 +85,16 @@ static void test_clip(void)
 	CHECK(utf8_clip("abc", 4) == 3);
 	CHECK(utf8_clip("abcd", 4) == 4);
 	CHECK(utf8_clip("abcde", 4) == 4);
-	/* ä is two bytes: not cut in half */
 	CHECK(utf8_clip("ab\xc3\xa4", 3) == 2);
 	CHECK(utf8_clip("ab\xc3\xa4", 4) == 4);
-	/* a four byte emoji at the end, cut anywhere inside */
 	CHECK(utf8_clip("a\xf0\x9f\x99\x82", 2) == 1);
 	CHECK(utf8_clip("a\xf0\x9f\x99\x82", 4) == 1);
 	CHECK(utf8_clip("a\xf0\x9f\x99\x82", 5) == 5);
 	CHECK(utf8_clip("a\xf0\x9f\x99\x82" "b", 5) == 5);
-	/* invalid bytes are no sequence to keep whole: cut where it falls */
+	/* Invalid bytes are no character to keep whole. */
 	CHECK(utf8_clip("\xff\xff\xff", 2) == 2);
-	/* only continuation bytes: nothing left */
 	CHECK(utf8_clip("\x80\x80\x80", 2) == 0);
-	/* a long one reads no further than max + 1 */
+	/* utf8_clip() reads no further than max + 1, even in a long text. */
 	static char big[70000];
 	memset(big, 'x', sizeof big - 1);
 	CHECK(utf8_clip(big, 1023) == 1023);
@@ -108,12 +104,11 @@ static void test_clip(void)
 static void test_snap(void)
 {
 	int w, h;
-	/* 80x24 cells of 9x18, padding 2: 724x436 */
 	snap_size(80, 24, 9, 18, 2, &w, &h);
 	CHECK(w == 724 && h == 436);
 	snap_size(1, 1, 17, 35, 4, &w, &h);
 	CHECK(w == 25 && h == 43);
-	/* the largest grid at a large cell: no overflow on the way */
+	/* no overflow on the way */
 	snap_size(4096, 2048, 100000, 100000, 4, &w, &h);
 	CHECK(w == 409600008 && h == 204800008);
 }
@@ -123,13 +118,15 @@ static void test_pool(void)
 {
 	CHECK(pool_rows(1920, 1080, 1) == 1080);
 	CHECK(pool_rows(1920, 1080, 2) == 2160);
-	/* 2 GiB, a byte less: the last picture that fits, and no room beside it */
+	/* One byte less than 2 GiB: the last picture that fits, with no room for
+	 * another. */
 	CHECK(pool_rows(1, INT32_MAX / 4, 1) == INT32_MAX / 4);
 	CHECK(pool_rows(1, INT32_MAX / 4, 2) == INT32_MAX / 4);
 	CHECK(pool_rows(INT32_MAX / 4, 1, 2) == 1);
 	CHECK(pool_rows(1, INT32_MAX / 4 + 1, 1) == 0);
 	CHECK(pool_rows(INT32_MAX / 4 + 1, 1, 1) == 0);
-	/* one picture of 1.3 GiB: the rows 2 GiB hold, not two of it */
+	/* For a picture of 1.3 GiB, the pool gets the rows that fit in 2 GiB, which
+	 * is less than two pictures. */
 	CHECK(pool_rows(16384, 20000, 2) == 32767);
 	CHECK(pool_rows(16384, 20000, 1) == 20000);
 	CHECK(pool_rows(INT_MAX, INT_MAX, 2) == 0); /* no overflow on the way */
@@ -137,17 +134,17 @@ static void test_pool(void)
 	CHECK(pool_rows(-1, 100, 2) == 0 && pool_rows(100, -1, 2) == 0);
 }
 
-/* A picture kept as draw.c keeps it, in a pool whose rows each say which row of
- * all that scrolled by they show: after any scrolls the picture lies in the
- * pool and shows the last h, and nothing was copied while there was room
- * (UTIL8). */
+/* UTIL8. Keeps a picture as draw.c does. The rows are numbered as they come, and
+ * pool[] holds the number that each of its rows shows. After any number of scrolls,
+ * the picture lies in the pool and shows the last h rows, and nothing was copied
+ * while there was room. */
 static void test_scroll(void)
 {
 	bool copy;
 	CHECK(scroll_start(0, 19, 100, 200, &copy) == 19 && !copy);
-	CHECK(scroll_start(81, 19, 100, 200, &copy) == 100 && !copy); /* to the last row */
+	CHECK(scroll_start(81, 19, 100, 200, &copy) == 100 && !copy); /* up to the last row */
 	CHECK(scroll_start(82, 19, 100, 200, &copy) == 0 && copy);
-	CHECK(scroll_start(0, 1, 100, 100, &copy) == 0 && copy); /* no room: each time */
+	CHECK(scroll_start(0, 1, 100, 100, &copy) == 0 && copy); /* no room: always copies */
 
 	unsigned seed = 1;
 	int bad = 0, copies = 0;
@@ -187,30 +184,25 @@ static void test_scroll(void)
 static void test_bounds(void)
 {
 	int c = 400, r = 200;
-	/* 1000x700, padding 2, cells 9x18: 110 by 38 */
 	fit_bounds(&c, &r, 1000, 700, 2, 9, 18);
 	CHECK(c == 110 && r == 38);
-	/* what fits stays */
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 1000, 700, 2, 9, 18);
 	CHECK(c == 80 && r == 24);
-	/* no bounds */
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 0, 0, 2, 9, 18);
 	CHECK(c == 400 && r == 200);
-	/* the padding counts: 720 - 4 holds 39 rows of 18, not 40 */
+	/* Without the padding, 40 rows would fit. */
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 0, 720, 2, 9, 18);
 	CHECK(c == 400 && r == 39);
-	/* only one side bounded */
 	c = 400, r = 200;
 	fit_bounds(&c, &r, 1000, 0, 2, 9, 18);
 	CHECK(c == 110 && r == 200);
-	/* bounds a compositor should not send: no overflow */
+	/* no overflow */
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 2147483647, 2147483647, 2, 1, 1);
 	CHECK(c == 80 && r == 24);
-	/* smaller than a cell: one */
 	c = 80, r = 24;
 	fit_bounds(&c, &r, 3, 3, 2, 9, 18);
 	CHECK(c == 1 && r == 1);
@@ -220,17 +212,17 @@ static void test_bounds(void)
 static void test_grid(void)
 {
 	static const struct { int w, h, cols, rows; } cases[] = {
-		{ 724, 436, 80, 24 }, /* 80x24 cells and the padding */
-		{ 723, 435, 79, 23 }, /* a pixel less */
-		{ 725, 437, 80, 24 }, /* a pixel more, up to a cell */
+		{ 724, 436, 80, 24 },
+		{ 723, 435, 79, 23 },
+		{ 725, 437, 80, 24 },
 		{ 732, 453, 80, 24 },
 		{ 733, 454, 81, 25 },
 		{ 22, 40, 2, 2 },
-		{ 21, 39, 1, 1 },     /* one cell */
-		{ 12, 21, 1, 1 },     /* less than one, and less than the padding */
+		{ 21, 39, 1, 1 },
+		{ 12, 21, 1, 1 },     /* less than one cell, and less than the padding */
 		{ 3, 3, 1, 1 },
 		{ 0, 0, 1, 1 },
-		{ 4 + 999 * 9, 4 + 499 * 18, 999, 499 }, /* up to the most, 1000x500 here */
+		{ 4 + 999 * 9, 4 + 499 * 18, 999, 499 }, /* up to the limit, here 1000x500 */
 		{ 4 + 1000 * 9, 4 + 500 * 18, 1000, 500 },
 		{ 4 + 1001 * 9, 4 + 501 * 18, 1000, 500 },
 		{ INT_MAX, INT_MAX, 1000, 500 },
@@ -269,7 +261,7 @@ static void test_window_size(void)
 		{ "none, no height", { .w = 800, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
 		{ "none, no width", { .h = 600, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
 		{ "less than none", { .w = -1, .h = -1, .cols = 80, .rows = 24 }, 810, 610, 810, 610 },
-		/* the bounds are for the first alone */
+		/* Bounds only count for the first size. */
 		{ "none, bounds", { .bounds_w = 500, .bounds_h = 300 }, 810, 610, 810, 610 },
 		{ "none, on a grid", { .cols = 80, .rows = 24, .on_grid = true }, 810, 610, 805, 598 },
 		{ "none, on its cells", { .on_grid = true }, 805, 598, 805, 598 },
@@ -286,14 +278,15 @@ static void test_window_size(void)
 	}
 }
 
-/* UTIL24: steps of 2 from 4 to 96, started at 11; sizes a double holds */
+/* UTIL24. Steps of 2 from 4 to 96, starting at 11. A double holds all these sizes
+ * exactly. */
 static void test_zoom(void)
 {
 	static const struct { double pt; int delta; double to; } cases[] = {
 		{ 11, 1, 13 }, { 11, -1, 9 }, { 11, 2, 15 },
-		{ 93, 1, 95 }, { 94, 1, 96 }, { 94.5, 1, 94.5 }, { 96, 1, 96 }, /* the most */
-		{ 7, -1, 5 }, { 6, -1, 4 }, { 5.5, -1, 5.5 }, { 4, -1, 4 },     /* the least */
-		{ 120, -1, 118 }, { 120, 1, 120 }, /* beyond them: toward them alone */
+		{ 93, 1, 95 }, { 94, 1, 96 }, { 94.5, 1, 94.5 }, { 96, 1, 96 }, /* up to the limit */
+		{ 7, -1, 5 }, { 6, -1, 4 }, { 5.5, -1, 5.5 }, { 4, -1, 4 },     /* down to the limit */
+		{ 120, -1, 118 }, { 120, 1, 120 }, /* from beyond a limit, only towards it */
 		{ 1, 1, 3 }, { 1, -1, 1 },
 		{ 95, 0, 11 }, { 11, 0, 11 },
 	};
@@ -306,11 +299,11 @@ static void test_zoom(void)
 				cases[i].pt, cases[i].delta, to);
 		}
 	}
-	/* back to a start that lies beyond them */
 	CHECK(zoom_size(50, 120, 0, 2, 4, 96) == 120 && zoom_size(50, 1, 0, 2, 4, 96) == 1);
 }
 
-/* an empty file and the directories it lies in, below the one we are in */
+/* Creates an empty file below the current directory, with the directories it lies
+ * in. */
 static void put_file(const char *path)
 {
 	char p[256];
@@ -332,8 +325,8 @@ static void set(const char *name, const char *value)
 		unsetenv(name);
 }
 
-/* UTIL25, in a child, in a directory of its own: "letter" and "hex" have the
- * entry, "home" in its .terminfo, "none" does not */
+/* UTIL25. In a child, in a directory of its own. "letter" and "hex" have the entry,
+ * "home" has it in its .terminfo, and "none" does not have it. */
 static void test_terminfo(void)
 {
 	static const char *const none[] = { NULL };
@@ -344,7 +337,7 @@ static void test_terminfo(void)
 		{ "letter", NULL, NULL, none, true },
 		{ "hex", NULL, NULL, none, true },
 		{ NULL, "home", NULL, none, true },
-		{ NULL, "letter", NULL, none, false }, /* not in HOME itself */
+		{ NULL, "letter", NULL, none, false }, /* in HOME itself it does not count */
 		{ NULL, NULL, "letter", none, true },
 		{ NULL, NULL, "none:letter", none, true },
 		{ NULL, NULL, "letter:none", none, true },
@@ -352,7 +345,7 @@ static void test_terminfo(void)
 		{ NULL, NULL, "none:letternone", none, false },
 		{ NULL, NULL, "", none, false },
 		{ NULL, NULL, "::", none, false },
-		{ NULL, NULL, ":letter", none, true }, /* behind an empty one */
+		{ NULL, NULL, ":letter", none, true }, /* after an empty one */
 		{ NULL, NULL, NULL, sys, true },
 		{ "none", "none", "none:", sys, true },
 	};
@@ -379,7 +372,7 @@ static void test_terminfo(void)
 			}
 			CHECK(!has_terminfo("mwt-gone", cases[i].sys));
 		}
-		/* a directory as long as a path can be, and longer: passed over */
+		/* A directory as long as a path can be, or longer, is skipped. */
 		set("TERMINFO", NULL);
 		set("HOME", NULL);
 		for (int n = 4095; n <= 4097; n++) {
@@ -402,8 +395,8 @@ static void test_terminfo(void)
 	CHECK(pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
-/* in a child, with some of 0 to 2 closed: those come back on /dev/null, the
- * rest stays, and what is opened next is 3 (UTIL10) */
+/* UTIL10. In a child, with some of 0 to 2 closed: those come back on /dev/null, and
+ * the others stay. The next fd opened is 3. */
 static void test_stdio(void)
 {
 	static const int closed[] = { 1, 2, 4, 5, 7 }; /* bit i: fd i is closed */
@@ -412,7 +405,8 @@ static void test_stdio(void)
 		fflush(stderr);
 		pid_t pid = fork();
 		if (pid == 0) {
-			/* stderr kept, for what fails, out of the way: 3 is free */
+			/* Keeps a copy of stderr for failures, and out of the way,
+			 * so that 3 is free. */
 			int keep = fcntl(2, F_DUPFD, 10), p[2];
 			close(3);
 			struct stat was[3];
@@ -439,10 +433,10 @@ static void test_stdio(void)
 		int st = 0;
 		CHECK(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 	}
-	CHECK(stdio_fill()); /* nothing closed: nothing to do */
+	CHECK(stdio_fill());
 }
 
-/* UTIL11: both names leave the environment, each alone too */
+/* UTIL11 */
 static void test_token(void)
 {
 	setenv("XDG_ACTIVATION_TOKEN", "abc", 1);
@@ -452,36 +446,35 @@ static void test_token(void)
 	setenv("DESKTOP_STARTUP_ID", "def", 1);
 	start_token_drop();
 	CHECK(!getenv("DESKTOP_STARTUP_ID"));
-	start_token_drop(); /* neither set: nothing to do */
+	start_token_drop();
 	CHECK(!getenv("XDG_ACTIVATION_TOKEN") && !getenv("DESKTOP_STARTUP_ID"));
 }
 
-/* The pixel rows a scroll moves, and only where the grid lies in the buffer
- * (UTIL5) */
+/* UTIL5 */
 static void test_shift_span(void)
 {
 	int y0, y1, px;
 	CHECK(shift_span(4, 20, 0, 23, 1, 488, &y0, &y1, &px) && y0 == 4 && y1 == 484 && px == 20);
 	CHECK(shift_span(4, 20, 5, 9, 3, 488, &y0, &y1, &px) && y0 == 104 && y1 == 204 && px == 60);
 	CHECK(shift_span(4, 20, 0, 23, 1, 484, &y0, &y1, &px));
-	/* the old grid of a window that shrank, the resize out of memory */
+	/* The window shrank and the resize ran out of memory, so the grid is still
+	 * the old one. */
 	CHECK(!shift_span(4, 20, 0, 23, 1, 483, &y0, &y1, &px));
 	CHECK(!shift_span(4, 20, 0, 23, 1, 150, &y0, &y1, &px));
 }
 
-/* Which scrolls move the whole picture: the grid, a region above a status line
- * or two that keeps five times as many rows as are outside it; not a page down,
- * which keeps two (UTIL6) */
+/* UTIL6 */
 static void test_move_whole(void)
 {
 	CHECK(move_whole(55, 0, 54, 1));
-	CHECK(move_whole(55, 0, 54, 54)); /* the grid: nothing outside to draw */
+	CHECK(move_whole(55, 0, 54, 54)); /* the whole grid: nothing outside to draw */
 	CHECK(move_whole(55, 0, 52, 1)); /* emacs: mode line and echo area below */
-	CHECK(move_whole(55, 0, 52, 43)); /* keeps 10, five times the 2 */
+	CHECK(move_whole(55, 0, 52, 43)); /* keeps 10 rows, five times the 2 outside */
 	CHECK(!move_whole(55, 0, 52, 44));
-	CHECK(!move_whole(55, 0, 52, 51)); /* a page down */
+	CHECK(!move_whole(55, 0, 52, 51)); /* a page down in emacs */
 	CHECK(move_whole(24, 1, 22, 1));
-	/* rows above count as outside, and not as kept: at the edge of the rule */
+	/* Rows above the region count as outside. These are on both sides of the
+	 * limit. */
 	CHECK(move_whole(30, 2, 29, 13));  /* 2 outside, 15 kept */
 	CHECK(!move_whole(30, 2, 29, 19)); /* 2 outside, 9 kept */
 	CHECK(!move_whole(30, 5, 29, 1));  /* 5 outside, 24 kept */
@@ -492,8 +485,7 @@ static void test_move_whole(void)
 	CHECK(!move_whole(24, 4, 17, 1));
 }
 
-/* UTIL16: C.UTF-8 where the environment's locale is not UTF-8, and false
- * where that cannot be set; LC_CTYPE alone, the other categories stay C */
+/* UTIL16 */
 static void test_locale(void)
 {
 	const char *keep = getenv("LC_ALL");
@@ -504,7 +496,7 @@ static void test_locale(void)
 	no_c_utf8 = true;
 	CHECK(!utf8_locale());
 	setenv("LC_ALL", "C.UTF-8", 1);
-	CHECK(utf8_locale()); /* the environment's own is UTF-8 */
+	CHECK(utf8_locale());
 	CHECK(!strcmp(setlocale(LC_CTYPE, NULL), "C.UTF-8"));
 	CHECK(!strcmp(setlocale(LC_NUMERIC, NULL), "C"));
 	CHECK(!strcmp(setlocale(LC_MESSAGES, NULL), "C"));
@@ -517,11 +509,11 @@ static void test_locale(void)
 	__real_setlocale(LC_ALL, "C");
 }
 
-/* UTIL16: in a locale with a decimal comma the point stays what strtod()
- * reads, and so fontconfig in "size=14.5". The locale is made here, as
- * test_dec_graphic_wide() makes its own, from the source i18n alone: its
- * LC_CTYPE and an LC_NUMERIC with the comma, and the environment names it
- * for those two. In a child, for LOCPATH. */
+/* UTIL16. In a locale with a decimal comma, strtod() still reads a point, and so
+ * does fontconfig in "size=14.5". The locale is made here, as in
+ * test_dec_graphic_wide(), from the source i18n alone: LC_CTYPE, and an LC_NUMERIC
+ * with the comma. The environment names it for these two. This runs in a child
+ * because of LOCPATH. */
 static void test_locale_comma(void)
 {
 	char dir[] = "/tmp/test_util.XXXXXX", cmd[512];
@@ -535,12 +527,13 @@ static void test_locale_comma(void)
 		extern char **environ;
 		static char *none[] = { NULL };
 		char *end;
-		environ = none; /* no LANG or LC_ of the caller's: the rest is C */
+		environ = none; /* without the caller's LANG and LC_, so the rest is C */
 		setenv("LOCPATH", dir, 1);
 		setenv("LC_CTYPE", "comma.UTF-8", 1);
 		setenv("LC_NUMERIC", "comma.UTF-8", 1);
 		failures = 0;
-		/* the locale is what the test takes it for: all of it reads 14 */
+		/* First, the locale really has the comma: with all of it set,
+		 * strtod() reads 14. */
 		CHECK(__real_setlocale(LC_ALL, "") && strtod("14.5", &end) == 14 && *end == '.');
 		__real_setlocale(LC_ALL, "C");
 		CHECK(utf8_locale());
@@ -565,7 +558,7 @@ static void test_app_id(void)
 	CHECK(!app_id_ok("a:b"));
 	CHECK(!app_id_ok("a\nb"));
 	CHECK(!app_id_ok("a\x7f"));
-	CHECK(app_id_ok("a*b.c")); /* no blank, colon or control */
+	CHECK(app_id_ok("a*b.c"));
 	CHECK(app_id_ok("\xc3\xa4"));
 }
 
@@ -581,14 +574,13 @@ static void test_pointer_size(void)
 		CHECK(pointer_size(cases[i].in) == cases[i].want);
 }
 
-/* whether it runs out within ms */
 static bool runs_out(int fd, int ms)
 {
 	struct pollfd p = { fd, POLLIN, 0 };
 	return poll(&p, 1, ms) == 1;
 }
 
-/* the clock of a timerfd, as Linux tells it; -1 where it does not */
+/* Returns the clock of a timerfd as Linux reports it, or -1 if it does not. */
 static int timer_clock(int fd)
 {
 	char path[64], line[128];
@@ -608,8 +600,8 @@ static void test_timer(void)
 	int fd = timer_new();
 	CHECK(fd >= 0 && fcntl(fd, F_GETFD) == FD_CLOEXEC);
 	int clock = timer_clock(fd);
-	CHECK(clock == CLOCK_MONOTONIC || clock == -1); /* a clock set anew does not move it */
-	CHECK(!runs_out(fd, 20) && timer_ticks(fd) == 0); /* not running, and no wait */
+	CHECK(clock == CLOCK_MONOTONIC || clock == -1); /* no clock that can be set */
+	CHECK(!runs_out(fd, 20) && timer_ticks(fd) == 0); /* not running, and does not block */
 
 	struct itimerspec its;
 	CHECK(timer_set(fd, 2500 * TIMER_MS, 1000 * TIMER_MS + 7));
@@ -617,17 +609,16 @@ static void test_timer(void)
 	CHECK(its.it_value.tv_sec == 2 && its.it_value.tv_nsec > 0);
 	CHECK(its.it_interval.tv_sec == 1 && its.it_interval.tv_nsec == 7);
 
-	/* once */
 	CHECK(timer_set(fd, 5 * TIMER_MS, 0) && runs_out(fd, 5000));
 	CHECK(timer_ticks(fd) == 1 && timer_ticks(fd) == 0);
 	CHECK(!runs_out(fd, 20));
 
-	/* again and again: those not asked for are counted */
+	/* timer_ticks() returns how often the timer ran out since the last call. */
 	CHECK(timer_set(fd, TIMER_MS, TIMER_MS) && runs_out(fd, 5000));
 	nanosleep(&(struct timespec){ 0, 20 * TIMER_MS }, NULL);
 	CHECK(timer_ticks(fd) >= 10 && runs_out(fd, 5000));
 
-	/* set anew or stopped, as one that ran out waits: that is forgotten */
+	/* A timer ran out, and is set again or stopped before it is read. */
 	CHECK(timer_set(fd, 5000 * TIMER_MS, 0) && !runs_out(fd, 0) && timer_ticks(fd) == 0);
 	CHECK(timer_set(fd, TIMER_MS, TIMER_MS) && runs_out(fd, 5000));
 	CHECK(timer_set(fd, 0, 0) && !runs_out(fd, 20) && timer_ticks(fd) == 0);

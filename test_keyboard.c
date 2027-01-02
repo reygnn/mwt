@@ -1,5 +1,5 @@
-/* test_keyboard.c - keyboard.c, the keyboard at the window, with a keymap compiled
- * here as a compositor would send it, and callbacks that note what they are asked:
+/* test_keyboard.c - keyboard.c, the keyboard at the window. The keymap is compiled
+ * here, as a compositor would send it, and the callbacks note what they are asked:
  * make check */
 #define _GNU_SOURCE
 #include <linux/input-event-codes.h>
@@ -16,17 +16,17 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-/* What keyboard.c called since the last asked() is told, in order; ^ is ESC. A key
- * is its bytes or the number of what it asks, with + for a repeat. */
+/* Checks what keyboard.c has called since the last ASKED(), in order. A key is its
+ * bytes, with ^ for ESC, or the number of what it asks for, with + for a repeat. */
 #define ASKED(want) do { checks++; if (strcmp(w.log, want)) { failures++; \
 	fprintf(stderr, "%s:%d: FAIL: asked for '%s', not '%s'\n", __FILE__, __LINE__, w.log, want); } \
 	w.log[0] = '\0'; } while (0)
 
-/* the modifiers' bits, as wl_keyboard.modifiers has them in this keymap */
+/* the bits of the modifiers in this keymap, as in wl_keyboard.modifiers */
 enum { SHIFT = 1, CTRL = 4 };
 
 static struct xkb_context *ctx;
-static char *us, *de, *two; /* keymaps as text: two has both */
+static char *us, *de, *two; /* keymaps as text; two has both layouts */
 
 static struct {
 	struct vt *vt;
@@ -34,12 +34,10 @@ static struct {
 	char log[1000];
 } w;
 
-/* calloc that fails, when asked */
 void *__real_calloc(size_t n, size_t sz);
 static bool no_calloc;
 void *__wrap_calloc(size_t n, size_t sz) { return no_calloc ? NULL : __real_calloc(n, sz); }
 
-/* xkb_state_new that fails, when asked */
 struct xkb_state *__real_xkb_state_new(struct xkb_keymap *km);
 static bool no_state;
 struct xkb_state *__wrap_xkb_state_new(struct xkb_keymap *km)
@@ -141,7 +139,7 @@ static void test_keymap(void) /* KEYBOARD1 */
 	ASKED("in stop out ");
 	give("xkb_keymap {");
 	tap(KEY_Y);
-	ASKED(""); /* nor a repeat */
+	ASKED("");
 
 	keyboard_repeat(w.k, 0, 0);
 	give(us);
@@ -157,7 +155,7 @@ static void test_keymap(void) /* KEYBOARD1 */
 	tap(KEY_Y);
 	ASKED("z ");
 
-	/* without the NUL at its end, nothing past it is read (ASan) */
+	/* Without a NUL at the end, nothing behind the keymap is read (ASan). */
 	size_t n = strlen(us);
 	char *bare = malloc(n);
 	if (!bare)
@@ -167,7 +165,7 @@ static void test_keymap(void) /* KEYBOARD1 */
 	free(bare);
 	tap(KEY_Y);
 	ASKED("y ");
-	/* and past a NUL nothing either */
+	/* With a NUL in it, nothing behind the NUL is read. */
 	if (asprintf(&bare, "%s%c%s", us, 0, "xkb_keymap {") < 0)
 		abort();
 	give(de);
@@ -193,7 +191,6 @@ static void test_modifiers(void)
 	CHECK(keyboard_mods(w.k) == (VT_MOD_SHIFT | VT_MOD_CTRL));
 	ASKED("A B C ");
 
-	/* the layout in effect, of a keymap with two */
 	give(two);
 	keyboard_modifiers(w.k, 0, 0, 0, 1);
 	tap(KEY_Y);
@@ -219,7 +216,7 @@ static void test_focus(void) /* KEYBOARD2 */
 	keyboard_leave(w.k);
 	CHECK(!keyboard_focused(w.k));
 	ASKED("in stop out ");
-	keyboard_leave(w.k); /* the keyboard goes after */
+	keyboard_leave(w.k);
 	ASKED("stop ");
 	say("\033[?1004h");
 	keyboard_enter(w.k);
@@ -227,7 +224,8 @@ static void test_focus(void) /* KEYBOARD2 */
 	keyboard_leave(w.k);
 	ASKED("in r^[I stop out r^[O stop ");
 
-	/* INPUT2: the modifiers, and a dead key waiting for the next */
+	/* INPUT2. Leaving drops the modifiers, and a dead key that waits for the
+	 * next key. */
 	keyboard_repeat(w.k, 0, 0);
 	static const char table[] = "<a> <b> : \"x\"\n";
 	struct xkb_compose_table *ct = xkb_compose_table_new_from_buffer(ctx, table, sizeof table - 1,
@@ -259,7 +257,7 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	keyboard_tick(w.k, 2);
 	ASKED("a+ a+ a+ ");
 	keyboard_repeat(w.k, 40, 200);
-	keyboard_tick(w.k, 1); /* the one held goes on as it was */
+	keyboard_tick(w.k, 1); /* the held key goes on at its old rate */
 	ASKED("a+ ");
 	keyboard_key(w.k, KEY_B, true);
 	ASKED("b timer200/40 ");
@@ -270,7 +268,7 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	keyboard_tick(w.k, 1);
 	ASKED("b+ b+ b+ ");
 	keyboard_key(w.k, KEY_B, false);
-	keyboard_tick(w.k, 1); /* one that ran out before it was stopped */
+	keyboard_tick(w.k, 1); /* the timer ran out before the key was let go */
 	keyboard_key(w.k, KEY_B, false);
 	ASKED("stop ");
 
@@ -289,7 +287,8 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	keyboard_key(w.k, KEY_A, true);
 	keyboard_tick(w.k, 1);
 	ASKED("a ");
-	/* a rate of 0 with a key held: it ends, and the next one does not begin */
+	/* A rate of 0 ends the repeat of a key that is held, and the next key does
+	 * not repeat. */
 	keyboard_repeat(w.k, 40, 200);
 	keyboard_key(w.k, KEY_A, true);
 	keyboard_repeat(w.k, 0, 200);
@@ -297,13 +296,13 @@ static void test_repeat(void) /* KEYBOARD3, KEYBOARD4, KEYBOARD5 */
 	keyboard_key(w.k, KEY_B, true);
 	keyboard_tick(w.k, 1);
 	ASKED("a timer200/40 stop b ");
-	keyboard_repeat(w.k, 40, 200); /* nor does it go on once there is a rate again */
+	keyboard_repeat(w.k, 40, 200); /* a new rate does not bring the repeat back */
 	keyboard_tick(w.k, 1);
 	ASKED("");
 	end();
 }
 
-/* KEYBOARD1: a key held as the keymap changes */
+/* KEYBOARD1. A key is held while the keymap changes. */
 static void test_keymap_held(void)
 {
 	begin(us);
@@ -339,7 +338,7 @@ static void test_no_memory(void)
 	struct keyboard *k = keyboard_new(&(struct keyboard_callbacks){ 0 }, NULL, ctx);
 	no_calloc = false;
 	CHECK(!k);
-	keyboard_free(k); /* as free() */
+	keyboard_free(k);
 }
 
 static char *keymap(const char *layout)
@@ -360,7 +359,7 @@ int main(void)
 	ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!ctx)
 		abort();
-	xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL); /* keymaps that do not compile */
+	xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL); /* some keymaps do not compile */
 	us = keymap("us");
 	de = keymap("de");
 	two = keymap("us,de");

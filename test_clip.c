@@ -385,7 +385,7 @@ static void test_receive(void)
 	CHECK(take(c, 100, 100, &out, &len) == PASTE_OK && !out && !len);
 	CHECK(nothing_kept(c));
 
-	/* read in turns, as paste_read() does */
+	/* It is read in turns, as by paste_read(). */
 	char *t = text(20000, 4);
 	fd = clip_receive(c);
 	puts_to(fd, t);
@@ -397,7 +397,7 @@ static void test_receive(void)
 	CHECK(r == PASTE_OK && len == 20000 && !memcmp(out, t, len));
 	free(out);
 
-	/* too large as read, then too large only after the conversion to UTF-8 */
+	/* First it is too large as it is read, then only once it becomes UTF-8. */
 	fd = clip_receive(c);
 	puts_to(fd, t);
 	CHECK(take(c, 19999, 1 << 20, &out, &len) == PASTE_TOO_LARGE && !out);
@@ -410,7 +410,7 @@ static void test_receive(void)
 	CHECK(take(c, 3, 100, &out, &len) == PASTE_TOO_LARGE && !out);
 	CHECK(nothing_kept(c));
 
-	/* out of memory while reading, then while decoding */
+	/* Out of memory while reading, then while decoding. */
 	for (int k = 0; k < 2; k++) {
 		fd = clip_receive(c);
 		puts_to(fd, "text");
